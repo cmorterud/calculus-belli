@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 
 use crate::icons::Ground;
 use crate::math::fp::Fp;
-use crate::sim::blueprints::{Blueprint, BlueprintDb, Faction, FactionId, FactoryKind, Res, Targets, UnitClass, WeaponDef, WeaponKind, TICKS_PER_SECOND};
+use crate::sim::blueprints::{Blueprint, BlueprintDb, BlueprintId, Faction, FactionId, FactoryKind, Res, Targets, UnitClass, WeaponDef, WeaponKind, TICKS_PER_SECOND};
 use crate::sim::components::MoveClass;
 
 /// The kinds of unit the page groups by, in order, with their headings and anchors.
@@ -294,7 +294,7 @@ fn weapon_stats(weapon: &WeaponDef) -> Vec<(&'static str, String)> {
     let mut add = |label: &'static str, value: String| rows.push((label, value));
     let kind = match weapon.kind {
         WeaponKind::Shell if weapon.artillery => "artillery",
-        WeaponKind::Shell if weapon.targets == Targets::Naval => "torpedoes",
+        WeaponKind::Shell if weapon.targets.is_torpedo() => "torpedoes",
         WeaponKind::Shell if weapon.homing => "homing missiles",
         WeaponKind::Shell => "shells",
         WeaponKind::TacticalMissile if weapon.automatic => "cruise missiles, on its own",
@@ -313,6 +313,7 @@ fn weapon_stats(weapon: &WeaponDef) -> Vec<(&'static str, String)> {
             Targets::Air => "aircraft only",
             Targets::Both => "aircraft and ground targets",
             Targets::Naval => "ships and submarines only",
+            Targets::Submarines => "submarines only",
         }
         .to_string(),
     );
@@ -496,7 +497,7 @@ fn roles(unit: &Blueprint) -> Vec<&'static str> {
             "direct" => has(&|weapon| !weapon.artillery && !missile(weapon) && weapon.kind != WeaponKind::Bomb && matches!(weapon.targets, Targets::Ground | Targets::Both)),
             "artillery" => has(&|weapon| weapon.artillery),
             "anti-air" => has(&|weapon| matches!(weapon.targets, Targets::Air | Targets::Both)),
-            "anti-naval" => has(&|weapon| weapon.targets == Targets::Naval),
+            "anti-naval" => has(&|weapon| weapon.targets.is_torpedo()),
             "bomber" => has(&|weapon| weapon.kind == WeaponKind::Bomb),
             "missiles" => has(&missile),
             "shield" => unit.shield.is_some(),
@@ -598,9 +599,9 @@ fn card(out: &mut String, entry: &Entry, db: &BlueprintDb, sheets: &Sheets, kind
         table(out, "weapon", &weapon_stats(weapon));
     }
     if !unit.builds.is_empty() {
-        let _ = write!(out, "<details open><summary>Builds {} kinds</summary><p class=\"builds\">", unit.builds.len());
-        let links: Vec<String> = unit
-            .builds
+        let builds: Vec<BlueprintId> = db.builds_for(unit.id, entry.faction.id).collect();
+        let _ = write!(out, "<details open><summary>Builds {} kinds</summary><p class=\"builds\">", builds.len());
+        let links: Vec<String> = builds
             .iter()
             .map(|&made| db.get(db.variant(made, entry.faction.id)))
             .map(|made| format!("<a href=\"#{}\">{}</a>", escape(&page_key(&made.key, entry.faction)), escape(&made.name)))
@@ -1417,8 +1418,10 @@ pub fn page(db: &BlueprintDb) -> String {
     let entries: Vec<Entry> = units
         .iter()
         .flat_map(|unit| {
-            let across: Vec<String> = if unit.takes_tempo() && factions.len() > 1 { factions.iter().map(|faction| page_key(&unit.key, faction)).collect() } else { Vec::new() };
-            factions.iter().map(move |faction| Entry { unit: db.get(db.variant(unit.id, faction.id)), faction, key: page_key(&unit.key, faction), across: across.clone() })
+            // Only the factions that field it: the Fathom is the Survey Directorate's alone.
+            let fielding: Vec<&Faction> = factions.iter().copied().filter(|faction| unit.fielded_by(faction.id)).collect();
+            let across: Vec<String> = if unit.takes_tempo() && fielding.len() > 1 { fielding.iter().map(|faction| page_key(&unit.key, faction)).collect() } else { Vec::new() };
+            fielding.into_iter().map(move |faction| Entry { unit: db.get(db.variant(unit.id, faction.id)), faction, key: page_key(&unit.key, faction), across: across.clone() })
         })
         .collect();
     let names: Vec<String> = factions.iter().map(|faction| faction.name.clone()).collect();
@@ -1562,7 +1565,9 @@ mod tests {
         let html = page(&db);
         let portraits = Portraits::of_faction(PORTRAIT_INDEX, "garrison");
         for unit in db.iter() {
-            let anchor = format!("id=\"{}\"", unit.key);
+            // Under the first faction that fields it: the Garrison Corps for all but the Fathom.
+            let faction = db.factions().iter().find(|faction| unit.fielded_by(faction.id)).expect("some faction fields it");
+            let anchor = format!("id=\"{}\"", page_key(&unit.key, faction));
             let listed = html.matches(&anchor).count();
             if unit.class == UnitClass::Ammo {
                 assert_eq!(listed, 0, "{} is a missile, not a unit", unit.key);
@@ -1599,7 +1604,8 @@ mod tests {
         let db = BlueprintDb::standard();
         let html = page(&db);
         for unit in db.iter().filter(|unit| unit.class != UnitClass::Ammo) {
-            let marker = format!("<li class=\"row\" data-key=\"{}\"", unit.key);
+            let faction = db.factions().iter().find(|faction| unit.fielded_by(faction.id)).expect("some faction fields it");
+            let marker = format!("<li class=\"row\" data-key=\"{}\"", page_key(&unit.key, faction));
             assert_eq!(html.matches(&marker).count(), 1, "{} has one line in the roster", unit.key);
             let start = html.find(&marker).expect("listed");
             let row = &html[start..start + html[start..].find("</li>").expect("closed")];
@@ -1619,8 +1625,9 @@ mod tests {
         }
     }
 
-    /// Every faction the match setup offers has every unit, as that faction builds it: its own
-    /// numbers, its own portrait where its sheet has one, and links within its own roster.
+    /// Every faction the match setup offers has every unit it fields, as that faction builds it:
+    /// its own numbers, its own portrait where its sheet has one, and links within its own roster.
+    /// What it does without is not in its roster.
     #[test]
     fn every_faction_has_its_own_roster() {
         let db = BlueprintDb::standard();
@@ -1631,6 +1638,10 @@ mod tests {
         for unit in db.iter().filter(|unit| unit.class != UnitClass::Ammo) {
             let key = page_key(&unit.key, directorate);
             assert_eq!(key, format!("directorate-{}", unit.key));
+            if !unit.fielded_by(directorate.id) {
+                assert!(!html.contains(&format!("id=\"{key}\"")), "{key} is not the Survey Directorate's");
+                continue;
+            }
             let own = db.get(db.variant(unit.id, directorate.id));
             assert_eq!(html.matches(&format!("<li class=\"row\" data-key=\"{key}\" data-faction=\"directorate\"")).count(), 1, "{key} has one line in the roster");
             let anchor = format!("id=\"{key}\"");
@@ -1641,12 +1652,12 @@ mod tests {
             if sheet.index(&unit.key).is_some() {
                 assert!(card.contains("portrait s-directorate"), "{key} shows the Survey Directorate's portrait");
             }
-            if unit.takes_tempo() {
+            if unit.takes_tempo() && unit.fielded_by(FactionId::GARRISON) {
                 assert!(card.contains(&format!("href=\"#compare={},{key}\"", unit.key)), "{key} links to the comparison with the Garrison Corps'");
                 assert!(card.contains("at tempo 1.1"), "{key} says what the tempo does");
             }
-            for made in &unit.builds {
-                let made = db.get(*made);
+            for made in db.builds_for(unit.id, directorate.id) {
+                let made = db.get(made);
                 if made.class != UnitClass::Ammo {
                     assert!(card.contains(&format!("href=\"#directorate-{}\"", made.key)), "{key} links to the Survey Directorate's {}", made.key);
                 }

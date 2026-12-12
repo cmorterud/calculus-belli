@@ -1558,7 +1558,7 @@ pub fn shell_speed(unit: &Blueprint, weapon: &WeaponDef) -> Option<f64> {
         WeaponKind::Shell => {}
         _ => return None,
     }
-    if weapon.targets == Targets::Naval {
+    if weapon.targets.is_torpedo() {
         return Some(constant("torpedo_speed"));
     }
     if weapon.targets == Targets::Air {
@@ -2247,6 +2247,41 @@ pub fn derive_torpedo_bomber(base: &BlueprintDb) -> (BlueprintDb, f64) {
     panic!("t2_torpedo_bomber: no cost within a fifth over the T2 fleet's edge, {from:.0}, keeps the massed T3 fleet at {t3} times its cost");
 }
 
+fn submarine_hunters_table() -> toml::Value {
+    TARGETS.parse::<toml::Table>().expect("data/balance_targets.toml is valid").remove("submarine_hunters").expect("[submarine_hunters]")
+}
+
+/// A unit's strength against submarines: the square root of its health times its torpedoes'
+/// damage a second, its health counted as more by the share of torpedoes its decoys stop
+/// (`[price_list.decoy_share]`, measured against submarines), as they hold off a submarine's.
+pub fn hunting_strength(db: &BlueprintDb, unit: &Blueprint) -> f64 {
+    static DECOYS: std::sync::OnceLock<toml::Table> = std::sync::OnceLock::new();
+    let decoys = DECOYS.get_or_init(|| {
+        let mut table: toml::Table = TARGETS.parse().expect("data/balance_targets.toml is valid");
+        match table.remove("price_list").and_then(|list| list.get("decoy_share").cloned()) {
+            Some(toml::Value::Table(shares)) => shares,
+            _ => toml::Table::new(),
+        }
+    });
+    let stopped = decoys.get(&db.get(db.base(unit.id)).key).map_or(0.0, as_number);
+    let per_second: f64 = unit.weapon.iter().chain(&unit.extra_weapons).filter(|weapon| weapon.targets.is_torpedo()).map(damage_per_second).sum();
+    (unit.health.to_num::<f64>() / (1.0 - stopped) * per_second).sqrt()
+}
+
+/// The Fathom's cost from its strength target ([submarine_hunters]): its strength against
+/// submarines, at `strength_per_materiel_over_boat` times the Torpedo Boat's strength per
+/// materiel. Tempo moves neither strength, so the data's units are compared. Returns the data with
+/// it at that cost, and the cost.
+pub fn derive_fathom(base: &BlueprintDb) -> (BlueprintDb, f64) {
+    let table = submarine_hunters_table();
+    let key = |name: &str| base.id(table[name].as_str().unwrap_or_else(|| panic!("[submarine_hunters] {name}")));
+    let (fathom, boat) = (key("fathom"), key("boat"));
+    let share = as_number(&table["strength_per_materiel_over_boat"]);
+    let per_materiel = hunting_strength(base, base.get(boat)) / cost_at(base.get(boat), 2);
+    let cost = hunting_strength(base, base.get(fathom)) / (share * per_materiel);
+    (scaled_to(base, fathom, 2, cost), cost)
+}
+
 /// The `--balance-derive counters` report: the counters' costs from the duels they win.
 pub fn derive_counters_report() {
     let base = BlueprintDb::standard();
@@ -2257,6 +2292,9 @@ pub fn derive_counters_report() {
         let unit = derived.get(derived.id(key));
         println!("  {key}: cost {:.1}, from {:.1} (mass = {}, energy = {}, build_time = {}; the duel there {measure:.3})", cost_at(unit, 2), cost_at(base.get(base.id(key)), 2), unit.mass, unit.energy, unit.build_time);
     }
+    let (derived, cost) = derive_fathom(&base);
+    let unit = derived.get(derived.id("t2_fathom"));
+    println!("  t2_fathom: cost {cost:.1}, from {:.1} (mass = {}, energy = {}, build_time = {}; [submarine_hunters], from the boat as it is)", cost_at(base.get(base.id("t2_fathom")), 2), unit.mass, unit.energy, unit.build_time);
 }
 
 fn point_defense_target(key: &str) -> toml::Value {
@@ -2380,7 +2418,7 @@ impl Purpose {
             Targets::Ground => [true, false, false],
             Targets::Air => [false, true, false],
             Targets::Both => [true, true, false],
-            Targets::Naval => [false, false, true],
+            Targets::Naval | Targets::Submarines => [false, false, true],
         }
     }
 
@@ -2397,7 +2435,7 @@ impl Purpose {
     pub fn of_role(key: &str) -> Self {
         match key {
             "t2_mobile_flak" | "t1_mobile_aa" | "t1_interceptor" | "t3_air_superiority" => Self::Air,
-            "t1_attack_sub" | "t2_torpedo_boat" | "t2_torpedo_bomber" | "t1_torpedo_launcher" | "t2_torpedo_launcher" => Self::Naval,
+            "t1_attack_sub" | "t2_torpedo_boat" | "t2_fathom" | "t2_torpedo_bomber" | "t1_torpedo_launcher" | "t2_torpedo_launcher" => Self::Naval,
             _ => Self::Surface,
         }
     }

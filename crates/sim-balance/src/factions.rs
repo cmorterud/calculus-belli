@@ -63,9 +63,31 @@ pub fn faction_force(db: &BlueprintDb, name: &str, faction: FactionId) -> Vec<(B
         Some(force) => force.iter().map(|(key, count)| (db.id(key), count.as_integer().expect("a count") as u32)).collect(),
         None => crate::balance::domain_force(db, name),
     };
-    let mut squadron: Vec<(BlueprintId, u32)> = squadron.into_iter().map(|(unit, count)| (db.variant(unit, faction), count)).collect();
+    let mut squadron: Vec<(BlueprintId, u32)> = squadron.into_iter().map(|(unit, count)| (db.variant(stand_in(db, &own, unit, faction), faction), count)).collect();
     squadron.sort_by_key(|&(unit, _)| db.base(unit).0);
     squadron
+}
+
+/// The unit a faction fields in a force where it does without `unit` (`[factions.stand_ins]`),
+/// or the unit itself.
+fn stand_in(db: &BlueprintDb, own: &toml::Table, unit: BlueprintId, faction: FactionId) -> BlueprintId {
+    if db.get(unit).fielded_by(faction) {
+        return unit;
+    }
+    let key = &db.get(unit).key;
+    let faction_key = &db.faction(faction).key;
+    let instead = own.get("stand_ins").and_then(|ins| ins.get(faction_key)).and_then(|ins| ins.get(key)).and_then(toml::Value::as_str);
+    let instead = instead.unwrap_or_else(|| panic!("[factions.stand_ins] {faction_key}: nothing in {key}'s place"));
+    db.id(instead)
+}
+
+/// `first`, `squadrons_of_it` squadrons of it, against an equal cost of `second`, each a force by
+/// squadron of whichever factions' units: the first's mean score, both ways round, and how long.
+pub fn forces_fight(db: &Arc<BlueprintDb>, field: Field, first: &[(BlueprintId, u32)], squadrons_of_it: f64, second: &[(BlueprintId, u32)]) -> crate::balance::DuelResult {
+    let one = force_materiel(db, &squadrons(db, first, 0.0, field.tier, Tactics::AttackMove), field.tier);
+    let a = squadrons(db, first, one * squadrons_of_it, field.tier, Tactics::AttackMove);
+    let b = squadrons(db, second, force_materiel(db, &a, field.tier), field.tier, Tactics::AttackMove);
+    mirrored_on(db, field, &a, &b, 1.0)
 }
 
 /// The standard unit data with the factions at these tempos, in thousandths, in the order of

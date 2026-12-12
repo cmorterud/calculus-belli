@@ -1373,7 +1373,7 @@ vision = 640
 build_power = 90
 factory_kind = "naval"
 on_water = true
-builds = ["t1_engineer", "t2_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t2_torpedo_boat"]
+builds = ["t1_engineer", "t2_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t2_torpedo_boat", "t2_fathom"]
 upgrades_to = "naval_factory_t3"
 
 [[unit]]
@@ -1391,7 +1391,7 @@ vision = 1000
 build_power = 150
 factory_kind = "naval"
 on_water = true
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t3_battleship", "t3_battlecruiser", "t3_missile_sub", "t2_torpedo_boat"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t3_battleship", "t3_battlecruiser", "t3_missile_sub", "t2_torpedo_boat", "t2_fathom"]
 
 [[unit]]
 id = "naval_factory_t2_support"
@@ -1409,7 +1409,7 @@ build_power = 90
 factory_kind = "naval"
 support = true
 on_water = true
-builds = ["t1_engineer", "t2_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t2_torpedo_boat"]
+builds = ["t1_engineer", "t2_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t2_torpedo_boat", "t2_fathom"]
 upgrades_to = "naval_factory_t3_support"
 
 [[unit]]
@@ -1428,7 +1428,7 @@ build_power = 150
 factory_kind = "naval"
 support = true
 on_water = true
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t3_battleship", "t3_battlecruiser", "t3_missile_sub", "t2_torpedo_boat"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t3_battleship", "t3_battlecruiser", "t3_missile_sub", "t2_torpedo_boat", "t2_fathom"]
 
 # Two twin gauss cannons, a twin railgun at aircraft, torpedoes, and an anti-torpedo charge.
 # Each twin fires both muzzles at once (the inspiration's MuzzleSalvoDelay of 0). Cost, build time, health,
@@ -1862,6 +1862,8 @@ id = "t2_escort_corvette"
 name = "Escort Corvette"
 class = "defense"
 tier = 2
+# Not the Survey Directorate's (the design owner, 2026-12-12).
+factions = ["garrison", "breakers"]
 # Cost by the strength its dome and hull add to the T2 fleet's destroyers and cruisers
 # ([price_list.shield_groups], 2026-11-27): 733 to 913.
 # Its group cheaper at the navy base from the battle line (2026-11-27): 913 to 882.
@@ -2300,6 +2302,8 @@ id = "t2_torpedo_boat"
 name = "Torpedo Boat"
 class = "tank"
 tier = 2
+# Not the Survey Directorate's, which hunts submarines with the Fathom (the design owner, 2026-12-12).
+factions = ["garrison", "breakers"]
 # Cost by the duel it wins ([counters] counter_squadrons, balance::derive_torpedo_boat,
 # 2026-11-27): the most it can cost and still keep 0.70 against an equal cost of submarines, on
 # average over fleets of four to seven of it: 819 to 794.
@@ -2333,6 +2337,42 @@ weapon = { range = 814, reload_ticks = 8, projectile_speed = 30, damage = 126, t
 # Decoys 3x as often as the destroyer's, as its torpedoes do 3x its damage a second, at the
 # destroyer's reach (2026-11-26).
 torpedo_defense = { range = 600, reload_ticks = 33 }
+
+
+# The Survey Directorate's submarine hunter, in the Torpedo Boat's place (the design owner,
+# 2026-12-12): a submarine whose torpedoes hit submarines only, surfaced or not, and nothing on the
+# water. So a Torpedo Boat, which it cannot hit, always beats it, and it is the weaker hunter.
+# The design owner's targets, as the Directorate fields it (each a tenth from the boat's):
+#   speed 13.3, a tenth faster than the boat's 12.1;
+#   health 2,764, the boat's 3,040 a tenth more;
+#   torpedo reach 740, a tenth under the boat's 814;
+#   sonar 1,309, past its reach as the boat's 1,440 is past its 814 (the same share);
+#   no decoys;
+#   strength against submarines for its materiel 0.9 of the boat's ([submarine_hunters]).
+# Its health and speed here are before the Directorate's tempo ([factions], data/factions.toml),
+# which turns them into the targets: health x sqrt(1.1), speed / 1.1. Its time to kill is the
+# boat's, the sub hunter role's ([model] role_time_to_kill), so its damage splits its strength as
+# the boat's does, and the tempo makes its fights a tenth longer, as every Directorate unit's.
+# Cost from the strength target: its strength, sqrt(health x damage a second), over 0.9 of the
+# boat's strength per materiel (balance::derive_fathom).
+[[unit]]
+id = "t2_fathom"
+name = "Fathom"
+class = "tank"
+tier = 2
+factions = ["directorate"]
+mass = 620
+energy = 4974
+build_time = 2787
+health = "2635.38"
+speed = "14.63"
+turn_rate = 77
+turn_radius = 67
+radius = 20
+vision = 640
+sonar = 1309
+movement = "submarine"
+weapon = { range = 740, reload_ticks = 8, projectile_speed = 30, damage = "109.23", targets = "submarines" }
 
 # The design owner's targets ([point_defenses], 2026-12-03): it costs about 4 T2 point defenses,
 # destroys a commander in about 45 s, reaches nearly triple the T1 one, and a lone Medium Tank

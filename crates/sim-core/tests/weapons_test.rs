@@ -286,6 +286,38 @@ fn every_torpedo_hits_ships_and_submarines() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
+/// A submarine hunter's torpedoes (the Fathom's, 2026-12-12) hit a submarine at their full range,
+/// under the water or surfaced, and never a ship, even one that comes right up to it.
+#[test]
+fn submarine_hunters_hit_submarines_and_no_ships() {
+    let hunters = armed_with(Targets::Submarines, false);
+    assert!(hunters.iter().any(|(key, _)| key == "t2_fathom"), "the Fathom should be checked");
+    let mut failures = Vec::new();
+    for (key, def) in hunters {
+        let reach = weapons(&def).iter().filter(|weapon| weapon.targets == Targets::Submarines).map(|weapon| weapon.range.to_num::<i32>()).max().unwrap();
+        for (target_key, surfaced) in [("t1_attack_sub", false), ("t1_attack_sub", true)] {
+            let mut world = world(MAP);
+            let shooter = place(&mut world, &key, Team::Blue, OPEN_WATER);
+            let target = dummy(&mut world, target_key, (OPEN_WATER.0, OPEN_WATER.1 + reach));
+            if surfaced {
+                world.advance_tick(&[SimCommand::SetSurfaced { units: vec![target], surfaced: true }]);
+            }
+            world.advance_tick(&[SimCommand::Attack { units: vec![shooter], target }]);
+            if until_hurt(&mut world, target, 1_500).is_none() {
+                failures.push(format!("{key} did no damage to a {target_key} {reach} away (surfaced: {surfaced})"));
+            }
+        }
+        let mut world = world(MAP);
+        let shooter = place(&mut world, &key, Team::Blue, OPEN_WATER);
+        let target = dummy(&mut world, "t1_frigate", (OPEN_WATER.0, OPEN_WATER.1 + reach / 2));
+        world.advance_tick(&[SimCommand::Attack { units: vec![shooter], target }]);
+        if until_hurt(&mut world, target, 300).is_some() {
+            failures.push(format!("{key} hurt a frigate"));
+        }
+    }
+    assert!(failures.is_empty(), "{failures:#?}");
+}
+
 /// What a dummy target is, which decides which weapons count against it.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 enum Kind {
@@ -316,11 +348,11 @@ fn counts(weapon: &WeaponDef, kind: Kind, submerged: bool) -> bool {
     let fires = match kind {
         Kind::Land => hits(weapon, Targets::Ground),
         Kind::Ship => hits(weapon, Targets::Ground) || weapon.targets == Targets::Naval,
-        Kind::Sub => weapon.targets == Targets::Naval,
+        Kind::Sub => weapon.targets.is_torpedo(),
         Kind::Air => hits(weapon, Targets::Air),
     };
     let missile = weapon.kind == WeaponKind::TacticalMissile;
-    fires && weapon.kind != WeaponKind::Bomb && (!submerged || weapon.targets == Targets::Naval || missile)
+    fires && weapon.kind != WeaponKind::Bomb && (!submerged || weapon.targets.is_torpedo() || missile)
 }
 
 /// Damage a tick, every shot landing.

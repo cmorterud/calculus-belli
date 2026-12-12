@@ -538,7 +538,10 @@ impl SimWorld {
                 let anti_air = AntiAir { also_ground: targets == Targets::Both, flak: weapon.kind == WeaponKind::Flak, homing: weapon.homing };
                 self.ecs.insert_one(entity, anti_air).expect("entity was just spawned");
             }
-            Some(Targets::Naval) => self.ecs.insert_one(entity, super::components::Torpedo).expect("entity was just spawned"),
+            Some(targets @ (Targets::Naval | Targets::Submarines)) => {
+                let torpedo = super::components::Torpedo { submarines_only: targets == Targets::Submarines };
+                self.ecs.insert_one(entity, torpedo).expect("entity was just spawned");
+            }
             Some(Targets::Ground) | None => {}
         }
         if unit.weapon.is_some_and(|weapon| weapon.kind == WeaponKind::Bomb) {
@@ -559,7 +562,8 @@ impl SimWorld {
                     hits_ground: matches!(weapon.targets, Targets::Ground | Targets::Both),
                     flak: weapon.kind == WeaponKind::Flak,
                     homing: weapon.homing,
-                    torpedo: weapon.targets == Targets::Naval,
+                    torpedo: weapon.targets.is_torpedo(),
+                    submarines_only: weapon.targets == Targets::Submarines,
                     missile_height: (weapon.kind == WeaponKind::TacticalMissile).then_some(weapon.cruise_height),
                     target: None,
                     turret: weapon.turn_rate.map(|rate| Turret::mounted(facing, rate, weapon.mount, weapon.aft, weapon.laid_for_range())),
@@ -829,7 +833,9 @@ impl SimWorld {
                 let after_upgrade = unit
                     .upgrades_to
                     .is_some_and(|upgrade| factory.queue.contains(&upgrade) && self.blueprints.get(upgrade).builds.contains(blueprint));
-                if unit.builds.contains(blueprint) || is_upgrade || after_upgrade {
+                // Only what its owner's faction fields (`factions` in data/units.toml).
+                let fielded = self.blueprints.get(*blueprint).fielded_by(self.faction_of(self.owner_of(entity)));
+                if fielded && (unit.builds.contains(blueprint) || is_upgrade || after_upgrade) {
                     if is_upgrade {
                         // A factory only upgrades once, however many times it is asked.
                         if !factory.queue.contains(blueprint) {
@@ -1147,6 +1153,10 @@ impl SimWorld {
         let Ok(blueprint) = self.ecs.get::<&Blueprinted>(entity).map(|unit| unit.0) else {
             return false;
         };
+        // Nothing its owner's faction does without, as for a factory helping an ally's.
+        if !self.blueprints.get(item).fielded_by(self.faction_of(self.owner_of(entity))) {
+            return false;
+        }
         let unit = self.blueprints.get(blueprint);
         let (true, Some(kind)) = (unit.support, unit.factory_kind) else {
             return true;
@@ -3062,8 +3072,12 @@ impl SimWorld {
         if self.ecs.get::<&BombBay>(entity).is_ok() {
             hasher.write(&[27]);
         }
-        if self.ecs.get::<&super::components::Torpedo>(entity).is_ok() {
+        if let Ok(torpedo) = self.ecs.get::<&super::components::Torpedo>(entity) {
             hasher.write(&[30]);
+            // Only for a submarine hunter's, so that checksums from before them hold.
+            if torpedo.submarines_only {
+                hasher.write(&[1]);
+            }
         }
         if let Ok(extras) = self.ecs.get::<&super::components::ExtraWeapons>(entity) {
             hasher.write(&[29]);

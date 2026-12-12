@@ -227,9 +227,13 @@ struct Roster {
 }
 
 impl Roster {
-    fn new(world: &SimWorld, strategy: &Strategy) -> Self {
+    /// For a player of `faction`: where it does without a unit, what it fields in its place.
+    fn new(world: &SimWorld, strategy: &Strategy, faction: crate::sim::blueprints::FactionId) -> Self {
         let id = |key: &str| world.blueprints.id(key);
-        let mix = |keys: &[String]| keys.iter().map(|key| id(key)).collect::<Vec<BlueprintId>>();
+        let fielded = |id: BlueprintId| world.blueprints.get(id).fielded_by(faction);
+        // The first of these the faction fields.
+        let first = |keys: &[&str]| keys.iter().map(|key| id(key)).find(|&unit| fielded(unit)).unwrap_or_else(|| id(keys[0]));
+        let mix = |keys: &[String]| keys.iter().map(|key| id(key)).filter(|&unit| fielded(unit)).collect::<Vec<BlueprintId>>();
         Self {
             land_mix: [mix(&strategy.land_t1), mix(&strategy.land_t2), mix(&strategy.land_t3)],
             engineers: [id("t1_engineer"), id("t2_engineer"), id("t3_engineer")],
@@ -257,10 +261,12 @@ impl Roster {
             submarine: id("t1_attack_sub"),
             destroyer: id("t2_destroyer"),
             cruiser: id("t2_cruiser"),
-            escort_corvette: id("t2_escort_corvette"),
+            // The Survey Directorate has no Escort Corvette: a cruiser carries anti-air in its place.
+            escort_corvette: first(&["t2_escort_corvette", "t2_cruiser"]),
             battleship: id("t3_battleship"),
             battlecruiser: id("t3_battlecruiser"),
-            torpedo_boat: id("t2_torpedo_boat"),
+            // The Survey Directorate hunts submarines with the Fathom.
+            torpedo_boat: first(&["t2_torpedo_boat", "t2_fathom"]),
             energy_storage: id("energy_storage"),
             mobile_shield: id("t2_mobile_shield"),
             hovercraft: id("t2_assault_hovercraft"),
@@ -808,7 +814,7 @@ impl AiBrain {
             return Vec::new();
         }
         if self.roster.is_none() {
-            self.roster = Some(Roster::new(world, self.strategy));
+            self.roster = Some(Roster::new(world, self.strategy, world.faction_of(self.player)));
             self.naval_plan = Some(self.plan_naval(world));
             self.land_route = self.plan_land_route(world);
         }

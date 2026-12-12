@@ -87,6 +87,7 @@ t2_combat_engineer
 t3_heavy_walker
 t3_siege_walker
 t2_torpedo_boat
+t2_fathom
 t3_heavy_point_defense
 t3_heavy_shield
 wall

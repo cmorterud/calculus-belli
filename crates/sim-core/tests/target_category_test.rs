@@ -178,6 +178,7 @@ fn may_hit(weapon: &WeaponDef, kind: Kind) -> bool {
         Targets::Air => kind == Air,
         Targets::Both => ground || kind == Air,
         Targets::Naval => matches!(kind, Ship | SurfacedSub | Sub | Seabed),
+        Targets::Submarines => matches!(kind, Sub | SurfacedSub),
     }
 }
 
@@ -394,7 +395,7 @@ fn set_up(case: &Case, keep: impl Fn(Kind) -> bool) -> (SimWorld, SimId, Vec<(Ki
     }
     // A submarine with a deck gun surfaces to use it.
     if def.movement == MoveClass::Submarine
-        && case.weapon.targets != Targets::Naval
+        && !case.weapon.targets.is_torpedo()
         && case.weapon.kind != WeaponKind::TacticalMissile
     {
         surface.push(shooter);

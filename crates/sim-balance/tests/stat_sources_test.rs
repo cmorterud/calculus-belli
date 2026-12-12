@@ -350,7 +350,7 @@ fn every_shell_flies_by_its_familys_rule() {
             assert_eq!(weapon.projectile_speed.to_num::<f64>(), speed, "{}'s shell flies by its family's rule", unit.key);
             match weapon.targets {
                 Targets::Air => anti_air += 1,
-                Targets::Naval => {}
+                Targets::Naval | Targets::Submarines => {}
                 _ => ground += 1,
             }
         }

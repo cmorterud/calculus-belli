@@ -1931,11 +1931,11 @@ impl SimWorld {
     /// Those of `units` with a weapon that can hit `target`: anti-air for an aircraft, a
     /// torpedo for a submarine, and for anything else, a ground weapon, or a torpedo for a ship.
     fn armed_against(&self, units: &[SimId], target: SimId) -> Vec<SimId> {
-        let (target_flies, target_dives, target_sails) = self.find_unit(target).map_or((false, false, false), |(_, entity)| {
+        let (target_flies, target_dives, target_sails, target_is_submarine) = self.find_unit(target).map_or((false, false, false, false), |(_, entity)| {
             let flies = self.ecs.get::<&Flight>(entity).is_ok_and(|flight| flight.airborne());
             let class = self.ecs.get::<&UnitStats>(entity).map_or(MoveClass::Land, |stats| stats.move_class);
             let up = self.surfaced.binary_search(&target).is_ok();
-            (flies, class == MoveClass::Submarine && !up, class == MoveClass::Naval || (class == MoveClass::Submarine && up))
+            (flies, class == MoveClass::Submarine && !up, class == MoveClass::Naval || (class == MoveClass::Submarine && up), class == MoveClass::Submarine)
         });
         units
             .iter()
@@ -1944,9 +1944,13 @@ impl SimWorld {
             .filter(|id| {
                 self.find_unit(*id).is_some_and(|(_, entity)| {
                     let anti_air = self.ecs.get::<&AntiAir>(entity).ok().map(|anti_air| *anti_air);
-                    let torpedo = self.ecs.get::<&super::components::Torpedo>(entity).is_ok();
-                    let reaches = |air: bool, ground: bool, torpedo: bool| {
-                        if target_dives {
+                    let hunter = self.ecs.get::<&super::components::Torpedo>(entity).ok().map(|torpedo| *torpedo);
+                    let torpedo = hunter.is_some();
+                    let submarines_only = hunter.is_some_and(|torpedo| torpedo.submarines_only);
+                    let reaches = |air: bool, ground: bool, torpedo: bool, submarines_only: bool| {
+                        if submarines_only {
+                            target_is_submarine
+                        } else if target_dives {
                             torpedo
                         } else if target_flies {
                             air
@@ -1954,12 +1958,12 @@ impl SimWorld {
                             ground || (torpedo && target_sails)
                         }
                     };
-                    let main_can = reaches(anti_air.is_some() && !torpedo, anti_air.is_none_or(|anti_air| anti_air.also_ground) && !torpedo, torpedo);
+                    let main_can = reaches(anti_air.is_some() && !torpedo, anti_air.is_none_or(|anti_air| anti_air.also_ground) && !torpedo, torpedo, submarines_only);
                     // Or any of its extra weapons can.
                     let extra_can = self
                         .ecs
                         .get::<&super::components::ExtraWeapons>(entity)
-                        .is_ok_and(|extras| extras.0.iter().any(|weapon| reaches(weapon.hits_air, weapon.hits_ground, weapon.torpedo)));
+                        .is_ok_and(|extras| extras.0.iter().any(|weapon| reaches(weapon.hits_air, weapon.hits_ground, weapon.torpedo, weapon.submarines_only)));
                     let can_hit = main_can || extra_can;
                     can_hit && self.ecs.get::<&Combat>(entity).is_ok_and(|combat| combat.range > Fp::ZERO)
                 })
@@ -2492,6 +2496,7 @@ impl SimWorld {
                 is_sub: (stats.move_class == MoveClass::Submarine && surfaced.binary_search(&id).is_err())
                     || (stats.move_class == MoveClass::Seabed && position.0.z + stats.radius < terrain.water_level()),
                 is_naval: (stats.move_class == MoveClass::Naval && !stats.is_structure) || (stats.move_class == MoveClass::Submarine && surfaced.binary_search(&id).is_ok()),
+                is_submarine: stats.move_class == MoveClass::Submarine,
                 is_landed: flight.is_some_and(|flight| !flight.airborne()),
                 // A builder standing still at work has somewhere to be: a unit that bumps into it
                 // has not reached the crowd round its own goal. Counted as settled, a commander
@@ -3377,6 +3382,7 @@ impl SimWorld {
             let hidden = |id: SimId| concealed[stats.team.index()].binary_search(&id).is_ok();
             // Only anti-air weapons hit aircraft, and most of them hit nothing else.
             // A torpedo hits ships and submarines, and nothing else.
+            let submarines_only = torpedo.is_some_and(|torpedo| torpedo.submarines_only);
             let torpedo = torpedo.is_some();
             // Under the water, only torpedoes and missiles can be fired.
             let can_fire = !me.is_sub || torpedo || launcher.is_some();
@@ -3389,7 +3395,10 @@ impl SimWorld {
                 if tractor.is_some() {
                     return !entry.is_structure && !entry.is_air && !entry.is_sub && !entry.is_naval;
                 }
-                if entry.is_sub {
+                // A submarine hunter's torpedoes hit submarines, and nothing else.
+                if submarines_only {
+                    entry.is_submarine
+                } else if entry.is_sub {
                     torpedo
                 } else if entry.is_air {
                     hits_air
@@ -3945,7 +3954,9 @@ impl SimWorld {
                     };
                     let usable = |entry: &super::spatial::GridEntry| {
                         let within = reach + i64::from(entry.radius);
-                        let hit = if entry.is_sub {
+                        let hit = if weapon.submarines_only {
+                            entry.is_submarine
+                        } else if entry.is_sub {
                             weapon.torpedo
                         } else if entry.is_air {
                             weapon.hits_air
@@ -4006,7 +4017,9 @@ impl SimWorld {
                         let mut best: Option<(bool, i64, SimId)> = None;
                         let mut consider = |other: &super::spatial::GridEntry| {
                             let within = reach + i64::from(other.radius);
-                            let hit = if other.is_sub {
+                            let hit = if weapon.submarines_only {
+                                other.is_submarine
+                            } else if other.is_sub {
                                 weapon.torpedo
                             } else if other.is_air {
                                 weapon.hits_air

@@ -296,6 +296,15 @@ pub enum Targets {
     Both,
     /// Torpedoes: ships and submarines only.
     Naval,
+    /// Torpedoes that hit submarines only, surfaced or not: a submarine hunter's (2026-12-12).
+    Submarines,
+}
+
+impl Targets {
+    /// Torpedoes, which run under the water: `Naval` or `Submarines`.
+    pub const fn is_torpedo(self) -> bool {
+        matches!(self, Self::Naval | Self::Submarines)
+    }
 }
 
 /// How an aircraft flies (GAME_SPECIFICATION.md §10).
@@ -605,9 +614,19 @@ pub struct Blueprint {
     pub upkeep: Res,
     /// For a silo, the most missiles it keeps. It builds no more until it fires one. Zero for no limit.
     pub max_stock: u32,
+    /// The factions that field it, by key (`factions` in `data/units.toml`): empty for every
+    /// faction. A unit one faction has alone, or one a faction does without (2026-12-12).
+    pub roster: Vec<String>,
+    /// The same, a bit for each faction in the order of `data/factions.toml`.
+    pub fielded: u32,
 }
 
 impl Blueprint {
+    /// Whether this faction fields it: has it in its factories' and builders' lists.
+    pub const fn fielded_by(&self, faction: FactionId) -> bool {
+        faction.0 < 32 && self.fielded & (1 << faction.0) != 0
+    }
+
     /// Whether it does anything for intel: sensors, stealth, jamming, or cloaking.
     pub fn has_intel(&self) -> bool {
         self.radar > Fp::ZERO || self.deep_scan > Fp::ZERO || self.sonar > Fp::ZERO || self.stealth_field > Fp::ZERO || self.jammer.is_some() || self.cloak_upkeep.is_some()
@@ -717,7 +736,8 @@ struct RawWeapon {
     /// "shell", the default, "tactical_missile", or "strategic_missile".
     kind: Option<String>,
     cruise_height: Option<Number>,
-    /// "ground", the default, "air", or "both".
+    /// "ground", the default, "air", "both", "naval" (torpedoes), or "submarines" (torpedoes for
+    /// submarines only).
     targets: Option<String>,
     inner_radius: Option<Number>,
     inner_damage: Option<Number>,
@@ -943,6 +963,9 @@ struct RawUnit {
     /// Energy per second while running.
     upkeep: Option<Number>,
     max_stock: Option<u32>,
+    /// The factions that field it, by key: every faction without it.
+    #[serde(default)]
+    factions: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -1231,7 +1254,7 @@ impl BlueprintDb {
                 }
                 // A gun on an aircraft, with no rate of its own, swings right round within one
                 // reload, so that turning to a new target never costs it more than its first shot.
-                let aircraft_gun = unit.flight.is_some() && weapon.arc.is_none() && matches!(kind, WeaponKind::Shell | WeaponKind::Flak) && !weapon.homing && weapon.targets.as_deref() != Some("naval");
+                let aircraft_gun = unit.flight.is_some() && weapon.arc.is_none() && matches!(kind, WeaponKind::Shell | WeaponKind::Flak) && !weapon.homing && !matches!(weapon.targets.as_deref(), Some("naval" | "submarines"));
                 let turn_rate = weapon.turn_rate.or_else(|| aircraft_gun.then(|| AIRCRAFT_GUN_SWING_DEGREES * TICKS_PER_SECOND as u32 / weapon.reload_ticks.max(1)));
                 Ok(WeaponDef {
                     range: weapon.range.fp().map_err(context)?,
@@ -1247,6 +1270,7 @@ impl BlueprintDb {
                         Some("air") => Targets::Air,
                         Some("both") => Targets::Both,
                         Some("naval") => Targets::Naval,
+                        Some("submarines") => Targets::Submarines,
                         Some(other) => return Err(context(format!("unknown targets {other:?}"))),
                     },
                     inner_radius: whole(&weapon.inner_radius)?,
@@ -1474,6 +1498,8 @@ impl BlueprintDb {
                 cloak_upkeep,
                 upkeep: rate(&unit.upkeep)?,
                 max_stock: unit.max_stock.unwrap_or(0),
+                roster: unit.factions.clone(),
+                fielded: u32::MAX,
             });
         }
         let enhancements = parse_enhancements(&raw.enhancement, lookup)?;
@@ -1483,7 +1509,32 @@ impl BlueprintDb {
         let standard_len = blueprints.len();
         let garrison = Faction { id: FactionId::GARRISON, key: "garrison".into(), name: "Garrison Corps".into(), tempo_permille: 1000 };
         let variants = vec![(0..standard_len).map(|index| BlueprintId(index as u16)).collect()];
-        Ok(Self { blueprints, standard_len, enhancements, factions: vec![garrison], variants, content_hash: hasher.finish() })
+        let mut db = Self { blueprints, standard_len, enhancements, factions: vec![garrison], variants, content_hash: hasher.finish() };
+        // Factions are named in their own data, which comes later: until then, only the Garrison
+        // Corps is known, and a unit kept for others is not its.
+        db.resolve_rosters(false)?;
+        Ok(db)
+    }
+
+    /// Sets which factions field each unit from its `factions` list. `strict`: every faction it
+    /// names must be one of `self.factions`.
+    fn resolve_rosters(&mut self, strict: bool) -> Result<(), String> {
+        for unit in &mut self.blueprints[..self.standard_len] {
+            if unit.roster.is_empty() {
+                unit.fielded = u32::MAX;
+                continue;
+            }
+            let mut fielded = 0;
+            for key in &unit.roster {
+                match self.factions.iter().find(|faction| &faction.key == key) {
+                    Some(faction) => fielded |= 1 << faction.id.0,
+                    None if strict => return Err(format!("unit {}: no faction {key:?}", unit.key)),
+                    None => {}
+                }
+            }
+            unit.fielded = fielded;
+        }
+        Ok(())
     }
 
     /// This unit data with the factions of `text` (`data/factions.toml`): each later faction's
@@ -1507,6 +1558,10 @@ impl BlueprintDb {
             .enumerate()
             .map(|(index, faction)| Faction { id: FactionId(index as u8), key: faction.id.clone(), name: faction.name.clone(), tempo_permille: faction.tempo_permille })
             .collect();
+        if self.factions.len() > 32 {
+            return Err("at most 32 factions".into());
+        }
+        self.resolve_rosters(true)?;
         self.make_variants();
         let mut hasher = XxHash64::with_seed(self.content_hash);
         hasher.write(text.replace('\r', "").as_bytes());
@@ -1553,6 +1608,17 @@ impl BlueprintDb {
             Some(table) if usize::from(id.0) < self.standard_len => table[usize::from(id.0)],
             _ => id,
         }
+    }
+
+    /// What a unit of this faction builds: those of its list the faction fields, as the data
+    /// names them (each becomes the faction's own copy when it is made).
+    pub fn builds_for(&self, id: BlueprintId, faction: FactionId) -> impl Iterator<Item = BlueprintId> + '_ {
+        self.get(id).builds.iter().copied().filter(move |&made| self.get(made).fielded_by(faction))
+    }
+
+    /// Whether a unit of this faction can build `made`: it is in its list, and the faction fields it.
+    pub fn can_build(&self, builder: BlueprintId, made: BlueprintId, faction: FactionId) -> bool {
+        self.get(builder).builds.contains(&made) && self.get(made).fielded_by(faction)
     }
 
     /// The data's unit a faction's copy was made from, or the unit itself.
@@ -1673,7 +1739,7 @@ mod tests {
         let overhead = db.iter().filter_map(|unit| unit.flight.as_ref().map(|flight| (unit.key.as_str(), degrees_per_second(unit.speed, flight.elevation)))).fold(("", 0.0), |most, next| if next.1 > most.1 { next } else { most });
         for unit in db.iter() {
             for weapon in unit.weapon.iter().chain(&unit.extra_weapons) {
-                let gun = matches!(weapon.kind, WeaponKind::Shell | WeaponKind::Flak) && !weapon.homing && weapon.targets != Targets::Naval;
+                let gun = matches!(weapon.kind, WeaponKind::Shell | WeaponKind::Flak) && !weapon.homing && !weapon.targets.is_torpedo();
                 if unit.flight.is_some() && gun && weapon.arc.is_none() {
                     assert!(weapon.turn_rate.is_some(), "{}'s gun turns", unit.key);
                 }
