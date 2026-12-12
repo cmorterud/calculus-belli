@@ -72,6 +72,7 @@ t1_attack_sub
 t2_torpedo_bomber
 t1_sonar
 t2_sonar
+t3_sonar
 t1_torpedo_launcher
 t2_torpedo_launcher
 t2_assault_hovercraft
@@ -89,9 +90,6 @@ t2_torpedo_boat
 t3_heavy_point_defense
 t3_heavy_shield
 wall
-field_workshop
-field_workshop_t3
 t1_light_transport
 t2_transport
 t3_heavy_transport
-t3_sonar
