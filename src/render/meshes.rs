@@ -1508,6 +1508,25 @@ impl MeshBuilder {
         }
     }
 
+    /// A Garrison armor plate: a slab `half` either side of `x` (`across` is `[x, half]`) from `y[0]` to `y[1]` and `z[0]`
+    /// to `z[1]`, its rear corners cut off by `cut` and its front drawn in to a blunt wedge over
+    /// the last `nose` of its length, its sides sloping in to `top` of its size at the top: hard,
+    /// flat faces and sharp edges, where the Survey Directorate's bodies round over.
+    fn armor(&mut self, across: [f32; 2], y: [f32; 2], z: [f32; 2], cut: f32, nose: f32, top: f32) {
+        let [x, half] = across;
+        let outline = [
+            [x - half, y[0] + cut],
+            [x - half + cut, y[0]],
+            [x + half - cut, y[0]],
+            [x + half, y[0] + cut],
+            [x + half, y[1] - nose],
+            [x + half * 0.55, y[1]],
+            [x - half * 0.55, y[1]],
+            [x - half, y[1] - nose],
+        ];
+        self.prism(&outline, z, [1.0, top]);
+    }
+
     /// A box whose top edges are cut back by `cut`, so that it catches the light along them.
     fn bevel(&mut self, min: [f32; 3], max: [f32; 3], cut: f32) {
         let lower = max[2] - cut;
@@ -2754,15 +2773,14 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
                 mesh.paint(Material::Metal);
                 mesh.moving(motion::TREAD, [0.0; 3], |mesh| mesh.bevel([x - 0.088, -0.49, -0.50], [x + 0.088, 0.39, -0.27], 0.057));
                 mesh.paint(Material::Hull);
-                mesh.bevel([x - 0.095, -0.43, -0.29], [x + 0.095, 0.29, -0.17], 0.043);
+                mesh.armor([x, 0.095], [-0.43, 0.29], [-0.29, -0.17], 0.04, 0.1, 0.9);
                 mesh.paint(Material::Trim);
-                mesh.bevel([x - 0.085, 0.15, -0.18], [x + 0.085, 0.28, -0.15], 0.025);
+                mesh.armor([x, 0.085], [0.15, 0.27], [-0.18, -0.15], 0.0, 0.07, 0.92);
             }
+            // The body, a faceted wedge: flat sloped sides and a long glacis to a blunt nose.
             mesh.paint(Material::Hull);
-            mesh.cuboid(
-                [Vec3::new(-0.234, -0.47, -0.44), Vec3::new(0.234, -0.47, -0.44), Vec3::new(0.234, 0.36, -0.44), Vec3::new(-0.234, 0.36, -0.44)],
-                [Vec3::new(-0.234, -0.47, -0.1), Vec3::new(0.234, -0.47, -0.1), Vec3::new(0.234, 0.12, -0.1), Vec3::new(-0.234, 0.12, -0.1)],
-            );
+            mesh.armor([0.0, 0.234], [-0.47, 0.36], [-0.44, -0.27], 0.07, 0.2, 1.0);
+            mesh.armor([0.0, 0.234], [-0.47, 0.36], [-0.27, -0.1], 0.07, 0.2, 0.7);
             mesh.paint(Material::Metal);
             for y in [-0.42_f32, -0.35, -0.28] {
                 mesh.block([-0.11, y - 0.022, -0.1], [0.11, y + 0.022, -0.085]);
@@ -2771,10 +2789,9 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         // A team-colored turret with a sloped front, a mantlet, a long gun with a muzzle brake,
         // and a hatch.
         Shape::Tank => {
-            // A rounded cast turret in team colors: round from above, where the heavy tank's is
-            // a long wedge.
-            mesh.frustum([0.0, -0.06], [-0.1, 0.1], [0.22, 0.16], 12);
-            mesh.frustum([0.0, -0.06], [0.1, 0.13], [0.16, 0.1], 12);
+            // A plated, six-sided gun house in team colors, its faces sloped in and its front
+            // drawn to a blunt point: short from above, where the heavy tank's is a long wedge.
+            mesh.prism(&[[-0.2, -0.22], [0.2, -0.22], [0.23, 0.0], [0.12, 0.15], [-0.12, 0.15], [-0.23, 0.0]], [-0.1, 0.12], [1.0, 0.72]);
             mesh.paint(Material::Metal);
             mesh.block([-0.07, 0.13, -0.04], [0.07, 0.19, 0.07]);
             mesh.moving(motion::RECOIL, [0.0, 0.16, 0.015], |mesh| {
@@ -2783,7 +2800,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
             });
             mesh.flash([0.0, 0.47, 0.015], 0.06);
             mesh.paint(Material::Hull);
-            mesh.frustum([0.08, -0.15], [0.13, 0.18], [0.05, 0.045], 8);
+            mesh.frustum([0.07, -0.13], [0.11, 0.16], [0.05, 0.045], 6);
         }
         Shape::HeavyTankHull => {
             // A wide slab, wider than it is long: tracks out to the edges, under skirts.
@@ -2797,19 +2814,17 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
             // the heavy tank's mark from above.
             mesh.motion = 0;
             mesh.paint(Material::Hull);
-            for (low, high) in [(-0.49_f32, -0.29_f32), (0.29, 0.49)] {
-                mesh.bevel([low, -0.44, -0.38], [high, 0.28, -0.2], 0.02);
+            for x in [-0.39_f32, 0.39] {
+                mesh.armor([x, 0.1], [-0.44, 0.28], [-0.38, -0.2], 0.06, 0.16, 0.88);
             }
             mesh.paint(Material::Trim);
-            for (low, high) in [(-0.48_f32, -0.31_f32), (0.31, 0.48)] {
-                mesh.block([low, -0.42, -0.2], [high, 0.26, -0.17]);
+            for x in [-0.395_f32, 0.395] {
+                mesh.armor([x, 0.085], [-0.42, 0.26], [-0.2, -0.17], 0.04, 0.09, 1.0);
             }
-            // The body, with a long sloped front.
+            // The body, faceted: flat sloped sides and a long glacis to a blunt nose.
             mesh.paint(Material::Hull);
-            mesh.cuboid(
-                [Vec3::new(-0.31, -0.44, -0.46), Vec3::new(0.31, -0.44, -0.46), Vec3::new(0.31, 0.32, -0.46), Vec3::new(-0.31, 0.32, -0.46)],
-                [Vec3::new(-0.31, -0.44, -0.06), Vec3::new(0.31, -0.44, -0.06), Vec3::new(0.31, 0.06, -0.06), Vec3::new(-0.31, 0.06, -0.06)],
-            );
+            mesh.armor([0.0, 0.31], [-0.44, 0.32], [-0.46, -0.26], 0.08, 0.2, 1.0);
+            mesh.armor([0.0, 0.31], [-0.44, 0.32], [-0.26, -0.06], 0.08, 0.2, 0.68);
             // Engine grilles on the back deck.
             mesh.paint(Material::Panel);
             for y in [-0.39_f32, -0.31, -0.23] {
@@ -2880,10 +2895,11 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
                 }
             }
             mesh.paint(Material::Hull);
-            mesh.bevel([-0.15, -0.48, -0.44], [0.15, 0.48, -0.28], 0.02);
-            mesh.bevel([-0.14, -0.48, -0.28], [0.14, 0.22, -0.22], 0.02);
-            // The cab in front, with its windscreen, and a pedestal on the bed for what it carries.
-            mesh.bevel([-0.14, 0.24, -0.28], [0.14, 0.46, -0.06], 0.03);
+            mesh.armor([0.0, 0.15], [-0.48, 0.48], [-0.44, -0.28], 0.04, 0.1, 0.95);
+            mesh.armor([0.0, 0.14], [-0.48, 0.22], [-0.28, -0.22], 0.04, 0.0, 0.94);
+            // The cab in front, a faceted wedge with its windscreen, and a pedestal on the bed for
+            // what it carries.
+            mesh.armor([0.0, 0.14], [0.24, 0.46], [-0.28, -0.06], 0.03, 0.12, 0.74);
             mesh.paint(Material::Trim);
             mesh.block([-0.1, 0.27, -0.06], [0.1, 0.43, -0.045]);
             mesh.paint(Material::Glass);
@@ -2944,10 +2960,10 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
             for (low, high) in [(-0.227_f32, -0.12_f32), (0.12, 0.227)] {
                 mesh.block([low, -0.32, -0.3], [high, 0.14, -0.27]);
             }
-            mesh.bevel([-0.14, -0.44, -0.46], [0.14, 0.12, -0.22], 0.03);
+            mesh.armor([0.0, 0.14], [-0.44, 0.12], [-0.46, -0.22], 0.05, 0.12, 0.8);
             // A team-colored ammunition locker on the back deck.
             mesh.paint(Material::Trim);
-            mesh.bevel([-0.11, -0.42, -0.22], [0.11, -0.28, -0.17], 0.02);
+            mesh.armor([0.0, 0.11], [-0.42, -0.28], [-0.24, -0.17], 0.03, 0.0, 0.85);
             mesh.paint(Material::Metal);
             for x in [-0.1_f32, 0.1] {
                 mesh.beam([x, -0.4, -0.3], [x * 1.4, -0.465, -0.44], 0.03, 0.02);
@@ -7313,7 +7329,7 @@ pub(super) mod tests {
             assert!(triangles * FAR_SAVING <= (full.end - full.start) / 3, "{shape:?}'s far model saves too little");
         }
         assert!(with_one * 2 > Shape::COUNT, "only {with_one} shapes have far models");
-        for shape in [Shape::Tank, Shape::TankHull, Shape::Factory, Shape::Battleship, Shape::Gunship, Shape::Commander] {
+        for shape in [Shape::Cruiser, Shape::TankHull, Shape::Factory, Shape::Battleship, Shape::Gunship, Shape::Commander] {
             assert_ne!(set.far_ranges[shape as usize], set.ranges[shape as usize], "{shape:?} should have a far model");
         }
     }
