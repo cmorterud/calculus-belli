@@ -108,8 +108,10 @@ impl SimWorld {
         self.on_build_list(entity, blueprint) && !self.can_build(entity, blueprint) && self.blueprints.get(blueprint).tier <= self.build_tier_ahead(entity)
     }
 
+    /// On its list, and fielded by its owner's faction.
     fn on_build_list(&self, entity: hecs::Entity, blueprint: BlueprintId) -> bool {
-        self.ecs.get::<&super::components::Blueprinted>(entity).is_ok_and(|unit| self.blueprints.get(unit.0).builds.contains(&blueprint))
+        let faction = self.faction_of(self.owner_of(entity));
+        self.ecs.get::<&super::components::Blueprinted>(entity).is_ok_and(|unit| self.blueprints.can_build(unit.0, blueprint, faction))
     }
 
     /// Starts an enhancement, if the unit can take it. What is in its slot is removed first,

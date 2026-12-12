@@ -1187,7 +1187,7 @@ fn builder_options(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintDb)
         .builds
         .iter()
         .copied()
-        .filter(|option| builders.iter().all(|unit| db.get(BlueprintId(unit.blueprint)).builds.contains(option) && db.get(*option).tier <= unit_build_tier(snapshot, unit, db)))
+        .filter(|option| builders.iter().all(|unit| db.can_build(BlueprintId(unit.blueprint), *option, unit.faction) && db.get(*option).tier <= unit_build_tier(snapshot, unit, db)))
         .filter(|option| support_allowed(snapshot, team, *option, db))
         .collect()
 }
@@ -3160,7 +3160,8 @@ pub fn factory_menu(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintDb
             (true, Some(kind)) => headquarters_tier(snapshot, unit.team, kind, db),
             _ => u8::MAX,
         };
-        for &option in blueprint.builds.iter().chain(after_upgrade).filter(|option| db.get(**option).tier <= allowed) {
+        // Only what its owner's faction fields (`factions` in data/units.toml).
+        for &option in blueprint.builds.iter().chain(after_upgrade).filter(|option| db.get(**option).tier <= allowed && db.get(**option).fielded_by(unit.faction)) {
             match menu.options.iter_mut().find(|(existing, _)| *existing == option) {
                 Some((_, able)) if !able.contains(&id) => able.push(id),
                 Some(_) => {}
@@ -4162,7 +4163,7 @@ pub fn placement_ranges(unit: &crate::sim::blueprints::Blueprint) -> Vec<(RangeK
         let range = world(gun.range);
         match gun.targets {
             Targets::Air => ranges.push((RangeKind::AntiAir, range)),
-            Targets::Naval => ranges.push((RangeKind::Torpedoes, range)),
+            Targets::Naval | Targets::Submarines => ranges.push((RangeKind::Torpedoes, range)),
             Targets::Both => ranges.extend([(RangeKind::GroundFire, range), (RangeKind::AntiAir, range)]),
             Targets::Ground => ranges.push((RangeKind::GroundFire, range)),
         }
@@ -5893,7 +5894,7 @@ mod tests {
                     Targets::Ground => &[RangeKind::GroundFire],
                     Targets::Air => &[RangeKind::AntiAir],
                     Targets::Both => &[RangeKind::GroundFire, RangeKind::AntiAir],
-                    Targets::Naval => &[RangeKind::Torpedoes],
+                    Targets::Naval | Targets::Submarines => &[RangeKind::Torpedoes],
                 };
                 for &kind in kinds {
                     assert!(has(kind, gun.range), "{} (#{index}): no {} ring at {}", unit.key, kind.name(), gun.range);

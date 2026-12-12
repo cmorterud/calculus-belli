@@ -316,7 +316,7 @@ impl Icon {
             "t2_cruiser" => Self::Cruiser,
             "t2_torpedo_boat" => Self::TorpedoBoat,
             "t2_escort_corvette" => Self::EscortCorvette,
-            "t1_attack_sub" => Self::Submarine,
+            "t1_attack_sub" | "t2_fathom" => Self::Submarine,
             "t3_missile_sub" => Self::MissileSubmarine,
             "land_factory_t2_support" | "land_factory_t3_support" => Self::LandSupportFactory,
             "air_factory_t2_support" | "air_factory_t3_support" => Self::AirSupportFactory,
@@ -1391,7 +1391,7 @@ mod tests {
                     WeaponKind::Bomb => Mark::Bomb,
                     _ if weapon.artillery => Mark::Artillery,
                     _ if all_air => Mark::AntiAir,
-                    _ if weapon.targets == Targets::Naval => Mark::Torpedo,
+                    _ if weapon.targets.is_torpedo() => Mark::Torpedo,
                     _ => Mark::Gun,
                 }
             } else if unit.missile_defense.is_some() && unit.builds.iter().any(|&made| db.get(made).class == UnitClass::Ammo) {
@@ -1485,7 +1485,7 @@ mod tests {
         use crate::sim::components::MoveClass;
         let db = BlueprintDb::standard();
         for def in db.iter() {
-            let bombs = def.weapon.is_some_and(|weapon| weapon.kind == WeaponKind::Bomb || weapon.targets == Targets::Naval);
+            let bombs = def.weapon.is_some_and(|weapon| weapon.kind == WeaponKind::Bomb || weapon.targets.is_torpedo());
             let expected = if def.class == UnitClass::Ammo {
                 Frame::Munition
             } else if def.is_commander() || def.class == UnitClass::FieldRig {

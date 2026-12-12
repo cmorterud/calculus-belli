@@ -189,7 +189,7 @@ pub fn fighting_weapons(unit: &Blueprint) -> Vec<WeaponDef> {
 pub const fn job_of(weapon: &WeaponDef) -> Job {
     match weapon.targets {
         Targets::Air => Job::Air,
-        Targets::Naval => Job::Torpedo,
+        Targets::Naval | Targets::Submarines => Job::Torpedo,
         Targets::Ground | Targets::Both => Job::Surface,
     }
 }

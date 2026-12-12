@@ -36,7 +36,7 @@ fn ship_guns_and_torpedoes_fly_at_their_familys_speed() {
     let mut guns = 0;
     for unit in db.iter() {
         for weapon in weapons(unit) {
-            if weapon.targets == Targets::Naval {
+            if weapon.targets.is_torpedo() {
                 assert_eq!(speed(weapon), torpedo, "{}'s torpedo", unit.key);
             } else if domain_of(unit) == Domain::Navy && weapon.kind == WeaponKind::Shell && weapon.targets != Targets::Air && !weapon.lobbed {
                 assert_eq!(speed(weapon), gun, "{}'s gun", unit.key);

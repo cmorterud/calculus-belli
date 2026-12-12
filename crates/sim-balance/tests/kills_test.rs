@@ -52,7 +52,7 @@ fn secondary(unit: &Blueprint, job: &str) -> WeaponDef {
         let at = match weapon.targets {
             Targets::Ground | Targets::Both => "surface",
             Targets::Air => "air",
-            Targets::Naval => "naval",
+            Targets::Naval | Targets::Submarines => "naval",
         };
         at == job && !matches!(weapon.kind, WeaponKind::TacticalMissile | WeaponKind::StrategicMissile)
     };

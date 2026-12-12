@@ -423,6 +423,9 @@ pub enum Shape {
     SurveyEscortCorvette,
     /// The Directorate's torpedo boat: a sealed ceramic wedge with a black-glass canopy.
     SurveyTorpedoBoat,
+    /// The Directorate's Fathom, its submarine hunter: a long slim lens body, swept fins, and a
+    /// great black-glass sonar dome at its bow.
+    SurveyFathom,
     /// The Directorate's commander: one broad sealed egg across its shoulders, team-colored
     /// shoulder lenses, a black-glass array face and no head, its gun flowing out of the right.
     SurveyCommander,
@@ -525,7 +528,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 240] = [
+    pub const ALL: [Self; 241] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -719,6 +722,7 @@ impl Shape {
         Self::SurveyMissileSubmarine,
         Self::SurveyEscortCorvette,
         Self::SurveyTorpedoBoat,
+        Self::SurveyFathom,
         Self::SurveyCommander,
         Self::SurveyCommanderLegs,
         Self::SurveyFieldRig,
@@ -981,7 +985,7 @@ impl Shape {
         matches!(
             self,
             Self::Frigate | Self::Destroyer | Self::Cruiser | Self::Battleship | Self::Battlecruiser | Self::Submarine | Self::MissileSubmarine | Self::EscortCorvette | Self::TorpedoBoat
-                | Self::SurveyFrigate | Self::SurveyDestroyer | Self::SurveyCruiser | Self::SurveyBattleship | Self::SurveyBattlecruiser | Self::SurveySubmarine | Self::SurveyMissileSubmarine | Self::SurveyEscortCorvette | Self::SurveyTorpedoBoat
+                | Self::SurveyFrigate | Self::SurveyDestroyer | Self::SurveyCruiser | Self::SurveyBattleship | Self::SurveyBattlecruiser | Self::SurveySubmarine | Self::SurveyMissileSubmarine | Self::SurveyEscortCorvette | Self::SurveyTorpedoBoat | Self::SurveyFathom
         )
     }
 
@@ -6018,6 +6022,30 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
             mesh.paint(Material::Metal);
             for x in [-0.03_f32, 0.03] {
                 mesh.launcher_mouth([x, 0.44, -0.34], 0.016);
+            }
+        }
+        // The hunter: longer and slimmer than the attack submarine's leaf, its fins swept back,
+        // and its bow one great black-glass sonar dome, the instrument it hunts by.
+        Shape::SurveyFathom => {
+            mesh.paint(Material::Hull);
+            mesh.pod([0.0, -0.04], [-0.5, -0.26], [0.085, 0.44]);
+            for sign in [-1.0_f32, 1.0] {
+                let fin = [[0.05, -0.46], [0.2, -0.5], [0.2, -0.42], [0.06, -0.1]].map(|[x, y]| [x * sign, y]);
+                mesh.prism(&fin, [-0.41, -0.37], [1.0, 0.8]);
+            }
+            // Its one team band, round the body behind the dome.
+            mesh.paint(Material::Trim);
+            mesh.prism(&ellipse([0.0, -0.04], [0.087, 0.436], 20), [-0.37, -0.33], [1.0, 1.0]);
+            mesh.paint(Material::Glass);
+            mesh.lens([0.0, 0.33], -0.31, [0.07, 0.09], 0.05);
+            // A gold-foiled sensor strip down its back.
+            mesh.paint(Material::Panel);
+            mesh.prism(&rounded_outline(0.025, [-0.34, 0.16], 0.02), [-0.27, -0.262], [1.0, 1.0]);
+            mesh.paint(Material::Glow);
+            mesh.block([-0.04, -0.5, -0.41], [0.04, -0.48, -0.37]);
+            mesh.paint(Material::Metal);
+            for x in [-0.045_f32, 0.045] {
+                mesh.launcher_mouth([x, 0.26, -0.36], 0.014);
             }
         }
         Shape::SurveyMissileSubmarine => {

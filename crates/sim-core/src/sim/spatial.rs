@@ -53,6 +53,8 @@ pub struct GridEntry {
     pub is_sub: bool,
     /// A ship on the water, which torpedoes reach too.
     pub is_naval: bool,
+    /// A submarine, surfaced or not: what a submarine hunter's torpedoes reach.
+    pub is_submarine: bool,
     /// An aircraft standing on the ground, which units on the ground pass by rather than shove.
     pub is_landed: bool,
     /// Has no order this tick. Moving units settle when they bump into one near their goal.
@@ -76,6 +78,7 @@ pub struct GridUnit {
     pub is_air: bool,
     pub is_sub: bool,
     pub is_naval: bool,
+    pub is_submarine: bool,
     pub is_landed: bool,
     pub is_idle: bool,
     pub velocity: [i32; 2],
@@ -143,6 +146,7 @@ impl SpatialGrid {
                 is_air: unit.is_air,
                 is_sub: unit.is_sub,
                 is_naval: unit.is_naval,
+                is_submarine: unit.is_submarine,
                 is_landed: unit.is_landed,
                 is_idle: unit.is_idle,
                 velocity: unit.velocity,
@@ -282,6 +286,7 @@ mod tests {
             is_air: false,
             is_sub: false,
             is_naval: false,
+            is_submarine: false,
             is_landed: false,
             is_idle: false,
             velocity: [0, 0],

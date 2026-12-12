@@ -177,7 +177,9 @@ extractor_build_power_tier_multiple = 1.5
 land = { t1 = "t1_medium_tank", t2 = "t2_heavy_tank", t3 = "t3_heavy_walker" }
 navy = { t1 = "t1_frigate", t2 = "t2_destroyer", t3 = "t3_battleship" }
 air = { t1 = "t1_interceptor", t2 = "t2_gunship", t3 = "t3_air_superiority" }
-submarine = { t1 = "t1_attack_sub", t3 = "t3_missile_sub" }
+# No submarine was T2 before the Fathom (2026-12-12): it takes the radius of the sub hunter it
+# stands in for, the Torpedo Boat's.
+submarine = { t1 = "t1_attack_sub", t2 = "t2_torpedo_boat", t3 = "t3_missile_sub" }
 rig = { t1 = "command_rig", t3 = "field_rig" }
 
 [sensors]
@@ -307,6 +309,7 @@ t2_torpedo_launcher = [[0, 10]]
 t3_missile_sub = [[0, 100], [1, 100]]
 t2_combat_engineer = [[0, 5]]
 t2_torpedo_boat = [[0, 8]]
+t2_fathom = [[0, 8]]
 t3_heavy_point_defense = [[0, 7]]
 t2_transport = [[0, 5]]
 t3_heavy_transport = [[0, 5], [1, 1]]
@@ -919,6 +922,26 @@ artillery_counters_without_micro = ["artillery", "mobile_shield", "heavy", "bomb
 # a few percent, so its cost followed the noise.
 counter_squadrons = [4, 5, 6, 7]
 
+[submarine_hunters]
+# The Survey Directorate's submarine hunter, the Fathom, in the Torpedo Boat's place (the design
+# owner, 2026-12-12). It is a submarine, and its torpedoes hit submarines only, so it must be the
+# weaker hunter: a boat it cannot hit beats it at any cost. Each target is a tenth from the boat's,
+# as the Directorate fields it, after its tempo (data/factions.toml): a tenth faster, the boat a
+# tenth tougher and reaching a tenth further. Its sonar reaches past its torpedoes by the boat's
+# share, as both should see past what they hit (the design owner). Its time to kill is the sub
+# hunter role's, as the boat's ([model] role_time_to_kill), so the two split strength alike.
+# Strength per materiel against submarines, sqrt(health x damage a second) over cost, is 0.9 of
+# the boat's: the design owner's pick over the submerged premium's 0.61 ("65 percent seems
+# steep"), and what sets its cost (balance::derive_fathom).
+fathom = "t2_fathom"
+boat = "t2_torpedo_boat"
+speed_over_boat = 1.1
+boat_health_over_it = 1.1
+boat_reach_over_it = 1.1
+strength_per_materiel_over_boat = 0.9
+# The faction that fields it, whose tempo its health and speed in data/units.toml are before.
+faction = "directorate"
+
 [strategy]
 # AI strategy variants (T2 rush, T1 spam, air-heavy, naval-heavy) each win within their timing
 # windows and lose outside them, and none wins more than this share over all.
@@ -1130,7 +1153,21 @@ fights = [
 # The spreads tried for the cap, in thousandths either side of the Garrison Corps' 1.
 cap_spreads = [100, 150, 200, 250]
 
+[factions.stand_ins]
+# What a faction fields in a force in place of a unit it does without, as its AI does
+# (crates/sim-core/src/ai.rs, Roster::new): the Survey Directorate hunts submarines with the Fathom,
+# and has no Escort Corvette, so a cruiser carries the anti-air (the design owner, 2026-12-12).
+directorate = { t2_torpedo_boat = "t2_fathom", t2_escort_corvette = "t2_cruiser" }
+
 [factions.forces]
+# The fleets of [domains.forces] without the Escort Corvette, which the Survey Directorate does
+# without (2026-12-12): these fights check the tempos, so each side fields the same ships. With a
+# cruiser in its place, the Directorate's T2 fleet won by 0.5 to 0.54, as duels give no energy and
+# the corvette's dome is down: worth nothing for its cost. With the domes powered, the Garrison
+# Corps' came out even and the Breakers' 0.25 behind; with destroyers in its place, the
+# Directorate's won by 0.67. What a fleet does without is a matter of what it fields, not tempo.
+t2_fleet = { t2_destroyer = 2, t2_cruiser = 2 }
+t3_fleet = { t3_battleship = 1, t3_battlecruiser = 1, t2_cruiser = 12, t2_destroyer = 4 }
 # Forces the fights use that [domains.forces] does not have: each tier's line unit alone, and a
 # T1 land army as the AI's T1 land factories build it, line units with artillery and anti-air.
 t1_line = { t1_medium_tank = 1 }
@@ -1439,6 +1476,7 @@ t2_mobile_flak = "ground anti-air: the list's price times what the Mobile Anti-A
 t3_mobile_artillery = "the T3 line's micro cell: the most it can cost and still hold (the design owner's pick, 2026-12-03; the middle until then)"
 t2_torpedo_bomber = "the duel it wins ([counters]): the least that needs twice the T2 fleet's cost, and the massed T3 fleet's, to break it"
 t2_torpedo_boat = "the duel it wins ([counters]): the most that keeps 0.70 against an equal cost of submarines"
+t2_fathom = "the design owner's strength target ([submarine_hunters]): 0.9 of the Torpedo Boat's strength per materiel against submarines"
 t1_point_defense = "the design owner's cost ([point_defenses] cost_in_t1_tanks)"
 t2_point_defense = "the design owner's cost ([point_defenses] cost_in_t1_tanks)"
 t3_heavy_point_defense = "the design owner's cost ([point_defenses] heavy_over_t2_cost); the list prices its reach far higher"

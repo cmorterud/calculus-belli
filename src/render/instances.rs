@@ -1178,7 +1178,7 @@ impl GunLook {
             WeaponKind::Shell | WeaponKind::Bomb | WeaponKind::Flak => ProjectileKind::Shell,
         };
         let raised = matches!(weapon.kind, WeaponKind::Shell | WeaponKind::Flak)
-            && weapon.targets != Targets::Naval;
+            && !weapon.targets.is_torpedo();
         Some(Self {
             kind,
             splash: weapon.splash_radius.to_bits(),
@@ -1219,7 +1219,7 @@ impl ShotLook {
             WeaponKind::Bomb => Some(Self::Bomb),
             WeaponKind::Flak => Some(Self::Flak),
             WeaponKind::Shell => Some(match weapon.targets {
-                Targets::Naval => Self::Torpedo,
+                Targets::Naval | Targets::Submarines => Self::Torpedo,
                 Targets::Air if blast => Self::Flak,
                 Targets::Air => Self::Tracer,
                 _ if weapon.artillery => Self::Artillery,
@@ -1519,6 +1519,9 @@ pub fn unit_look(key: &str) -> UnitLook {
             length: 30.0,
             ..look(Shape::EscortCorvette, Some([0.55, 0.85, 1.00]), 0.5)
         },
+        // The Survey Directorate's alone: its own hunter's shape, between the attack and the missile
+        // submarine in length.
+        "t2_fathom" => UnitLook { length: 28.0, ..look(Shape::SurveyFathom, Some([0.10, 0.30, 0.35]), 0.3) },
         "t3_missile_sub" => UnitLook {
             // A little longer than the Attack Submarine's 24 (the design owner's, 2026-12-07).
             length: 32.0,
@@ -4420,7 +4423,7 @@ mod tests {
                 let weapons: Vec<_> = std::iter::once(unit.weapon.as_ref())
                     .chain(unit.extra_weapons.iter().map(Some))
                     .collect();
-                if weapons[index].is_some_and(|weapon| weapon.targets == Targets::Naval)
+                if weapons[index].is_some_and(|weapon| weapon.targets.is_torpedo())
                     && !unit.is_air()
                 {
                     continue;

@@ -30,7 +30,10 @@ fn the_garrison_corps_builds_the_data_as_it_is() {
     assert_eq!(db.iter().count(), plain.iter().count(), "the factions' copies are kept apart from the data's units");
     for (unit, original) in db.iter().zip(plain.iter()) {
         assert_eq!(db.variant(unit.id, FactionId::GARRISON), unit.id);
-        assert_eq!(unit, original, "{}", unit.key);
+        // Which factions field it is known only once the factions are.
+        let mut original = original.clone();
+        original.fielded = unit.fielded;
+        assert_eq!(unit, &original, "{}", unit.key);
     }
 }
 
@@ -91,9 +94,28 @@ fn the_factions_are_part_of_the_unit_datas_hash() {
     assert_ne!(plain.content_hash(), standard.content_hash());
     let other = BlueprintDb::parse(STANDARD_DATA)
         .unwrap()
-        .with_factions("version = 1\n[[faction]]\nid = \"garrison\"\nname = \"G\"\ntempo_permille = 1000\n[[faction]]\nid = \"breakers\"\nname = \"B\"\ntempo_permille = 950\n")
+        .with_factions("version = 1\n[[faction]]\nid = \"garrison\"\nname = \"G\"\ntempo_permille = 1000\n[[faction]]\nid = \"breakers\"\nname = \"B\"\ntempo_permille = 950\n[[faction]]\nid = \"directorate\"\nname = \"D\"\ntempo_permille = 1100\n")
         .unwrap();
     assert_ne!(other.content_hash(), standard.content_hash());
+}
+
+/// A unit kept for some factions (`factions` in data/units.toml) is on only their factories'
+/// lists (2026-12-12: the Fathom is the Survey Directorate's alone, and it has no Torpedo Boat or
+/// Escort Corvette). That a yard will not queue it is in build_time_test.rs, which has water.
+#[test]
+fn a_faction_builds_only_what_it_fields() {
+    let db = BlueprintDb::standard();
+    let directorate = db.find_faction("directorate").unwrap();
+    let yard = db.id("naval_factory_t2");
+    let (fathom, boat, corvette) = (db.id("t2_fathom"), db.id("t2_torpedo_boat"), db.id("t2_escort_corvette"));
+    for faction in db.factions() {
+        let list: Vec<_> = db.builds_for(yard, faction.id).collect();
+        let theirs = faction.id == directorate;
+        assert_eq!(list.contains(&fathom), theirs, "{}", faction.key);
+        assert_eq!(list.contains(&boat), !theirs, "{}", faction.key);
+        assert_eq!(list.contains(&corvette), !theirs, "{}", faction.key);
+    }
+    assert!(BlueprintDb::parse(STANDARD_DATA).unwrap().with_factions("version = 1\n[[faction]]\nid = \"garrison\"\nname = \"G\"\ntempo_permille = 1000\n").is_err(), "a unit naming a faction there is not is refused");
 }
 
 #[test]

@@ -74,6 +74,13 @@ fn make_one(world: &SimWorld, maker: SimId, item: sim_core::sim::blueprints::Blu
     }
 }
 
+/// Makes Blue a faction that fields `def`, for a unit one faction has alone (the Fathom).
+fn fielding(world: &mut SimWorld, def: &Blueprint) {
+    let faction = world.blueprints.factions().iter().map(|faction| faction.id).find(|&faction| def.fielded_by(faction)).expect("some faction fields it");
+    let player = world.first_player(Team::Blue);
+    world.set_faction(player, faction);
+}
+
 /// Progress a tick at this power, a share of the whole.
 fn rate(def: &Blueprint, power: Fp) -> f64 {
     power.to_num::<f64>() / (def.build_time.to_num::<f64>() * 10.0)
@@ -94,6 +101,7 @@ fn every_factory_builds_each_unit_at_its_rate() {
             }
             checked += 1;
             let mut world = world();
+            fielding(&mut world, &item_def);
             headquarters_for(&mut world, &factory_def.key, factory_def.on_water);
             let cell: (u32, u32) = if factory_def.on_water { (LAKE_X as u32 / 20 + 40, 200) } else { (100, 200) };
             let Some(factory) = world.spawn_finished_structure(world.blueprints.id(&factory_def.key), Team::Blue, cell.0, cell.1) else {
@@ -366,6 +374,7 @@ fn everything_costs_exactly_its_materiel_and_energy() {
                 continue;
             }
             let mut world = world();
+            fielding(&mut world, &item_def);
             headquarters_for(&mut world, &factory_def.key, factory_def.on_water);
             let cell: (u32, u32) = if factory_def.on_water { (LAKE_X as u32 / 20 + 40, 200) } else { (100, 200) };
             let factory = world.spawn_finished_structure(world.blueprints.id(&factory_def.key), Team::Blue, cell.0, cell.1).unwrap();
@@ -434,4 +443,26 @@ fn everything_costs_exactly_its_materiel_and_energy() {
     }
     assert!(checked >= 30, "only {checked} units and structures were checked");
     assert!(failures.is_empty(), "{} failures:\n{failures:#?}", failures.len());
+}
+
+/// A factory queues only what its owner's faction fields: a Survey Directorate yard refuses the
+/// Torpedo Boat and the Escort Corvette and takes the Fathom, and a Garrison yard the other way
+/// round (2026-12-12).
+#[test]
+fn a_yard_queues_only_what_its_faction_fields() {
+    let db = world().blueprints;
+    let directorate = db.find_faction("directorate").expect("the Survey Directorate");
+    let (fathom, boat, corvette) = (db.id("t2_fathom"), db.id("t2_torpedo_boat"), db.id("t2_escort_corvette"));
+    for (faction, refused, taken) in [(directorate, [boat, corvette], fathom), (sim_core::sim::blueprints::FactionId::GARRISON, [fathom, fathom], boat)] {
+        let mut world = world();
+        let player = world.first_player(Team::Blue);
+        world.set_faction(player, faction);
+        headquarters_for(&mut world, "naval_factory_t2", true);
+        let factory = world.spawn_finished_structure(db.id("naval_factory_t2"), Team::Blue, LAKE_X as u32 / 20 + 40, 200).expect("placed");
+        let queue = |world: &SimWorld| world.ecs.get::<&Factory>(world.unit_entity(factory).unwrap()).unwrap().queue.clone();
+        world.advance_tick(&refused.map(|blueprint| SimCommand::QueueUnit { factory, blueprint, count: 1 }));
+        assert!(queue(&world).is_empty(), "{faction:?} queued {:?}", queue(&world));
+        world.advance_tick(&[SimCommand::QueueUnit { factory, blueprint: taken, count: 1 }]);
+        assert_eq!(queue(&world).first(), Some(&taken), "{faction:?}");
+    }
 }

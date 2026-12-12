@@ -475,6 +475,8 @@ pub struct ExtraWeapon {
     pub homing: bool,
     /// A torpedo: ships and submarines only.
     pub torpedo: bool,
+    /// A torpedo for submarines only, surfaced or not.
+    pub submarines_only: bool,
     /// Cruise missiles, which pick their own targets, fly at this height, and need none built.
     pub missile_height: Option<Fp>,
     pub target: Option<SimId>,
@@ -590,7 +592,10 @@ pub struct Beam {
 
 /// A torpedo weapon: it hits ships and submarines, and nothing else.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct Torpedo;
+pub struct Torpedo {
+    /// A submarine hunter's: it hits submarines, surfaced or not, and no ships (2026-12-12).
+    pub submarines_only: bool,
+}
 
 /// A bomber's weapon: it drops its bomb as it flies over the target, and the bomb falls.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]

@@ -132,7 +132,7 @@ fn weapon_hits(weapon: &crate::sim::blueprints::WeaponDef, kind: TargetKind) -> 
     use crate::sim::blueprints::Targets;
     match kind {
         TargetKind::Air => matches!(weapon.targets, Targets::Air | Targets::Both),
-        TargetKind::Submerged => weapon.targets == Targets::Naval,
+        TargetKind::Submerged => weapon.targets.is_torpedo(),
         TargetKind::Surface => matches!(weapon.targets, Targets::Ground | Targets::Both | Targets::Naval),
         TargetKind::Ground => matches!(weapon.targets, Targets::Ground | Targets::Both),
     }

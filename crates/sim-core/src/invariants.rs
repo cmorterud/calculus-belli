@@ -555,13 +555,17 @@ fn shooter_weapons(world: &SimWorld, id: SimId, entity: hecs::Entity) -> Vec<(We
         let fires_itself = matches!(def.kind, WeaponKind::Shell) || def.automatic || def.homing;
         let ordered_missile = matches!(def.kind, WeaponKind::TacticalMissile | WeaponKind::StrategicMissile) && !def.automatic;
         if combat.enabled && combat.range > Fp::ZERO && fires_itself && !ordered_missile && !def.artillery && !combat.line_blocked && def.stun_ticks == 0 && def.crush_ticks == 0 {
-            let targets = if world.ecs.get::<&Torpedo>(entity).is_ok() { Targets::Naval } else { def.targets };
-            out.push(((id.0, 0), base(combat.range, targets, combat.projectile_speed, def.lobbed)));
+            let torpedo = world.ecs.get::<&Torpedo>(entity).ok().map(|torpedo| *torpedo);
+            let targets = if torpedo.is_some() { Targets::Naval } else { def.targets };
+            // A submarine hunter's torpedoes hit only submarines, which the check does not count.
+            if torpedo.is_none_or(|torpedo| !torpedo.submarines_only) {
+                out.push(((id.0, 0), base(combat.range, targets, combat.projectile_speed, def.lobbed)));
+            }
         }
     }
     if let Ok(extras) = world.ecs.get::<&ExtraWeapons>(entity) {
         for (index, weapon) in extras.0.iter().enumerate() {
-            if weapon.broadside || weapon.missile_height.is_some() || weapon.salvo.is_some() || weapon.stun_ticks > 0 || weapon.range == Fp::ZERO {
+            if weapon.submarines_only || weapon.broadside || weapon.missile_height.is_some() || weapon.salvo.is_some() || weapon.stun_ticks > 0 || weapon.range == Fp::ZERO {
                 continue;
             }
             let targets = match (weapon.torpedo, weapon.hits_ground, weapon.hits_air) {
