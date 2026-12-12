@@ -3480,16 +3480,17 @@ mod tests {
         }
     }
 
-    /// The Directorate's land units wear one band of the team's color on a white body, less
-    /// than the Garrison's (`every_units_team_color_shows_from_the_camera`), but still enough
-    /// that whose each one is reads from the camera.
+    /// The Directorate's units wear one band of the team's color on a white body, less than
+    /// the Garrison's (`every_units_team_color_shows_from_the_camera`), but still enough that
+    /// whose each one is reads from the camera: a sixteenth on land, a twentieth at sea and in
+    /// the air, where a band round a slim hull or across a wing shows less.
     #[test]
-    fn directorate_land_units_show_their_team_color() {
+    fn directorate_units_show_their_team_color() {
         use super::super::meshes::tests::view;
         let db = BlueprintDb::standard();
         let set = super::super::meshes::MeshSet::build();
-        let land = db.iter().filter(|unit| unit.class != crate::sim::blueprints::UnitClass::Ammo && !unit.is_structure() && !unit.is_air() && !matches!(unit.movement, MoveClass::Naval | MoveClass::Submarine));
-        for unit in land {
+        let mobile = db.iter().filter(|unit| unit.class != crate::sim::blueprints::UnitClass::Ammo && !unit.is_structure());
+        for unit in mobile {
             let shared = unit_look(&unit.key);
             let look = UnitLook {
                 shape: shared.shape.survey_shape(),
@@ -3500,7 +3501,8 @@ mod tests {
             let seen = view(&set, &look_parts(&look), PLAY_PITCH_DEGREES);
             let covered = seen.iter().filter(|material| material.is_some()).count().max(1) as f32;
             let trim = seen.iter().filter(|material| material.map(|material| material as usize) == Some(0)).count() as f32 / covered;
-            assert!(trim >= 0.06, "the Directorate's {} shows {:.0}% team color", unit.key, trim * 100.0);
+            let floor = if unit.is_air() || matches!(unit.movement, MoveClass::Naval | MoveClass::Submarine) { 0.05 } else { 0.06 };
+            assert!(trim >= floor, "the Directorate's {} shows {:.0}% team color", unit.key, trim * 100.0);
         }
     }
 
