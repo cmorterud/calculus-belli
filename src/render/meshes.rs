@@ -2298,7 +2298,7 @@ impl MeshBuilder {
         self.body(0.0, body, 8);
         self.wings(span[0], span[1], root_chord, tip_chord, thick, z);
         self.paint(Material::Trim);
-        let band = |chord: [f32; 2]| [chord[0] + 0.02, chord[0] + 0.045];
+        let band = |chord: [f32; 2]| [chord[0] + 0.02, chord[0] + 0.02 + SURVEY_BAND * 1.2];
         self.wings(span[0] + 0.02, span[1] - 0.01, band(root_chord), band(tip_chord), [thick[0] * 1.15, thick[1] * 1.15], z);
         self.paint(Material::Panel);
         self.body(0.0, visor, 6);
@@ -2346,15 +2346,16 @@ impl MeshBuilder {
         self.prism(&outline, [-0.2 + rise * 0.2, -0.2 + rise * 0.25], [1.004, 1.0]);
     }
 
-    /// A Survey Directorate rotor duct: a flat ceramic ring `radius` about `center` from `z[0]`
-    /// to `z[1]`, with a lip of light inside it, so that its rotorcraft read as ring craft.
+    /// A Survey Directorate rotor duct: a flat ring in the team's color `radius` about `center`
+    /// from `z[0]` to `z[1]`, with a lip of light inside it, so that its rotorcraft read as ring
+    /// craft, and whose they are.
     fn duct_ring(&mut self, center: [f32; 2], z: [f32; 2], radius: f32) {
         const SEGMENTS: usize = 12;
         let at = |index: usize, reach: f32, height: f32| {
             let angle = index as f32 / SEGMENTS as f32 * std::f32::consts::TAU;
             Vec3::new(center[0] + angle.cos() * reach, center[1] + angle.sin() * reach, height)
         };
-        for (material, inner, outer) in [(Material::Hull, 0.88, 1.0), (Material::Glow, 0.85, 0.88)] {
+        for (material, inner, outer) in [(Material::Trim, 0.88, 1.0), (Material::Glow, 0.85, 0.88)] {
             self.paint(material);
             for index in 0..SEGMENTS {
                 let next = (index + 1) % SEGMENTS;
@@ -6059,7 +6060,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
                 mesh.prism(&outline, [pair[0][0], pair[1][0]], [pair[0][1], pair[1][1]]);
             }
             mesh.paint(Material::Trim);
-            mesh.prism(&outline, [-0.26, -0.235], [0.985, 1.0]);
+            mesh.prism(&outline, [-0.27, -0.205], [0.985, 1.0]);
             mesh.paint(Material::Panel);
             mesh.prism(&ellipse([0.0, -0.13], [0.14, 0.16], 20), [-0.2, -0.19], [1.0, 1.0]);
             mesh.survey_teardrop(0.065, [-0.27, 0.2], 0.0);
@@ -6265,7 +6266,8 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
             }
         }
         Shape::SurveyTransportT2 => mesh.sealed(|mesh| build_shape(Shape::TransportT2, mesh)),
-        Shape::SurveyTransportT3 => mesh.sealed(|mesh| build_shape(Shape::TransportT3, mesh)),
+        // Its one band of the team's color along its back, as the Garrison's carries.
+        Shape::SurveyTransportT3 => build_shape(Shape::TransportT3, mesh),
         Shape::SurveyChinTurret => mesh.sealed(|mesh| build_shape(Shape::ChinTurret, mesh)),
         Shape::SurveyDorsalTurret => mesh.sealed(|mesh| build_shape(Shape::DorsalTurret, mesh)),
         // The Directorate's factories: whatever they make takes shape inside rings of light.
