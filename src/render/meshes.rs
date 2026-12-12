@@ -423,6 +423,15 @@ pub enum Shape {
     SurveyEscortCorvette,
     /// The Directorate's torpedo boat: a sealed ceramic wedge with a black-glass canopy.
     SurveyTorpedoBoat,
+    /// The Directorate's commander: one broad sealed egg across its shoulders, team-colored
+    /// shoulder lenses, a black-glass array face and no head, its gun flowing out of the right.
+    SurveyCommander,
+    /// The Directorate commander's three legs: ceramic pillars under a gunmetal hub.
+    SurveyCommanderLegs,
+    /// The Directorate's field rig: a tall slim egg under a ring collar and an array disc.
+    SurveyFieldRig,
+    /// The Directorate field rig's three thin legs.
+    SurveyFieldRigLegs,
     /// The Directorate's battleship turret: a ceramic drum with the team's band and shrouded guns.
     SurveyNavalTurret,
     /// The Directorate's deck gun: a ceramic drum with the team's band and an array face.
@@ -516,7 +525,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 236] = [
+    pub const ALL: [Self; 240] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -710,6 +719,10 @@ impl Shape {
         Self::SurveyMissileSubmarine,
         Self::SurveyEscortCorvette,
         Self::SurveyTorpedoBoat,
+        Self::SurveyCommander,
+        Self::SurveyCommanderLegs,
+        Self::SurveyFieldRig,
+        Self::SurveyFieldRigLegs,
         Self::SurveyNavalTurret,
         Self::SurveyDeckGun,
         Self::SurveyShipAntiAir,
@@ -979,14 +992,14 @@ impl Shape {
 
     /// Whether the shape is a pair of legs, which swing as the unit walks.
     pub const fn walks(self) -> bool {
-        matches!(self, Self::CommanderLegs | Self::BotLegs | Self::HeavyWalkerLegs | Self::FieldRigLegs | Self::SurveyBotLegs | Self::SurveyHeavyWalkerLegs)
+        matches!(self, Self::CommanderLegs | Self::BotLegs | Self::HeavyWalkerLegs | Self::FieldRigLegs | Self::SurveyBotLegs | Self::SurveyHeavyWalkerLegs | Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs)
     }
 
     /// How long a walker's legs are, from hip to sole, as a share of its size: its stride is
     /// as long as a planted foot sweeps under it (`stride_share`).
     pub const fn leg_length(self) -> f32 {
         match self {
-            Self::CommanderLegs | Self::FieldRigLegs => 0.38,
+            Self::CommanderLegs | Self::FieldRigLegs | Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs => 0.38,
             _ => 0.45,
         }
     }
@@ -1032,6 +1045,10 @@ impl Shape {
             Self::MissileSubmarine => Self::SurveyMissileSubmarine,
             Self::EscortCorvette => Self::SurveyEscortCorvette,
             Self::TorpedoBoat => Self::SurveyTorpedoBoat,
+            Self::Commander => Self::SurveyCommander,
+            Self::CommanderLegs => Self::SurveyCommanderLegs,
+            Self::FieldRig => Self::SurveyFieldRig,
+            Self::FieldRigLegs => Self::SurveyFieldRigLegs,
             Self::NavalTurret => Self::SurveyNavalTurret,
             Self::DeckGun => Self::SurveyDeckGun,
             Self::ShipAntiAir => Self::SurveyShipAntiAir,
@@ -2149,6 +2166,25 @@ impl MeshBuilder {
                 mesh.paint(Material::Metal);
                 mesh.frustum([knee[0], knee[1]], [-0.29, -0.23], [thick * 1.15, thick * 1.15], 10);
                 mesh.frustum([ankle[0], ankle[1]], [-0.5, -0.44], [foot, foot * 0.8], 12);
+            });
+        }
+    }
+
+    /// A Survey Directorate rig's three legs, hips at -0.12 so they are as long as the shared
+    /// rigs' (`Shape::leg_length`): two forward `hip` either side and one behind, ceramic
+    /// pillars `thick` through under a gunmetal hub, with flat round feet `foot` across.
+    fn survey_rig_legs(&mut self, hip: f32, thick: f32, foot: f32) {
+        self.paint(Material::Metal);
+        self.lens([0.0, -0.02], -0.17, [hip * 0.95, 0.11], 0.06);
+        for [x, y] in [[-hip, 0.06], [hip, 0.06], [0.0, -0.14]] {
+            let (top, knee, ankle) = ([x, y, -0.12], [x * 1.1, y + 0.04, -0.3], [x * 1.15, y, -0.45]);
+            self.moving(motion::SWING, top, |mesh| {
+                mesh.paint(Material::Hull);
+                mesh.beam(top, knee, thick, thick);
+                mesh.beam(knee, ankle, thick * 0.8, thick * 0.8);
+                mesh.paint(Material::Metal);
+                mesh.frustum([knee[0], knee[1]], [-0.33, -0.27], [thick * 1.15, thick * 1.15], 10);
+                mesh.frustum([ankle[0], ankle[1]], [-0.5, -0.45], [foot, foot * 0.8], 12);
             });
         }
     }
@@ -5983,6 +6019,78 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
             }
             mesh.ball([0.0, -0.133, 0.48], 0.02, 6, 3);
         }
+        // The Directorate's commander, still the one unit never to be missed: one broad sealed
+        // egg across both shoulders with no head, its shoulders lenses in the team's color, a
+        // black-glass array face over a glowing core, and its arms flowing out of the shoulders,
+        // the build emitter on the left where the shared commander's is (`COMMANDER_TOOL_TIP`).
+        Shape::SurveyCommander => {
+            mesh.paint(Material::Hull);
+            mesh.pod([0.0, 0.0], [-0.1, 0.36], [0.27, 0.19]);
+            mesh.paint(Material::Panel);
+            mesh.prism(&ellipse([0.0, 0.0], [0.27, 0.19], 20), [0.04, 0.065], [0.995, 0.995]);
+            mesh.paint(Material::Trim);
+            mesh.prism(&ellipse([0.0, 0.0], [0.27, 0.19], 20), [0.15, 0.2], [1.004, 1.004]);
+            mesh.paint(Material::Glass);
+            mesh.prism(&ellipse([0.0, 0.03], [0.17, 0.16], 16), [0.24, 0.31], [1.0, 0.85]);
+            mesh.paint(Material::Glow);
+            mesh.frustum([0.0, 0.17], [0.07, 0.13], [0.04, 0.035], 8);
+            // A low backpack, its drive glowing along its foot.
+            mesh.paint(Material::Hull);
+            mesh.body(0.0, &[[-0.29, 0.1, 0.1, 0.14], [-0.24, 0.14, 0.13, 0.14], [-0.15, 0.13, 0.12, 0.14]], 6);
+            mesh.paint(Material::Glow);
+            mesh.block([-0.1, -0.3, 0.02], [0.1, -0.285, 0.05]);
+            for x in [-0.37_f32, 0.37] {
+                mesh.paint(Material::Trim);
+                mesh.lens([x, 0.0], 0.2, [0.12, 0.15], 0.1);
+                mesh.paint(Material::Hull);
+                mesh.beam([x, 0.0, 0.16], [x, 0.04, 0.0], 0.055, 0.055);
+            }
+            // Its left arm, a smooth forearm out to the build emitter.
+            mesh.body(-0.37, &[[-0.04, 0.05, 0.05, -0.02], [0.08, 0.065, 0.06, -0.02], [0.24, 0.045, 0.045, -0.02]], 6);
+            mesh.paint(Material::Panel);
+            mesh.body(-0.37, &[[0.24, 0.05, 0.05, -0.02], [0.3, 0.04, 0.04, -0.02]], 6);
+            mesh.paint(Material::Glow);
+            mesh.moving(motion::PULSE, [-0.37, 0.32, -0.02], |mesh| mesh.body(-0.37, &[[0.3, 0.03, 0.03, -0.02], [0.34, 0.012, 0.012, -0.02]], 6));
+            // Its gun on the right, flowing out of the forearm.
+            mesh.paint(Material::Hull);
+            mesh.body(0.38, &[[-0.04, 0.05, 0.05, 0.03], [0.08, 0.07, 0.065, 0.03], [0.22, 0.05, 0.05, 0.03]], 6);
+            mesh.survey_gun([0.38, 0.2, 0.03], 0.5, 0.032, &[0.3, 0.38]);
+        }
+        Shape::SurveyCommanderLegs => mesh.survey_rig_legs(0.17, 0.07, 0.085),
+        // Slender where the commander is broad: a tall narrow egg, a ring collar in the team's
+        // color round its shoulders, a black-glass array disc on a thin mast over its back, a
+        // thin tool arm on its left (`FIELD_RIG_TOOL_TIP`), and a thin gun on its right.
+        Shape::SurveyFieldRig => {
+            mesh.paint(Material::Hull);
+            mesh.pod([0.0, 0.0], [-0.1, 0.36], [0.15, 0.14]);
+            mesh.paint(Material::Panel);
+            mesh.prism(&ellipse([0.0, 0.0], [0.15, 0.14], 16), [0.02, 0.04], [0.99, 0.99]);
+            mesh.paint(Material::Trim);
+            mesh.prism(&ellipse([0.0, 0.0], [0.24, 0.2], 20), [0.17, 0.23], [1.0, 0.92]);
+            mesh.paint(Material::Glass);
+            mesh.block([-0.08, 0.12, 0.24], [0.08, 0.145, 0.3]);
+            mesh.paint(Material::Glow);
+            mesh.frustum([0.0, 0.13], [0.06, 0.11], [0.03, 0.025], 8);
+            // Its array: a thin mast and a black-glass disc in a ceramic rim.
+            mesh.paint(Material::Metal);
+            mesh.frustum([0.0, -0.13], [0.28, 0.42], [0.016, 0.012], 6);
+            mesh.paint(Material::Hull);
+            mesh.lens([0.0, -0.13], 0.41, [0.1, 0.1], 0.03);
+            mesh.paint(Material::Glass);
+            mesh.lens([0.0, -0.13], 0.43, [0.075, 0.075], 0.02);
+            // A tool arm on the left, reaching forward.
+            mesh.paint(Material::Hull);
+            mesh.beam([-0.2, 0.0, 0.18], [-0.24, 0.14, 0.07], 0.03, 0.03);
+            mesh.body(-0.23, &[[0.12, 0.03, 0.03, 0.08], [0.32, 0.024, 0.024, 0.1]], 8);
+            mesh.paint(Material::Glow);
+            mesh.moving(motion::PULSE, [-0.22, 0.38, 0.05], |mesh| mesh.body(-0.22, &[[0.32, 0.03, 0.03, 0.05], [0.4, 0.01, 0.01, 0.05]], 8));
+            // The gun on the right.
+            mesh.paint(Material::Hull);
+            mesh.beam([0.2, 0.0, 0.18], [0.24, 0.06, 0.04], 0.035, 0.035);
+            mesh.body(0.24, &[[-0.02, 0.04, 0.04, 0.03], [0.18, 0.04, 0.04, 0.03]], 8);
+            mesh.survey_gun([0.24, 0.16, 0.03], 0.5, 0.024, &[0.3]);
+        }
+        Shape::SurveyFieldRigLegs => mesh.survey_rig_legs(0.11, 0.042, 0.055),
         Shape::SurveyTorpedoBoat => {
             mesh.survey_hull(&[[0.208, -0.5], [0.208, -0.167], [0.015, 0.5]], 0.05);
             mesh.paint(Material::Hull);

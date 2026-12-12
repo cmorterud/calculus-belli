@@ -1040,8 +1040,8 @@ fn eased(list: &[(SimId, f32, f32)], id: SimId, alpha: f64) -> f32 {
 fn tool_tips(shape: Shape, reach: f32) -> Vec<[f32; 3]> {
     use super::meshes::{engineer_tool_tips, COMMANDER_TOOL_TIP, FIELD_RIG_TOOL_TIP};
     match shape {
-        Shape::Commander => vec![COMMANDER_TOOL_TIP],
-        Shape::FieldRig => vec![FIELD_RIG_TOOL_TIP],
+        Shape::Commander | Shape::SurveyCommander => vec![COMMANDER_TOOL_TIP],
+        Shape::FieldRig | Shape::SurveyFieldRig => vec![FIELD_RIG_TOOL_TIP],
         Shape::Engineer => engineer_tool_tips(1, reach).collect(),
         Shape::EngineerT2 => engineer_tool_tips(2, reach).collect(),
         Shape::EngineerT3 => engineer_tool_tips(3, reach).collect(),
