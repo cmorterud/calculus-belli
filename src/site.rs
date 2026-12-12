@@ -191,7 +191,7 @@ pub fn into_folder(html: &str) -> String {
         .replace("\"?scenario=", "\"../?scenario=")
         .replace("'?scenario=' +", "'../?scenario=' +")
         .replace("href=\"thumbnail.png\"", "href=\"../thumbnail.png\"")
-        .replace("url(\"portraits.png\")", "url(\"../portraits.png\")")
+        .replace("url(\"portraits", "url(\"../portraits")
 }
 
 #[cfg(test)]
@@ -235,9 +235,9 @@ mod tests {
 
     #[test]
     fn pages_moved_into_a_folder_link_back_up() {
-        let page = "<a href=\"./\">x</a><a href=\"?scenario=a&amp;fog=on\">y</a><a href=\"?units#tank\">z</a> url(\"portraits.png\") \"?scenario=\" + id '?scenario=' + id";
+        let page = "<a href=\"./\">x</a><a href=\"?scenario=a&amp;fog=on\">y</a><a href=\"?units#tank\">z</a> url(\"portraits.png\") url(\"portraits-directorate.png\") \"?scenario=\" + id '?scenario=' + id";
         let moved = into_folder(page);
-        assert_eq!(moved, "<a href=\"../\">x</a><a href=\"../?scenario=a&amp;fog=on\">y</a><a href=\"../units/#tank\">z</a> url(\"../portraits.png\") \"../?scenario=\" + id '../?scenario=' + id");
+        assert_eq!(moved, "<a href=\"../\">x</a><a href=\"../?scenario=a&amp;fog=on\">y</a><a href=\"../units/#tank\">z</a> url(\"../portraits.png\") url(\"../portraits-directorate.png\") \"../?scenario=\" + id '../?scenario=' + id");
     }
 
     #[test]
@@ -245,7 +245,7 @@ mod tests {
         let db = crate::sim::blueprints::BlueprintDb::standard();
         for page in [crate::unit_database::page(&db), crate::scenario_page::page(&crate::sim::playtest_scenarios::all(), &db)] {
             let moved = into_folder(&page);
-            for stray in ["href=\"?", "\"?scenario=", "'?scenario=", "url(\"portraits.png", "href=\"./\""] {
+            for stray in ["href=\"?", "\"?scenario=", "'?scenario=", "url(\"portraits", "href=\"./\""] {
                 assert!(!moved.contains(stray), "a moved page still links {stray}");
             }
         }
