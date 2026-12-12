@@ -304,6 +304,12 @@ impl InstanceBatches {
         self.by_shape[shape as usize].push(instance);
     }
 
+    /// Every instance of every shape, to change, as a tool drawing something unusual does: the
+    /// portrait sheet's matte pass paints every hull white.
+    pub fn for_each_mut(&mut self, mut change: impl FnMut(&mut UnitInstanceRaw)) {
+        self.by_shape.iter_mut().flatten().for_each(&mut change);
+    }
+
     pub fn shape(&self, shape: Shape) -> &[UnitInstanceRaw] {
         &self.by_shape[shape as usize]
     }
@@ -1633,6 +1639,64 @@ pub fn unit_look(key: &str) -> UnitLook {
 const EXPERIMENTAL_RED: [f32; 3] = [0.95, 0.22, 0.12];
 
 /// Per-blueprint looks, indexed by raw blueprint id.
+/// A fingerprint of everything a faction's button portraits are drawn from: every unit's look
+/// and models, the faction's hull color, the default team colors, and the shaders. The portrait
+/// sheet generator (`examples/portrait_sheet.rs`) writes it beside each sheet, and a test fails
+/// when the models have moved on from it, so that the sheets never fall out of step with the
+/// models (Cody, 2026-12-12). Positions are rounded to a ten-thousandth before hashing, so
+/// that the last bit of a sine on another platform does not count as a change.
+pub fn portrait_fingerprint(blueprints: &BlueprintDb, faction: FactionId) -> u64 {
+    const PRIME: u64 = 0x0000_0100_0000_01b3;
+    let mut hash: u64 = 0xcbf2_9ce4_8422_2325;
+    let mut eat = |bytes: &[u8]| {
+        for byte in bytes {
+            hash = (hash ^ u64::from(*byte)).wrapping_mul(PRIME);
+        }
+    };
+    let set = super::meshes::MeshSet::build();
+    let survey = style(faction) == STYLE_SURVEY;
+    let own = |shape: Shape| if survey { shape.survey_shape() } else { shape };
+    let mut shapes = Vec::new();
+    for look in unit_looks(blueprints) {
+        let look = UnitLook {
+            shape: own(look.shape),
+            base: look.base.map(own),
+            turrets: look.turrets.map(|mounts| mounts.map(|mount| TurretMount { shape: own(mount.shape), ..mount })),
+            ..look
+        };
+        eat(format!("{look:?}").as_bytes());
+        shapes.extend(look.base.into_iter().chain([look.shape]).chain(look.turrets.into_iter().flatten().map(|mount| mount.shape)));
+    }
+    if survey {
+        shapes.push(Shape::Halo);
+    }
+    shapes.sort_unstable_by_key(|shape| *shape as usize);
+    shapes.dedup();
+    let round = |value: f32| ((value * 10_000.0).round() as i32).to_le_bytes();
+    for shape in shapes {
+        eat(&(shape as u32).to_le_bytes());
+        let range = &set.ranges[shape as usize];
+        for &index in &set.indices[range.start as usize..range.end as usize] {
+            let vertex = &set.vertices[index as usize];
+            for value in vertex.position.iter().chain(&vertex.normal).chain(&vertex.pivot) {
+                eat(&round(*value));
+            }
+            eat(&vertex.material.to_le_bytes());
+        }
+    }
+    eat(format!("{:?}", hull_color(faction)).as_bytes());
+    eat(format!("{:?}", crate::player_colors::Palette::default()).as_bytes());
+    eat(include_str!("shaders.wgsl").replace("\r\n", "\n").as_bytes());
+    hash
+}
+
+/// The fingerprint `portrait_fingerprint` gave when a faction's committed portrait sheet was
+/// drawn, as the generator wrote it beside the sheet.
+pub fn committed_portrait_fingerprint(faction: FactionId) -> Option<u64> {
+    let text = if style(faction) == STYLE_SURVEY { include_str!("../../assets/portraits-directorate.fingerprint") } else { include_str!("../../assets/portraits.fingerprint") };
+    u64::from_str_radix(text.trim(), 16).ok()
+}
+
 pub fn unit_looks(blueprints: &BlueprintDb) -> Vec<UnitLook> {
     blueprints
         .iter()
@@ -3477,6 +3541,22 @@ mod tests {
         for unit in db.iter().filter(|unit| unit.class != crate::sim::blueprints::UnitClass::Ammo) {
             let trim = seen_shares(&set, &unit.key)[0];
             assert!(trim >= 0.15, "{} shows {:.0}% team color", unit.key, trim * 100.0);
+        }
+    }
+
+    /// Each faction's button portraits were drawn from the models as they are now: after any
+    /// change to a model, a look, the hull colors or the shaders, run
+    /// `cargo run --release --example portrait_sheet` and again with `-- --faction directorate`.
+    #[test]
+    fn portrait_sheets_match_the_models() {
+        let db = BlueprintDb::standard();
+        for (faction, command) in [(FactionId::GARRISON, ""), (DIRECTORATE, " -- --faction directorate")] {
+            let now = portrait_fingerprint(&db, faction);
+            assert_eq!(
+                committed_portrait_fingerprint(faction),
+                Some(now),
+                "the {faction:?} portraits are out of date with the models: run `cargo run --release --example portrait_sheet{command}` and commit the sheet (fingerprint now {now:016x})"
+            );
         }
     }
 

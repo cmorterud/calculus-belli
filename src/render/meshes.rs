@@ -1980,12 +1980,14 @@ impl MeshBuilder {
         // and reached out in front while it works.
         for &x in &xs {
             let elbow = [x, elbow_y, elbow_z];
+            // The arms in the hull's shade, darkest of its colors, so that they stand out against
+            // the team-colored turntable and its tech level, the number of them, counts at a glance.
             self.moving(motion::ARM, [x, shoulder_y, shoulder_z], |mesh| {
-                mesh.paint(Material::Hull);
+                mesh.paint(Material::Panel);
                 mesh.beam([x, shoulder_y, shoulder_z], elbow, 0.05, 0.05);
             });
             self.moving(motion::FOREARM, elbow, |mesh| {
-                mesh.paint(Material::Hull);
+                mesh.paint(Material::Panel);
                 mesh.beam(elbow, [x, tip_y - 0.02, 0.3], 0.042, 0.04);
                 mesh.paint(Material::Metal);
                 mesh.frustum([x, tip_y], [0.3, 0.36], [0.045, 0.045], 6);

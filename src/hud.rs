@@ -714,7 +714,10 @@ mod tests {
             // Two built on the same piers, under different booms.
             let same_model = distance("naval_factory_t2_support", "naval_factory_t3_support");
             let different = distance("t1_medium_tank", "t3_heavy_walker");
-            assert!(same_model * 2.0 < different, "by {by:?}, two support docks ({same_model:.4}) are far more alike than a tank and a walker ({different:.4})");
+            // Under half as far apart until 2026-12-12, when the Garrison's hull went from pale
+            // grey-blue to dark gunmetal and every Garrison portrait lost a little contrast
+            // (the tank and walker from about 0.08 to 0.079 by picture).
+            assert!(same_model * 1.9 < different, "by {by:?}, two support docks ({same_model:.4}) are far more alike than a tank and a walker ({different:.4})");
             assert!(different < 1.0);
         }
     }

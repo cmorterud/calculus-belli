@@ -6,7 +6,9 @@
 //!
 //! `--faction` draws a faction's own look (`data/factions.toml`): `--faction directorate` writes
 //! the Survey Directorate's sheet, `assets/portraits-directorate.png`, with its index beside it,
-//! which its players' buttons show. Run it for both after changing a model.
+//! which its players' buttons show. Run it for both after changing a model, a look, the hull
+//! colors or the shaders: each sheet's `.fingerprint` records what it was drawn from, and the
+//! test `portrait_sheets_match_the_models` fails until both are drawn again.
 //!
 //! With `--out`, the sheet is written there, with its index beside it (`<sheet>.txt`), and the
 //! game's own portraits are left alone, which is how to compare looks, or see the other team's
@@ -95,15 +97,29 @@ fn matte(with: &[u8], without: &[u8]) -> [u8; 4] {
 }
 
 /// Cuts the unit out of a frame and shrinks it into a tile, centered, with a little room around.
-fn portrait(with: &[u8], without: &[u8], width: usize, height: usize, tile_side: usize) -> Vec<u8> {
-    let (cut, extent) = cut_out(with, without, width, height);
+fn portrait(with: &[u8], white: &[u8], without: &[u8], width: usize, height: usize, tile_side: usize) -> Vec<u8> {
+    let (cut, extent) = cut_out(with, white, without, width, height);
     extent.map_or_else(|| vec![0; tile_side * tile_side * 4], |extent| tile_from(&cut, width, extent, framed_side(extent), tile_side))
 }
 
 /// The unit cut out of a frame drawn with it and without it, and its extent in the frame,
-/// `[left, top, right, bottom]`, if any of it shows.
-fn cut_out(with: &[u8], without: &[u8], width: usize, height: usize) -> (Vec<[u8; 4]>, Option<[usize; 4]>) {
-    let mut cut: Vec<[u8; 4]> = with.as_chunks::<4>().0.iter().zip(without.as_chunks::<4>().0).map(|(a, b)| matte(a, b)).collect();
+/// `[left, top, right, bottom]`, if any of it shows. What is the unit is found in `white`, the
+/// same frame with every hull painted white, so that a hull close to the ground's color, as the
+/// Garrison's dark gunmetal is, is not lost into it; its colors come from `with`.
+fn cut_out(with: &[u8], white: &[u8], without: &[u8], width: usize, height: usize) -> (Vec<[u8; 4]>, Option<[usize; 4]>) {
+    let with = with.as_chunks::<4>().0;
+    let mut cut: Vec<[u8; 4]> = white
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .zip(without.as_chunks::<4>().0)
+        .zip(with)
+        .map(|((white, without), with)| {
+            let found = matte(white, without);
+            // A shadow keeps its own faint dark patch; the unit takes its own colors.
+            if found[3] == 0 || found[..3] == [0, 0, 0] { found } else { [with[0], with[1], with[2], found[3]] }
+        })
+        .collect();
     // Water ripples a little differently around a hull, which leaves specks: drop whatever has
     // too few neighbors to be part of the unit.
     for _ in 0..2 {
@@ -303,18 +319,22 @@ fn main() {
         // The water would be drawn over a hull's lower half, so ships float over the dry seabed.
         let on_water = unit.on_water || matches!(unit.movement, MoveClass::Naval | MoveClass::Submarine);
         renderer.set_water_level(if on_water { -1_000.0 } else { 0.0 });
-        let mut frame = |units: &[sim_engine::sim::world::UnitView]| {
+        let mut frame = |units: &[sim_engine::sim::world::UnitView], white: bool| {
             let mut instances = InstanceBatches::default();
             build_unit_instances(units, units, 1.0, camera.eye(), &[], &looks, &[], &sim_engine::player_colors::Palette::default(), &mut Motion::new(), &mut instances);
+            if white {
+                instances.for_each_mut(|instance| instance.hull = [255, 255, 255, instance.hull[3]]);
+            }
             renderer.capture_rgba(&FrameScene { camera: &camera, instances: &instances, selection_box: None, time: 0.0 }, None)
         };
-        let (width, height, with) = frame(std::slice::from_ref(&view));
-        let (_, _, without) = frame(&[]);
+        let (width, height, with) = frame(std::slice::from_ref(&view), false);
+        let (_, _, white) = frame(std::slice::from_ref(&view), true);
+        let (_, _, without) = frame(&[], false);
         if uniform {
-            let (cut, extent) = cut_out(&with, &without, width as usize, height as usize);
+            let (cut, extent) = cut_out(&with, &white, &without, width as usize, height as usize);
             cut_outs.push(CutOut { pixels: cut, extent, width: width as usize });
         } else {
-            tiles.push(portrait(&with, &without, width as usize, height as usize, tile_side));
+            tiles.push(portrait(&with, &white, &without, width as usize, height as usize, tile_side));
         }
         keys.push(unit.key.clone());
         kinds.push(if unit.is_structure() {
@@ -357,6 +377,13 @@ fn main() {
     encoder.write_header().expect("header writes").write_image_data(&sheet).expect("sheet writes");
     let index = format!("{tile_side} {COLUMNS}\n{}\n", keys.join("\n"));
     std::fs::write(sheet_path.with_extension("txt"), index).expect("index writes");
+    // The game's own sheet, whole and as the game shows it, gets the fingerprint of what it was
+    // drawn from beside it, which a test checks against the models.
+    let whole = option("--out").is_none() && option("--only").is_none() && !uniform && tile_side == TILE && team == Team::Blue;
+    if whole {
+        let fingerprint = sim_engine::render::instances::portrait_fingerprint(&blueprints, faction);
+        std::fs::write(sheet_path.with_extension("fingerprint"), format!("{fingerprint:016x}\n")).expect("fingerprint writes");
+    }
     println!("{} portraits", keys.len());
     let mut args = std::env::args().skip(1);
     if args.next().as_deref() == Some("--review") {
