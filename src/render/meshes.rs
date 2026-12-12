@@ -2143,11 +2143,11 @@ impl MeshBuilder {
         let inset = rounded_outline(half - 0.01, [y[0] + 0.01, y[1] - 0.01], corner);
         self.prism(&inset, [skirt, band], [1.0, 1.0]);
         self.paint(Material::Trim);
-        self.prism(&rounded_outline(half - 0.005, [y[0] + 0.005, y[1] - 0.005], corner), [band, band + 0.025], [1.0, 1.0]);
+        self.prism(&rounded_outline(half - 0.005, [y[0] + 0.005, y[1] - 0.005], corner), [band, band + SURVEY_BAND], [1.0, 1.0]);
         self.paint(Material::Hull);
-        let rise = z[1] - band - 0.025;
+        let rise = z[1] - band - SURVEY_BAND;
         for pair in [[0.0_f32, 1.0_f32], [0.6, 0.95], [1.0, 0.8]].windows(2) {
-            self.prism(&inset, [band + 0.025 + rise * pair[0][0], band + 0.025 + rise * pair[1][0]], [pair[0][1], pair[1][1]]);
+            self.prism(&inset, [band + SURVEY_BAND + rise * pair[0][0], band + SURVEY_BAND + rise * pair[1][0]], [pair[0][1], pair[1][1]]);
         }
     }
 
@@ -2172,11 +2172,11 @@ impl MeshBuilder {
         self.paint(Material::Hull);
         self.prism(outline, [skirt, band], [0.985, 0.985]);
         self.paint(Material::Trim);
-        self.prism(outline, [band, band + 0.025], [0.995, 0.995]);
+        self.prism(outline, [band, band + SURVEY_BAND], [0.995, 0.995]);
         self.paint(Material::Hull);
-        let rise = z[1] - band - 0.025;
+        let rise = z[1] - band - SURVEY_BAND;
         for pair in [[0.0_f32, 0.985_f32], [0.6, 0.94], [1.0, 0.78]].windows(2) {
-            self.prism(outline, [band + 0.025 + rise * pair[0][0], band + 0.025 + rise * pair[1][0]], [pair[0][1], pair[1][1]]);
+            self.prism(outline, [band + SURVEY_BAND + rise * pair[0][0], band + SURVEY_BAND + rise * pair[1][0]], [pair[0][1], pair[1][1]]);
         }
     }
 
@@ -2260,7 +2260,7 @@ impl MeshBuilder {
             self.prism(&both_sides(&fore), [-0.2, -0.16], [0.95, 0.9]);
         }
         self.paint(Material::Trim);
-        self.prism(&outline, [-0.26, -0.235], [0.985, 1.0]);
+        self.prism(&outline, [-0.27, -0.205], [0.985, 1.0]);
     }
 
     /// A Survey Directorate gun turret: a low team-colored lens, its barrels out of its face at
@@ -2668,6 +2668,10 @@ fn survey_side(half: f32, bow_start: f32) -> Vec<[f32; 2]> {
     }
     side
 }
+
+/// How tall the one band of the team's color round a Directorate hull is, as a share of its
+/// size: tall enough that whose it is reads from the camera on a white body.
+const SURVEY_BAND: f32 = 0.06;
 
 fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
     match shape {
@@ -5610,7 +5614,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
             mesh.paint(Material::Hull);
             mesh.pod([0.0, 0.0], [-0.04, 0.4], [0.22, 0.19]);
             mesh.paint(Material::Trim);
-            mesh.prism(&ellipse([0.0, 0.0], [0.22, 0.19], 20), [0.12, 0.145], [1.004, 1.004]);
+            mesh.prism(&ellipse([0.0, 0.0], [0.22, 0.19], 20), [0.12, 0.18], [1.004, 1.004]);
             mesh.paint(Material::Glass);
             mesh.block([-0.12, 0.16, 0.2], [0.08, 0.19, 0.3]);
             mesh.paint(Material::Hull);
@@ -5628,7 +5632,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
             mesh.paint(Material::Panel);
             mesh.prism(&ellipse([0.0, 0.0], [0.46, 0.21], 20), [0.07, 0.09], [1.004, 1.004]);
             mesh.paint(Material::Trim);
-            mesh.prism(&ellipse([0.0, 0.0], [0.46, 0.21], 20), [0.18, 0.2], [0.97, 0.965]);
+            mesh.prism(&ellipse([0.0, 0.0], [0.46, 0.21], 20), [0.18, 0.24], [0.97, 0.965]);
             mesh.paint(Material::Glass);
             mesh.block([-0.18, 0.18, 0.1], [0.18, 0.205, 0.22]);
             for x in [-0.38_f32, 0.38] {
@@ -5699,7 +5703,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
             mesh.paint(Material::Hull);
             mesh.lens([0.0, 0.0], -0.1, [0.26, 0.25], 0.2);
             mesh.paint(Material::Trim);
-            mesh.prism(&ellipse([0.0, 0.0], [0.26, 0.25], 20), [-0.05, -0.03], [0.99, 0.985]);
+            mesh.prism(&ellipse([0.0, 0.0], [0.26, 0.25], 20), [-0.05, 0.01], [0.99, 0.985]);
             mesh.paint(Material::Metal);
             for x in [-0.075_f32, -0.025, 0.025, 0.075] {
                 mesh.moving(motion::RECOIL, [x, 0.04, 0.1], |mesh| {
@@ -5798,17 +5802,22 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
             mesh.paint(Material::Hull);
             mesh.pod([0.0, 0.02], [-0.04, 0.26], [0.3, 0.18]);
             mesh.paint(Material::Trim);
-            mesh.prism(&ellipse([0.0, 0.02], [0.3, 0.18], 20), [0.06, 0.085], [1.004, 1.004]);
+            mesh.prism(&ellipse([0.0, 0.02], [0.3, 0.18], 20), [0.06, 0.12], [1.004, 1.004]);
             mesh.paint(Material::Glass);
             mesh.block([-0.12, 0.17, 0.08], [0.12, 0.2, 0.17]);
             mesh.paint(Material::Hull);
             for x in [-0.4_f32, 0.4] {
                 mesh.pod([x, 0.02], [0.0, 0.18], [0.07, 0.12]);
             }
-            // A smooth ceramic launcher pod over its back, the four tubes' mouths dark in its face.
+            // A smooth ceramic launcher pod over its back, a band of the team's color round it,
+            // the four tubes' mouths dark in its face.
             mesh.moving(motion::RECOIL, [0.0, -0.1, 0.3], |mesh| {
                 mesh.paint(Material::Hull);
-                mesh.body(0.0, &[[-0.33, 0.14, 0.05, 0.24], [-0.26, 0.26, 0.09, 0.28], [0.02, 0.29, 0.1, 0.36], [0.12, 0.27, 0.08, 0.4]], 12);
+                mesh.body(0.0, &[[-0.33, 0.14, 0.05, 0.24], [-0.26, 0.26, 0.09, 0.28], [-0.14, 0.273, 0.094, 0.314]], 8);
+                mesh.paint(Material::Trim);
+                mesh.body(0.0, &[[-0.14, 0.275, 0.096, 0.314], [-0.06, 0.283, 0.099, 0.337]], 8);
+                mesh.paint(Material::Hull);
+                mesh.body(0.0, &[[-0.06, 0.281, 0.097, 0.337], [0.02, 0.29, 0.1, 0.36], [0.12, 0.27, 0.08, 0.4]], 8);
                 mesh.paint(Material::Metal);
                 for x in [-0.21_f32, -0.07, 0.07, 0.21] {
                     mesh.body(x, &[[0.1, 0.05, 0.05, 0.42], [0.14, 0.05, 0.05, 0.432]], 8);
@@ -5822,7 +5831,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
             mesh.paint(Material::Hull);
             mesh.pod([0.0, -0.02], [-0.06, 0.34], [0.3, 0.25]);
             mesh.paint(Material::Trim);
-            mesh.prism(&ellipse([0.0, -0.02], [0.3, 0.25], 20), [0.1, 0.125], [1.004, 1.004]);
+            mesh.prism(&ellipse([0.0, -0.02], [0.3, 0.25], 20), [0.1, 0.16], [1.004, 1.004]);
             mesh.paint(Material::Panel);
             mesh.prism(&ellipse([0.0, -0.02], [0.3, 0.25], 20), [0.04, 0.055], [0.99, 0.99]);
             mesh.paint(Material::Glass);
@@ -5845,7 +5854,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
             mesh.paint(Material::Hull);
             mesh.prism(&rounded_outline(0.46, [0.4, 0.49], 0.04), [-0.5, -0.31], [1.0, 1.0]);
             mesh.paint(Material::Trim);
-            mesh.prism(&rounded_outline(0.462, [0.398, 0.492], 0.04), [-0.36, -0.34], [1.0, 1.0]);
+            mesh.prism(&rounded_outline(0.462, [0.398, 0.492], 0.04), [-0.36, -0.3], [1.0, 1.0]);
         }
         Shape::SurveyLandScout => {
             mesh.survey_skirted_slab(0.2, [-0.46, 0.46], 0.1, [-0.46, -0.24]);
@@ -5875,9 +5884,9 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
             mesh.paint(Material::Metal);
             mesh.prism(&outline, [-0.47, -0.36], [0.92, 1.0]);
             mesh.paint(Material::Hull);
-            mesh.prism(&outline, [-0.36, -0.25], [0.98, 0.98]);
+            mesh.prism(&outline, [-0.36, -0.31], [0.98, 0.98]);
             mesh.paint(Material::Trim);
-            mesh.prism(&outline, [-0.25, -0.22], [0.985, 0.985]);
+            mesh.prism(&outline, [-0.31, -0.22], [0.985, 0.985]);
             mesh.paint(Material::Hull);
             mesh.prism(&outline, [-0.22, -0.1], [0.98, 0.86]);
             mesh.paint(Material::Glass);
@@ -5997,7 +6006,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
                 mesh.prism(&wing, [-0.4, -0.36], [1.0, 0.85]);
             }
             mesh.paint(Material::Trim);
-            mesh.prism(&ellipse([0.0, -0.02], [0.112, 0.475], 20), [-0.37, -0.355], [1.0, 1.0]);
+            mesh.prism(&ellipse([0.0, -0.02], [0.112, 0.475], 20), [-0.37, -0.31], [1.0, 1.0]);
             // A black-glass sensor lens where a sail would be.
             mesh.paint(Material::Glass);
             mesh.lens([0.0, 0.12], -0.27, [0.04, 0.08], 0.03);
@@ -6017,7 +6026,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
                 mesh.prism(&wing, [-0.38, -0.34], [1.0, 0.85]);
             }
             mesh.paint(Material::Trim);
-            mesh.prism(&ellipse([0.0, -0.02], [0.132, 0.475], 20), [-0.35, -0.335], [1.0, 1.0]);
+            mesh.prism(&ellipse([0.0, -0.02], [0.132, 0.475], 20), [-0.35, -0.29], [1.0, 1.0]);
             mesh.paint(Material::Panel);
             mesh.prism(&rounded_outline(0.1, [-0.41, 0.08], 0.05), [-0.215, -0.205], [1.0, 1.0]);
             mesh.paint(Material::Glass);
