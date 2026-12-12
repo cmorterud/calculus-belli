@@ -8,7 +8,7 @@ use std::fmt::Write as _;
 
 use crate::icons::Ground;
 use crate::math::fp::Fp;
-use crate::sim::blueprints::{Blueprint, BlueprintDb, FactoryKind, Res, Targets, UnitClass, WeaponDef, WeaponKind, TICKS_PER_SECOND};
+use crate::sim::blueprints::{Blueprint, BlueprintDb, Faction, FactionId, FactoryKind, Res, Targets, UnitClass, WeaponDef, WeaponKind, TICKS_PER_SECOND};
 use crate::sim::components::MoveClass;
 
 /// The kinds of unit the page groups by, in order, with their headings and anchors.
@@ -82,10 +82,48 @@ pub(crate) fn seconds(ticks: u32) -> String {
     format!("{} s", number(f64::from(ticks) / PER_SECOND, 1))
 }
 
+/// The factions the page shows, those the match setup offers, each with its portrait sheet
+/// and that sheet's index (`examples/portrait_sheet.rs`). A unit a faction's sheet has no
+/// portrait for shows the Garrison Corps', as in the game.
+const SHEETS: [(&str, &str, &str); 2] = [("garrison", "portraits.png", PORTRAIT_INDEX), ("directorate", "portraits-directorate.png", DIRECTORATE_PORTRAIT_INDEX)];
+
+/// A unit's key on the page, as its anchor, `#<key>`, and in the comparison's address: the
+/// data's own key for the Garrison Corps, so links from before factions keep working, and the
+/// faction's key in front for another's, `directorate-t1_medium_tank`. Data keys have no
+/// hyphens, so the two never meet.
+fn page_key(key: &str, faction: &Faction) -> String {
+    if faction.id == FactionId::GARRISON {
+        key.to_string()
+    } else {
+        format!("{}-{key}", faction.key)
+    }
+}
+
+/// The faction's tempo as a plain number, 1.1 for 1,100 thousandths.
+fn tempo(faction: &Faction) -> f64 {
+    f64::from(faction.tempo_permille) / 1000.0
+}
+
+/// What a faction makes of a unit (`data/factions.toml`): the Garrison Corps' is the data's
+/// own; another's fighting units are scaled by its tempo, and the rest are the Garrison's.
+fn faction_note(unit: &Blueprint, faction: &Faction) -> String {
+    let name = escape(&faction.name);
+    if faction.id == FactionId::GARRISON {
+        return name;
+    }
+    if !unit.takes_tempo() {
+        return format!("{name}, the same as the Garrison Corps' (structures, commanders and builders are the same for every faction)");
+    }
+    let root = number(tempo(faction).sqrt(), 3);
+    let speed = if unit.flight.is_some() { "aircraft keep their speed".to_string() } else { format!("speed ÷ {}", number(tempo(faction), 2)) };
+    format!("{name} at tempo {}: health × {root}, damage a shot ÷ {root}, {speed}; the same strength and cost", number(tempo(faction), 2))
+}
+
 /// A unit's stats beyond its weapons, as labelled values, leaving out what it does not have.
-fn stats(unit: &Blueprint, db: &BlueprintDb) -> Vec<(&'static str, String)> {
+fn stats(unit: &Blueprint, db: &BlueprintDb, faction: &Faction) -> Vec<(&'static str, String)> {
     let mut rows: Vec<(&'static str, String)> = Vec::new();
     let mut add = |label: &'static str, value: String| rows.push((label, value));
+    add("Faction", faction_note(unit, faction));
     // Its tech level, cost and health head the card, so they are not repeated here.
     add("Build time", format!("{} build power × seconds", number(res(unit.build_time), 0)));
     let ground = Ground::of(unit);
@@ -169,8 +207,8 @@ fn stats(unit: &Blueprint, db: &BlueprintDb) -> Vec<(&'static str, String)> {
         add("Factory", if unit.support { format!("{kind} support factory") } else { format!("{kind} factory") });
     }
     if let Some(next) = unit.upgrades_to {
-        let next = db.get(next);
-        add("Upgrades to", format!("<a href=\"#{}\">{}</a>", escape(&next.key), escape(&next.name)));
+        let next = db.get(db.variant(next, faction.id));
+        add("Upgrades to", format!("<a href=\"#{}\">{}</a>", escape(&page_key(&next.key, faction)), escape(&next.name)));
     }
     if unit.requires_deposit {
         add("Built on", "a materiel deposit".to_string());
@@ -340,13 +378,15 @@ fn table(out: &mut String, class: &str, rows: &[(&'static str, String)]) {
 struct Portraits<'a> {
     columns: usize,
     keys: Vec<&'a str>,
+    /// The faction whose sheet it is, which names the CSS class that shows it, `s-<faction>`.
+    faction: &'a str,
 }
 
 impl<'a> Portraits<'a> {
-    fn parse(text: &'a str) -> Self {
+    fn of_faction(text: &'a str, faction: &'a str) -> Self {
         let mut lines = text.lines();
         let columns = lines.next().and_then(|header| header.split_whitespace().nth(1)).and_then(|value| value.parse().ok()).unwrap_or(12_usize).max(1);
-        Self { columns, keys: lines.filter(|line| !line.is_empty()).collect() }
+        Self { columns, keys: lines.filter(|line| !line.is_empty()).collect(), faction }
     }
 
     fn rows(&self) -> usize {
@@ -372,14 +412,33 @@ fn ground_class(ground: Ground) -> &'static str {
     }
 }
 
-/// A unit's portrait from the sheet, shown `px` across, or an empty frame if it has none yet.
-fn portrait(out: &mut String, unit: &Blueprint, portraits: &Portraits, px: usize) {
-    match portraits.index(&unit.key) {
-        Some(index) => {
+/// The portrait sheets, the Garrison Corps' first: a faction's own sheet, then the Garrison's.
+struct Sheets<'a> {
+    all: Vec<Portraits<'a>>,
+}
+
+impl<'a> Sheets<'a> {
+    fn new() -> Self {
+        Self { all: SHEETS.iter().map(|(faction, _, index)| Portraits::of_faction(index, faction)).collect() }
+    }
+
+    /// The sheet with `key`'s portrait for `faction`, and where on it: its own, else the Garrison's.
+    fn find(&self, key: &str, faction: &Faction) -> Option<(&Portraits<'a>, usize)> {
+        let own = self.all.iter().find(|sheet| sheet.faction == faction.key);
+        own.into_iter().chain(self.all.first()).find_map(|sheet| Some((sheet, sheet.index(key)?)))
+    }
+}
+
+/// A unit's portrait from its faction's sheet, shown `px` across, or an empty frame if it has
+/// none yet.
+fn portrait(out: &mut String, unit: &Blueprint, faction: &Faction, sheets: &Sheets, px: usize) {
+    match sheets.find(&unit.key, faction) {
+        Some((portraits, index)) => {
             let (column, row) = (index % portraits.columns, index / portraits.columns);
             let _ = write!(
                 out,
-                "<span class=\"portrait\" role=\"img\" aria-label=\"{}\" style=\"background-size:{}px {}px;background-position:-{}px -{}px\"></span>",
+                "<span class=\"portrait s-{}\" role=\"img\" aria-label=\"{}\" style=\"background-size:{}px {}px;background-position:-{}px -{}px\"></span>",
+                portraits.faction,
                 escape(&unit.name),
                 portraits.columns * px,
                 portraits.rows() * px,
@@ -463,21 +522,60 @@ fn weapons_of(unit: &Blueprint) -> Vec<&WeaponDef> {
     unit.weapon.iter().chain(&unit.extra_weapons).collect()
 }
 
-fn card(out: &mut String, unit: &Blueprint, db: &BlueprintDb, portraits: &Portraits, kind: Kind) {
-    let _ = write!(out, "<article class=\"unit\" id=\"{}\" data-kind=\"{}\" data-tier=\"{}\" data-name=\"{}\">", escape(&unit.key), kind_value(kind), unit.tier, escape(&unit.name.to_lowercase()));
+/// One line of the page: a unit as one faction builds it, under its key on the page.
+struct Entry<'a> {
+    unit: &'a Blueprint,
+    faction: &'a Faction,
+    key: String,
+    /// Every shown faction's key for the same unit, where a faction's tempo changes it, for the
+    /// link that compares them; empty where every faction's is the same.
+    across: Vec<String>,
+}
+
+impl Entry<'_> {
+    /// What the tray and the comparison call it: its name, with the faction's for another's.
+    fn label(&self) -> String {
+        if self.faction.id == FactionId::GARRISON {
+            self.unit.name.clone()
+        } else {
+            format!("{} ({})", self.unit.name, self.faction.name)
+        }
+    }
+}
+
+fn card(out: &mut String, entry: &Entry, db: &BlueprintDb, sheets: &Sheets, kind: Kind) {
+    let unit = entry.unit;
+    let _ = write!(
+        out,
+        "<article class=\"unit\" id=\"{}\" data-kind=\"{}\" data-tier=\"{}\" data-faction=\"{}\" data-name=\"{}\" data-label=\"{}\">",
+        escape(&entry.key),
+        kind_value(kind),
+        unit.tier,
+        escape(&entry.faction.key),
+        escape(&unit.name.to_lowercase()),
+        escape(&entry.label())
+    );
     out.push_str("<header>");
     let ground = Ground::of(unit);
     let _ = write!(out, "<span class=\"backdrop {}\" title=\"Can go: {}\">", ground_class(ground), ground.name());
-    portrait(out, unit, portraits, PORTRAIT_PX);
+    portrait(out, unit, entry.faction, sheets, PORTRAIT_PX);
     out.push_str("</span>");
-    let _ = write!(out, "<div><h4>{}</h4><p class=\"sub\">T{} {}</p>", escape(&unit.name), unit.tier, what_it_is(unit));
+    let _ = write!(
+        out,
+        "<div><h4>{}</h4><p class=\"sub\">T{} {} · <span class=\"fac f-{}\">{}</span></p>",
+        escape(&unit.name),
+        unit.tier,
+        what_it_is(unit),
+        escape(&entry.faction.key),
+        escape(&entry.faction.name)
+    );
     let tags: Vec<String> = roles(unit).iter().map(|role| format!("<span class=\"tag\">{}</span>", role_name(role))).collect();
     if !tags.is_empty() {
         let _ = write!(out, "<p class=\"tags\">{}</p>", tags.join(""));
     }
     out.push_str("</div>");
     // Picks the unit for the comparison; the script shows it, as without scripts there is none.
-    let _ = write!(out, "<button type=\"button\" class=\"pick\" aria-pressed=\"false\" aria-label=\"Compare {}\" hidden>Compare</button></header>", escape(&unit.name));
+    let _ = write!(out, "<button type=\"button\" class=\"pick\" aria-pressed=\"false\" aria-label=\"Compare {}\" hidden>Compare</button></header>", escape(&entry.label()));
     // At a glance: what it costs, how tough it is, and what it does a second.
     let weapons = weapons_of(unit);
     let dps: f64 = weapons.iter().map(|weapon| damage_per_second(weapon)).sum();
@@ -489,7 +587,11 @@ fn card(out: &mut String, unit: &Blueprint, db: &BlueprintDb, portraits: &Portra
         let _ = write!(out, "<div><dt>Damage/s</dt><dd>{}</dd></div>", number(dps, 0));
     }
     out.push_str("</dl>");
-    table(out, "stats", &stats(unit, db));
+    table(out, "stats", &stats(unit, db, entry.faction));
+    if entry.across.len() > 1 {
+        let _ =
+            write!(out, "<p class=\"across\"><a href=\"#compare={}\">Compare every faction's {}</a></p>", entry.across.iter().map(|key| escape(key)).collect::<Vec<_>>().join(","), escape(&unit.name));
+    }
     for (index, weapon) in weapons.iter().enumerate() {
         let title = if weapons.len() == 1 { "Weapon".to_string() } else { format!("Weapon {}", index + 1) };
         let _ = write!(out, "<h5>{title}</h5>");
@@ -497,7 +599,12 @@ fn card(out: &mut String, unit: &Blueprint, db: &BlueprintDb, portraits: &Portra
     }
     if !unit.builds.is_empty() {
         let _ = write!(out, "<details open><summary>Builds {} kinds</summary><p class=\"builds\">", unit.builds.len());
-        let links: Vec<String> = unit.builds.iter().map(|&made| db.get(made)).map(|made| format!("<a href=\"#{}\">{}</a>", escape(&made.key), escape(&made.name))).collect();
+        let links: Vec<String> = unit
+            .builds
+            .iter()
+            .map(|&made| db.get(db.variant(made, entry.faction.id)))
+            .map(|made| format!("<a href=\"#{}\">{}</a>", escape(&page_key(&made.key, entry.faction)), escape(&made.name)))
+            .collect();
         out.push_str(&links.join(""));
         out.push_str("</p></details>");
     }
@@ -516,7 +623,8 @@ const SHORT_HEADINGS: [&str; 7] = ["Mat.", "En.", "HP", "DPS", "Rng", "Spd", "Si
 
 /// One unit's line in the roster: its portrait, name and what it is, its tech level, and the
 /// numbers it can be sorted by, which the script reads from its `data-` values.
-fn roster_row(out: &mut String, unit: &Blueprint, portraits: &Portraits, kind: Kind, order: usize) {
+fn roster_row(out: &mut String, entry: &Entry, sheets: &Sheets, kind: Kind, order: usize) {
+    let unit = entry.unit;
     let weapons = weapons_of(unit);
     let dps: f64 = weapons.iter().map(|weapon| damage_per_second(weapon)).sum();
     let range = weapons.iter().map(|weapon| fp(weapon.range)).fold(0.0, f64::max);
@@ -525,25 +633,43 @@ fn roster_row(out: &mut String, unit: &Blueprint, portraits: &Portraits, kind: K
     let what = what_it_is(unit);
     let role_names: Vec<&str> = unit_roles.iter().map(|role| role_name(role)).collect();
     // What a search looks through: the name, the key, what it is and its roles.
-    let search = format!("{} {} {} t{} {} {}", unit.name, unit.key.replace('_', " "), what, unit.tier, kind_value(kind), role_names.join(" ")).to_lowercase();
+    let search = format!("{} {} {} t{} {} {} {}", unit.name, unit.key.replace('_', " "), what, unit.tier, kind_value(kind), role_names.join(" "), entry.faction.name).to_lowercase();
     let values = [res(unit.mass), res(unit.energy), fp(unit.health), dps, range, speed, fp(unit.vision)];
-    let _ = write!(out, "<li class=\"row\" data-key=\"{}\" data-kind=\"{}\" data-tier=\"{}\" data-roles=\"{}\" data-name=\"{}\" data-search=\"{}\" data-order=\"{order}\"", escape(&unit.key), kind_value(kind), unit.tier, unit_roles.join(" "), escape(&unit.name.to_lowercase()), escape(&search));
+    let _ = write!(
+        out,
+        "<li class=\"row\" data-key=\"{}\" data-faction=\"{}\" data-kind=\"{}\" data-tier=\"{}\" data-roles=\"{}\" data-name=\"{}\" data-search=\"{}\" data-order=\"{order}\"",
+        escape(&entry.key),
+        escape(&entry.faction.key),
+        kind_value(kind),
+        unit.tier,
+        unit_roles.join(" "),
+        escape(&unit.name.to_lowercase()),
+        escape(&search)
+    );
     for ((column, _), value) in COLUMNS.iter().zip(values) {
         let _ = write!(out, " data-{column}=\"{value}\"");
     }
     out.push('>');
     let ground = Ground::of(unit);
-    let _ = write!(out, "<a class=\"who\" href=\"#{}\"><span class=\"backdrop thumb {}\">", escape(&unit.key), ground_class(ground));
-    portrait(out, unit, portraits, THUMB_PX);
+    let _ = write!(out, "<a class=\"who\" href=\"#{}\"><span class=\"backdrop thumb {}\">", escape(&entry.key), ground_class(ground));
+    portrait(out, unit, entry.faction, sheets, THUMB_PX);
     let subtitle = if role_names.is_empty() { what } else { format!("{what} · {}", role_names.join(", ").to_lowercase()) };
-    let _ = write!(out, "</span><span class=\"name\"><b>{}</b><small>{}</small></span></a>", escape(&unit.name), escape(&subtitle));
+    // Which faction's, shown when the roster has more than one faction's.
+    let _ = write!(
+        out,
+        "</span><span class=\"name\"><b>{}</b><small><span class=\"fac f-{}\">{}</span>{}</small></span></a>",
+        escape(&unit.name),
+        escape(&entry.faction.key),
+        escape(&entry.faction.name),
+        escape(&subtitle)
+    );
     let _ = write!(out, "<span class=\"tier t{0}\">T{0}</span>", unit.tier);
     for ((column, _), value) in COLUMNS.iter().zip(values) {
         // Nothing to show is a dash, so a column of numbers reads down cleanly.
         let shown = if value > 0.0 { number(value, 0) } else { "<i>—</i>".to_string() };
         let _ = write!(out, "<span class=\"num c-{column}\">{shown}<span class=\"bar\"></span></span>");
     }
-    let _ = write!(out, "<button type=\"button\" class=\"row-pick\" aria-pressed=\"false\" title=\"Compare {0}\" aria-label=\"Compare {0}\" hidden></button></li>", escape(&unit.name));
+    let _ = write!(out, "<button type=\"button\" class=\"row-pick\" aria-pressed=\"false\" title=\"Compare {0}\" aria-label=\"Compare {0}\" hidden></button></li>", escape(&entry.label()));
 }
 
 /// The unit database's look, in the landing page's colors: olive graphite with brass.
@@ -575,6 +701,22 @@ kbd { font: 11px ui-monospace, monospace; color: var(--text-strong); background:
 .count { color: var(--muted); font-size: 13px; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .count b { color: var(--brass-strong); font-weight: 600; }
 .filters-toggle { display: none; margin-left: auto; font-size: 14px; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; cursor: pointer; }
+
+/* Factions: each one's mark, the switch between them, and the link comparing a unit's. */
+.fac { font-weight: 600; }
+.f-garrison { color: #c8b27c; } .f-directorate { color: #8cc4e4; }
+.row .fac { display: none; }
+body.both .row .fac { display: inline; }
+body.both .row .fac::after { content: " · "; color: var(--muted); font-weight: 400; }
+.factions { border: 0; margin: 0 0 18px; padding: 0 0 16px; border-bottom: 1px solid var(--line); }
+.factions legend { padding: 0; margin-bottom: 8px; color: var(--muted); font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; }
+.segments { display: grid; gap: 4px; }
+.segments button { text-align: left; font-size: 14px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 7px; padding: 7px 10px; cursor: pointer; }
+.segments button:hover { border-color: var(--rim); color: var(--text-strong); }
+.segments button[aria-pressed="true"] { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); font-weight: 600; }
+.faction-note { color: var(--muted); font-size: 12px; line-height: 1.5; margin: 8px 0 0; }
+.across { margin: 10px 0 0; font-size: 13px; }
+.across a { text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--brass) 45%, transparent); }
 
 /* The filter rail and the roster beside it. */
 .layout { --n: 7; display: grid; grid-template-columns: 236px minmax(0, 1fr); gap: 0 28px; padding: 0 24px; transition: margin-right 0.18s ease; }
@@ -626,6 +768,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--text-strong); background:
 .backdrop.g-deep { background: repeating-linear-gradient(#78aadc3c 0 1px, #0000 1px 28px), linear-gradient(#0e284e, #040c20); }
 .portrait { display: block; width: 72px; height: 72px; background-image: url("portraits.png"); background-repeat: no-repeat; }
 .thumb .portrait { width: 44px; height: 44px; }
+.portrait.s-directorate { background-image: url("portraits-directorate.png"); }
 .portrait.none { background-image: none; }
 .name { display: flex; flex-direction: column; min-width: 0; }
 .name b { color: var(--text-strong); font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -759,7 +902,7 @@ body.comparing .search, body.comparing .count { visibility: hidden; }
 /// unit's card in the panel beside it, at `#<key>`; picks units to compare, and shows those
 /// picked side by side, at `#compare=<key>,<key>`, read from their cards. Without scripts the
 /// roster lists every unit, and their cards show in a grid below.
-const SCRIPT: &str = r#"
+const SCRIPT: &str = r##"
 (() => {
   document.documentElement.classList.add("js");
   const $ = (id) => document.getElementById(id);
@@ -772,12 +915,20 @@ const SCRIPT: &str = r#"
   const drawer = $("drawer");
   const drawerBody = $("drawer-body");
   const search = $("search");
-  const nameOf = (card) => card.querySelector("h4").textContent;
+  const nameOf = (card) => card.dataset.label || card.querySelector("h4").textContent;
   const KINDS = { land: "Land", air: "Air", naval: "Naval", structure: "Structures" };
 
   // Filters: any of the chips picked in a group, and every group, and every word searched.
-  const state = { kind: new Set(), tier: new Set(), role: new Set(), words: [], sort: "order", dir: 1 };
+  const state = { kind: new Set(), tier: new Set(), role: new Set(), words: [], sort: "order", dir: 1, faction: "garrison" };
+  // The faction shown, one at a time or "all", kept in the address as ?units&faction=<key>.
+  const factionButtons = [...document.querySelectorAll("#factions button")];
+  const factionKeys = factionButtons.map((button) => button.dataset.faction);
+  if (factionKeys.length) state.faction = factionKeys[0];
+  const askedFaction = new URLSearchParams(location.search).get("faction");
+  if (factionKeys.includes(askedFaction)) state.faction = askedFaction;
+  const inFaction = (row) => state.faction === "all" || row.dataset.faction === state.faction;
   const matches = (row, skip) => {
+    if (!inFaction(row)) return false;
     if (skip !== "kind" && state.kind.size && !state.kind.has(row.dataset.kind)) return false;
     if (skip !== "tier" && state.tier.size && !state.tier.has(row.dataset.tier)) return false;
     if (skip !== "role" && state.role.size && !row.dataset.roles.split(" ").some((role) => state.role.has(role))) return false;
@@ -858,7 +1009,11 @@ const SCRIPT: &str = r#"
     const filtered = state.kind.size + state.tier.size + state.role.size + state.words.length > 0;
     $("clear").hidden = !filtered;
     $("none").hidden = visible.length > 0;
-    $("count").innerHTML = filtered ? `<b>${visible.length}</b> of ${rows.length} units` : `${rows.length} units`;
+    const shown = rows.filter(inFaction).length;
+    $("count").innerHTML = filtered ? `<b>${visible.length}</b> of ${shown} units` : `${shown} units`;
+    document.body.classList.toggle("both", state.faction === "all");
+    for (const button of factionButtons) button.setAttribute("aria-pressed", String(button.dataset.faction === state.faction));
+    for (const note of document.querySelectorAll(".faction-note")) note.hidden = note.dataset.for !== state.faction;
     updateWhere();
   };
   for (const fieldset of document.querySelectorAll(".filter")) {
@@ -868,6 +1023,22 @@ const SCRIPT: &str = r#"
       const set = state[fieldset.dataset.filter];
       if (set.has(chip.dataset.value)) set.delete(chip.dataset.value); else set.add(chip.dataset.value);
       apply();
+    });
+  }
+  const setFaction = (faction) => {
+    state.faction = faction;
+    const params = new URLSearchParams(location.search);
+    if (faction === factionKeys[0]) params.delete("faction"); else params.set("faction", faction);
+    // ?units has no value, and reads better without "=".
+    const query = params.toString().replace(/^units=(&|$)/, "units$1");
+    history.replaceState(null, "", location.pathname + (query ? `?${query}` : "") + location.hash);
+    apply();
+  };
+  if (factionButtons.length) {
+    $("factions").hidden = false;
+    $("factions").addEventListener("click", (event) => {
+      const button = event.target.closest("button");
+      if (button) setFaction(button.dataset.faction);
     });
   }
   search.addEventListener("input", () => {
@@ -1082,7 +1253,7 @@ const SCRIPT: &str = r#"
       const line = document.createElement("div");
       const name = document.createElement("a");
       name.href = `#${card.id}`;
-      name.textContent = nameOf(card);
+      name.textContent = card.querySelector("h4").textContent;
       const remove = document.createElement("button");
       remove.type = "button";
       remove.className = "remove";
@@ -1189,7 +1360,10 @@ const SCRIPT: &str = r#"
     showPicked();
     if (leaving) window.scrollTo(0, listScroll);
     if (byKey.has(hash)) {
-      // A link to a unit the filters hide clears them, so its line can be shown.
+      // A link to another faction's unit shows that faction, and one to a unit the filters hide
+      // clears them, so its line can be shown.
+      const row = rowOf.get(hash);
+      if (row && !inFaction(row)) setFaction(row.dataset.faction);
       if (!visible.some((row) => row.dataset.key === hash)) clearAll();
       openUnit(hash, true);
     } else {
@@ -1214,10 +1388,11 @@ const SCRIPT: &str = r#"
   apply();
   route();
 })();
-"#;
+"##;
 
-/// The portrait sheet's index, built in beside the sheet it describes.
+/// The portrait sheets' indexes, built in beside the sheets they describe.
 const PORTRAIT_INDEX: &str = include_str!("../assets/portraits.txt");
+const DIRECTORATE_PORTRAIT_INDEX: &str = include_str!("../assets/portraits-directorate.txt");
 
 /// A group of filter chips, each with how many units it has.
 fn chips(out: &mut String, filter: &str, label: &str, options: &[(String, String, usize)]) {
@@ -1230,11 +1405,23 @@ fn chips(out: &mut String, filter: &str, label: &str, options: &[(String, String
 
 /// The whole page, from the blueprints the game plays with.
 pub fn page(db: &BlueprintDb) -> String {
-    let portraits = Portraits::parse(PORTRAIT_INDEX);
+    let sheets = Sheets::new();
     let mut units: Vec<&Blueprint> = db.iter().filter(|unit| unit.class != UnitClass::Ammo).collect();
     // By kind, then tech level, then cheapest first, so that each level reads from its basics up.
     let rank = |kind: Kind| KINDS.iter().position(|(other, _, _)| *other == kind).unwrap_or(0);
     units.sort_by(|a, b| rank(kind_of(a)).cmp(&rank(kind_of(b))).then(a.tier.cmp(&b.tier)).then_with(|| a.mass.cmp(&b.mass)).then_with(|| a.name.cmp(&b.name)));
+    // The factions the page shows, in the data's order, the Garrison Corps first.
+    let factions: Vec<&Faction> = db.factions().iter().filter(|faction| SHEETS.iter().any(|(key, _, _)| *key == faction.key)).collect();
+    // Each unit as every faction builds it, side by side, so that in the roster showing both
+    // a unit's two lines sit together.
+    let entries: Vec<Entry> = units
+        .iter()
+        .flat_map(|unit| {
+            let across: Vec<String> = if unit.takes_tempo() && factions.len() > 1 { factions.iter().map(|faction| page_key(&unit.key, faction)).collect() } else { Vec::new() };
+            factions.iter().map(move |faction| Entry { unit: db.get(db.variant(unit.id, faction.id)), faction, key: page_key(&unit.key, faction), across: across.clone() })
+        })
+        .collect();
+    let names: Vec<String> = factions.iter().map(|faction| faction.name.clone()).collect();
     let tiers: Vec<u8> = {
         let mut tiers: Vec<u8> = units.iter().map(|unit| unit.tier).collect();
         tiers.sort_unstable();
@@ -1246,7 +1433,12 @@ pub fn page(db: &BlueprintDb) -> String {
     // Search results and link previews: the page's own address is units/ on the site, where it
     // is published as plain HTML; written by the game at ?units, it points there too.
     let site = crate::site::site();
-    let description = format!("All {} units and structures in {}, land, air and naval, with their cost, health, speed, range and damage, from the data the game plays with.", units.len(), site.name);
+    let description = format!(
+        "All {} units and structures in {}, land, air and naval, for each faction ({}), with their cost, health, speed, range and damage, from the data the game plays with.",
+        units.len(),
+        site.name,
+        names.join(" and ")
+    );
     out.push_str(&site.head(&crate::site::PageMeta { path: "units/", title: "Unit database", description: &description }));
     out.push_str("<link rel=\"icon\" type=\"image/png\" href=\"thumbnail.png\">\n");
     out.push_str("<!-- Written by the game from the blueprints it plays with (data/units.toml), by src/unit_database.rs. -->\n");
@@ -1264,6 +1456,25 @@ pub fn page(db: &BlueprintDb) -> String {
         units.len()
     );
     out.push_str("<div id=\"list\" class=\"layout\">\n<aside class=\"rail\" id=\"rail\">\n");
+    // Which faction's units the roster shows: one at a time, the Garrison Corps' first, or all.
+    // The script shows it; without scripts every faction's units are listed.
+    out.push_str("<fieldset class=\"factions\" id=\"factions\" hidden><legend>Faction</legend><div class=\"segments\">");
+    for (index, faction) in factions.iter().enumerate() {
+        let _ = write!(out, "<button type=\"button\" data-faction=\"{}\" aria-pressed=\"{}\">{}</button>", escape(&faction.key), index == 0, escape(&faction.name));
+    }
+    out.push_str("<button type=\"button\" data-faction=\"all\" aria-pressed=\"false\">Side by side</button></div>");
+    let garrison = &db.factions()[0];
+    let _ = writeln!(out, "<p class=\"faction-note\" data-for=\"{}\">The baseline. Every faction's units have the same strength and cost; only their tempo differs.</p>", escape(&garrison.key));
+    for faction in factions.iter().skip(1) {
+        let speed = if faction.tempo_permille > 1000 { "tougher, slower units that hit softer, for longer fights" } else { "frailer, quicker units that hit harder, for shorter fights" };
+        let _ = writeln!(
+            out,
+            "<p class=\"faction-note\" data-for=\"{}\" hidden>Tempo {}: {speed}. Aircraft keep their speed; structures, commanders and builders are the Garrison Corps'.</p>",
+            escape(&faction.key),
+            number(tempo(faction), 2)
+        );
+    }
+    out.push_str("<p class=\"faction-note\" data-for=\"all\" hidden>Each unit's lines sit together, every faction's in turn.</p></fieldset>\n");
     let kinds: Vec<(String, String, usize)> = KINDS.iter().map(|(kind, heading, _)| (kind_value(*kind).to_string(), (*heading).to_string(), units.iter().filter(|unit| kind_of(unit) == *kind).count())).filter(|(_, _, count)| *count > 0).collect();
     chips(&mut out, "kind", "Domain", &kinds);
     let tier_chips: Vec<(String, String, usize)> = tiers.iter().map(|tier| (tier.to_string(), format!("T{tier}"), units.iter().filter(|unit| unit.tier == *tier).count())).collect();
@@ -1273,7 +1484,7 @@ pub fn page(db: &BlueprintDb) -> String {
     out.push_str("<button type=\"button\" class=\"clear\" id=\"clear\" hidden>Clear all filters</button>\n");
     let _ = writeln!(
         out,
-        "<p class=\"note\">{} units and structures, written by the game from the blueprints it plays with. Distances are in world units, where a terrain cell is 20 across; build time is the build power it takes for a second, so a builder with 10 build power takes a tenth of it in seconds.</p>",
+        "<p class=\"note\">{} units and structures for each faction, written by the game from the blueprints it plays with. Distances are in world units, where a terrain cell is 20 across; build time is the build power it takes for a second, so a builder with 10 build power takes a tenth of it in seconds.</p>",
         units.len()
     );
     out.push_str("<p class=\"keys\"><kbd>/</kbd> search · <kbd>Enter</kbd> open the first · <kbd>↑</kbd><kbd>↓</kbd> step through · <kbd>Esc</kbd> close</p>\n</aside>\n");
@@ -1283,16 +1494,16 @@ pub fn page(db: &BlueprintDb) -> String {
         let _ = write!(out, "<button type=\"button\" class=\"sort num c-{column}\" data-sort=\"{column}\" title=\"Sort by {}\"><span class=\"long\">{heading}</span><span class=\"short\">{short}</span></button>", heading.to_lowercase());
     }
     out.push_str("<span class=\"pick-head\" title=\"Pick units to compare\">Compare</span></div>\n<ol class=\"roster\" id=\"roster\">\n");
-    for (order, unit) in units.iter().enumerate() {
-        roster_row(&mut out, unit, &portraits, kind_of(unit), order);
+    for (order, entry) in entries.iter().enumerate() {
+        roster_row(&mut out, entry, &sheets, kind_of(entry.unit), order);
         out.push('\n');
     }
     out.push_str("</ol>\n<div class=\"empty\" id=\"none\" hidden><p>No unit matches.</p><button type=\"button\" class=\"clear\" id=\"none-clear\">Clear the search and filters</button></div>\n</main>\n");
     // Every unit's full card. Without scripts they show here, in a grid; with them, one at a
     // time, in the panel beside the roster.
     out.push_str("<section class=\"cards\" id=\"cards\" aria-label=\"Every unit's numbers\">\n");
-    for unit in &units {
-        card(&mut out, unit, db, &portraits, kind_of(unit));
+    for entry in &entries {
+        card(&mut out, entry, db, &sheets, kind_of(entry.unit));
         out.push('\n');
     }
     out.push_str("</section>\n</div>\n");
@@ -1349,7 +1560,7 @@ mod tests {
     fn every_unit_is_listed_once_with_its_weapons_and_portrait() {
         let db = BlueprintDb::standard();
         let html = page(&db);
-        let portraits = Portraits::parse(PORTRAIT_INDEX);
+        let portraits = Portraits::of_faction(PORTRAIT_INDEX, "garrison");
         for unit in db.iter() {
             let anchor = format!("id=\"{}\"", unit.key);
             let listed = html.matches(&anchor).count();
@@ -1406,6 +1617,47 @@ mod tests {
         for id in ["roster", "drawer", "search", "cards", "roster-head"] {
             assert_eq!(html.matches(&format!("id=\"{id}\"")).count(), 1, "{id} is on the page once");
         }
+    }
+
+    /// Every faction the match setup offers has every unit, as that faction builds it: its own
+    /// numbers, its own portrait where its sheet has one, and links within its own roster.
+    #[test]
+    fn every_faction_has_its_own_roster() {
+        let db = BlueprintDb::standard();
+        let html = page(&db);
+        let directorate = db.faction(db.find_faction("directorate").expect("the Survey Directorate is in the data"));
+        let sheet = Portraits::of_faction(DIRECTORATE_PORTRAIT_INDEX, "directorate");
+        assert!(html.contains("data-faction=\"directorate\" aria-pressed=\"false\">Survey Directorate</button>"), "the Survey Directorate can be picked");
+        for unit in db.iter().filter(|unit| unit.class != UnitClass::Ammo) {
+            let key = page_key(&unit.key, directorate);
+            assert_eq!(key, format!("directorate-{}", unit.key));
+            let own = db.get(db.variant(unit.id, directorate.id));
+            assert_eq!(html.matches(&format!("<li class=\"row\" data-key=\"{key}\" data-faction=\"directorate\"")).count(), 1, "{key} has one line in the roster");
+            let anchor = format!("id=\"{key}\"");
+            assert_eq!(html.matches(&anchor).count(), 1, "{key} has one card");
+            let start = html.find(&anchor).expect("listed");
+            let card = &html[start..start + html[start..].find("</article>").expect("closed")];
+            assert!(card.contains(&format!("<dt>Health</dt><dd>{}</dd>", number(fp(own.health), 0))), "{key} shows the Survey Directorate's health");
+            if sheet.index(&unit.key).is_some() {
+                assert!(card.contains("portrait s-directorate"), "{key} shows the Survey Directorate's portrait");
+            }
+            if unit.takes_tempo() {
+                assert!(card.contains(&format!("href=\"#compare={},{key}\"", unit.key)), "{key} links to the comparison with the Garrison Corps'");
+                assert!(card.contains("at tempo 1.1"), "{key} says what the tempo does");
+            }
+            for made in &unit.builds {
+                let made = db.get(*made);
+                if made.class != UnitClass::Ammo {
+                    assert!(card.contains(&format!("href=\"#directorate-{}\"", made.key)), "{key} links to the Survey Directorate's {}", made.key);
+                }
+            }
+        }
+        // A fighting unit's numbers differ between the two; a structure's do not.
+        let tank = db.id("t1_medium_tank");
+        assert_ne!(db.get(tank).health, db.get(db.variant(tank, directorate.id)).health);
+        let garrison_start = html.find("id=\"t1_medium_tank\"").expect("listed");
+        let garrison_card = &html[garrison_start..garrison_start + html[garrison_start..].find("</article>").expect("closed")];
+        assert!(garrison_card.contains("portrait s-garrison"), "the Garrison Corps' card keeps its portrait");
     }
 
     /// The comparison has its place on the page, outside the list it hides, and its tray.
