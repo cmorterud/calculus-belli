@@ -11,6 +11,10 @@
 // The bucket is bound as REPLAYS (wrangler.toml). Where it is not (a deploy before the bucket
 // was made), sharing answers 503 and says so.
 
+/** Visitor counts (GoatCounter: no cookies, no personal data), the same as data/site.toml's
+ *  `counter`, which the rest of the site's pages carry. */
+const COUNTER_TAG = `<script data-goatcounter="https://calculusbelli.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>`;
+
 /** The replay file's largest size, gzip'd. A 30-minute 4v4 is about 52 KB. */
 export const MAX_REPLAY_BYTES = 2 * 1024 * 1024;
 /** Its largest size unpacked. */
@@ -287,6 +291,7 @@ function page(id: string, facts: ReplayFacts, origin: string, siteName: string):
   </div>
   <p class="hint">A replay plays the recorded orders through the same simulation, so it plays out exactly as it went. It needs the game version it was recorded with, or one with the same unit data. In the match, <kbd>V</kbd> switches whose sight, and <kbd>-</kbd> and <kbd>=</kbd> the speed.</p>
 </main>
+${COUNTER_TAG}
 </body>
 </html>`;
 }

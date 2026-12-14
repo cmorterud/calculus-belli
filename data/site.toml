@@ -26,3 +26,6 @@ author_url = "https://codymorterud.com/"
 source = "https://github.com/cmorterud/sim-engine"
 license = "https://www.gnu.org/licenses/gpl-3.0.html"
 genre = ["Real-time strategy", "Strategy"]
+# Visitor counts: the GoatCounter site every published page reports a page view to (no cookies,
+# no personal data). Shared replay pages (server/src/replays.ts) carry the same address.
+counter = "https://calculusbelli.goatcounter.com/count"

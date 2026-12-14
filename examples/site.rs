@@ -1,7 +1,8 @@
 //! Finishes the website for publishing, after `trunk build` has written it to a folder (`dist`):
 //! fills the landing page's site placeholders from `data/site.toml`, writes the unit database
 //! and the playtest scenarios as plain pages in their own folders (`units/`, `scenarios/`), so
-//! search engines read them without running the game, and writes `sitemap.xml` and `robots.txt`.
+//! search engines read them without running the game, adds the visitor-count script to every
+//! page, and writes `sitemap.xml` and `robots.txt`.
 //!
 //! `cargo run --example site -- dist [last-modified date, as 2026-12-06]`
 use std::path::PathBuf;
@@ -23,6 +24,7 @@ fn main() {
     let db = BlueprintDb::standard();
     let filled = site.fill_landing(&html);
     assert!(filled.contains("rel=\"canonical\""), "index.html has no <!--__SITE_HEAD__--> to fill");
+    assert!(filled.contains("data-goatcounter"), "index.html has no <!--__SITE_COUNTER__--> to fill");
     // The unit data this build plays, so the replay vault can mark replays it no longer plays.
     assert!(filled.contains("__UNITS_HASH__"), "index.html has no __UNITS_HASH__ to fill");
     let filled = filled.replace("__UNITS_HASH__", &sim_engine::replay_vault::units_hex(db.content_hash()));
@@ -35,7 +37,7 @@ fn main() {
     for (folder, page) in pages {
         let folder = dist.join(folder);
         std::fs::create_dir_all(&folder).expect("page folder can be made");
-        std::fs::write(folder.join("index.html"), into_folder(&page)).expect("page saves");
+        std::fs::write(folder.join("index.html"), site.with_counter(&into_folder(&page))).expect("page saves");
     }
 
     std::fs::write(dist.join("sitemap.xml"), site.sitemap(&PAGES, last_modified.as_deref())).expect("sitemap saves");
