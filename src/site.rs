@@ -29,6 +29,8 @@ pub struct Site {
     pub source: String,
     pub license: String,
     pub genre: Vec<String>,
+    /// The GoatCounter address published pages report a page view to.
+    pub counter: String,
 }
 
 /// The site's settings, read once from `data/site.toml` as built into the game.
@@ -122,9 +124,24 @@ impl Site {
         )
     }
 
+    /// The visitor-count script (GoatCounter: no cookies, no personal data) every published page
+    /// carries at the end of its body.
+    pub fn counter_tag(&self) -> String {
+        format!("<script data-goatcounter=\"{}\" async src=\"//gc.zgo.at/count.js\"></script>", escape(&self.counter))
+    }
+
+    /// A page with the visitor-count script added just before its body ends.
+    pub fn with_counter(&self, html: &str) -> String {
+        match html.rfind("</body>") {
+            Some(end) => format!("{}{}\n{}", &html[..end], self.counter_tag(), &html[end..]),
+            None => format!("{html}{}", self.counter_tag()),
+        }
+    }
+
     /// The landing page with its placeholders filled: `__SITE_NAME__`, `__SITE_TITLE__` (the
     /// search result title), `__SITE_DESCRIPTION__`, `__SITE_HEAD__` (canonical address, link
-    /// previews and structured data) and `__SITE_URL__`.
+    /// previews and structured data), `__SITE_URL__` and `<!--__SITE_COUNTER__-->` (the
+    /// visitor-count script, left out of local builds).
     pub fn fill_landing(&self, html: &str) -> String {
         let title = format!("{}: {}", self.name, self.tagline);
         let mut head = self.common_tags(&title, &self.description, &self.url, "website");
@@ -134,6 +151,7 @@ impl Site {
             .replace("__SITE_DESCRIPTION__", &escape(&self.description))
             .replace("__SITE_NAME__", &escape(&self.name))
             .replace("__SITE_URL__", &escape(&self.url))
+            .replace("<!--__SITE_COUNTER__-->", &self.counter_tag())
     }
 
     /// The site's address as people write it: no scheme and no closing slash.
@@ -231,6 +249,16 @@ mod tests {
         let rest = filled.replace("startsWith('__SITE')", "").replace("'__SITE_TITLE__'", "").replace("'__SITE_NAME__'", "").replace("includes('__SITE_')", "");
         assert!(!rest.contains("__SITE_"), "a __SITE_ placeholder is left in index.html");
         assert_eq!(filled.matches("rel=\"canonical\"").count(), 1);
+        assert_eq!(filled.matches("data-goatcounter").count(), 1, "the landing page counts visits once");
+    }
+
+    #[test]
+    fn the_counter_goes_just_before_the_body_ends() {
+        let site = site();
+        assert!(site.counter.starts_with("https://") && site.counter.ends_with(".goatcounter.com/count"), "{}", site.counter);
+        let page = site.with_counter("<html><body><p>x</p></body></html>");
+        assert!(page.ends_with(&format!("{}\n</body></html>", site.counter_tag())), "{page}");
+        assert!(site.counter_tag().contains("src=\"//gc.zgo.at/count.js\""));
     }
 
     #[test]
