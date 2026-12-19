@@ -296,9 +296,9 @@ impl Icon {
             "t1_medium_tank" | "t2_heavy_tank" => Self::Tank,
             "t2_assault_hovercraft" => Self::AssaultHovercraft,
             "t1_light_artillery" | "t3_mobile_artillery" => Self::Artillery,
-            "t2_mobile_missile_launcher" => Self::MobileMissile,
+            "t2_mobile_missile_launcher" | "t3_azimuth" => Self::MobileMissile,
             "t1_mobile_aa" | "t2_mobile_flak" => Self::MobileAntiAir,
-            "t2_mobile_shield" => Self::MobileShield,
+            "t2_mobile_shield" | "t3_bulwark" => Self::MobileShield,
             "t1_land_scout" => Self::LandScout,
             // The grenadier lobs its grenades, but plays as the walkers' gun at T2.
             "t1_light_walker" | "t2_grenadier_walker" | "t3_siege_walker" => Self::Walker,

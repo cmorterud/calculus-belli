@@ -577,6 +577,7 @@ t2_heavy_tank.t2_mobile_shield = 31
 t2_heavy_tank.t2_mobile_flak = 10
 t3_heavy_walker.t3_engineer = 12
 t3_heavy_walker.field_rig = 227
+t3_heavy_walker.t3_bulwark = 118
 t2_combat_engineer = { t2_heavy_tank = 93 }
 field_rig = { t3_heavy_walker = 17 }
 # Structures' health (2026-11-28, Pass 8 of the derivation plan), the same way: each structure
@@ -1414,6 +1415,7 @@ structure_closing_share = 0.5403
 # 2026-11-27).
 [price_list.shield_groups]
 t2_mobile_shield = "t2_land_army"
+t3_bulwark = "t3_land_army"
 t2_escort_corvette = "t2_fleet"
 shield_generator = "position:t2"
 t3_heavy_shield = "position:t3"
@@ -1609,8 +1611,8 @@ handling = ["t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fig
 # energy a point regenerated, so no one rate held them. A dome's health with no target of its own
 # is a whole number of its tier's line unit's shots, the nearest to today's (Pass 4's way for
 # hulls), and its regeneration keeps today's share of its health.
-sizes_and_upkeep = ["shield_generator", "t3_heavy_shield", "t2_escort_corvette", "t2_mobile_shield", "t3_heavy_walker", "t3_heavy_transport"]
-health_hits = { t2_mobile_shield = { by = "t2_heavy_tank", hits = 29 }, t3_heavy_walker = { by = "t3_heavy_walker", hits = 10 } }
+sizes_and_upkeep = ["shield_generator", "t3_heavy_shield", "t2_escort_corvette", "t2_mobile_shield", "t3_heavy_walker", "t3_heavy_transport", "t3_bulwark"]
+health_hits = { t2_mobile_shield = { by = "t2_heavy_tank", hits = 29 }, t3_heavy_walker = { by = "t3_heavy_walker", hits = 10 }, t3_bulwark = { by = "t3_heavy_walker", hits = 116 } }
 
 [constants.sensors]
 # The design owner's (2026-12-04, "Own today's reaches"): the vision, radar, sonar and deep scan

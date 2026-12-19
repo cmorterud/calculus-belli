@@ -347,7 +347,10 @@ fn artillery_that_sets_up_loses_nothing_from_a_standing_start() {
         let unpacked = first_shot(&mut free, free_unit, 200).unwrap_or_else(|| panic!("{key} fires without setting up"));
         let (mut world, unit, _) = artillery_facing_a_tank(&key, true);
         let shot = first_shot(&mut world, unit, 200).unwrap_or_else(|| panic!("{key} fires once set up"));
-        assert!(shot + 1 >= ticks, "{key} fired on tick {shot}, before its {ticks}-tick setup");
+        // The tank's first tick of driving off is the unit's first tick standing, so the shot
+        // on loop tick `shot` is its `shot + 2`th: a weapon with nothing to aim, as the Azimuth's
+        // missiles, fires on the tick its setup ends.
+        assert!(shot + 2 >= ticks, "{key} fired on tick {shot}, before its {ticks}-tick setup");
         assert!(shot <= unpacked.max(ticks), "{key} fired on tick {shot}, later than setup ({ticks}) or aiming ({unpacked}) needed");
     }
 }

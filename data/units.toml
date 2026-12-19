@@ -382,7 +382,7 @@ health = 16014
 footprint = 4
 vision = 580
 build_power = 90
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth", "t3_bulwark"]
 factory_kind = "land"
 
 [[unit]]
@@ -1049,7 +1049,7 @@ vision = 580
 build_power = 90
 factory_kind = "land"
 support = true
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth", "t3_bulwark"]
 
 [[unit]]
 id = "air_factory_t2_support"
@@ -2259,6 +2259,32 @@ radius = 11
 vision = 480
 # Back 20 seconds after it falls, as the other domes (the design owner's rule, 2026-11-25; 24 until then).
 shield = { radius = 170, health = 2984, regen = 55, recharge_seconds = 20, upkeep = 80 }
+
+# The Garrison Corps' Bulwark, its T3 mobile shield (the design owner, 2026-12-12): the Mobile
+# Shield Generator's rules a tier up. Its dome holds off one Heavy Walker as long as the Mobile
+# Shield Generator's holds off one Heavy Tank, about 35 seconds (the design owner's pick,
+# 2026-12-19): 116 Heavy Walker shots ([constants.domes] health_hits). Its reach is the T2 dome's
+# over the T2 line's radius, at the T3 line's; its regeneration and upkeep keep the T2 dome's
+# shares; its hull is the middle of what a Heavy Walker destroys through it ([kills]); its body,
+# speed, turning and sight are the T3 line's; its cost is the strength its dome adds to the T3
+# land army ([price_list.shield_groups]), 536, spent as the T3 line spends (5 energy and 6 build
+# time a materiel).
+[[unit]]
+id = "t3_bulwark"
+name = "Bulwark"
+class = "tank"
+tier = 3
+factions = ["garrison"]
+mass = 536
+energy = 2680
+build_time = 3216
+health = 106
+speed = "6.1"
+turn_rate = 120
+turn_radius = 43
+radius = 13
+vision = 580
+shield = { radius = 201, health = 8201, regen = 151, recharge_seconds = 20, upkeep = 220 }
 
 # A T2 builder (2026-12-04, [builders]): the T2 Engineer's build power (17.5 to 12) and range,
 # its gun at the Heavy Tank's reach (360 to 438); 253.6 to 200.9.

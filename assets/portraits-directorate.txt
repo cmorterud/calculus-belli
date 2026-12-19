@@ -57,6 +57,7 @@ energy_storage
 t2_artillery
 t3_artillery
 t3_mobile_artillery
+t3_azimuth
 t2_fighter_bomber
 naval_factory
 t1_frigate
@@ -83,6 +84,7 @@ t1_land_scout
 t1_medium_tank
 t2_grenadier_walker
 t2_mobile_shield
+t3_bulwark
 t2_combat_engineer
 t3_heavy_walker
 t3_siege_walker

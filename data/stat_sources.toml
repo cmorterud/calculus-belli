@@ -704,6 +704,14 @@ turning = "rule: its tightest arc is as many of its own radii as the anchor's, [
 sensors = "rule: its tier's line unit's vision, of the land line ([price_list] line) (balance::tier_sight)"
 special = "rule: its health a whole number of the Heavy Tank's shots ([constants.domes] health_hits), its regeneration today's share of it; the design owner's dome size and upkeep ([constants.domes] sizes_and_upkeep, 2026-12-04), its recharge the design owner's 20 seconds"
 
+[units.t3_bulwark]
+health = "rule: the middle of what a Heavy Walker destroys, through its dome, in [kills] t3_heavy_walker.t3_bulwark"
+body = "rule: its tier's line unit's radius in its domain, [radii] land, navy and air (D2, the design owner's pick, 2026-12-02)"
+speed = "rule: the T3 line's speed in balance::t3_land_roles, a multiple of [anchor] speed"
+turning = "rule: its tightest arc is as many of its own radii as the anchor's, [constants] hull_arc_anchor; its turn rate is its tier's line unit's circle ([constants] hull_turning)"
+sensors = "rule: its tier's line unit's vision, of the land line ([price_list] line) (balance::tier_sight)"
+special = "rule: its health a whole number of the Heavy Walker's shots ([constants.domes] health_hits), as long against one Heavy Walker as the Mobile Shield Generator's against one Heavy Tank (the design owner's pick, 2026-12-19); its reach, regeneration and upkeep the Mobile Shield Generator's shares ([constants.domes] sizes_and_upkeep), its recharge the design owner's 20 seconds"
+
 [units.t2_combat_engineer]
 health = "rule: the middle of what a Heavy Tank destroys in [kills] t2_heavy_tank.t2_combat_engineer"
 body = "rule: its tier's line unit's radius in its domain, [radii] land, navy and air (D2, the design owner's pick, 2026-12-02)"
