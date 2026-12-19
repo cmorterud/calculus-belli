@@ -56,6 +56,9 @@ pub struct Label {
 pub struct OrderFeedback {
     markers: Vec<Marker>,
     label: Option<Label>,
+    /// The last click's outcome, until the sound takes it: one cue a click, however many orders
+    /// it gave.
+    cue: Option<MarkerKind>,
 }
 
 fn unit_count(units: &[SimId]) -> String {
@@ -155,6 +158,11 @@ impl OrderFeedback {
         self.label = Some(Label { kind, text, age: 0.0 });
     }
 
+    /// What the last click did, for its sound, once: `None` until another click.
+    pub const fn take_cue(&mut self) -> Option<MarkerKind> {
+        self.cue.take()
+    }
+
     /// Reports the outcome of a click. With no commands, it shows why nothing happened.
     pub fn show_orders(&mut self, commands: &[SimCommand], position: Option<[f64; 3]>, blueprints: &BlueprintDb, nothing_reason: &str) {
         let described: Vec<_> = commands.iter().filter_map(|command| describe(command, blueprints)).collect();
@@ -174,6 +182,7 @@ impl OrderFeedback {
             count => text.push(format!("Rally point set: {count} factories")),
         }
         self.set_label(*first_kind, text.join(", "));
+        self.cue = Some(*first_kind);
     }
 
     /// Reports a click that arrived but could not do anything.
@@ -182,6 +191,7 @@ impl OrderFeedback {
             self.add_marker(MarkerKind::Rejected, position, None);
         }
         self.set_label(MarkerKind::Rejected, reason.to_string());
+        self.cue = Some(MarkerKind::Rejected);
     }
 }
 

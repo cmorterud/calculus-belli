@@ -23,7 +23,7 @@ mod events;
 mod voices;
 
 pub use events::scene_events;
-pub use voices::{OneShot, SoundEvent};
+pub use voices::{Cue, OneShot, SoundEvent};
 
 /// The most one-shot sounds playing at once. When full, the oldest small one gives way.
 const MOST_VOICES: usize = 16;
@@ -35,6 +35,10 @@ const RECOVER_SECONDS: f32 = 1.2;
 /// installations, is heard as one report every so often, never a drumroll. Those in between are
 /// dropped, not queued.
 pub const ARTILLERY_GAP_SECONDS: f32 = 1.4;
+
+/// The least time between two interface cues, orders and button ticks, in seconds: clicking
+/// fast is heard as clicking, never a rattle. Those in between are dropped, not queued.
+pub const INTERFACE_GAP_SECONDS: f32 = 0.09;
 
 /// How long "commander under attack" stays silent after playing, however often the commander is hit.
 pub const ALARM_COOLDOWN_SECONDS: f64 = 30.0;
@@ -438,6 +442,9 @@ impl Synth {
     pub fn play(&mut self, event: SoundEvent) {
         let artillery = |sound: OneShot| matches!(sound, OneShot::Artillery { .. });
         if artillery(event.sound) && self.voices.iter().any(|voice| artillery(voice.event.sound) && voice.age() < ARTILLERY_GAP_SECONDS) {
+            return;
+        }
+        if event.sound.is_interface() && self.voices.iter().any(|voice| voice.event.sound.is_interface() && voice.age() < INTERFACE_GAP_SECONDS) {
             return;
         }
         if self.voices.len() >= MOST_VOICES {

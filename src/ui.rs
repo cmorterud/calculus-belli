@@ -2156,6 +2156,34 @@ pub fn commander_alert(ctx: &egui::Context, strength: f32) {
         });
 }
 
+/// The battlefield alerts (`crate::alerts`): a few short lines down the right, beside the quick
+/// select column, newest at the bottom, each fading after its time. Clicking a line with a
+/// place looks there, as Tab does for the latest.
+pub fn alert_feed(ctx: &egui::Context, alerts: &crate::alerts::Alerts, actions: &mut Vec<UiAction>) {
+    if alerts.feed().is_empty() {
+        return;
+    }
+    let top = ctx.data(|data| data.get_temp::<f32>(egui::Id::new(BELOW_SCORE))).unwrap_or(QUICK_SELECT_TOP);
+    egui::Area::new(egui::Id::new("alert feed")).anchor(Align2::RIGHT_TOP, Vec2::new(-(QUICK_BUTTON + 22.0), top)).show(ctx, |ui| {
+        ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
+            ui.spacing_mut().item_spacing.y = 3.0;
+            for (index, alert) in alerts.feed().iter().enumerate() {
+                let strength = alert.strength();
+                let color = if alert.kind.urgent() { STALLED } else { hud::TEXT };
+                let text = egui::RichText::new(&alert.text).size(14.0).color(color.gamma_multiply(strength));
+                let frame = egui::Frame::none().fill(Color32::from_black_alpha((170.0 * strength) as u8)).rounding(3.0).inner_margin(egui::Margin::symmetric(8.0, 3.0));
+                let line = frame.show(ui, |ui| one_line_label(ui, text)).response;
+                if let Some(at) = alert.at {
+                    let line = ui.interact(line.rect, egui::Id::new(("alert line", index)), egui::Sense::click()).on_hover_text("Click to look there ([Tab] for the latest)");
+                    if line.clicked() {
+                        actions.push(UiAction::CenterCamera([at[0].round() as i32, at[1].round() as i32]));
+                    }
+                }
+            }
+        });
+    });
+}
+
 /// The match's opening, planetfall (`render::planetfall`), `time` seconds in of `length`: the
 /// picture framed by black bars, which close in at the start and slide away as the camera hands
 /// back, a fade in from black, the place and what is coming down, and how to skip it.

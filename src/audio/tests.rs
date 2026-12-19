@@ -324,6 +324,62 @@ fn the_selection_cue_is_silent_when_muted_and_can_be_heard_over_everything_else(
     assert!(loudness(&cue) > loudness(&background), "the cue at {}, everything else at {}", loudness(&cue), loudness(&background));
 }
 
+/// Each order cue is short, soft, under the selection cue, and over by the time the next click
+/// could come; a button's tick is fainter still.
+#[test]
+fn order_cues_are_short_soft_and_under_the_selection_cue() {
+    let mut select = Synth::new(RATE);
+    render(&mut select, 1.0, quiet());
+    let selection = peak(&render(&mut select, 0.2, SoundTargets { select_serial: 1, ..quiet() }));
+    let sounds = [OneShot::Order(Cue::Move), OneShot::Order(Cue::Attack), OneShot::Order(Cue::Support), OneShot::Order(Cue::Build), OneShot::Order(Cue::Refused), OneShot::Click];
+    for sound in sounds {
+        let mut synth = Synth::new(RATE);
+        render(&mut synth, 1.0, quiet());
+        synth.play(SoundEvent { sound, gain: 1.0, pan: 0.0 });
+        let heard = render(&mut synth, 0.5, quiet());
+        assert!(peak(&heard) > 0.01, "{sound:?} should be heard, at {}", peak(&heard));
+        assert!(peak(&heard) <= selection * 1.05, "{sound:?} at {} should not be over the selection cue at {selection}", peak(&heard));
+        assert!(sound.seconds() <= 0.25, "{sound:?} lasts {} s", sound.seconds());
+        let tail = (sound.seconds() * RATE) as usize + 2;
+        assert!(peak(&heard[tail..]) < 1e-6, "{sound:?} should be over quickly");
+        assert!(biggest_step(&heard) < 0.05, "{sound:?}: a jump of {} would click", biggest_step(&heard));
+        assert_eq!(synth.playing(), 0);
+    }
+}
+
+/// Clicking fast, or a click that orders and presses a button at once, is one cue, not a
+/// rattle: interface cues closer together than the gap are dropped, and the rest of the
+/// sound is left alone.
+#[test]
+fn interface_cues_never_pile_up() {
+    let mut synth = Synth::new(RATE);
+    let cue = |sound| SoundEvent { sound, gain: 1.0, pan: 0.0 };
+    synth.play(cue(OneShot::Order(Cue::Move)));
+    synth.play(cue(OneShot::Click));
+    synth.play(cue(OneShot::Order(Cue::Attack)));
+    synth.play(cue(OneShot::Gun(0.5)));
+    assert_eq!(synth.playing(), 2, "one cue and the gun");
+    render(&mut synth, INTERFACE_GAP_SECONDS + 0.01, quiet());
+    synth.play(cue(OneShot::Order(Cue::Attack)));
+    assert_eq!(synth.playing(), 3, "after the gap, the next cue plays");
+}
+
+/// The attack alert chime is heard, but well under the commander's alarm, so the alarm still
+/// stands out as the one that matters most.
+#[test]
+fn the_attack_alert_is_well_under_the_commanders_alarm() {
+    let mut alarm = Synth::new(RATE);
+    render(&mut alarm, 1.0, quiet());
+    let alarm = peak(&render(&mut alarm, 1.0, SoundTargets { alarm_serial: 1, ..quiet() }));
+    let mut synth = Synth::new(RATE);
+    render(&mut synth, 1.0, quiet());
+    synth.play(SoundEvent { sound: OneShot::Alert, gain: 1.0, pan: 0.0 });
+    let chime = render(&mut synth, 1.0, quiet());
+    assert!(peak(&chime) > 0.05, "it should be heard, at {}", peak(&chime));
+    assert!(peak(&chime) < alarm * 0.6, "the chime at {} should be well under the alarm at {alarm}", peak(&chime));
+    assert!(biggest_step(&chime) < 0.05, "a jump of {} would click", biggest_step(&chime));
+}
+
 fn view(id: u32, blueprint: u16, x: i32, built_permille: u16) -> UnitView {
     UnitView {
         id: SimId(id),

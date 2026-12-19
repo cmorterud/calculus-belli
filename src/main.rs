@@ -2097,6 +2097,12 @@ fn sound_check() {
         ("a tank destroyed", audio::OneShot::Destroyed(0.3)),
         ("a large unit destroyed", audio::OneShot::Destroyed(0.9)),
         ("a strategic missile launched", audio::OneShot::LaunchWarning),
+        ("ordered to move", audio::OneShot::Order(audio::Cue::Move)),
+        ("ordered to attack", audio::OneShot::Order(audio::Cue::Attack)),
+        ("ordered to assist", audio::OneShot::Order(audio::Cue::Support)),
+        ("ordered to build", audio::OneShot::Order(audio::Cue::Build)),
+        ("an order refused", audio::OneShot::Order(audio::Cue::Refused)),
+        ("a button pressed", audio::OneShot::Click),
     ];
     for (name, sound) in shots {
         println!("{name}");
@@ -2192,6 +2198,17 @@ fn right_click_refusal(session: &Session, selection: &Selection, camera: &Camera
     match sim_engine::input::orders::right_click_target(&click) {
         Some(sim_engine::input::orders::PointerTarget::OutOfReach) => "Out of reach: the selected units cannot hit that from anywhere they can go",
         _ => "The selected units cannot do that",
+    }
+}
+
+/// The sound of an order, by what the click did.
+const fn order_cue(kind: MarkerKind) -> audio::Cue {
+    match kind {
+        MarkerKind::Move | MarkerKind::Rally | MarkerKind::Patrol => audio::Cue::Move,
+        MarkerKind::AttackMove | MarkerKind::Attack => audio::Cue::Attack,
+        MarkerKind::Support => audio::Cue::Support,
+        MarkerKind::Build => audio::Cue::Build,
+        MarkerKind::Rejected => audio::Cue::Refused,
     }
 }
 
@@ -3171,6 +3188,8 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
     // The selection last frame, so that a new one opens the build bars at its highest level.
     let mut last_selected: Vec<SimId> = Vec::new();
     let mut attack_alarm = AttackAlarm::default();
+    let mut alerts = sim_engine::alerts::Alerts::default();
+    let mut alerts_tick = None;
     // The player's settings, kept between matches (src/settings.rs), and the menu that changes
     // them. What was last saved and put into effect, to see what changed.
     // Test runs neither read nor keep them, so that their pictures never depend on the machine.
@@ -3813,6 +3832,15 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                     None => settings.louder(),
                                 }
                             }
+                            // Tab looks at the latest battlefield alert's place, and on each press
+                            // after, the one before.
+                            PhysicalKey::Code(KeyCode::Tab) if pressed && !command_held && is_match => {
+                                if let Some([x, y]) = alerts.jump() {
+                                    camera.look_at(x, y, 0.0);
+                                } else {
+                                    feedback.set_label(MarkerKind::Rejected, "No alerts to look at".to_string());
+                                }
+                            }
                             // ` shows the next tech level in the build bars.
                             PhysicalKey::Code(KeyCode::Backquote) if pressed && !event.repeat && !command_held => {
                                 ui::cycle_build_tiers(&egui_context, &session.current, selection.selected(), &map.blueprints);
@@ -4010,6 +4038,13 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                             Some((id, session.current.units[index].health_permille))
                         });
                         let attacked = is_match && attack_alarm.update(commander, dt);
+                        // Battlefield alerts, once for each new snapshot, aged every frame.
+                        alerts.age(dt);
+                        let mut alert_chime = false;
+                        if is_match && !watching && alerts_tick != Some(session.current.tick) {
+                            alerts_tick = Some(session.current.tick);
+                            alert_chime = alerts.observe(&session.previous, &session.current, player_team(), &map.blueprints, commander.map(|(id, _)| id));
+                        }
                         let cancelled = session.current.orders_cancelled;
                         if cancelled > cancelled_seen {
                             feedback.show_rejected(None, "Can't reach there: order cancelled");
@@ -4020,6 +4055,10 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                         if let Some(sound) = &sound {
                             if picked {
                                 sound.play_select();
+                            }
+                            // One soft cue for each click that ordered something, or was refused.
+                            if let Some(kind) = feedback.take_cue() {
+                                sound.play(audio::SoundEvent { sound: audio::OneShot::Order(order_cue(kind)), gain: settings.interface_gain(), pan: 0.0 });
                             }
                             let viewport = camera.viewport();
                             movement.update(&session.current);
@@ -4067,6 +4106,9 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                             sound.set_volume(settings.master_gain());
                             if attacked {
                                 sound.play_alarm();
+                            }
+                            if alert_chime && !attacked {
+                                sound.play(audio::SoundEvent { sound: audio::OneShot::Alert, gain: settings.alerts_gain(), pan: 0.0 });
                             }
                         }
                         if selection.selected().is_empty() {
@@ -4350,6 +4392,8 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                 ui::resource_bar(ctx, &snapshot, &map.blueprints, &map_name, sound_label.as_deref(), game_paused, player_team(), if session.online.is_some() { "opponent" } else { "AI" }, &mut range_toggles, &mut actions);
                                 minimap.show(ctx, &camera, &map.heights, f64::from(map.water_level), &climate, &snapshot, map.fog_side, &mut actions);
                                 ui::commander_alert(ctx, attack_alarm.alert_strength());
+                                ui::alert_feed(ctx, &alerts, &mut actions);
+                                sim_engine::minimap::draw_pings(ctx, &map.heights, alerts.pings());
                                 if let Some((blue, red, tier)) = scenario_start {
                                     ui::scenario_score(ctx, &snapshot, &map.blueprints, [blue, red], tier, fog);
                                 }
@@ -4397,6 +4441,12 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                             }
                             menu_actions = game_menu.show(ctx, &mut settings, &menu_options);
                         });
+                        // A faint tick for each button pressed.
+                        if let Some(sound) = &sound {
+                            if output.platform_output.events.iter().any(|event| matches!(event, egui::output::OutputEvent::Clicked(_))) {
+                                sound.play(audio::SoundEvent { sound: audio::OneShot::Click, gain: settings.interface_gain(), pan: 0.0 });
+                            }
+                        }
                         egui_state.handle_platform_output(&window, output.platform_output);
                         for action in menu_actions {
                             match action {
@@ -4641,6 +4691,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                         observer_history.clear();
                                     }
                                     attack_alarm = AttackAlarm::default();
+                                    alerts = sim_engine::alerts::Alerts::default();
                                     summary_state.hidden = false;
                                     control_groups = ControlGroups::default();
                                     order_drag = None;
