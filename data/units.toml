@@ -382,7 +382,7 @@ health = 16014
 footprint = 4
 vision = 580
 build_power = 90
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth", "t3_bulwark"]
 factory_kind = "land"
 
 [[unit]]
@@ -1049,7 +1049,7 @@ vision = 580
 build_power = 90
 factory_kind = "land"
 support = true
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth", "t3_bulwark"]
 
 [[unit]]
 id = "air_factory_t2_support"
@@ -1268,6 +1268,35 @@ vision = 580
 # It no longer wins a walk-in fight against bunched Medium Tanks of its cost, and is not meant
 # to: it is a siege piece, dearer than the line walker, that loses to what reaches it.
 weapon = { range = 1666, reload_ticks = 142, projectile_speed = "46.9", damage = "882.2", splash_radius = 40, turn_rate = 28, artillery = true, min_range = 417, spread = 60, setup_ticks = 10 }
+
+# The Survey Directorate's own T3 siege piece, besides the Mobile Heavy Artillery it keeps (the
+# design owner, 2026-12-12): a salvo of four tactical missiles that do not home in and do not
+# scatter, so they land exactly where a target stood. Strong against what stands still, weak
+# against what keeps moving, and missile defense shoots them down, about one a volley.
+# By rule, from the Mobile Heavy Artillery ([missiles] azimuth):
+#   reach a tenth under its 1,666, 1,515 (the design owner: it must slightly outrange this),
+#     which still outranges the Heavy Point Defense's 1,448; its least range the same share;
+#   its cost and time to kill its, and its strength the least at which an equal cost of it, as
+#     the Directorate fields it, breaks the T3 position within [siege] seconds_max, 120 s (the
+#     design owner's pick, 2026-12-19, balance::derive_azimuth): 0.84 of its strength per
+#     materiel. At [missiles] strength_over_artillery, 0.54, as the T2 launcher has, it took 263 s;
+#   its body, speed, turning, sight and setting up its.
+[[unit]]
+id = "t3_azimuth"
+name = "Azimuth"
+class = "artillery"
+tier = 3
+factions = ["directorate"]
+mass = 480
+energy = 2400
+build_time = 2880
+health = "1088.5"
+speed = "5.8"
+turn_rate = 114
+turn_radius = 43
+radius = 13
+vision = 580
+weapon = { kind = "tactical_missile", automatic = true, artillery = true, min_range = 379, range = 1515, reload_ticks = 142, projectile_speed = 32, damage = "184.7", splash_radius = 11, cruise_height = 40, setup_ticks = 10, salvo = { shots = 4, ticks = 20 } }
 
 # The inspiration's fighter-bomber: a carpet of napalm bombs, burning included, as one bomb, and two railguns at
 # aircraft, as one. Cost, build time, health, and damage set against the Medium Tank as the
@@ -2230,6 +2259,32 @@ radius = 11
 vision = 480
 # Back 20 seconds after it falls, as the other domes (the design owner's rule, 2026-11-25; 24 until then).
 shield = { radius = 170, health = 2984, regen = 55, recharge_seconds = 20, upkeep = 80 }
+
+# The Garrison Corps' Bulwark, its T3 mobile shield (the design owner, 2026-12-12): the Mobile
+# Shield Generator's rules a tier up. Its dome holds off one Heavy Walker as long as the Mobile
+# Shield Generator's holds off one Heavy Tank, about 35 seconds (the design owner's pick,
+# 2026-12-19): 116 Heavy Walker shots ([constants.domes] health_hits). Its reach is the T2 dome's
+# over the T2 line's radius, at the T3 line's; its regeneration and upkeep keep the T2 dome's
+# shares; its hull is the middle of what a Heavy Walker destroys through it ([kills]); its body,
+# speed, turning and sight are the T3 line's; its cost is the strength its dome adds to the T3
+# land army ([price_list.shield_groups]), 536, spent as the T3 line spends (5 energy and 6 build
+# time a materiel).
+[[unit]]
+id = "t3_bulwark"
+name = "Bulwark"
+class = "tank"
+tier = 3
+factions = ["garrison"]
+mass = 536
+energy = 2680
+build_time = 3216
+health = 106
+speed = "6.1"
+turn_rate = 120
+turn_radius = 43
+radius = 13
+vision = 580
+shield = { radius = 201, health = 8201, regen = 151, recharge_seconds = 20, upkeep = 220 }
 
 # A T2 builder (2026-12-04, [builders]): the T2 Engineer's build power (17.5 to 12) and range,
 # its gun at the Heavy Tank's reach (360 to 438); 253.6 to 200.9.

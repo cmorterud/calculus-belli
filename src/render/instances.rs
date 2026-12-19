@@ -1442,6 +1442,11 @@ pub fn unit_look(key: &str) -> UnitLook {
             length: 15.0,
             ..look(Shape::ShieldEmitter, Some([0.55, 0.85, 1.00]), 1.0)
         },
+        "t3_bulwark" => UnitLook {
+            base: Some(Shape::BulwarkHull),
+            length: 31.0,
+            ..look(Shape::BulwarkEmitter, Some([0.45, 0.80, 1.00]), 1.0)
+        },
         "t2_combat_engineer" => UnitLook {
             base: Some(Shape::CombatEngineerHull),
             length: 19.0,
@@ -1531,6 +1536,11 @@ pub fn unit_look(key: &str) -> UnitLook {
             base: Some(Shape::MissileTruck),
             length: 26.0,
             ..look(Shape::MissileRack, Some([0.80, 0.80, 0.70]), 1.0)
+        },
+        "t3_azimuth" => UnitLook {
+            base: Some(Shape::SurveyAzimuthHull),
+            length: 30.0,
+            ..look(Shape::SurveyAzimuthRack, Some([0.85, 0.80, 0.62]), 1.0)
         },
         "t2_torpedo_bomber" => UnitLook {
             length: 26.0,

@@ -434,6 +434,14 @@ commander_seconds = { t1_point_defense = [70, 80], t3_heavy_point_defense = [44,
 # 0.54 since 2026-12-03 (the design owner's pick): Light Artillery's blast shrank and it grew a
 # third stronger, at which 0.8 beat the line and T1 artillery; 0.54 keeps them winning.
 strength_over_artillery = 0.54
+# The Survey Directorate's Azimuth, its T3 missile battery (the design owner, 2026-12-12): the
+# Mobile Heavy Artillery's body, cost and time to kill, reaching a tenth less (the design owner:
+# the artillery slightly outranges it), in a volley of four missiles that neither home in nor
+# scatter. Its strength is the least that breaks the T3 position within [siege] seconds_max (the
+# design owner's pick, 2026-12-19, balance::derive_azimuth), not strength_over_artillery: at 0.54
+# it took 263 s, as it clears the Heavy Point Defense by only 4.6%, where the T2 launcher far
+# outranges its tier's.
+azimuth = { unit = "t3_azimuth", artillery = "t3_mobile_artillery", artillery_reach_over_it = 1.1, salvo = 4 }
 siege_seconds_max = 60
 # Game-ending weapons have no fight to price them (2026-11-27). Tech costs scale with income
 # ([economy]), so they are priced in minutes of a standard T3 economy: this many T3 extractors'
@@ -569,6 +577,7 @@ t2_heavy_tank.t2_mobile_shield = 31
 t2_heavy_tank.t2_mobile_flak = 10
 t3_heavy_walker.t3_engineer = 12
 t3_heavy_walker.field_rig = 227
+t3_heavy_walker.t3_bulwark = 118
 t2_combat_engineer = { t2_heavy_tank = 93 }
 field_rig = { t3_heavy_walker = 17 }
 # Structures' health (2026-11-28, Pass 8 of the derivation plan), the same way: each structure
@@ -1406,6 +1415,7 @@ structure_closing_share = 0.5403
 # 2026-11-27).
 [price_list.shield_groups]
 t2_mobile_shield = "t2_land_army"
+t3_bulwark = "t3_land_army"
 t2_escort_corvette = "t2_fleet"
 shield_generator = "position:t2"
 t3_heavy_shield = "position:t3"
@@ -1474,6 +1484,7 @@ t3_siege_walker = "the land solver's targets ([roles])"
 t1_mobile_aa = "its health per mass is the anchor's ([air] anti_air_health_over_bomb)"
 t2_mobile_flak = "ground anti-air: the list's price times what the Mobile Anti-Air pays over it, which its health per mass sets (1.44)"
 t3_mobile_artillery = "the T3 line's micro cell: the most it can cost and still hold (the design owner's pick, 2026-12-03; the middle until then)"
+t3_azimuth = "the Mobile Heavy Artillery's ([missiles] azimuth); its strength the least that meets [siege] seconds_max"
 t2_torpedo_bomber = "the duel it wins ([counters]): the least that needs twice the T2 fleet's cost, and the massed T3 fleet's, to break it"
 t2_torpedo_boat = "the duel it wins ([counters]): the most that keeps 0.70 against an equal cost of submarines"
 t2_fathom = "the design owner's strength target ([submarine_hunters]): 0.9 of the Torpedo Boat's strength per materiel against submarines"
@@ -1600,8 +1611,8 @@ handling = ["t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fig
 # energy a point regenerated, so no one rate held them. A dome's health with no target of its own
 # is a whole number of its tier's line unit's shots, the nearest to today's (Pass 4's way for
 # hulls), and its regeneration keeps today's share of its health.
-sizes_and_upkeep = ["shield_generator", "t3_heavy_shield", "t2_escort_corvette", "t2_mobile_shield", "t3_heavy_walker", "t3_heavy_transport"]
-health_hits = { t2_mobile_shield = { by = "t2_heavy_tank", hits = 29 }, t3_heavy_walker = { by = "t3_heavy_walker", hits = 10 } }
+sizes_and_upkeep = ["shield_generator", "t3_heavy_shield", "t2_escort_corvette", "t2_mobile_shield", "t3_heavy_walker", "t3_heavy_transport", "t3_bulwark"]
+health_hits = { t2_mobile_shield = { by = "t2_heavy_tank", hits = 29 }, t3_heavy_walker = { by = "t3_heavy_walker", hits = 10 }, t3_bulwark = { by = "t3_heavy_walker", hits = 116 } }
 
 [constants.sensors]
 # The design owner's (2026-12-04, "Own today's reaches"): the vision, radar, sonar and deep scan

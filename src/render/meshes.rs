@@ -426,6 +426,18 @@ pub enum Shape {
     /// The Directorate's Fathom, its submarine hunter: a long slim lens body, swept fins, and a
     /// great black-glass sonar dome at its bow.
     SurveyFathom,
+    /// The Directorate's Azimuth, its T3 missile battery: a broad sealed oval on skirts, wider
+    /// and longer than the missile launcher's, a black-glass cab at its nose.
+    SurveyAzimuthHull,
+    /// The Azimuth's launcher: two sealed ceramic pods of two missiles each, one volley, on a
+    /// low lens turret.
+    SurveyAzimuthRack,
+    /// The Garrison's Bulwark, its T3 mobile shield: a long, heavy tracked hull of hard-edged
+    /// plates, its sides skirted in armor.
+    BulwarkHull,
+    /// The Bulwark's emitter: a faceted armored pylon braced by four struts under four stacked
+    /// rings of light, a tier past the Mobile Shield Generator's three.
+    BulwarkEmitter,
     /// The Directorate's commander: one broad sealed egg across its shoulders, team-colored
     /// shoulder lenses, a black-glass array face and no head, its gun flowing out of the right.
     SurveyCommander,
@@ -528,7 +540,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 241] = [
+    pub const ALL: [Self; 245] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -723,6 +735,10 @@ impl Shape {
         Self::SurveyEscortCorvette,
         Self::SurveyTorpedoBoat,
         Self::SurveyFathom,
+        Self::SurveyAzimuthHull,
+        Self::SurveyAzimuthRack,
+        Self::BulwarkHull,
+        Self::BulwarkEmitter,
         Self::SurveyCommander,
         Self::SurveyCommanderLegs,
         Self::SurveyFieldRig,
@@ -991,7 +1007,7 @@ impl Shape {
 
     /// Whether the shape runs on tracks, and leaves their marks on the ground behind it.
     pub const fn leaves_tracks(self) -> bool {
-        matches!(self, Self::TankHull | Self::HeavyTankHull | Self::SurveyHeavyTankHull | Self::SurveyTankHull | Self::SurveyArtilleryHull | Self::SurveyEngineerHull | Self::SurveyCasemateHull | Self::SurveyCombatEngineerHull | Self::SurveyFlakHull | Self::ArtilleryHull | Self::EngineerHull | Self::CasemateHull | Self::CombatEngineerHull | Self::FlakHull)
+        matches!(self, Self::TankHull | Self::HeavyTankHull | Self::BulwarkHull | Self::SurveyAzimuthHull | Self::SurveyHeavyTankHull | Self::SurveyTankHull | Self::SurveyArtilleryHull | Self::SurveyEngineerHull | Self::SurveyCasemateHull | Self::SurveyCombatEngineerHull | Self::SurveyFlakHull | Self::ArtilleryHull | Self::EngineerHull | Self::CasemateHull | Self::CombatEngineerHull | Self::FlakHull)
     }
 
     /// Whether the shape is a pair of legs, which swing as the unit walks.
@@ -3343,6 +3359,27 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
                 mesh.frustum([0.0, -0.08], [0.1, 0.14], [0.17, 0.0], 16);
             });
         }
+        Shape::BulwarkEmitter => {
+            // A faceted armored pylon on a broad team-colored plinth, braced by four struts,
+            // under four stacked rings of light, pulsing.
+            mesh.paint(Material::Trim);
+            mesh.bevel([-0.2, -0.36, -0.24], [0.2, 0.2, -0.14], 0.03);
+            mesh.paint(Material::Hull);
+            mesh.prism(&[[-0.16, -0.24], [0.16, -0.24], [0.19, -0.08], [0.16, 0.08], [-0.16, 0.08], [-0.19, -0.08]], [-0.14, -0.1], [1.0, 1.0]);
+            mesh.paint(Material::Metal);
+            mesh.prism(&[[-0.09, -0.16], [0.09, -0.16], [0.11, -0.08], [0.09, 0.0], [-0.09, 0.0], [-0.11, -0.08]], [-0.1, 0.2], [1.0, 0.55]);
+            for (x, y) in [(-0.17_f32, -0.29_f32), (0.17, -0.29), (-0.17, 0.13), (0.17, 0.13)] {
+                mesh.beam([x, y, -0.14], [x * 0.3, -0.08 + (y + 0.08) * 0.3, 0.1], 0.018, 0.018);
+            }
+            mesh.paint(Material::Glow);
+            mesh.moving(motion::PULSE, [0.0; 3], |mesh| {
+                for (index, z) in [-0.06_f32, 0.03, 0.12, 0.2].into_iter().enumerate() {
+                    let radius = 0.26 - index as f32 * 0.045;
+                    mesh.frustum([0.0, -0.08], [z, z + 0.04], [radius, radius - 0.03], 6);
+                }
+                mesh.frustum([0.0, -0.08], [0.24, 0.3], [0.08, 0.0], 6);
+            });
+        }
         Shape::HeavyWalker => {
             // Narrow waist below the armored shoulder yoke exposes the articulated knees.
             mesh.paint(Material::Metal);
@@ -5359,6 +5396,36 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
             mesh.paint(Material::Glass);
             mesh.block([-0.11, 0.47, -0.23], [0.11, 0.485, -0.16]);
         }
+        Shape::BulwarkHull => {
+            // Two broad tracks under armored skirts, a long hull of hard-edged plates, a raised
+            // cab at its nose, and team-colored plates along the skirts.
+            mesh.paint(Material::Metal);
+            mesh.motion = motion::TREAD;
+            for x in [-0.25_f32, 0.25] {
+                mesh.bevel([x - 0.08, -0.47, -0.5], [x + 0.08, 0.45, -0.36], 0.04);
+            }
+            mesh.motion = 0;
+            mesh.paint(Material::Hull);
+            for x in [-0.25_f32, 0.25] {
+                mesh.prism(&[[x - 0.1, -0.46], [x + 0.1, -0.46], [x + 0.1, 0.38], [x, 0.47], [x - 0.1, 0.38]], [-0.4, -0.3], [1.0, 0.92]);
+            }
+            mesh.paint(Material::Trim);
+            for x in [-0.355_f32, 0.355] {
+                mesh.block([x - 0.006, -0.3, -0.39], [x + 0.006, 0.25, -0.33]);
+            }
+            for x in [-0.28_f32, 0.28] {
+                mesh.block([x - 0.05, -0.36, -0.3], [x + 0.05, 0.3, -0.29]);
+            }
+            mesh.paint(Material::Hull);
+            mesh.prism(&[[-0.2, -0.48], [0.2, -0.48], [0.22, 0.3], [0.12, 0.46], [-0.12, 0.46], [-0.22, 0.3]], [-0.36, -0.24], [1.0, 0.9]);
+            mesh.bevel([-0.13, 0.24, -0.24], [0.13, 0.44, -0.14], 0.03);
+            mesh.paint(Material::Glass);
+            mesh.block([-0.1, 0.44, -0.21], [0.1, 0.452, -0.16]);
+            mesh.paint(Material::Metal);
+            for y in [-0.4_f32, -0.3] {
+                mesh.block([-0.17, y - 0.03, -0.24], [0.17, y + 0.03, -0.21]);
+            }
+        }
         // Four wheels under a short, wide body, a cab in front, and team-colored fenders.
         Shape::ShieldCarrier => {
             mesh.paint(Material::Metal);
@@ -6048,6 +6115,38 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
                 mesh.launcher_mouth([x, 0.26, -0.36], 0.014);
             }
         }
+        Shape::SurveyAzimuthHull => {
+            // A broad, long oval: the missiles' plan a tier up, with gold foil down both flanks.
+            mesh.survey_skirted(&ellipse([0.0, -0.01], [0.24, 0.49], 28), 0.24, [-0.5, 0.48], [-0.46, -0.27]);
+            mesh.paint(Material::Hull);
+            mesh.lens([0.0, 0.33], -0.27, [0.13, 0.11], 0.12);
+            mesh.paint(Material::Glass);
+            mesh.prism(&ellipse([0.0, 0.4], [0.08, 0.035], 12), [-0.2, -0.17], [1.0, 0.9]);
+            mesh.paint(Material::Panel);
+            for x in [-0.17_f32, 0.17] {
+                mesh.prism(&ellipse([x, -0.12], [0.025, 0.2], 12), [-0.275, -0.265], [1.0, 1.0]);
+            }
+        }
+        Shape::SurveyAzimuthRack => {
+            // A low lens turret carrying two sealed pods of two missiles each, one volley's four,
+            // their mouths dark in the pods' blunt noses.
+            mesh.paint(Material::Metal);
+            mesh.frustum([0.0, -0.12], [-0.27, -0.23], [0.11, 0.1], 12);
+            mesh.paint(Material::Hull);
+            mesh.lens([0.0, -0.12], -0.24, [0.15, 0.14], 0.05);
+            for x in [-0.1_f32, 0.1] {
+                mesh.paint(Material::Hull);
+                mesh.pod([x, -0.06], [-0.21, -0.07], [0.075, 0.3]);
+                // Its team's color along each pod's back, where the Directorate's one band
+                // would be hidden under the pods.
+                mesh.paint(Material::Trim);
+                mesh.prism(&ellipse([x, -0.08], [0.052, 0.24], 16), [-0.082, -0.068], [1.0, 0.9]);
+                mesh.paint(Material::Metal);
+                for dx in [-0.03_f32, 0.03] {
+                    mesh.launcher_mouth([x + dx, 0.215, -0.15], 0.018);
+                }
+            }
+        }
         Shape::SurveyMissileSubmarine => {
             // Broader, with its missile hatches in a gold-foiled field down its back.
             mesh.paint(Material::Hull);
@@ -6609,6 +6708,8 @@ const fn sloped_armor(shape: Shape) -> bool {
             | Shape::LandScout
             | Shape::ShieldEmitter
             | Shape::ShieldCarrier
+            | Shape::BulwarkHull
+            | Shape::BulwarkEmitter
             | Shape::CombatEngineerHull
             | Shape::EngineerHull
     )
