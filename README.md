@@ -189,3 +189,7 @@ CI compares freshly generated checkpoint sequences from all four platforms, and 
 Calculus Belli is free software under the [GNU General Public License, version 3](LICENSE).
 
 It is its own game, with its own names, setting, code, art, and sound. [`PROVENANCE.md`](PROVENANCE.md) records where its ideas came from, what was taken from elsewhere, such as starting balance numbers that are being replaced, and what has been removed and when.
+
+---
+
+Made by [Cody Morterud](https://codymorterud.com/).
