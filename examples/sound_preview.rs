@@ -7,7 +7,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use sim_engine::audio::{Bed, BedLevel, Cue, OneShot, SoundEvent, SoundTargets, Synth, BEDS};
+use sim_engine::audio::{Bed, BedLevel, Cue, FightHeat, OneShot, SoundEvent, SoundTargets, Synth, BEDS};
 
 const RATE: u32 = 48_000;
 
@@ -192,4 +192,60 @@ fn main() {
         (4.9, shot(OneShot::PodOpen, 0.0)),
     ];
     save(&out.join("18-planetfall-match-opening.wav"), &render_events(quiet, &opening, 8.0));
+
+    // The score (`audio::Score`), at its default volume.
+    let music = sim_engine::settings::Settings::default().music_gain();
+    let scored = SoundTargets { music, ..quiet };
+    // On its own, as it plays through a quiet stretch of a match.
+    save(&out.join("30-score-while-building.wav"), &render_score(scored, &[], &|_| 0.0, 50.0));
+    // A fight that grows and ends, measured as the game measures it: quiet, a skirmish of a few
+    // shots a second, a battle, then quiet again as the score settles. With the battle's own
+    // sounds, a coast and engines, as in a match.
+    let shots_a_second = |time: f32| match time {
+        t if t < 14.0 => 0.0,
+        t if t < 26.0 => 3.0,
+        t if t < 48.0 => 22.0,
+        _ => 0.0,
+    };
+    let mut fighting = Vec::new();
+    let mut time = 14.0;
+    while time < 48.0 {
+        let pan = roll() * 2.0 - 1.0;
+        let pick = roll();
+        let sound = if pick < 0.5 { OneShot::Gun(roll() * 0.6) } else if pick < 0.85 { OneShot::Impact(roll() * 0.7) } else if pick < 0.95 { OneShot::Laser } else { OneShot::Destroyed(0.2 + roll() * 0.6) };
+        fighting.push((time, SoundEvent { sound, gain: 0.8, pan }));
+        time += if time < 26.0 { 0.45 + roll() * 0.6 } else { 0.08 + roll() * 0.35 };
+    }
+    let mut field = [BedLevel::default(); BEDS];
+    field[Bed::Ocean as usize] = BedLevel::new(0.5, -0.5, 0.0);
+    field[Bed::Engines as usize] = BedLevel::new(0.6, 0.2, 0.0);
+    let field = SoundTargets { beds: field, ..scored };
+    save(&out.join("31-score-a-fight-builds-and-settles.wav"), &render_score(field, &fighting, &shots_a_second, 85.0));
+    // The score alone through the same fight, with its own slider at 100%, to hear its layers
+    // come and go.
+    save(&out.join("32-score-alone-through-a-fight-at-100.wav"), &render_score(SoundTargets { music: 1.0, ..quiet }, &[], &shots_a_second, 85.0));
+}
+
+/// Plays `targets` with the score for `seconds`, the fighting measured from `shots_a_second` at
+/// each moment as the game measures it from snapshots, and the sounds in `events` at their times.
+fn render_score(targets: SoundTargets, events: &[(f32, SoundEvent)], shots_a_second: &dyn Fn(f32) -> f32, seconds: f32) -> Vec<[f32; 2]> {
+    let mut synth = Synth::new(RATE as f32);
+    let mut heat = FightHeat::default();
+    let mut next = 0;
+    // The game measures once a frame: here, sixty times a second.
+    let frame = RATE as usize / 60;
+    (0..(seconds * RATE as f32) as usize)
+        .map(|sample| {
+            let now = sample as f32 / RATE as f32;
+            if sample % frame == 0 {
+                heat.count(shots_a_second(now) / 60.0);
+                heat.update(1.0 / 60.0);
+            }
+            while next < events.len() && events[next].0 <= now {
+                synth.play(events[next].1);
+                next += 1;
+            }
+            synth.next_frame(&SoundTargets { intensity: heat.heat(), ..targets })
+        })
+        .collect()
 }

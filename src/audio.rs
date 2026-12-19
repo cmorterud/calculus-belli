@@ -20,9 +20,11 @@ use crate::sim::components::{MoveClass, SimId};
 use crate::sim::world::{SimSnapshot, UnitView};
 
 mod events;
+mod music;
 mod voices;
 
 pub use events::scene_events;
+pub use music::{FightHeat, Score, BEAT_SECONDS, MUSIC_GAIN};
 pub use voices::{Cue, OneShot, SoundEvent};
 
 /// The most one-shot sounds playing at once. When full, the oldest small one gives way.
@@ -133,6 +135,10 @@ impl BedLevel {
 pub struct SoundTargets {
     pub beds: [BedLevel; BEDS],
     pub volume: f32,
+    /// How loud the score is, from 0, off, to 1 (`music`).
+    pub music: f32,
+    /// How intense the fighting is, from 0 to 1, for the score (`FightHeat`).
+    pub intensity: f32,
     /// Goes up by one for each alarm to play.
     pub alarm_serial: u32,
     /// Goes up by one for each selection cue to play.
@@ -391,6 +397,7 @@ pub struct Synth {
     engines: Engines,
     aircraft: Aircraft,
     glide: Glide,
+    score: Score,
     alarm_phase: f32,
     alarm_elapsed: Option<f32>,
     alarm_serial: u32,
@@ -423,6 +430,7 @@ impl Synth {
             engines: Engines::new(rate),
             aircraft: Aircraft::new(rate),
             glide: Glide::new(rate),
+            score: Score::new(rate),
             alarm_phase: 0.0,
             alarm_elapsed: None,
             alarm_serial: 0,
@@ -554,6 +562,10 @@ impl Synth {
         let dip_to = self.voices.iter().filter_map(|voice| voice.event.sound.dips().filter(|&(_, seconds)| voice.age() < seconds).map(|(level, _)| level)).fold(1.0, f32::min);
         self.dip += if dip_to < self.dip { self.dipping } else { self.recovering } * (dip_to - self.dip);
         let (mut left, mut right) = (left * together * self.dip, right * together * self.dip);
+        // The score, under everything, dipping with it under a great explosion.
+        let [music_left, music_right] = self.score.next(targets.music, targets.intensity);
+        left += music_left * self.dip;
+        right += music_right * self.dip;
         for voice in &mut self.voices {
             let event = voice.event;
             // The great explosions and the launch warning are what everything dips for.
@@ -582,6 +594,8 @@ struct SharedTargets {
     /// Each continuous sound's level, pan, and busyness.
     beds: [[AtomicU32; 3]; BEDS],
     volume: AtomicU32,
+    music: AtomicU32,
+    intensity: AtomicU32,
     alarm_serial: AtomicU32,
     select_serial: AtomicU32,
     frames_played: AtomicU64,
@@ -596,6 +610,8 @@ impl SharedTargets {
                 BedLevel { level: load(level), pan: load(pan), busy: load(busy) }
             }),
             volume: load(&self.volume),
+            music: load(&self.music),
+            intensity: load(&self.intensity),
             alarm_serial: self.alarm_serial.load(Ordering::Relaxed),
             select_serial: self.select_serial.load(Ordering::Relaxed),
         }
@@ -652,6 +668,12 @@ impl SoundEngine {
 
     pub fn set_volume(&self, volume: f32) {
         self.shared.volume.store(volume.to_bits(), Ordering::Relaxed);
+    }
+
+    /// How loud the score should be, from 0, off, to 1, and how intense the fighting is.
+    pub fn set_music(&self, level: f32, intensity: f32) {
+        self.shared.music.store(level.to_bits(), Ordering::Relaxed);
+        self.shared.intensity.store(intensity.to_bits(), Ordering::Relaxed);
     }
 
     pub fn play_alarm(&self) {

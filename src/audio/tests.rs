@@ -923,3 +923,122 @@ fn the_directorate_is_heard_as_its_own() {
     let beds = hear(&snapshot, &movement, &db, 0.0, WaterView::default(), &everywhere);
     assert!(beds[Bed::Glide as usize].level > 0.0 && beds[Bed::Engines as usize].level == 0.0, "a Directorate tank's hum");
 }
+
+/// The score at full and a fight's `intensity`, settled in after its slow fade.
+fn scored(intensity: f32, seconds: f32) -> Vec<f32> {
+    let targets = SoundTargets { music: 1.0, intensity, ..quiet() };
+    let mut synth = Synth::new(RATE);
+    render(&mut synth, 12.0, targets);
+    render(&mut synth, seconds, targets)
+}
+
+/// How much a sound's loudness comes and goes from one twentieth of a second to the next, against
+/// its average: a pulse on the beat swings far more than held chords.
+fn beat_swing(samples: &[f32]) -> f32 {
+    let window = (RATE * 0.05) as usize;
+    let levels: Vec<f32> = samples.chunks(window).map(loudness).collect();
+    let mean = levels.iter().sum::<f32>() / levels.len() as f32;
+    (levels.iter().map(|level| (level - mean).powi(2)).sum::<f32>() / levels.len() as f32).sqrt() / mean
+}
+
+/// Turned down to 0, the score is silent; it comes in slowly, never all at once, and leaves the
+/// same way.
+#[test]
+fn the_score_is_off_at_zero_and_fades_in_and_out_slowly() {
+    assert!(settled(SoundTargets { intensity: 1.0, ..quiet() }, 4.0).iter().all(|sample| sample.abs() < 1e-6), "the score plays at 0");
+    let on = SoundTargets { music: 1.0, ..quiet() };
+    let mut synth = Synth::new(RATE);
+    let opening = render(&mut synth, 0.5, on);
+    render(&mut synth, 12.0, on);
+    let full = render(&mut synth, 12.0, on);
+    assert!(loudness(&opening) < loudness(&full) * 0.3, "it opens at {} of its level", loudness(&opening) / loudness(&full));
+    let leaving = render(&mut synth, 1.0, quiet());
+    assert!(loudness(&leaving) > loudness(&full) * 0.3, "it stops at once");
+    render(&mut synth, 25.0, quiet());
+    assert!(peak(&render(&mut synth, 1.0, quiet())) < 1e-4, "it never ends");
+}
+
+/// The score sits under the battlefield: calm, it is quieter than the sea at its fullest; at
+/// the height of a fight, a little louder than calm but never by much, and well under the
+/// selection cue. It never clicks, and has little above 1 kHz.
+#[test]
+fn the_score_is_quiet_and_builds_only_a_little_louder_in_a_fight() {
+    let sea = loudness(&settled(playing(Bed::Ocean, 1.0), 12.0));
+    let calm = scored(0.0, 24.0);
+    let fight = scored(1.0, 24.0);
+    let (calm_level, fight_level) = (loudness(&calm), loudness(&fight));
+    assert!(calm_level > sea * 0.3 && calm_level < sea, "calm at {calm_level}, the sea at {sea}");
+    assert!(fight_level > calm_level * 1.2 && fight_level < calm_level * 2.2, "a fight at {fight_level}, calm at {calm_level}");
+    for (name, samples) in [("calm", &calm), ("fighting", &fight)] {
+        assert!(peak(samples) < SELECT_GAIN * 0.9, "{name} peaks at {}", peak(samples));
+        assert!(harshness(samples) < 0.12, "{name} is {} harsh", harshness(samples));
+        assert!(biggest_step(samples) < 0.01, "{name} steps by {}", biggest_step(samples));
+    }
+}
+
+/// Calm, the score drifts; in a fight its pulse and drums are heard on the beat. The pulse
+/// starts in a skirmish, before the drums and strings.
+#[test]
+fn a_fight_brings_in_a_pulse_on_the_beat() {
+    let (calm, skirmish, fight) = (beat_swing(&scored(0.0, 12.0)), beat_swing(&scored(0.35, 12.0)), beat_swing(&scored(1.0, 12.0)));
+    assert!(fight > calm * 1.5, "the fight swings by {fight}, calm by {calm}");
+    assert!(skirmish > calm * 1.15 && skirmish < fight, "a skirmish swings by {skirmish}, calm by {calm}, a fight by {fight}");
+}
+
+/// The score is made the same way every time, so that the previews are what the game plays.
+#[test]
+fn the_score_is_the_same_every_time() {
+    assert_eq!(scored(0.5, 3.0), scored(0.5, 3.0));
+}
+
+/// The fighting measured: nothing when nothing happens; a steady fight raises it within a few
+/// seconds, the bigger the higher; it holds through a short lull, and is gone some forty
+/// seconds after the fight ends.
+#[test]
+fn the_heat_rises_with_fighting_and_settles_after() {
+    let run = |heat: &mut FightHeat, shots_a_second: f32, seconds: f32| {
+        for _ in 0..(seconds * 10.0) as usize {
+            heat.count(shots_a_second / 10.0);
+            heat.update(0.1);
+        }
+        heat.heat()
+    };
+    let mut heat = FightHeat::default();
+    assert_eq!(run(&mut heat, 0.0, 30.0), 0.0);
+    let skirmish = run(&mut heat, 3.0, 15.0);
+    assert!((0.15..0.45).contains(&skirmish), "a skirmish at {skirmish}");
+    let mut battle = FightHeat::default();
+    let rising = run(&mut battle, 25.0, 5.0);
+    assert!(rising > 0.6, "five seconds into a battle it is {rising}");
+    let height = run(&mut battle, 25.0, 20.0);
+    assert!(height > 0.9, "a battle at {height}");
+    let lull = run(&mut battle, 0.0, 4.0);
+    assert!(lull > 0.6, "four quiet seconds bring it to {lull}");
+    let after = run(&mut battle, 0.0, 40.0);
+    assert!(after < 0.1, "forty seconds after, it is {after}");
+}
+
+/// Shots fired and lasers count, once each; a commander blowing up counts for a great deal;
+/// nothing counts once the match is over.
+#[test]
+fn the_heat_counts_shots_and_losses_once_each() {
+    let (previous, mut current) = ticks();
+    current.projectiles = vec![shell(10, 1, 0, Some([0, 0, 0]), ProjectileKind::Shell), shell(11, 1, 0, None, ProjectileKind::Shell)];
+    current.landed = vec![shell(12, 1, 0, Some([0, 0, 0]), ProjectileKind::Beam)];
+    let heat_after = |previous: &SimSnapshot, current: &SimSnapshot| {
+        let mut heat = FightHeat::default();
+        heat.observe(previous, current);
+        heat.update(1.0)
+    };
+    let mut reference = FightHeat::default();
+    reference.count(2.0);
+    let small = heat_after(&previous, &current);
+    assert_eq!(small, reference.update(1.0), "one new shell and one laser");
+    assert_eq!(heat_after(&current, &current), 0.0, "the same snapshot counts once");
+    let mut great = current.clone();
+    great.detonations = vec![Detonation { x: 0, y: 0, kind: DetonationKind::Commander }];
+    assert!(heat_after(&previous, &great) > small * 10.0, "a commander blowing up counts for much");
+    let mut over = great.clone();
+    over.match_result = Some(crate::sim::world::MatchResult::Draw);
+    assert_eq!(heat_after(&previous, &over), 0.0, "the match is over");
+}
