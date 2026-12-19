@@ -484,7 +484,7 @@
       <section class="block" aria-labelledby="maps-heading">
         <div class="wrap">
           <h2 id="maps-heading">Maps</h2>
-          <p class="section-lede">Six to pick from, from a quick 1v1 to a 4v4 war across the sea. Or generate a new one, or play a map file of your own. Pick one to play it.</p>
+          <p class="section-lede">Nine to pick from, from a quick 1v1 to a 4v4 war across the sea. Or generate a new one, or play a map file of your own. Pick one to play it.</p>
           <div class="map-strip">
             <a href="#play=skirmish"><img src="maps/skirmish.png" alt="" loading="lazy"><span>Skirmish<small>10 km &middot; 1v1</small></span></a>
             <a href="#play=highland"><img src="maps/highland.png" alt="" loading="lazy"><span>Highland<small>10 km &middot; 1v1</small></span></a>
@@ -492,6 +492,9 @@
             <a href="#play=saddleback"><img src="maps/saddleback.png" alt="" loading="lazy"><span>Saddleback<small>10 km &middot; up to 3v3</small></span></a>
             <a href="#play=stillwater"><img src="maps/stillwater.png" alt="" loading="lazy"><span>Stillwater<small>10 km &middot; up to 2v2</small></span></a>
             <a href="#play=scattered_isles"><img src="maps/scattered_isles.png" alt="" loading="lazy"><span>Scattered Isles<small>20 km &middot; up to 4v4</small></span></a>
+            <a href="#play=caldera"><img src="maps/caldera.png" alt="" loading="lazy"><span>Caldera<small>10 km &middot; up to 2v2</small></span></a>
+            <a href="#play=sunken_road"><img src="maps/sunken_road.png" alt="" loading="lazy"><span>Sunken Road<small>15 km &middot; up to 3v3</small></span></a>
+            <a href="#play=lantern_atoll"><img src="maps/lantern_atoll.png" alt="" loading="lazy"><span>Lantern Atoll<small>20 km &middot; up to 4v4</small></span></a>
             <a href="#play=generate"><img src="maps/generate.png" alt="" loading="lazy"><span>Generate a map<small>5 to 20 km &middot; up to 4v4</small></span></a>
           </div>
         </div>
@@ -593,6 +596,33 @@
                   </span>
                 </label>
                 <label class="map">
+                  <input type="radio" name="map" value="caldera" data-teams="1v1 2v2">
+                  <img src="maps/caldera.png" alt="Caldera map from above: a ring-walled volcano crater in the middle, broken by four breaches, with a flat-topped plug at its center">
+                  <span class="text">
+                    <strong>Caldera</strong>
+                    <span class="facts">10 km &middot; up to 4 players &middot; 70 deposits</span>
+                    <span class="about">An old volcano fills the middle, its rim a wall broken only by four breaches. Inside, rich deposits ring the crater floor, and two ramps wind up the Plug, the high ground at the very center. Old lava flows wheel out across the plain between the bases.</span>
+                  </span>
+                </label>
+                <label class="map">
+                  <input type="radio" name="map" value="sunken_road" data-teams="1v1 2v2 3v3">
+                  <img src="maps/sunken_road.png" alt="Sunken Road map from above: a canyon running corner to corner, widening into a bowl around a rock pillar in the middle">
+                  <span class="text">
+                    <strong>Sunken Road</strong>
+                    <span class="facts">15 km &middot; up to 6 players &middot; 86 deposits</span>
+                    <span class="about">A sheer-walled canyon runs from corner to corner between the sides, a sunken road for whoever goes down into it. Ramps at a few fords are the only ways in and across. In the middle it opens into a bowl round the Spire, a lone pillar of rock; flat-topped tables on the plains give a high place to build on.</span>
+                  </span>
+                </label>
+                <label class="map">
+                  <input type="radio" name="map" value="lantern_atoll" data-teams="1v1 2v2 4v4">
+                  <img src="maps/lantern_atoll.png" alt="Lantern Atoll map from above: two coasts facing across a sea, with a ring-shaped atoll in the middle joined to both coasts by causeways">
+                  <span class="text">
+                    <strong>Lantern Atoll</strong>
+                    <span class="facts">20 km &middot; up to 8 players &middot; 136 deposits</span>
+                    <span class="about">Two coasts face each other across a sea. The only land route is a causeway out to the atoll in the middle, across its lagoon past the Lantern, a pillar of rock on the island at its heart, and on to the far coast. It splits the sea in two: each fleet has a sea of its own to hold, and the lagoon's gates open onto both.</span>
+                  </span>
+                </label>
+                <label class="map">
                   <input type="radio" name="map" value="generate" id="map-generate">
                   <img src="maps/generate.png" alt="Three kinds of generated map side by side: a mountain range with passes, a lake ringed by land, and islands">
                   <span class="text">
@@ -607,7 +637,7 @@
                   <span class="text">
                     <strong>Your own map file</strong>
                     <span class="facts" id="map-file-facts">A .toml file from your computer</span>
-                    <span class="about">A map file names a kind of map and its settings, as the generator's are. Save one from <em>Generate a map</em>, or start from one of the game's own.</span>
+                    <span class="about">A map file names a kind of map and its settings, as the generator's are, or lays a map out by hand, ridge by ridge. Save one from <em>Generate a map</em>, or start from one of the game's own.</span>
                   </span>
                 </label>
               </fieldset>
@@ -623,7 +653,7 @@
                   </div>
                   <div class="field">
                     <span class="label">Start from one of the game's own</span>
-                    <span class="hint"><a href="map-files/saddleback.toml" download>saddleback.toml</a> (passes), <a href="map-files/stillwater.toml" download>stillwater.toml</a> (central lake), <a href="map-files/scattered_isles.toml" download>scattered_isles.toml</a> (islands). Each line says what it sets.</span>
+                    <span class="hint"><a href="map-files/saddleback.toml" download>saddleback.toml</a> (passes), <a href="map-files/stillwater.toml" download>stillwater.toml</a> (central lake), <a href="map-files/scattered_isles.toml" download>scattered_isles.toml</a> (islands), or the hand-shaped <a href="map-files/caldera.toml" download>caldera.toml</a>, <a href="map-files/sunken_road.toml" download>sunken_road.toml</a> and <a href="map-files/lantern_atoll.toml" download>lantern_atoll.toml</a>, which lay out their own ridges, seas and ramps. Each line says what it sets.</span>
                   </div>
                 </div>
               </fieldset>
@@ -894,6 +924,9 @@
                     <option value="saddleback" data-teams="1v1 2v2 3v3">Saddleback</option>
                     <option value="stillwater" data-teams="1v1 2v2">Stillwater</option>
                     <option value="scattered_isles" data-teams="1v1 2v2 4v4">Scattered Isles</option>
+                    <option value="caldera" data-teams="1v1 2v2">Caldera</option>
+                    <option value="sunken_road" data-teams="1v1 2v2 3v3">Sunken Road</option>
+                    <option value="lantern_atoll" data-teams="1v1 2v2 4v4">Lantern Atoll</option>
                   </select>
                 </div>
                 <div class="field">
@@ -1091,10 +1124,11 @@
       const players = Number(value('players')) || 2;
       return { name: value('name') || value('id') || 'Your map', size: value('size_km'), players, kind: value('kind') };
     };
-    const kindNames = { passes: 'Passes', central_lake: 'Central Lake', islands: 'Islands' };
+    const kindNames = { passes: 'Passes', central_lake: 'Central Lake', islands: 'Islands', shaped: 'Hand-shaped' };
     const mapNames = {
       skirmish: 'Skirmish', highland: 'Highland', twin_passes: 'Twin Passes', saddleback: 'Saddleback',
-      stillwater: 'Stillwater', scattered_isles: 'Scattered Isles', generate: 'Generate a map', file: 'Your map file',
+      stillwater: 'Stillwater', scattered_isles: 'Scattered Isles', caldera: 'Caldera', sunken_road: 'Sunken Road',
+      lantern_atoll: 'Lantern Atoll', generate: 'Generate a map', file: 'Your map file',
     };
     const showMapFile = () => {
       const text = storedMapFile();

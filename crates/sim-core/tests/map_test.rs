@@ -37,6 +37,7 @@ fn test_map() -> MapData {
         starts: [point(2_800, 2_400), point(7_440, 7_840)],
         layouts: Vec::new(),
         scenery,
+        landmarks: Vec::new(),
     }
 }
 
@@ -162,7 +163,7 @@ fn every_sea_has_its_floor_at_the_sea_depth() {
         with_water += 1;
         assert_eq!(depth, floor, "{name}: its sea goes {} units deep, not {SEA_DEPTH_UNITS}", f64::from(depth) / 16.0);
     }
-    // Twin Passes, Stillwater, Scattered Isles, the eight generated maps, both grounds, and the
-    // sandbox; Highland and Saddleback are dry.
-    assert_eq!(with_water, 14, "every map with water was looked at");
+    // Twin Passes, Stillwater, Scattered Isles, Lantern Atoll, the eight generated maps, both
+    // grounds, and the sandbox; Highland, Saddleback, Caldera and Sunken Road are dry.
+    assert_eq!(with_water, 15, "every map with water was looked at");
 }

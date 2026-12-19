@@ -4807,6 +4807,27 @@ pub fn draw_deposit_markers(ctx: &egui::Context, camera: &Camera, heights: &crat
     }
 }
 
+/// A hand-shaped map's landmarks, named over the ground as the camera draws back, so that
+/// players can call places by name: "the Plug", "the Spire". Faint at middle heights, where
+/// units still matter most, and full from far out.
+pub fn draw_landmarks(ctx: &egui::Context, camera: &Camera, heights: &crate::render::camera::HeightField, landmarks: &[(String, [f64; 2])], pixels_per_point: f32) {
+    let strength = ((camera.zoom_from_closest() - 0.3) / 0.25).clamp(0.0, 1.0) as f32;
+    if strength <= 0.0 || landmarks.is_empty() {
+        return;
+    }
+    let painter = ctx.layer_painter(egui::LayerId::background());
+    let bounds = ctx.screen_rect().expand(60.0);
+    for (name, [x, y]) in landmarks {
+        let Some(pixels) = camera.world_to_screen([*x, *y, heights.height_at(*x, *y)]) else {
+            continue;
+        };
+        let at = Pos2::new(pixels[0] as f32 / pixels_per_point, pixels[1] as f32 / pixels_per_point);
+        if bounds.contains(at) {
+            hud::outlined_text(&painter, at, Align2::CENTER_CENTER, name, hud::strong(hud::SUBHEAD), Color32::from_rgb(236, 222, 186).gamma_multiply(0.35 + 0.55 * strength));
+        }
+    }
+}
+
 /// Draws a unit's icon on the map: its kind's frame and mark, solid in its player's color, with
 /// its tech tab beneath (`icons::map_shapes`).
 fn draw_icon(painter: &egui::Painter, center: Pos2, key: &str, tier: u8, color: Color32, look: icons::MapLook, faction: FactionId) {

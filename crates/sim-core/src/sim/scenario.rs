@@ -285,6 +285,9 @@ pub struct MapData {
     /// Empty for a map of two players.
     pub layouts: Vec<Vec<Vec2Fp>>,
     pub scenery: Vec<(WreckKind, Vec2Fp)>,
+    /// Named places for players to call them by, drawn over the ground from far out: a
+    /// hand-shaped map's landmarks. Only a label: the simulation never reads it.
+    pub landmarks: Vec<(String, Vec2Fp)>,
 }
 
 /// A map's trees and rocks. Rocks vary in size as the skirmish's do, and a rock holds mass in

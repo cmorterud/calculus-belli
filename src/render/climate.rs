@@ -137,9 +137,9 @@ impl Climate {
     /// The climate of the map by this name. Maps not in the table are temperate.
     pub fn for_map(name: &str) -> Self {
         match name {
-            "saddleback" => ARID,
-            "twin_passes" => VOLCANIC,
-            "scattered_isles" => TROPICAL,
+            "saddleback" | "sunken_road" => ARID,
+            "twin_passes" | "caldera" => VOLCANIC,
+            "scattered_isles" | "lantern_atoll" => TROPICAL,
             _ => TEMPERATE,
         }
     }

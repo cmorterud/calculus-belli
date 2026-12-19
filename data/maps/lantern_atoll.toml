@@ -1,0 +1,156 @@
+id = "lantern_atoll"
+name = "Lantern Atoll"
+kind = "shaped"
+size_km = 20
+players = 8
+seed = 9120
+resources = "rich"
+reclaim = "some"
+terrain = "hilly"
+water_level = 140
+
+start = [2300, 7700]
+teams = [
+  [[2100, 4300], [2100, 16100]],
+  [[2100, 2500], [2300, 7700], [2300, 12800], [2100, 17900]],
+]
+deposits = [
+  [8260, 12220], [8150, 12080],
+  [7600, 9300], [7560, 9450],
+  [10000, 9750],
+  [7500, 2650], [7700, 2800],
+  [12550, 4250], [12700, 4350],
+  [4000, 5150], [4100, 5250],
+  [3900, 14900], [4000, 15000],
+  [3800, 10700], [3900, 10800],
+  [800, 10240],
+  [9057, 12778], [9057, 7702],
+  [10600, 10700],
+  [7350, 2550], [7850, 2950],
+  [12450, 4400],
+  [4200, 1500], [4300, 1600],
+  [4300, 18800], [4200, 18900],
+  [1000, 5200], [1100, 5300],
+  [1000, 15200], [1100, 15300],
+  [4300, 7000], [4400, 7100],
+]
+vents = [[3300, 6000], [3300, 14000], [7950, 11850], [12620, 4320]]
+
+# The sea between the two coasts, from the north edge to the middle; its image goes on to the
+# south edge.
+[[sea]]
+points = [[10500, -3000], [10000, 2500], [10600, 6200], [10240, 10240]]
+widths = [4800, 4500, 5000, 4950]
+edge = 650
+
+# The atoll: a ring of low land round a lagoon, the west half here and the east half its image,
+# open to the sea at the north and south gates.
+[[raise]]
+points = [[9644, 12822], [8935, 12695], [8228, 12397], [7798, 11766], [7658, 11029], [7482, 10336], [7414, 9588], [7591, 8832], [8156, 8296], [8809, 7950], [9456, 7677]]
+widths = [200, 260, 380, 300, 240, 280, 330, 420, 320, 250, 210]
+edge = 420
+height = 150
+rough = 40
+
+# The island in the lagoon, and the Lantern, a pillar of rock on it.
+[[raise]]
+points = [[9900, 10500], [10240, 10240]]
+widths = [450, 650]
+edge = 400
+height = 150
+rough = 30
+
+[[raise]]
+points = [[10240, 10240]]
+width = 230
+edge = 280
+height = 140
+profile = "round"
+rough = 60
+
+[[raise]]
+points = [[10240, 10240]]
+width = 150
+edge = 60
+height = 420
+rough = 150
+
+# Islands out in the seas.
+[[raise]]
+points = [[7300, 2600], [7900, 2900]]
+width = 420
+edge = 420
+height = 150
+rough = 25
+
+[[raise]]
+points = [[12600, 4300]]
+width = 380
+edge = 420
+height = 150
+rough = 25
+
+# The causeways: from the west coast to the ring, and across the lagoon to the island.
+[[level]]
+points = [[4800, 11300], [5800, 11200], [6700, 10900], [7540, 10814]]
+width = 220
+edge = 220
+height = 180
+
+[[level]]
+points = [[7540, 10814], [8600, 10750], [9500, 10450]]
+width = 200
+edge = 220
+height = 180
+
+[[forest]]
+at = [1100, 9200]
+radius = 450
+count = 30
+
+[[forest]]
+at = [3600, 1000]
+radius = 500
+count = 30
+
+[[forest]]
+at = [3400, 19300]
+radius = 500
+count = 30
+
+[[forest]]
+at = [7700, 2700]
+radius = 300
+count = 14
+
+[[rocks]]
+at = [4200, 12300]
+radius = 300
+count = 18
+
+[[rocks]]
+at = [4300, 8300]
+radius = 300
+count = 18
+
+[[rocks]]
+at = [7500, 12500]
+radius = 250
+count = 12
+
+[[rocks]]
+at = [1500, 13500]
+radius = 350
+count = 20
+
+[[landmark]]
+name = "The Lantern"
+at = [10240, 10240]
+
+[[landmark]]
+name = "Windward Gate"
+at = [10240, 7300]
+
+[[landmark]]
+name = "Leeward Gate"
+at = [10240, 13180]
