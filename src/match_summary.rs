@@ -4,7 +4,7 @@
 //! figures noted each second (`observer::History`). Presentation only: it reads snapshots and
 //! never reaches the simulation.
 
-use egui::{Align2, Color32, FontId, Pos2, Rect, RichText, Vec2};
+use egui::{Align2, Color32, Pos2, Rect, RichText, Vec2};
 
 use crate::hud;
 use crate::observer::{self, History, Measure};
@@ -84,10 +84,12 @@ fn player_result(result: MatchResult, team: Team, out: bool) -> (&'static str, C
 pub fn window(ctx: &egui::Context, summary: &Summary, state: &mut SummaryState, actions: &mut Vec<UiAction>) {
     let (title, line, color) = headline(summary.result, summary.player);
     if state.hidden {
-        egui::Area::new(egui::Id::new("summary tab")).anchor(Align2::CENTER_TOP, Vec2::new(0.0, 64.0)).show(ctx, |ui| {
+        let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("summary tab"), Align2::CENTER_TOP, Vec2::new(0.0, 64.0));
+        area.show(ctx, |ui| {
+            arrival.fade(ui);
             hud::framed(ui, Vec2::new(8.0, 6.0), |ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(title).strong().color(color));
+                    ui.label(RichText::new(title).strong().family(hud::strong_family()).color(color));
                     if ui.button("Show the summary").clicked() {
                         state.hidden = false;
                     }
@@ -97,16 +99,18 @@ pub fn window(ctx: &egui::Context, summary: &Summary, state: &mut SummaryState, 
         return;
     }
     let palette = Palette::of(ctx);
+    // egui fades the window in; it also rises the last few points into place.
+    let rise = hud::arrival(ctx, egui::Id::new("Match summary")).slide(Align2::CENTER_CENTER);
     egui::Window::new("Match summary")
         .title_bar(false)
-        .anchor(Align2::CENTER_CENTER, Vec2::ZERO)
+        .anchor(Align2::CENTER_CENTER, rise)
         .collapsible(false)
         .resizable(false)
         .fixed_size(Vec2::new(WIDTH, 0.0))
         .frame(egui::Frame::window(&ctx.style()).fill(hud::PANEL_FILL))
         .show(ctx, |ui| {
             ui.vertical_centered(|ui| {
-                ui.label(RichText::new(title).size(30.0).strong().color(color));
+                ui.label(RichText::new(title).size(hud::TITLE).strong().family(hud::strong_family()).color(color));
                 ui.label(line);
                 ui.label(RichText::new(format!("{} · {}", crate::ui::short_map_name(summary.map), match_length(summary.snapshot.tick))).color(hud::DIM_TEXT));
             });
@@ -129,16 +133,16 @@ pub fn window(ctx: &egui::Context, summary: &Summary, state: &mut SummaryState, 
             observer::graph(ui, summary.snapshot, summary.history, state.measure, &palette, Vec2::new(WIDTH, GRAPH_HEIGHT), &names);
             ui.add_space(8.0);
             ui.horizontal(|ui| {
-                if summary.can_restart && ui.button(RichText::new("Play again").size(15.0)).clicked() {
+                if summary.can_restart && ui.button(RichText::new("Play again").size(hud::LEAD)).clicked() {
                     actions.push(UiAction::Restart);
                 }
-                if ui.button(RichText::new("Save replay").size(15.0)).on_hover_text("[Ctrl+S] The match is kept in your replays already: this stars it, so that it is kept for good.").clicked() {
+                if ui.button(RichText::new("Save replay").size(hud::LEAD)).on_hover_text("[Ctrl+S] The match is kept in your replays already: this stars it, so that it is kept for good.").clicked() {
                     actions.push(UiAction::SaveReplay);
                 }
-                if ui.button(RichText::new("Look at the map").size(15.0)).on_hover_text("Put the summary away to look over the battlefield.").clicked() {
+                if ui.button(RichText::new("Look at the map").size(hud::LEAD)).on_hover_text("Put the summary away to look over the battlefield.").clicked() {
                     state.hidden = true;
                 }
-                if ui.button(RichText::new("Menu").size(15.0)).on_hover_text("[Esc] Settings, and leaving.").clicked() {
+                if ui.button(RichText::new("Menu").size(hud::LEAD)).on_hover_text("[Esc] Settings, and leaving.").clicked() {
                     actions.push(UiAction::OpenMenu);
                 }
             });
@@ -165,7 +169,7 @@ fn world_line(ui: &mut egui::Ui, world: &WorldLine) {
         let figure = |n: u64, what: &str| format!("{} {what}", world_tally::group_digits(n));
         let Counts { built, destroyed, commanders, missiles } = shown;
         let text = [figure(built, "built"), figure(destroyed, "destroyed"), figure(commanders, "commanders fallen"), figure(missiles, "missiles launched")].join("  ·  ");
-        ui.label(RichText::new(format!("Across every match: {text}")).font(FontId::monospace(12.0)).color(hud::GLOW));
+        ui.label(RichText::new(format!("Across every match: {text}")).font(hud::regular(hud::BODY)).color(hud::GLOW));
     });
 }
 
@@ -174,9 +178,9 @@ fn table(ui: &mut egui::Ui, summary: &Summary, palette: &Palette) {
     let snapshot = summary.snapshot;
     let (rect, _) = ui.allocate_exact_size(Vec2::new(WIDTH, 16.0), egui::Sense::hover());
     let painter = ui.painter();
-    painter.text(rect.left_center(), Align2::LEFT_CENTER, "Player", FontId::proportional(12.5), hud::GLOW);
+    painter.text(rect.left_center(), Align2::LEFT_CENTER, "Player", hud::strong(hud::BODY), hud::GLOW);
     for (right, heading, hint) in COLUMNS {
-        painter.text(Pos2::new(rect.left() + right, rect.center().y), Align2::RIGHT_CENTER, heading, FontId::proportional(12.0), hud::DIM_TEXT);
+        painter.text(Pos2::new(rect.left() + right, rect.center().y), Align2::RIGHT_CENTER, heading, hud::regular(hud::SMALL), hud::DIM_TEXT);
         let at = Rect::from_min_size(Pos2::new(rect.left() + right - 60.0, rect.top()), Vec2::new(60.0, rect.height()));
         ui.interact(at, egui::Id::new(("summary heading", heading)), egui::Sense::hover()).on_hover_text(hint);
     }
@@ -193,7 +197,7 @@ fn table(ui: &mut egui::Ui, summary: &Summary, palette: &Palette) {
             }
             painter.circle_filled(Pos2::new(rect.left() + 5.0, rect.center().y), 5.0, palette.player(team, PlayerId(index as u8)).ui);
             let name = summary.names.get(index).cloned().unwrap_or_else(|| format!("Player {}", index + 1));
-            painter.text(Pos2::new(rect.left() + 15.0, rect.center().y), Align2::LEFT_CENTER, name, FontId::proportional(13.0), hud::TEXT);
+            painter.text(Pos2::new(rect.left() + 15.0, rect.center().y), Align2::LEFT_CENTER, name, hud::regular(hud::BODY), hud::TEXT);
             let peak = summary.history.peak(index, Measure::Army).unwrap_or(stats.army).max(stats.army);
             let income = summary.history.average(index, Measure::Income).unwrap_or(stats.economy.mass_income);
             let (result, color) = player_result(summary.result, team, player.out);
@@ -205,7 +209,7 @@ fn table(ui: &mut egui::Ui, summary: &Summary, palette: &Palette) {
                 (result.to_string(), color),
             ];
             for ((right, _, _), (figure, color)) in COLUMNS.iter().zip(figures) {
-                painter.text(Pos2::new(rect.left() + right, rect.center().y), Align2::RIGHT_CENTER, figure, FontId::monospace(12.0), color);
+                painter.text(Pos2::new(rect.left() + right, rect.center().y), Align2::RIGHT_CENTER, figure, hud::regular(hud::BODY), color);
             }
         }
     }
@@ -266,6 +270,7 @@ mod tests {
         let names = ["You".to_string(), "Red (AI)".to_string()];
         let summary = Summary { result: MatchResult::Winner(Team::Blue), player: Team::Blue, snapshot: &snapshot, history: &history, names: &names, map: "Saddleback", can_restart: true, world: None };
         let ctx = egui::Context::default();
+        crate::hud::install_fonts(&ctx);
         let mut state = SummaryState::default();
         let mut actions = Vec::new();
         for hidden in [false, true] {

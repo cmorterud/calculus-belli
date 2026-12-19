@@ -146,30 +146,32 @@ impl CampaignPanel {
 
     fn show_briefing(&mut self, ctx: &egui::Context, actions: &mut Vec<CampaignAction>) {
         let level = self.level;
-        egui::Area::new(egui::Id::new("campaign briefing")).anchor(Align2::CENTER_CENTER, Vec2::ZERO).order(egui::Order::Foreground).show(ctx, |ui| {
+        let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("campaign briefing"), Align2::CENTER_CENTER, Vec2::ZERO);
+        area.order(egui::Order::Foreground).show(ctx, |ui| {
+            arrival.fade(ui);
             hud::framed(ui, Vec2::new(22.0, 18.0), |ui| {
                 ui.set_width(560.0);
-                ui.label(RichText::new(format!("MISSION {}", self.level_number)).size(12.0).color(hud::GLOW).strong());
-                ui.label(RichText::new(&level.title).size(28.0).strong().color(hud::TEXT));
+                ui.label(RichText::new(format!("MISSION {}", self.level_number)).size(hud::SMALL).color(hud::GLOW).strong().family(hud::strong_family()));
+                ui.label(RichText::new(&level.title).size(hud::TITLE).strong().family(hud::strong_family()).color(hud::TEXT));
                 ui.add_space(8.0);
                 for paragraph in &level.briefing {
-                    ui.label(RichText::new(paragraph).size(14.5).color(hud::TEXT));
+                    ui.label(RichText::new(paragraph).size(hud::LEAD).color(hud::TEXT));
                     ui.add_space(6.0);
                 }
                 ui.add_space(4.0);
-                ui.label(RichText::new("OBJECTIVES").size(12.0).color(hud::GLOW).strong());
+                ui.label(RichText::new("OBJECTIVES").size(hud::SMALL).color(hud::GLOW).strong().family(hud::strong_family()));
                 for objective in level.objective.iter().filter(|objective| objective.after.is_none()) {
-                    ui.label(RichText::new(format!("\u{25c7}  {}", objective.title)).size(14.5).color(if objective.kind == Kind::Primary { PRIMARY } else { SECONDARY }));
+                    ui.label(RichText::new(format!("\u{25c7}  {}", objective.title)).size(hud::LEAD).color(if objective.kind == Kind::Primary { PRIMARY } else { SECONDARY }));
                 }
-                ui.label(RichText::new("More will come as the mission goes on. Don't lose your command rig.").size(13.0).color(hud::DIM_TEXT));
+                ui.label(RichText::new("More will come as the mission goes on. Don't lose your command rig.").size(hud::BODY).color(hud::DIM_TEXT));
                 ui.add_space(12.0);
                 ui.horizontal(|ui| {
-                    let begin = ui.add(egui::Button::new(RichText::new("Begin mission").size(16.0).strong()).min_size(Vec2::new(170.0, 34.0)));
+                    let begin = ui.add(egui::Button::new(RichText::new("Begin mission").size(hud::SUBHEAD).strong().family(hud::strong_family())).min_size(Vec2::new(170.0, 34.0)));
                     if begin.clicked() || ui.input(|input| input.key_pressed(egui::Key::Enter)) {
                         self.briefing = false;
                         actions.push(CampaignAction::Begin);
                     }
-                    ui.label(RichText::new("or press Enter").size(12.0).color(hud::DIM_TEXT));
+                    ui.label(RichText::new("or press Enter").size(hud::BODY).color(hud::DIM_TEXT));
                 });
             });
         });
@@ -186,9 +188,9 @@ impl CampaignPanel {
         hud::panel(ctx, "campaign objectives", Align2::RIGHT_TOP, Vec2::new(-QUICK_SELECT_CLEARANCE, 92.0), |ui| {
             ui.set_width(PANEL_WIDTH);
             ui.horizontal(|ui| {
-                ui.label(RichText::new(format!("MISSION {} \u{00b7} {}", self.level_number, level.title.to_uppercase())).size(12.0).color(hud::GLOW).strong());
+                ui.label(RichText::new(format!("MISSION {} \u{00b7} {}", self.level_number, level.title.to_uppercase())).size(hud::SMALL).color(hud::GLOW).strong().family(hud::strong_family()));
                 ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
-                    ui.label(RichText::new(clock(tick)).size(12.0).color(hud::DIM_TEXT).monospace());
+                    ui.label(RichText::new(clock(tick)).size(hud::BODY).color(hud::DIM_TEXT));
                 });
             });
             ui.add_space(2.0);
@@ -198,7 +200,7 @@ impl CampaignPanel {
                     continue;
                 }
                 ui.add_space(4.0);
-                ui.label(RichText::new(if kind == Kind::Primary { "PRIMARY" } else { "SECONDARY" }).size(11.0).color(hud::DIM_TEXT));
+                ui.label(RichText::new(if kind == Kind::Primary { "PRIMARY" } else { "SECONDARY" }).size(hud::SMALL).strong().family(hud::strong_family()).color(hud::DIM_TEXT));
                 for index in shown {
                     let objective = &level.objective[index];
                     let (state, note) = &status.objectives[index];
@@ -211,7 +213,7 @@ impl CampaignPanel {
                         SECONDARY
                     };
                     let mark = if done { "\u{2714}" } else { "\u{25c7}" };
-                    let mut title = RichText::new(format!("{mark}  {}", objective.title)).size(14.5).color(color);
+                    let mut title = RichText::new(format!("{mark}  {}", objective.title)).size(hud::LEAD).color(color);
                     if done {
                         title = title.strikethrough();
                     }
@@ -226,7 +228,7 @@ impl CampaignPanel {
                         response.on_hover_text("Click to look there");
                     }
                     if let Some(note) = note {
-                        ui.label(RichText::new(format!("      {note}")).size(12.5).color(hud::DIM_TEXT));
+                        ui.label(RichText::new(format!("      {note}")).size(hud::BODY).color(hud::DIM_TEXT));
                     }
                     if Some(index) == focused {
                         ui.indent("campaign objective details", |ui| {
@@ -244,19 +246,21 @@ impl CampaignPanel {
         let won = outcome == Outcome::Won;
         // A veil over the battlefield, so that the result reads as the end.
         ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::new("campaign veil"))).rect_filled(ctx.screen_rect(), 0.0, Color32::from_black_alpha(110));
-        egui::Area::new(egui::Id::new("campaign debriefing")).anchor(Align2::CENTER_CENTER, Vec2::ZERO).order(egui::Order::Foreground).show(ctx, |ui| {
+        let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("campaign debriefing"), Align2::CENTER_CENTER, Vec2::ZERO);
+        area.order(egui::Order::Foreground).show(ctx, |ui| {
+            arrival.fade(ui);
             hud::framed(ui, Vec2::new(22.0, 18.0), |ui| {
                 ui.set_width(460.0);
-                ui.label(RichText::new(format!("MISSION {} \u{00b7} {}", self.level_number, level.title.to_uppercase())).size(12.0).color(hud::GLOW).strong());
-                ui.label(RichText::new(if won { "Mission complete" } else { "Mission failed" }).size(28.0).strong().color(if won { DONE } else { ALERT }));
+                ui.label(RichText::new(format!("MISSION {} \u{00b7} {}", self.level_number, level.title.to_uppercase())).size(hud::SMALL).color(hud::GLOW).strong().family(hud::strong_family()));
+                ui.label(RichText::new(if won { "Mission complete" } else { "Mission failed" }).size(hud::TITLE).strong().family(hud::strong_family()).color(if won { DONE } else { ALERT }));
                 ui.add_space(6.0);
-                ui.label(RichText::new(if won { &level.victory } else { &level.defeat }).size(14.5).color(hud::TEXT));
+                ui.label(RichText::new(if won { &level.victory } else { &level.defeat }).size(hud::LEAD).color(hud::TEXT));
                 ui.add_space(10.0);
                 let secondary: Vec<usize> = (0..level.objective.len()).filter(|&index| level.objective[index].kind == Kind::Secondary).collect();
                 let secondary_done = secondary.iter().filter(|&&index| matches!(status.objectives[index].0, ObjectiveState::Done(_))).count();
                 egui::Grid::new("campaign results").num_columns(2).spacing(Vec2::new(24.0, 4.0)).show(ui, |ui| {
                     ui.label(RichText::new("Time").color(hud::DIM_TEXT));
-                    ui.label(RichText::new(clock(at)).color(hud::TEXT).monospace());
+                    ui.label(RichText::new(clock(at)).color(hud::TEXT));
                     ui.end_row();
                     ui.label(RichText::new("Secondary objectives").color(hud::DIM_TEXT));
                     ui.label(RichText::new(format!("{secondary_done} of {}", secondary.len())).color(hud::TEXT));
@@ -265,11 +269,11 @@ impl CampaignPanel {
                 ui.add_space(14.0);
                 ui.horizontal(|ui| {
                     let again = if won { "Play it again" } else { "Try again" };
-                    if ui.add(egui::Button::new(RichText::new(again).size(15.0).strong()).min_size(Vec2::new(140.0, 30.0))).clicked() {
+                    if ui.add(egui::Button::new(RichText::new(again).size(hud::LEAD).strong().family(hud::strong_family())).min_size(Vec2::new(140.0, 30.0))).clicked() {
                         actions.push(CampaignAction::Restart);
                     }
                     if web {
-                        ui.hyperlink_to(RichText::new("Back to the main page").size(14.0), "./");
+                        ui.hyperlink_to(RichText::new("Back to the main page").size(hud::LEAD), "./");
                     }
                 });
             });
@@ -284,7 +288,9 @@ fn show_radio(ctx: &egui::Context, level: &Level, status: &CampaignStatus, tick:
     if recent.is_empty() {
         return;
     }
-    egui::Area::new(egui::Id::new("campaign radio")).anchor(Align2::CENTER_TOP, Vec2::new(0.0, 132.0)).interactable(false).show(ctx, |ui| {
+    let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("campaign radio"), Align2::CENTER_TOP, Vec2::new(0.0, 132.0));
+    area.interactable(false).show(ctx, |ui| {
+        arrival.fade(ui);
         ui.set_max_width(560.0);
         for (said, who, text) in recent {
             let left = (said + RADIO_TICKS).saturating_sub(tick);
@@ -292,8 +298,8 @@ fn show_radio(ctx: &egui::Context, level: &Level, status: &CampaignStatus, tick:
             let speaker = &level.speaker[*who];
             let [r, g, b] = speaker.color;
             egui::Frame::none().fill(Color32::from_black_alpha((170.0 * fade) as u8)).inner_margin(egui::Margin::symmetric(10.0, 5.0)).rounding(3.0).show(ui, |ui| {
-                ui.label(RichText::new(&speaker.name).size(12.0).strong().color(Color32::from_rgb(r, g, b).gamma_multiply(fade)));
-                ui.label(RichText::new(text).size(14.5).color(hud::TEXT.gamma_multiply(fade)));
+                ui.label(RichText::new(&speaker.name).size(hud::BODY).strong().family(hud::strong_family()).color(Color32::from_rgb(r, g, b).gamma_multiply(fade)));
+                ui.label(RichText::new(text).size(hud::LEAD).color(hud::TEXT.gamma_multiply(fade)));
             });
             ui.add_space(3.0);
         }
@@ -326,7 +332,7 @@ fn ground_ring(painter: &egui::Painter, camera: &Camera, heights: &HeightField, 
         }
     }
     if let (Some(label), Some(center)) = (label, screen(camera, heights, x, y, pixels_per_point)) {
-        let font = egui::FontId::proportional(15.0);
+        let font = hud::regular(hud::LEAD);
         let galley = painter.layout_no_wrap(label.to_string(), font, color);
         let rect = Rect::from_center_size(center - Vec2::new(0.0, 18.0), galley.size() + Vec2::new(14.0, 6.0));
         painter.rect_filled(rect, 3.0, Color32::from_black_alpha(160));

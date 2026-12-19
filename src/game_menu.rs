@@ -196,10 +196,12 @@ impl GameMenu {
             Page::Replays => "Your replays",
             Page::ConfirmLeave => "Leave the match?",
         };
+        // egui fades the window in; it also rises the last few points into place.
+        let rise = hud::arrival(ctx, egui::Id::new("game menu")).slide(Align2::CENTER_CENTER);
         egui::Window::new(title)
             .id(egui::Id::new("game menu"))
             .order(egui::Order::Foreground)
-            .anchor(Align2::CENTER_TOP, Vec2::new(0.0, (screen.height() * 0.3).max(60.0)))
+            .anchor(Align2::CENTER_TOP, Vec2::new(0.0, (screen.height() * 0.3).max(60.0)) + rise)
             .collapsible(false)
             .resizable(false)
             .fixed_size(Vec2::new(if self.page == Page::Replays { REPLAYS_WIDTH } else { WIDTH }, 0.0))
@@ -214,7 +216,7 @@ impl GameMenu {
     }
 
     fn main_page(&mut self, ui: &mut egui::Ui, options: &MenuOptions, actions: &mut Vec<MenuAction>) {
-        let wide = |ui: &mut egui::Ui, text: &str| ui.add_sized(Vec2::new(WIDTH, 30.0), egui::Button::new(RichText::new(text).size(15.0)));
+        let wide = |ui: &mut egui::Ui, text: &str| ui.add_sized(Vec2::new(WIDTH, 30.0), egui::Button::new(RichText::new(text).size(hud::LEAD)));
         ui.spacing_mut().item_spacing.y = 6.0;
         if wide(ui, "Resume").on_hover_text("[Esc] Back to the game.").clicked() {
             actions.push(MenuAction::Resume);
@@ -288,7 +290,7 @@ impl GameMenu {
     fn settings_page(&mut self, ui: &mut egui::Ui, tab: Tab, settings: &mut Settings, options: &MenuOptions) {
         ui.horizontal(|ui| {
             for each in Tab::ALL {
-                if ui.selectable_label(each == tab, RichText::new(each.name()).size(14.0)).clicked() {
+                if ui.selectable_label(each == tab, RichText::new(each.name()).size(hud::LEAD)).clicked() {
                     self.page = Page::Settings(each);
                 }
             }
@@ -359,7 +361,7 @@ impl GameMenu {
                     let waiting = self.capturing == Some(letter);
                     let text = if waiting { "Press a key".to_string() } else { keymap.physical_of(letter).to_string() };
                     let moved = keymap.physical_of(letter) != letter;
-                    let label = RichText::new(text).monospace().size(14.0).color(if moved { hud::GLOW } else { hud::TEXT });
+                    let label = RichText::new(text).size(hud::LEAD).color(if moved { hud::GLOW } else { hud::TEXT });
                     let hint = if moved { format!("Usually {letter}. Click to change.") } else { "Click to change.".to_string() };
                     if ui.add(egui::Button::new(label).selected(waiting).min_size(Vec2::new(96.0, 22.0))).on_hover_text(hint).clicked() {
                         self.capturing = if waiting { None } else { Some(letter) };

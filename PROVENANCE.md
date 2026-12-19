@@ -153,9 +153,10 @@ and aircraft classes.
 
 ## Fonts
 
-The bold hotkeys in the interface use Ubuntu Bold (`assets/fonts/Ubuntu-Bold.ttf`), by Canonical,
-the bold weight of the font egui ships with, under the Ubuntu Font Licence 1.0
-(`assets/fonts/UFL.txt`), which allows it to be shipped with the game.
+The interface is set in IBM Plex Sans, Regular and SemiBold (`assets/fonts/IBMPlexSans-Regular.ttf`
+and `assets/fonts/IBMPlexSans-SemiBold.ttf`), by IBM, unmodified from IBM's own release, under the
+SIL Open Font License 1.1 (`assets/fonts/OFL.txt`), which allows it to be bundled with the game.
+Symbols that Plex lacks fall back to the fonts egui ships with.
 
 ## Maps from other games
 

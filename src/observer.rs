@@ -6,7 +6,7 @@
 
 use std::collections::BTreeMap;
 
-use egui::{Align2, Color32, FontId, Pos2, Rect, Stroke, Vec2};
+use egui::{Align2, Color32, Pos2, Rect, Stroke, Vec2};
 
 use crate::hud;
 use crate::player_colors::Palette;
@@ -184,10 +184,10 @@ pub fn panel(ctx: &egui::Context, snapshot: &SimSnapshot, history: &History, sta
         // Headings.
         let (rect, _) = ui.allocate_exact_size(Vec2::new(WIDTH, 16.0), egui::Sense::hover());
         let painter = ui.painter();
-        painter.text(rect.left_center(), Align2::LEFT_CENTER, "Players", FontId::proportional(12.5), hud::GLOW);
+        painter.text(rect.left_center(), Align2::LEFT_CENTER, "Players", hud::strong(hud::BODY), hud::GLOW);
         for (right, heading, hint) in COLUMNS {
             let at = Rect::from_min_size(Pos2::new(rect.left() + right - 40.0, rect.top()), Vec2::new(40.0, rect.height()));
-            painter.text(Pos2::new(rect.left() + right, rect.center().y), Align2::RIGHT_CENTER, heading, FontId::proportional(11.0), hud::DIM_TEXT);
+            painter.text(Pos2::new(rect.left() + right, rect.center().y), Align2::RIGHT_CENTER, heading, hud::regular(hud::SMALL), hud::DIM_TEXT);
             ui.interact(at, egui::Id::new(("observer heading", heading)), egui::Sense::hover()).on_hover_text(hint);
         }
         // A row each player, by team.
@@ -204,7 +204,7 @@ pub fn panel(ctx: &egui::Context, snapshot: &SimSnapshot, history: &History, sta
                 painter.circle_filled(Pos2::new(rect.left() + 5.0, rect.center().y), 4.5, color);
                 let name = state.names.get(index).cloned().unwrap_or_else(|| format!("Player {}", index + 1));
                 let text = if out { hud::DIM_TEXT } else { hud::TEXT };
-                painter.text(Pos2::new(rect.left() + 14.0, rect.center().y), Align2::LEFT_CENTER, name.clone(), FontId::proportional(12.0), text);
+                painter.text(Pos2::new(rect.left() + 14.0, rect.center().y), Align2::LEFT_CENTER, name.clone(), hud::regular(hud::BODY), text);
                 let figures = [
                     format!("+{}", stats.economy.mass_income),
                     format!("+{}", hud::compact(stats.economy.energy_income)),
@@ -213,7 +213,7 @@ pub fn panel(ctx: &egui::Context, snapshot: &SimSnapshot, history: &History, sta
                     stats.tally.losses.to_string(),
                 ];
                 for ((right, _, _), figure) in COLUMNS.iter().zip(figures) {
-                    painter.text(Pos2::new(rect.left() + right, rect.center().y), Align2::RIGHT_CENTER, figure, FontId::monospace(11.5), text);
+                    painter.text(Pos2::new(rect.left() + right, rect.center().y), Align2::RIGHT_CENTER, figure, hud::regular(hud::BODY), text);
                 }
                 let hint = if focused { format!("Seeing through {name}'s team's eyes, with {name}'s economy. Click to see everything again.") } else { format!("See through {name}'s team's eyes, with {name}'s economy.") };
                 if response.on_hover_text(hint).clicked() {
@@ -281,7 +281,7 @@ pub fn graph(ui: &mut egui::Ui, snapshot: &SimSnapshot, history: &History, measu
             painter.add(egui::Shape::line(run, Stroke::new(1.6_f32, color)));
         }
     }
-    painter.text(rect.left_top() + Vec2::new(4.0, 2.0), Align2::LEFT_TOP, hud::compact(top), FontId::proportional(10.0), hud::DIM_TEXT);
+    painter.text(rect.left_top() + Vec2::new(4.0, 2.0), Align2::LEFT_TOP, hud::compact(top), hud::regular(hud::CAPTION), hud::DIM_TEXT);
     if let Some(pointer) = response.hover_pos() {
         let second = ((((pointer.x - inner.left()) / inner.width()).clamp(0.0, 1.0) * end as f32) as u32).min(now);
         let lines: Vec<String> = series
