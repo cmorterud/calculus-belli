@@ -786,7 +786,7 @@ sensors = "anchor: the design owner's reaches, today's ([constants.sensors] unit
 
 [units.t1_light_transport]
 health = "rule: [kill_times] flak_t1_light_transport"
-body = "rule: its tier's line unit's radius in its domain, [radii] land, navy and air (D2, the design owner's pick, 2026-12-02)"
+body = "rule: as much ground as its largest full load, [radii] transports (the design owner's, 2026-12-19)"
 speed = "rule: a transport, at the T1 strike speed ([air] strike_speed_thirds)"
 turning = "anchor: the design owner's handling, today's ([constants.aircraft] handling, 2026-12-04): today's turn and fuel; its height is [air.heights] t1_light_transport of the Spy Plane's, which is held"
 sensors = "anchor: the design owner's reaches, today's ([constants.sensors] unit_reaches, 2026-12-04): its vision"
@@ -794,7 +794,7 @@ special = "anchor: the design owner's cargo room ([inherited] transport_room)"
 
 [units.t2_transport]
 health = "rule: [kill_times] flak_t2_transport"
-body = "rule: its tier's line unit's radius in its domain, [radii] land, navy and air (D2, the design owner's pick, 2026-12-02)"
+body = "rule: as much ground as its largest full load, [radii] transports (the design owner's, 2026-12-19)"
 damage = "rule: a quarter of the Gunship's damage a second, [air] transport_weapons_over_gunship"
 range = "rule: [model] aircraft_gun_over_anti_air, 0.7 of the Mobile Anti-Air's"
 speed = "rule: a transport, at the T2 strike speed ([air] strike_speed_thirds)"
@@ -805,7 +805,7 @@ special = "anchor: the design owner's cargo room ([inherited] transport_room)"
 
 [units.t3_heavy_transport]
 health = "rule: [kill_times] flak_t3_heavy_transport, through its shield"
-body = "rule: its tier's line unit's radius in its domain, [radii] land, navy and air (D2, the design owner's pick, 2026-12-02)"
+body = "rule: as much ground as its largest full load, [radii] transports (the design owner's, 2026-12-19)"
 damage = "rule: a quarter of the Heavy Gunship's damage a second, [air] transport_weapons_over_gunship"
 range = "rule: [model] aircraft_gun_over_anti_air, 0.7 of the Mobile Flak's, and [model] aircraft_anti_air_at_fighter"
 speed = "rule: a transport, at the T3 strike speed ([air] strike_speed_thirds)"

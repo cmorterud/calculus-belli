@@ -1473,7 +1473,8 @@ pub fn unit_look(key: &str) -> UnitLook {
         "wall" => look(Shape::Wall, Some([0.70, 0.70, 0.70]), 0.9),
         // Transports are drawn big enough to hold a full load (2026-12-19, the design owner's
         // "realistic" ask): from above, as much ground as the largest full load they take
-        // (`transports_are_drawn_big_enough_to_hold_a_full_load`).
+        // (`transports_are_drawn_big_enough_to_hold_a_full_load`), as their radius in the
+        // simulation does ([radii] transports).
         "t1_light_transport" => UnitLook { length: 43.0, ..look(Shape::Transport, Some([0.85, 0.80, 0.60]), 1.0) },
         "t2_transport" => UnitLook {
             length: 65.0,

@@ -203,7 +203,7 @@ fn every_unit_has_its_tier_lines_radius() {
     let roles: Vec<&str> = [sim_balance::balance::t1_land_roles(), sim_balance::balance::t2_land_roles(), sim_balance::balance::t3_land_roles()].into_iter().flatten().map(|role| role.unit).collect();
     let mut checked = 0;
     // An experimental takes the ground its cost of its T3 line stands on (tests/experimentals_test.rs).
-    for unit in db.iter().filter(|unit| !unit.is_structure() && unit.radius.to_num::<f64>() > 0.0 && !roles.contains(&unit.key.as_str()) && !sim_balance::experimentals::is_experimental(&unit.key)) {
+    for unit in db.iter().filter(|unit| !unit.is_structure() && unit.radius.to_num::<f64>() > 0.0 && !roles.contains(&unit.key.as_str()) && !sim_balance::experimentals::is_experimental(&unit.key) && unit.transport.is_none()) {
         let line = if matches!(unit.class, UnitClass::Commander | UnitClass::FieldRig) {
             "rig"
         } else if unit.move_class() == MoveClass::Submarine {
@@ -220,6 +220,31 @@ fn every_unit_has_its_tier_lines_radius() {
         checked += 1;
     }
     assert!(checked >= 30, "only {checked} were checked");
+}
+
+/// A transport is as big as what it carries (`[radii] transports`, the design owner's, 2026-12-19):
+/// it covers as much ground as its largest full load, each rider a circle the size of the biggest
+/// unit of its size, so its radius is the root of the largest of its slots times that radius
+/// squared.
+#[test]
+fn every_transport_covers_its_largest_full_load() {
+    let targets: toml::Table = TARGETS.parse().expect("data/balance_targets.toml is valid");
+    assert_eq!(targets["radii"]["transports"].as_str(), Some("full_load"));
+    let db = BlueprintDb::standard();
+    let mut biggest = [0.0_f64; 3];
+    for unit in db.iter() {
+        if let Some(size) = sim_core::sim::transport::transport_size(unit) {
+            biggest[size] = biggest[size].max(unit.radius.to_num::<f64>());
+        }
+    }
+    let mut checked = 0;
+    for unit in db.iter().filter(|unit| unit.transport.is_some()) {
+        let slots = unit.transport.expect("filtered").slots;
+        let load = (0..3).map(|size| f64::from(slots[size]) * biggest[size] * biggest[size]).fold(0.0, f64::max);
+        assert_eq!(unit.radius.to_num::<f64>(), load.sqrt().round(), "{}'s radius", unit.key);
+        checked += 1;
+    }
+    assert_eq!(checked, 3);
 }
 
 /// The rigs and builders (`[builders]`, 2026-12-04): an engineer's build range reaches the middle

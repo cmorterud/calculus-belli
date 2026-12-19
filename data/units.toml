@@ -2495,7 +2495,9 @@ build_time = 800
 # owner's number, 2026-11-27): as it was.
 health = 500
 speed = 20
-radius = 10
+# As much ground as its largest full load, each rider the biggest of its size
+# ([radii] transports, 2026-12-19, the design owner's): 10 until then.
+radius = 22
 vision = 640
 flight = { elevation = 198, turn_rate = 90, fuel = 600, hovers = true }
 transport = { small = 6, medium = 2, large = 1 }
@@ -2518,7 +2520,9 @@ build_time = 3316
 # owner's number, 2026-11-27): 1,675 to 1,810, still two of the cruiser's volleys.
 health = 1810
 speed = 30
-radius = 12
+# As much ground as its largest full load, each rider the biggest of its size
+# ([radii] transports, 2026-12-19, the design owner's): 12 until then.
+radius = 34
 # Sight: a little past its longest gun, as the land line sees (balance::gun_sight).
 vision = 495
 flight = { elevation = 198, turn_rate = 90, fuel = 600, hovers = true }
@@ -2545,7 +2549,9 @@ build_time = 6419
 # regeneration ([kill_times], the design owner's number, 2026-11-27): 4,500 to 9,800.
 health = 9800
 speed = 40
-radius = 12
+# As much ground as its largest full load, each rider the biggest of its size
+# ([radii] transports, 2026-12-19, the design owner's): 12 until then.
+radius = 48
 # Sight: a little past its longest gun, as the land line sees (balance::gun_sight).
 vision = 660
 flight = { elevation = 198, turn_rate = 80, fuel = 800, hovers = true }
