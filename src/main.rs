@@ -187,10 +187,12 @@ Usage: sim-engine [options]
   --sound-check        Play each sound in turn, and exit
   --teams <1v1|2v2|3v3|4v4>
                        Players a side (default 1v1): 2v2 puts an AI ally beside you, against
-                       two AIs, on a map with team starts: saddleback, which also holds 3v3,
-                       stillwater, or scattered_isles, which also holds 4v4
+                       two AIs, on a map with team starts: saddleback or sunken_road, which
+                       also hold 3v3, stillwater, caldera, or scattered_isles or
+                       lantern_atoll, which also hold 4v4
   --map <name>         Play on a map that comes with the game: highland, twin_passes, saddleback,
-                       stillwater, or scattered_isles,
+                       stillwater, scattered_isles, or the hand-shaped caldera, sunken_road, or
+                       lantern_atoll,
                        for any of the modes above, or playtest: a sandbox with 5 of every
                        unit and no commander, against two coastal bases that a turtling
                        AI holds; or a map file of your own, a path ending in .toml laid
@@ -1710,6 +1712,8 @@ struct MapInfo {
     has_water: bool,
     /// Where each kind of mover can go, to refuse attacks it could never carry out.
     reach: sim_engine::input::reach::ReachMap,
+    /// A hand-shaped map's named places, drawn over the ground from far out.
+    landmarks: Vec<(String, [f64; 2])>,
 }
 
 /// The colors a map is drawn in (render/climate.rs), by its name.
@@ -1780,6 +1784,15 @@ fn read_map(scenario: &Scenario) -> MapInfo {
         blueprints: Arc::clone(&world.blueprints),
         fog_side: world.config.fog_of_war.then(|| world.visibility.side()),
         heights,
+        landmarks: Vec::new(),
+    }
+}
+
+/// A map's named places, where it has any (a hand-shaped map's landmarks), in world units.
+fn landmarks_of(source: &MapSource) -> Vec<(String, [f64; 2])> {
+    match source {
+        MapSource::Map(map) | MapSource::Teams(map, _) | MapSource::Campaign(_, map) => map.landmarks.iter().map(|(name, at)| (name.clone(), [at.x.to_num(), at.y.to_num()])).collect(),
+        MapSource::Skirmish | MapSource::Playtest | MapSource::Scenario(_) | MapSource::Lesson(_) => Vec::new(),
     }
 }
 
@@ -3006,7 +3019,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
     };
     // A watcher seeing through one team's eyes starts at its base, as its player would.
     let player_start = scenario.world.starts[if watching { watch_view.unwrap_or(player_team()) } else { player_team() }.index()];
-    let map = read_map(&scenario);
+    let map = MapInfo { landmarks: landmarks_of(&map_source), ..read_map(&scenario) };
     let climate = climate_of(&map_source);
     let is_match = !battle;
     let autotest_seconds = options.autotest_seconds;
@@ -4291,6 +4304,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                             }
                             ui::draw_map_frame(ctx, &camera, &map.heights, pixels_per_point);
                             ui::draw_deposit_markers(ctx, &camera, &map.heights, &map.deposits, &map.vents, pixels_per_point);
+                            ui::draw_landmarks(ctx, &camera, &map.heights, &map.landmarks, pixels_per_point);
                             ui::placement_grid(ctx, &camera, &grid_lines, f64::from(TERRAIN_CELL_UNITS), pixels_per_point);
                             ui::deposit_highlights(ctx, &camera, &open_deposits, snapped_deposit, pixels_per_point);
                             ui::pending_build_outlines(ctx, &camera, &pending, pixels_per_point);

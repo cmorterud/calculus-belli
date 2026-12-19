@@ -10,7 +10,8 @@
 //!
 //! Named maps (GAME_SPECIFICATION.md §17.3) are a kind of map and its settings, in a file in
 //! data/maps, from which the kind's generator here makes the map: Saddleback is a Passes map,
-//! Stillwater a Central Lake, and Scattered Isles an Islands map.
+//! Stillwater a Central Lake, and Scattered Isles an Islands map. Caldera, Sunken Road and
+//! Lantern Atoll are hand-shaped maps (`shaped`): their files lay their ground out themselves.
 
 use super::components::WreckKind;
 use super::config::TERRAIN_CELL_UNITS;
@@ -19,8 +20,10 @@ use super::terrain::{add_noise_octave, HEIGHT_FRAC_BITS, SEA_DEPTH_UNITS};
 use crate::math::fp::{fp_int, Fp, Vec2Fp};
 use crate::math::rng::SimRng;
 
+pub mod shaped;
+
 /// The maps that come with the game, by the name `--map` takes.
-pub const BUNDLED: [&str; 5] = ["highland", "twin_passes", "saddleback", "stillwater", "scattered_isles"];
+pub const BUNDLED: [&str; 8] = ["highland", "twin_passes", "saddleback", "stillwater", "scattered_isles", "caldera", "sunken_road", "lantern_atoll"];
 
 /// A bundled map by name.
 pub fn bundled(name: &str) -> Option<MapData> {
@@ -37,13 +40,14 @@ pub fn generate(settings: &MapSettings) -> MapData {
         "passes" => passes(settings),
         "central_lake" => central_lake(settings),
         "islands" => islands(settings),
+        "shaped" => shaped::make(settings).unwrap_or_else(|error| panic!("{}: {error}", settings.id)),
         kind => panic!("{}: {kind} is not a kind of map", settings.id),
     }
 }
 
 /// A named map's settings, as its file in data/maps gives them (GAME_SPECIFICATION.md §17.3):
 /// a kind of map, and what it is generated from.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MapSettings {
     pub id: String,
@@ -67,6 +71,26 @@ pub struct MapSettings {
     /// Passes map has none.
     #[serde(default)]
     pub water: String,
+    /// A shaped map's layout, laid out by hand in its file: empty for every other kind.
+    #[serde(skip)]
+    pub shape: shaped::Shape,
+}
+
+/// The keys of a map file that lay out a shaped map, beside the settings every map file has.
+const SHAPE_KEYS: [&str; 12] = ["water_level", "start", "teams", "raise", "crater", "sea", "level", "deposits", "vents", "forest", "rocks", "landmark"];
+
+/// A map file's text read: its settings, and a shaped map's layout.
+fn read(text: &str) -> Result<MapSettings, String> {
+    let mut table: toml::Table = toml::from_str(text).map_err(|error: toml::de::Error| error.message().to_string())?;
+    let mut layout = toml::Table::new();
+    for key in SHAPE_KEYS {
+        if let Some(value) = table.remove(key) {
+            layout.insert(key.to_string(), value);
+        }
+    }
+    let mut settings: MapSettings = table.try_into().map_err(|error: toml::de::Error| error.message().to_string())?;
+    settings.shape = layout.try_into().map_err(|error: toml::de::Error| error.message().to_string())?;
+    Ok(settings)
 }
 
 /// What a player chose for a generated map (GAME_SPECIFICATION.md §17.3): its kind, and each
@@ -140,6 +164,7 @@ impl MapSettings {
             reclaim: one_of("reclaim", &choices.reclaim, "some", &["none", "some", "lots"])?,
             terrain: one_of("terrain", &choices.terrain, "hilly", &["flat", "hilly", "rugged"])?,
             water,
+            shape: shaped::Shape::default(),
         })
     }
 
@@ -148,7 +173,13 @@ impl MapSettings {
     /// that a file the generator cannot make says what is wrong with it instead of failing
     /// partway. Its `id` names it in the game, and `name` is what it is called.
     pub fn from_file(text: &str) -> Result<Self, String> {
-        let given: Self = toml::from_str(text).map_err(|error| format!("the map file cannot be read: {}", error.message()))?;
+        let given = read(text).map_err(|error| format!("the map file cannot be read: {error}"))?;
+        if given.kind == "shaped" {
+            return Self::shaped_file(given);
+        }
+        if !given.shape.is_empty() {
+            return Err(format!("only a shaped map lays out its own starts, ground, deposits and scenery, not a {} map", given.kind));
+        }
         // A Passes map of 10 km or more also holds six, three a side, as Saddleback does.
         let six = given.players == 6 && given.kind == "passes" && given.size_km >= 10;
         let usual = Self::chosen(&Choices {
@@ -181,18 +212,43 @@ impl MapSettings {
         let name = given.name.trim();
         Ok(Self { id: id.to_string(), name: if name.is_empty() { id.to_string() } else { name.chars().take(64).collect() }, valleys, players: given.players, ..usual })
     }
+
+    /// A shaped map's file, checked by making the map.
+    fn shaped_file(given: Self) -> Result<Self, String> {
+        let one_of = |what: &str, word: &str, allowed: &[&str]| if allowed.contains(&word) { Ok(()) } else { Err(format!("{what} is {}, not {word}", allowed.join(", "))) };
+        if !Self::SIZES_KM.contains(&given.size_km) {
+            return Err(format!("a map is 5, 10, 15, or 20 km, not {}", given.size_km));
+        }
+        one_of("resources", &given.resources, &["sparse", "normal", "rich"])?;
+        one_of("reclaim", &given.reclaim, &["none", "some", "lots"])?;
+        one_of("terrain", &given.terrain, &["flat", "hilly", "rugged"])?;
+        if given.valleys != 0 || !given.water.is_empty() {
+            return Err("a shaped map lays out its own valleys and water: it has no `valleys` or `water`".into());
+        }
+        let id = given.id.trim();
+        if id.is_empty() || id.len() > 64 || !id.chars().all(|c| c.is_ascii_alphanumeric() || c == '_' || c == '-') {
+            return Err("a map file's id is a short name of letters, digits, _ and -".into());
+        }
+        let name = given.name.trim();
+        let settings = Self { id: id.to_string(), name: if name.is_empty() { id.to_string() } else { name.chars().take(64).collect() }, ..given.clone() };
+        shaped::make(&settings)?;
+        Ok(settings)
+    }
 }
 
 /// The named maps' settings files, by id.
-const NAMED: [(&str, &str); 3] = [
+const NAMED: [(&str, &str); 6] = [
     ("saddleback", include_str!("../../../../data/maps/saddleback.toml")),
     ("stillwater", include_str!("../../../../data/maps/stillwater.toml")),
     ("scattered_isles", include_str!("../../../../data/maps/scattered_isles.toml")),
+    ("caldera", include_str!("../../../../data/maps/caldera.toml")),
+    ("sunken_road", include_str!("../../../../data/maps/sunken_road.toml")),
+    ("lantern_atoll", include_str!("../../../../data/maps/lantern_atoll.toml")),
 ];
 
 /// A named map's settings, by id.
 pub fn settings(id: &str) -> Option<MapSettings> {
-    NAMED.iter().find(|(name, _)| *name == id).map(|(_, text)| toml::from_str(text).unwrap_or_else(|error| panic!("data/maps/{id}.toml: {error}")))
+    NAMED.iter().find(|(name, _)| *name == id).map(|(_, text)| read(text).unwrap_or_else(|error| panic!("data/maps/{id}.toml: {error}")))
 }
 
 /// Saddleback, 10 km: a mountain range across the middle, crossed by three valleys.
@@ -624,7 +680,7 @@ pub fn highland() -> MapData {
     }
     let starts = [cell_point(start), cell_point((last - start.0, last - start.1))];
     let (deposits, vents, scenery) = (layout.deposits, layout.vents, layout.scenery);
-    MapData { name: "highland".into(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(-1000), deposits, vents, starts, layouts: Vec::new(), scenery }
+    MapData { name: "highland".into(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(-1000), deposits, vents, starts, layouts: Vec::new(), scenery, landmarks: Vec::new() }
 }
 
 /// Twin Passes, 20 km: a sea down the middle, crossed by two land bridges, forests on the shores.
@@ -713,7 +769,7 @@ pub fn twin_passes() -> MapData {
     }
     let starts = [cell_point(start), cell_point((last - start.0, last - start.1))];
     let (deposits, vents, scenery) = (layout.deposits, layout.vents, layout.scenery);
-    MapData { name: "twin_passes".into(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(WATER_UNITS), deposits, vents, starts, layouts: Vec::new(), scenery }
+    MapData { name: "twin_passes".into(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(WATER_UNITS), deposits, vents, starts, layouts: Vec::new(), scenery, landmarks: Vec::new() }
 }
 
 /// A Passes map (GAME_SPECIFICATION.md §17.3) from its settings: a mountain range across the
@@ -922,7 +978,7 @@ pub fn passes(settings: &MapSettings) -> MapData {
     // Made with the range across the map, and turned so that it runs up it: the sides face each
     // other west and east, as the camera sees both alike, rather than one looking down at the
     // other.
-    quarter_turn(MapData { name: settings.id.clone(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(-1000), deposits, vents, starts, layouts, scenery })
+    quarter_turn(MapData { name: settings.id.clone(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(-1000), deposits, vents, starts, layouts, scenery, landmarks: Vec::new() })
 }
 
 /// How high the hills of a map's open land are, by its terrain setting: broad, middling, and
@@ -1139,7 +1195,7 @@ pub fn central_lake(settings: &MapSettings) -> MapData {
         layouts.push(vec![west_a, west_c, west_d, west_b, east_a, east_c, east_d, east_b]);
     }
     let (deposits, vents, scenery) = (layout.deposits, layout.vents, layout.scenery);
-    MapData { name: settings.id.clone(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(WATER_UNITS), deposits, vents, starts, layouts, scenery }
+    MapData { name: settings.id.clone(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(WATER_UNITS), deposits, vents, starts, layouts, scenery, landmarks: Vec::new() }
 }
 
 /// An Islands map (GAME_SPECIFICATION.md §17.3) from its settings: each team on a large home
@@ -1381,7 +1437,7 @@ pub fn islands(settings: &MapSettings) -> MapData {
     let far = *sites.last().expect("a map has a start site");
     let starts = [at(far, false, false), at(far, true, true)];
     let (deposits, vents, scenery) = (layout.deposits, layout.vents, layout.scenery);
-    MapData { name: settings.id.clone(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(WATER_UNITS), deposits, vents, starts, layouts, scenery }
+    MapData { name: settings.id.clone(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(WATER_UNITS), deposits, vents, starts, layouts, scenery, landmarks: Vec::new() }
 }
 
 /// A map turned a quarter turn, north to west: a point (x, y) goes to (width - y, x).
@@ -1411,6 +1467,7 @@ fn quarter_turn(map: MapData) -> MapData {
         starts: map.starts.map(point),
         layouts: map.layouts.iter().map(|layout| layout.iter().copied().map(point).collect()).collect(),
         scenery: map.scenery.iter().map(|&(kind, at)| (kind, point(at))).collect(),
+        landmarks: map.landmarks.iter().map(|(name, at)| (name.clone(), point(*at))).collect(),
         ..map
     }
 }
@@ -1534,6 +1591,86 @@ mod tests {
         // Each start is open.
         let (blue, red) = (cell_of(map, map.starts[0]), cell_of(map, map.starts[1]));
         assert!(!map.blocked[blue.1 * cells + blue.0] && !map.blocked[red.1 * cells + red.0]);
+    }
+
+    /// The hand-shaped maps are fair as the generated ones are, and every start on them is
+    /// joined to every other by land. Every deposit and vent can be reached from the starts: by
+    /// land on the dry maps, and on Lantern Atoll by land or, on the islands out in the seas,
+    /// over the water.
+    #[test]
+    fn the_hand_shaped_maps_are_fair_and_join_every_start() {
+        for (id, players, wet) in [("caldera", 4, false), ("sunken_road", 6, false), ("lantern_atoll", 8, true)] {
+            let map = bundled(id).expect(id);
+            check(&map);
+            assert_eq!(map, bundled(id).expect(id), "{id}: the same every time");
+            assert_eq!(map.layouts.last().map_or(2, Vec::len), players, "{id}");
+            let cells = (map.map_units / TERRAIN_CELL_UNITS) as usize;
+            let walk = walked(&map, cell_of(&map, map.starts[0]));
+            for &start in map.layouts.iter().flatten() {
+                let (x, y) = cell_of(&map, start);
+                assert!(walk[y * cells + x], "{id}: a team start at {x}, {y} is cut off by land");
+            }
+            let samples = cells + 1;
+            let water = map.water_level.to_num::<i32>() << HEIGHT_FRAC_BITS;
+            let under = |cell: usize| {
+                let (x, y) = (cell % cells, cell / cells);
+                [(x, y), (x + 1, y), (x, y + 1), (x + 1, y + 1)].iter().all(|&(cx, cy)| i32::from(map.heights[cy * samples + cx]) < water)
+            };
+            let sail = reached(cells, |cell| !map.blocked[cell] || under(cell), cell_of(&map, map.starts[0]));
+            assert_eq!(wet, map.blocked.iter().enumerate().any(|(cell, _)| under(cell)), "{id}: water");
+            for &(x, y) in map.deposits.iter().chain(&map.vents) {
+                let cell = y as usize * cells + x as usize;
+                assert!(walk[cell] || (wet && sail[cell]), "{id}: nothing reaches {x}, {y}");
+            }
+        }
+    }
+
+    /// Caldera's rim walls its floor off from the land round it but for its breaches: without
+    /// them, nothing on land reaches the deposits inside.
+    #[test]
+    fn calderas_rim_is_crossed_only_at_its_breaches() {
+        let mut sealed = settings("caldera").expect("caldera");
+        let map = generate(&sealed);
+        // The breaches run out from the rim, and the Plug's ramp runs up from the floor.
+        sealed.shape.level.retain(|stroke| stroke.points.iter().all(|point| (point[0] - 5_120).abs() + (point[1] - 5_120).abs() < 1_500));
+        assert_eq!(sealed.shape.level.len(), 1, "only the Plug's ramp is left");
+        let sealed = generate(&sealed);
+        let cells = (map.map_units / TERRAIN_CELL_UNITS) as usize;
+        let inside = (5_120 / TERRAIN_CELL_UNITS) as usize;
+        let start = cell_of(&map, map.starts[0]);
+        assert!(walked(&map, start)[inside * cells + inside - 40], "the breaches lead in");
+        assert!(!walked(&sealed, start)[inside * cells + inside - 40], "without them the rim is a wall");
+    }
+
+    /// A shaped map's file says what is wrong with its layout, and never panics.
+    #[test]
+    fn shaped_map_files_that_cannot_be_made_say_why() {
+        let head = "id = \"mine\"\nname = \"Mine\"\nkind = \"shaped\"\nsize_km = 10\nseed = 3\nresources = \"normal\"\nreclaim = \"some\"\nterrain = \"flat\"\n";
+        let file = |body: &str| MapSettings::from_file(&format!("{head}{body}"));
+        let made = file("players = 2\nstart = [1500, 8500]\n[[raise]]\npoints = [[5000, 3000], [6000, 4000]]\nwidth = 200\nedge = 300\nheight = 80\n").expect("a ridge");
+        assert_eq!(made.shape.raise.len(), 1);
+        assert_eq!(generate(&made).starts.len(), 2);
+        for (body, says) in [
+            ("players = 2", "start"),
+            ("players = 4\nstart = [1500, 8500]", "holds 2 players"),
+            ("players = 2\nstart = [20000, 8500]", "off the"),
+            ("players = 2\nstart = [5000, 5000]", "too near"),
+            ("players = 4\nstart = [1500, 8500]\nteams = [[[1500, 8500]]]", "team of 2"),
+            ("players = 2\nstart = [1500, 8500]\n[[sea]]\npoints = [[5000, 5000]]\nwidth = 500", "water_level"),
+            ("players = 2\nstart = [1500, 8500]\n[[raise]]\npoints = [[5000, 5000]]\nwidth = 500\nheight = 80\nprofile = \"spiky\"", "flat or round"),
+            ("players = 2\nstart = [1500, 8500]\n[[level]]\npoints = [[5000, 5000]]\nwidth = 500\nheight = [1, 2, 3]", "height"),
+            ("players = 2\nstart = [1500, 8500]\n[[raise]]\npoints = [[5000, 5000], [6000, 5000]]\nwidths = [100]\nheight = 80", "one for each"),
+            ("players = 2\nstart = [1500, 8500]\nwater_level = 400\n[[sea]]\npoints = [[1500, 8500]]\nwidth = 900", "not on open"),
+            ("players = 2\nstart = [1500, 8500]\ndeposits = [[5000, 5000]]\n[[raise]]\npoints = [[5000, 5000]]\nwidth = 40\nedge = 20\nheight = 600", "deposit"),
+            ("players = 2\nstart = [1500, 8500]\nmountains = 3", "cannot be read"),
+            ("players = 2\nstart = [1500, 8500]\nvalleys = 3", "valleys"),
+        ] {
+            let problem = file(body).expect_err(body);
+            assert!(problem.contains(says), "{body}: {problem}");
+        }
+        // Only a shaped map lays itself out.
+        let problem = MapSettings::from_file("id = \"a\"\nname = \"A\"\nkind = \"islands\"\nsize_km = 10\nplayers = 4\nseed = 1\nresources = \"rich\"\nreclaim = \"lots\"\nterrain = \"flat\"\nstart = [100, 100]").expect_err("a start on an islands map");
+        assert!(problem.contains("only a shaped map"), "{problem}");
     }
 
     #[test]
@@ -1770,6 +1907,7 @@ mod tests {
                     terrain: terrain.into(),
                     valleys: 0,
                     water: water.into(),
+                    ..MapSettings::default()
                 };
                 let map = generate(&settings);
                 let label = format!("{size_km} km, {water} water, {terrain}, seed {}", settings.seed);
@@ -1872,6 +2010,7 @@ mod tests {
                     terrain: terrain.into(),
                     valleys: 0,
                     water: water.into(),
+                    ..MapSettings::default()
                 };
                 let map = generate(&settings);
                 let label = format!("{size_km} km, {water} water, {terrain}, seed {}", settings.seed);

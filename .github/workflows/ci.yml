@@ -1147,7 +1147,13 @@ jobs:
                                            ("stillwater", int(os.environ["TEAMS"]), "2v2", shard),
                                            ("scattered_isles", int(os.environ["BUNDLED"]), "", isles_shard),
                                            ("scattered_isles", int(os.environ["TEAMS"]), "2v2", shard),
-                                           ("scattered_isles", int(os.environ["FOURS"]), "4v4", shard)]:
+                                           ("scattered_isles", int(os.environ["FOURS"]), "4v4", shard),
+                                           ("caldera", int(os.environ["BUNDLED"]), "", shard),
+                                           ("caldera", int(os.environ["TEAMS"]), "2v2", shard),
+                                           ("sunken_road", int(os.environ["BUNDLED"]), "", shard),
+                                           ("sunken_road", int(os.environ["TEAMS"]), "3v3", shard),
+                                           ("lantern_atoll", int(os.environ["BUNDLED"]), "", isles_shard),
+                                           ("lantern_atoll", int(os.environ["FOURS"]), "4v4", shard)]:
               if only and map_name not in only:
                   continue
               for first in range(start, start + matches, size):
@@ -1166,7 +1172,9 @@ jobs:
               minutes = {"skirmish": 0.24, "highland": 0.21, "twin_passes": 0.25, "saddleback": 0.2,
                          "stillwater": 0.31, "scattered_isles": 0.45, "saddleback 2v2": 0.48,
                          "saddleback 3v3": 0.81, "stillwater 2v2": 0.52, "scattered_isles 2v2": 0.67,
-                         "scattered_isles 4v4": 1.32}
+                         "scattered_isles 4v4": 1.32, "caldera": 0.22, "caldera 2v2": 0.5,
+                         "sunken_road": 0.3, "sunken_road 3v3": 0.9, "lantern_atoll": 0.45,
+                         "lantern_atoll 4v4": 1.4}
               def cost(shard):
                   label, seeds = shard["name"].rsplit(" ", 1)
                   first, last = map(int, seeds.split("-"))
@@ -1394,7 +1402,7 @@ jobs:
             quarter=$(( (MATCHES + 3) / 4 ))
             eighth=$(( (MATCHES + 7) / 8 ))
             runs=("--fuzz $MATCHES")
-            for map in highland twin_passes saddleback stillwater scattered_isles; do
+            for map in highland twin_passes saddleback stillwater scattered_isles caldera sunken_road lantern_atoll; do
               runs+=("--map $map --fuzz $quarter")
             done
             runs+=("--map saddleback --teams 2v2 --fuzz $eighth")
@@ -1587,7 +1595,7 @@ jobs:
                   return 1.0
               k = min(a, b)
               return min(1.0, 2 * sum(comb(n, i) for i in range(k + 1)) / 2 ** n)
-          WATER = {"twin_passes", "stillwater", "scattered_isles"}
+          WATER = {"twin_passes", "stillwater", "scattered_isles", "lantern_atoll"}
           DOMAINS = ["base", "land", "hover", "naval", "air"]
           pairs, overall, problems, spending = {}, {}, [], {}
           for path in sorted(glob.glob("strategy-soak-*/soak.txt")):

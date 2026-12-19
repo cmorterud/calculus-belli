@@ -252,3 +252,47 @@ scenario = "base_on_a_hillside"
 tick = 30
 look_at = [3700, 2540, 110]
 orbit = [290, 22]
+
+# The hand-shaped maps' landmarks: Caldera's rim, breaches and the Plug in the middle; Sunken
+# Road's canyon and the Spire standing in it; and Lantern Atoll's ring round its lagoon.
+[[view]]
+name = "caldera"
+map = "caldera"
+tick = 3000
+look_at = [5120, 5120, 3200]
+orbit = [20, 50]
+
+[[view]]
+name = "caldera_plug"
+map = "caldera"
+tick = 3000
+look_at = [5120, 5120, 900]
+orbit = [200, 32]
+
+[[view]]
+name = "sunken_road_spire"
+map = "sunken_road"
+tick = 3000
+look_at = [7680, 7680, 1500]
+orbit = [315, 30]
+
+[[view]]
+name = "sunken_road_canyon"
+map = "sunken_road"
+tick = 3000
+look_at = [3600, 3600, 2200]
+orbit = [135, 40]
+
+[[view]]
+name = "lantern_atoll"
+map = "lantern_atoll"
+tick = 3000
+look_at = [10240, 10240, 4200]
+orbit = [0, 50]
+
+[[view]]
+name = "lantern_atoll_lantern"
+map = "lantern_atoll"
+tick = 3000
+look_at = [10240, 10240, 1100]
+orbit = [100, 28]

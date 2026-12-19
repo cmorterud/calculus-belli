@@ -27,9 +27,9 @@ impl Flora {
     /// The flora of the map by this name. Maps not in the table are temperate.
     pub fn for_map(name: &str) -> Self {
         match name {
-            "saddleback" => Self::Arid,
-            "twin_passes" => Self::Volcanic,
-            "scattered_isles" => Self::Tropical,
+            "saddleback" | "sunken_road" => Self::Arid,
+            "twin_passes" | "caldera" => Self::Volcanic,
+            "scattered_isles" | "lantern_atoll" => Self::Tropical,
             _ => Self::Temperate,
         }
     }

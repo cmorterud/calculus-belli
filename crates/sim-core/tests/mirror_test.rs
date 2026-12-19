@@ -81,7 +81,7 @@ fn both_sides_play_mirror_images_through_the_opening() {
 #[cfg_attr(debug_assertions, ignore = "release only")]
 fn the_named_maps_sides_play_mirror_images_through_the_opening() {
     use std::sync::Arc;
-    use sim_core::sim::maps::{generate, saddleback, scattered_isles, stillwater, Choices, MapSettings};
+    use sim_core::sim::maps::{bundled, generate, saddleback, scattered_isles, stillwater, Choices, MapSettings};
     use sim_core::sim::scenario::MapSource;
     const TICKS: u32 = 4_000;
     // And a generated map of each kind, which is as much its own image as the named ones.
@@ -96,6 +96,9 @@ fn the_named_maps_sides_play_mirror_images_through_the_opening() {
         ("generated passes", generated("passes")),
         ("generated central lake", generated("central_lake")),
         ("generated islands", generated("islands")),
+        ("caldera", bundled("caldera").expect("a bundled map")),
+        ("sunken_road", bundled("sunken_road").expect("a bundled map")),
+        ("lantern_atoll", bundled("lantern_atoll").expect("a bundled map")),
     ];
     for (name, map) in maps {
         let map = MapSource::Map(Arc::new(map));
@@ -164,10 +167,14 @@ fn the_teams_of_a_team_match_play_mirror_images_through_the_opening() {
     use sim_core::ai::Difficulty;
     use sim_core::ai_strategy::Strategy;
     use sim_core::sim::components::PlayerId;
-    use sim_core::sim::maps::{saddleback, scattered_isles, stillwater};
+    use sim_core::sim::maps::{bundled, saddleback, scattered_isles, stillwater};
     use sim_core::sim::scenario::MapSource;
     const TICKS: u32 = 4_000;
+    let shaped = |name: &str| bundled(name).expect("a bundled map");
     for (name, map, per_team) in [
+        ("caldera", shaped("caldera"), 2),
+        ("sunken_road", shaped("sunken_road"), 3),
+        ("lantern_atoll", shaped("lantern_atoll"), 2),
         ("saddleback", saddleback(), 2),
         ("stillwater", stillwater(), 2),
         ("scattered_isles", scattered_isles(), 2),
