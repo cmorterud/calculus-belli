@@ -962,6 +962,45 @@ pub fn right_click_target(click: &RightClick<'_>) -> Option<PointerTarget> {
     Some(PointerTarget::OutOfReach)
 }
 
+/// What the pointer shows for a right-click over anything it would act on: an enemy, as
+/// `PointerTarget` says, or what the click does to a friend or a wreck. Over open ground it shows
+/// nothing, since a right-click there is a move, and the plain pointer says so.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Pointer {
+    Enemy(PointerTarget),
+    /// Builders that cannot fight take the enemy over.
+    Capture,
+    /// Builders or factories help it build or upgrade.
+    Assist,
+    /// Builders finish or mend it.
+    Repair,
+    /// Land units board the transport.
+    Board,
+    /// Aircraft land on the airfield to refuel and be repaired.
+    Refuel,
+    /// Builders reclaim the wreck.
+    Reclaim,
+}
+
+/// What a right-click would do to whatever is under the cursor, worked out from the orders the
+/// click gives, as `right_click_target` is, so that the pointer never promises what the click
+/// does not do.
+pub fn right_click_pointer(click: &RightClick<'_>) -> Option<Pointer> {
+    if let Some(target) = right_click_target(click) {
+        return Some(Pointer::Enemy(target));
+    }
+    let ground = RightClick { ground: None, attack_move: false, ..*click };
+    right_click_orders(&ground).iter().find_map(|order| match order {
+        SimCommand::Capture { .. } => Some(Pointer::Capture),
+        SimCommand::Assist { .. } => Some(Pointer::Assist),
+        SimCommand::Repair { .. } | SimCommand::Finish { .. } => Some(Pointer::Repair),
+        SimCommand::Load { .. } => Some(Pointer::Board),
+        SimCommand::Refit { .. } => Some(Pointer::Refuel),
+        SimCommand::Reclaim { .. } => Some(Pointer::Reclaim),
+        _ => None,
+    })
+}
+
 /// Fire at the ground under the cursor with everything selected that has a gun, structures
 /// included. On debris, it aims at the middle of it, which is what the shells must land on.
 pub fn attack_ground_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
@@ -1827,6 +1866,40 @@ mod tests {
         assert_eq!(target(&[SimId(4)], [2_300.0, 1_700.0]), Some(PointerTarget::OutOfReach), "a tank cannot hit an aircraft");
         assert_eq!(target(&[SimId(8)], generator), None, "engineers capture it");
         assert_eq!(target(&[SimId(4)], [2_500.0, 2_500.0]), None, "no enemy there");
+    }
+
+    /// Over a friend, the pointer says what a right-click does to it, from the orders it gives:
+    /// assist what builds, repair what is hurt, board a transport, refuel at an airfield, and
+    /// capture an enemy with builders that cannot fight. Over a healthy friend that nothing
+    /// selected can help, or open ground, it says nothing.
+    #[test]
+    fn the_pointer_says_what_a_right_click_does_to_a_friend() {
+        let db = db();
+        let mut hurt = view(6, Team::Blue, db.id("power_generator"), &db, 2_400.0, 1_900.0);
+        hurt.health_permille = 400;
+        let mut units = vec![
+            view(1, Team::Blue, db.id("t1_engineer"), &db, 1_000.0, 1_000.0),
+            view(2, Team::Blue, db.id("t1_medium_tank"), &db, 1_100.0, 1_000.0),
+            view(3, Team::Blue, db.id("t1_interceptor"), &db, 1_200.0, 1_000.0),
+            view(4, Team::Blue, db.id("land_factory_t1"), &db, 2_000.0, 2_000.0),
+            view(5, Team::Blue, db.id("t1_light_transport"), &db, 1_600.0, 2_300.0),
+            hurt,
+            view(7, Team::Blue, db.id("airfield"), &db, 2_300.0, 1_600.0),
+            view(8, Team::Red, db.id("power_generator"), &db, 1_700.0, 1_700.0),
+            view(9, Team::Blue, db.id("power_generator"), &db, 2_400.0, 2_350.0),
+        ];
+        units.sort_by_key(|unit| unit.id);
+        let camera = camera();
+        let pointer = |selected: &[SimId], world: [f64; 2]| right_click_pointer(&click_for(selected, &units, &db, &camera, world));
+        assert_eq!(pointer(&[SimId(1)], [2_000.0, 2_000.0]), Some(Pointer::Assist), "a factory is assisted");
+        assert_eq!(pointer(&[SimId(1)], [2_400.0, 1_900.0]), Some(Pointer::Repair), "a hurt generator is repaired");
+        assert_eq!(pointer(&[SimId(2)], [1_600.0, 2_300.0]), Some(Pointer::Board), "a tank boards the transport");
+        assert_eq!(pointer(&[SimId(3)], [2_300.0, 1_600.0]), Some(Pointer::Refuel), "an aircraft lands on the airfield");
+        assert_eq!(pointer(&[SimId(1)], [1_700.0, 1_700.0]), Some(Pointer::Capture), "an engineer captures");
+        assert_eq!(pointer(&[SimId(2)], [1_700.0, 1_700.0]), Some(Pointer::Enemy(PointerTarget::Attack)), "a tank attacks");
+        assert_eq!(pointer(&[SimId(1)], [2_400.0, 2_350.0]), None, "a whole generator needs nothing");
+        assert_eq!(pointer(&[SimId(2)], [2_400.0, 1_900.0]), None, "a tank cannot repair");
+        assert_eq!(pointer(&[SimId(1)], [2_050.0, 2_350.0]), None, "open ground is a move");
     }
 
     #[test]

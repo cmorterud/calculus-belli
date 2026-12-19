@@ -4311,9 +4311,17 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                     water: map.water(),
                                     reach: Some(&map.reach),
                                 };
-                                match sim_engine::input::orders::right_click_target(&click) {
-                                    Some(sim_engine::input::orders::PointerTarget::Attack | sim_engine::input::orders::PointerTarget::Launch) => target_pointer = true,
-                                    Some(sim_engine::input::orders::PointerTarget::OutOfReach) => ctx.set_cursor_icon(egui::CursorIcon::NotAllowed),
+                                use sim_engine::input::orders::{Pointer, PointerTarget};
+                                match sim_engine::input::orders::right_click_pointer(&click) {
+                                    Some(Pointer::Enemy(PointerTarget::Attack | PointerTarget::Launch)) => target_pointer = true,
+                                    Some(Pointer::Enemy(PointerTarget::OutOfReach)) => ctx.set_cursor_icon(egui::CursorIcon::NotAllowed),
+                                    // Over a friend, a wreck or an enemy to capture, the glyph of
+                                    // what a right-click there does.
+                                    Some(pointer) => {
+                                        if let Some(glyph) = ui::pointer_glyph(pointer) {
+                                            ui::draw_glyph_pointer(ctx, glyph);
+                                        }
+                                    }
                                     None => {}
                                 }
                             }
