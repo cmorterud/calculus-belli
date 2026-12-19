@@ -329,6 +329,7 @@ pub fn reset(settings: &mut Settings, tab: Tab) {
             settings.ambience = defaults.ambience;
             settings.effects = defaults.effects;
             settings.interface = defaults.interface;
+            settings.alerts = defaults.alerts;
         }
         Tab::Graphics => {
             settings.quality = defaults.quality;
@@ -386,10 +387,13 @@ fn sound_settings(ui: &mut egui::Ui, settings: &mut Settings, options: &MenuOpti
     percent_slider(ui, &mut settings.ambience, enabled).on_hover_text("Building, factories, the sea, engines and aircraft.");
     ui.end_row();
     ui.label("Battle");
-    percent_slider(ui, &mut settings.effects, enabled).on_hover_text("Guns, hits and explosions. Alarms always play at the full volume above.");
+    percent_slider(ui, &mut settings.effects, enabled).on_hover_text("Guns, hits and explosions. The commander's alarm always plays at the full volume above.");
     ui.end_row();
     ui.label("Interface");
     percent_slider(ui, &mut settings.interface, enabled).on_hover_text("A soft cue for each order and a tick for each button. 0% turns them off.");
+    ui.end_row();
+    ui.label("Alerts");
+    percent_slider(ui, &mut settings.alerts, enabled).on_hover_text("The chime when units or base come under attack. 0% turns it off; the alert lines still show. The commander's alarm always plays.");
     ui.end_row();
 }
 
@@ -494,7 +498,7 @@ mod tests {
 
     #[test]
     fn reset_puts_back_only_its_own_page() {
-        let mut settings = Settings { volume: 10, muted: true, ambience: 5, effects: 7, interface: 3, quality: QualityChoice::Low, bloom: true, ui_scale: 1.3, pan_speed: 1.7, edge_scroll: true, screen_shake: false, world_tally: false, keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
+        let mut settings = Settings { volume: 10, muted: true, ambience: 5, effects: 7, interface: 3, alerts: 4, quality: QualityChoice::Low, bloom: true, ui_scale: 1.3, pan_speed: 1.7, edge_scroll: true, screen_shake: false, world_tally: false, keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
         reset(&mut settings, Tab::Sound);
         assert_eq!((settings.volume, settings.muted, settings.ambience, settings.effects), (60, false, 100, 100));
         assert_eq!(settings.quality, QualityChoice::Low);

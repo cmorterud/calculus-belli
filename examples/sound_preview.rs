@@ -7,7 +7,7 @@
 use std::io::Write;
 use std::path::{Path, PathBuf};
 
-use sim_engine::audio::{Bed, BedLevel, OneShot, SoundEvent, SoundTargets, Synth, BEDS};
+use sim_engine::audio::{Bed, BedLevel, Cue, OneShot, SoundEvent, SoundTargets, Synth, BEDS};
 
 const RATE: u32 = 48_000;
 
@@ -113,7 +113,7 @@ fn main() {
     let shot = |sound: OneShot, pan: f32| SoundEvent { sound, gain: 1.0, pan };
     let apart = |sounds: &[OneShot]| sounds.iter().enumerate().map(|(index, &sound)| (0.4 + 1.1 * index as f32, shot(sound, 0.0))).collect::<Vec<_>>();
     let report = |size: f32, far: f32| OneShot::Artillery { size, far };
-    let once: [Preview; 8] = [
+    let once: [Preview; 10] = [
         ("10-guns-light-to-heavy", apart(&[OneShot::Gun(0.1), OneShot::Gun(0.5), OneShot::Gun(0.9)]), 4.0),
         ("24-directorate-guns-light-to-heavy", apart(&[OneShot::SurveyGun(0.1), OneShot::SurveyGun(0.5), OneShot::SurveyGun(0.9)]), 4.0),
         // A Garrison gun, then a Directorate one, each light, middling, and heavy, in turn.
@@ -122,6 +122,9 @@ fn main() {
         ("12-shells-striking-small-to-large", apart(&[OneShot::Impact(0.1), OneShot::Impact(0.5), OneShot::Impact(0.9)]), 5.0),
         ("13-units-destroyed-small-to-large", apart(&[OneShot::Destroyed(0.2), OneShot::Destroyed(0.5), OneShot::Destroyed(0.9)]), 6.0),
         ("17-a-strategic-launch-warning", vec![(0.3, shot(OneShot::LaunchWarning, 0.0))], 3.5),
+        // The interface: an order to move, attack, help, build, then one refused, and a button.
+        ("27-orders-move-attack-help-build-refused", apart(&[OneShot::Order(Cue::Move), OneShot::Order(Cue::Attack), OneShot::Order(Cue::Support), OneShot::Order(Cue::Build), OneShot::Order(Cue::Refused), OneShot::Click]), 7.0),
+        ("28-units-under-attack-alert", apart(&[OneShot::Alert]), 1.5),
         // Artillery installations: the T3 close by three times (each a little different), the T2
         // twice from either side, then the T3 further off and far off, softer and duller.
         (

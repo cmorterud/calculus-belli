@@ -308,6 +308,37 @@ impl Minimap {
     }
 }
 
+/// The battlefield alerts' pings (`crate::alerts::Alerts::pings`): a ring that grows out from
+/// each place and fades, red for an attack, pale otherwise, drawn over the minimap as it last
+/// drew.
+pub fn draw_pings(ctx: &egui::Context, heights: &HeightField, pings: impl Iterator<Item = ([f64; 2], f32, bool)>) {
+    let Some(rect) = ctx.data(|data| data.get_temp::<Rect>(egui::Id::new(MAP_RECT))) else {
+        return;
+    };
+    let map_size = (heights.samples() - 1) as f64 * heights.cell_units();
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("alert pings"))).with_clip_rect(rect);
+    let mut any = false;
+    for (at, progress, urgent) in pings {
+        any = true;
+        let center = to_minimap(rect, map_size, at);
+        let color = if urgent { Color32::from_rgb(255, 90, 70) } else { Color32::from_rgb(235, 225, 190) };
+        // Two rings, one after the other, each growing from a dot to its full size.
+        for wave in [0.0, 0.35] {
+            let grown = ((progress * 1.6 - wave) / 0.65).clamp(0.0, 1.0);
+            if grown <= 0.0 || grown >= 1.0 {
+                continue;
+            }
+            let radius = 3.0 + 14.0 * grown;
+            painter.circle_stroke(center, radius + 0.8, Stroke::new(2.6_f32, Color32::from_black_alpha((140.0 * (1.0 - grown)) as u8)));
+            painter.circle_stroke(center, radius, Stroke::new(1.6_f32, color.gamma_multiply(1.0 - grown)));
+        }
+        painter.circle_filled(center, 2.2, color.gamma_multiply(1.0 - progress));
+    }
+    if any {
+        ctx.request_repaint();
+    }
+}
+
 /// Remembers where the economy panel ends, so that the minimap sits under it.
 pub fn note_economy_bottom(ctx: &egui::Context, bottom: f32) {
     ctx.data_mut(|data| data.insert_temp(egui::Id::new(BELOW_ECONOMY), bottom + 6.0));

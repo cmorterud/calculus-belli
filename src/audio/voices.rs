@@ -47,6 +47,9 @@ pub enum OneShot {
     Order(Cue),
     /// A button pressed: the faintest tick.
     Click,
+    /// Units or base under attack away from the commander (`crate::alerts`): two soft notes
+    /// rising, once, well under the commander's alarm.
+    Alert,
 }
 
 /// What an order cue says. Each is short and soft, under the selection cue, and differs from
@@ -101,6 +104,7 @@ impl OneShot {
             Self::Order(Cue::Build) => 0.09,
             Self::Order(Cue::Refused) => 0.24,
             Self::Click => 0.035,
+            Self::Alert => 0.5,
         }
     }
 
@@ -135,6 +139,7 @@ impl OneShot {
             Self::Order(Cue::Refused) => 0.07,
             Self::Order(_) => 0.08,
             Self::Click => 0.05,
+            Self::Alert => 0.16,
         }
     }
 }
@@ -376,6 +381,18 @@ impl Voice {
                         Cue::Build => note(tone, 1_046.5, age, 0.022) + 0.4 * note(other, 1_567.98, age, 0.015),
                         Cue::Refused => note(tone, 392.0, age, 0.05) + note(other, 311.13, age - 0.09, 0.06),
                     }
+            }
+            // Two soft notes rising a third, struck and ringing out like a small bell: heard,
+            // but warm, and nothing like the commander's falling alarm.
+            OneShot::Alert => {
+                let note = |phase: &mut f32, pitch: f32, since: f32| {
+                    if since < 0.0 {
+                        return 0.0;
+                    }
+                    let voice = sine(advance(phase, pitch, rate)) + 0.2 * sine((*phase * 2.0).fract());
+                    voice * (since / 0.008).min(1.0) * (-since / 0.12).exp()
+                };
+                ((length - age) / 0.05).clamp(0.0, 1.0) * (note(tone, 523.25, age) + note(other, 659.25, age - 0.14))
             }
             // A tiny tick of bright noise, gone in a few hundredths of a second.
             OneShot::Click => (rush(4_000.0) - moving(deep, 1_500.0, white, rate)) * 4.0 * envelope(age, 0.001, 0.006, length),
