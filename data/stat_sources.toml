@@ -468,6 +468,16 @@ turning = "rule: its tightest arc is as many of its own radii as the anchor's, [
 timing = "anchor: the design owner's, today's ([constants.owned] spreads, 2026-12-04): its spread and setup; its shell flies by the square root of its reach ([shells] artillery_anchor, balance::artillery_shell_speed), its blast [splash] by_power_generator, the T3 generator's (the design owner's, 2026-12-03); its reload is [model] role_time_to_kill artillery, its turret's swivel balance::turret_swivel"
 sensors = "rule: its tier's line unit's vision, of the land line ([price_list] line) (balance::tier_sight)"
 
+[units.t3_azimuth]
+health = "rule: [missiles] azimuth, the Mobile Heavy Artillery's at [missiles] strength_over_artillery of its strength per materiel, at its time to kill"
+body = "rule: its tier's line unit's radius in its domain, [radii] land, navy and air (D2, the design owner's pick, 2026-12-02)"
+damage = "rule: [missiles] azimuth, the Mobile Heavy Artillery's at [missiles] strength_over_artillery of its strength per materiel, at its time to kill, split over its volley"
+range = "rule: [missiles] azimuth, a tenth under the Mobile Heavy Artillery's (the design owner's), the same share of it its least range"
+speed = "rule: [missiles] azimuth, the Mobile Heavy Artillery's"
+turning = "rule: its tightest arc is as many of its own radii as the anchor's, [constants] hull_arc_anchor; its turn rate is its tier's line unit's circle ([constants] hull_turning)"
+timing = "anchor: its missile at [constants] tactical_missile_speed and tactical_cruise_height, a vehicle's, the design owner's; its volley [missiles] azimuth, the design owner's; its reload and setup the Mobile Heavy Artillery's"
+sensors = "rule: its tier's line unit's vision, of the land line ([price_list] line) (balance::tier_sight)"
+
 [units.t2_fighter_bomber]
 health = "rule: the middle of what an Interceptor brings down in [kills] t1_interceptor.t2_fighter_bomber, inside [volleys] t2_cruiser.t2_fighter_bomber"
 body = "rule: its tier's line unit's radius in its domain, [radii] land, navy and air (D2, the design owner's pick, 2026-12-02)"

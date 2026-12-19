@@ -434,6 +434,11 @@ commander_seconds = { t1_point_defense = [70, 80], t3_heavy_point_defense = [44,
 # 0.54 since 2026-12-03 (the design owner's pick): Light Artillery's blast shrank and it grew a
 # third stronger, at which 0.8 beat the line and T1 artillery; 0.54 keeps them winning.
 strength_over_artillery = 0.54
+# The Survey Directorate's Azimuth, its T3 missile battery (the design owner, 2026-12-12): the
+# Mobile Heavy Artillery's body, cost and time to kill, at strength_over_artillery of its strength
+# per materiel, reaching a tenth less (the design owner: the artillery slightly outranges it), in a
+# volley of four missiles that neither home in nor scatter.
+azimuth = { unit = "t3_azimuth", artillery = "t3_mobile_artillery", artillery_reach_over_it = 1.1, salvo = 4 }
 siege_seconds_max = 60
 # Game-ending weapons have no fight to price them (2026-11-27). Tech costs scale with income
 # ([economy]), so they are priced in minutes of a standard T3 economy: this many T3 extractors'
@@ -1474,6 +1479,7 @@ t3_siege_walker = "the land solver's targets ([roles])"
 t1_mobile_aa = "its health per mass is the anchor's ([air] anti_air_health_over_bomb)"
 t2_mobile_flak = "ground anti-air: the list's price times what the Mobile Anti-Air pays over it, which its health per mass sets (1.44)"
 t3_mobile_artillery = "the T3 line's micro cell: the most it can cost and still hold (the design owner's pick, 2026-12-03; the middle until then)"
+t3_azimuth = "the Mobile Heavy Artillery's, at [missiles] strength_over_artillery of its strength per materiel ([missiles] azimuth)"
 t2_torpedo_bomber = "the duel it wins ([counters]): the least that needs twice the T2 fleet's cost, and the massed T3 fleet's, to break it"
 t2_torpedo_boat = "the duel it wins ([counters]): the most that keeps 0.70 against an equal cost of submarines"
 t2_fathom = "the design owner's strength target ([submarine_hunters]): 0.9 of the Torpedo Boat's strength per materiel against submarines"
