@@ -804,7 +804,7 @@ sensors = "rule: it sees a little past its longest gun, as the land line does (b
 special = "anchor: the design owner's cargo room ([inherited] transport_room)"
 
 [units.t3_heavy_transport]
-health = "rule: [kill_times] flak_t3_heavy_transport, through its shield"
+health = "rule: [kill_times] flak_t3_heavy_transport"
 body = "rule: as much ground as its largest full load, [radii] transports (the design owner's, 2026-12-19)"
 damage = "rule: a quarter of the Heavy Gunship's damage a second, [air] transport_weapons_over_gunship"
 range = "rule: [model] aircraft_gun_over_anti_air, 0.7 of the Mobile Flak's, and [model] aircraft_anti_air_at_fighter"
@@ -812,4 +812,4 @@ speed = "rule: a transport, at the T3 strike speed ([air] strike_speed_thirds)"
 turning = "anchor: the design owner's handling, today's ([constants.aircraft] handling, 2026-12-04): today's turn and fuel; its height is [air.heights] t3_heavy_transport of the Spy Plane's, which is held"
 timing = "anchor: its reloads the design owner's ([inherited] reloads); its gun's shell is balance::shell_speed, its anti-air's the [shells] anti_air_speed anchor"
 sensors = "rule: it sees a little past its longest gun, as the land line does (balance::gun_sight)"
-special = "anchor: the design owner's dome size and upkeep ([constants.domes] sizes_and_upkeep, 2026-12-04): its shield's size and regeneration; its cargo room is the design owner's ([inherited] transport_room)"
+special = "anchor: its cargo room is the design owner's ([inherited] transport_room); no shield (the design owner's, 2026-12-19)"

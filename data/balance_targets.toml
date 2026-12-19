@@ -1616,7 +1616,7 @@ handling = ["t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fig
 # energy a point regenerated, so no one rate held them. A dome's health with no target of its own
 # is a whole number of its tier's line unit's shots, the nearest to today's (Pass 4's way for
 # hulls), and its regeneration keeps today's share of its health.
-sizes_and_upkeep = ["shield_generator", "t3_heavy_shield", "t2_escort_corvette", "t2_mobile_shield", "t3_heavy_walker", "t3_heavy_transport", "t3_bulwark"]
+sizes_and_upkeep = ["shield_generator", "t3_heavy_shield", "t2_escort_corvette", "t2_mobile_shield", "t3_heavy_walker", "t3_bulwark"]
 health_hits = { t2_mobile_shield = { by = "t2_heavy_tank", hits = 29 }, t3_heavy_walker = { by = "t3_heavy_walker", hits = 10 }, t3_bulwark = { by = "t3_heavy_walker", hits = 116 } }
 
 [constants.sensors]
