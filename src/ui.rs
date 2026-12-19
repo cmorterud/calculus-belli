@@ -80,8 +80,11 @@ pub enum ArmedOrder {
     Capture,
     /// R, shared with a factory's Repeat, for builders.
     Repair,
-    /// Not on a letter: Ctrl+U, for transports with something on board.
+    /// Not on a letter: Ctrl+U, for transports.
     Unload,
+    /// Not on a letter: Ctrl+L, for transports, and for land units while there is a transport
+    /// to board. With both selected it loads them at once, without arming.
+    Load,
     /// L, shared with Discharge, for missile launchers, structures as well as the submarine.
     Launch,
     /// Not on a letter: Ctrl+F, beside attack-move's F.
@@ -104,6 +107,7 @@ impl ArmedOrder {
             Self::Capture => 'C',
             Self::Repair => hotkeys::REPAIR,
             Self::Unload => 'U',
+            Self::Load => 'L',
             Self::Launch => hotkeys::LAUNCH,
             Self::Spread => 'F',
         }
@@ -122,6 +126,7 @@ impl ArmedOrder {
             Self::Capture => "Capture",
             Self::Repair => "Repair",
             Self::Unload => "Unload",
+            Self::Load => "Load",
             Self::Launch => "Launch",
             Self::Spread => "Spread attack",
         }
@@ -139,7 +144,8 @@ impl ArmedOrder {
             Self::Teleport => "Charge up, standing still, and jump to a spot you can see or have on radar. Costs a great deal of energy, more the farther it goes, and aborts if the energy runs out. Lands on enemy units destroy them.",
             Self::Repair => "Help finish the one thing a friendly unit or structure is building, upgrading or mending, then stop: a site, the unit its factory is making now, the structure a builder is on now, or its damage. Assist, unlike it, stays and helps with whatever comes next.",
             Self::Capture => "Take over an enemy unit or structure, in half its build time at your builders' build power, for its energy cost. Stopping starts it over. Commanders cannot be captured.",
-            Self::Unload => "Fly there and set down everything on board around the spot. To load, select land units and right-click the transport.",
+            Self::Unload => "Fly there and set down everything on board around the spot.",
+            Self::Load => "Put land units aboard a transport. With land units selected, click a transport for them to board. With a transport selected, click a land unit for it to pick up. With both selected, they board at once. Also: right-click a transport with land units selected, or a land unit with a transport selected. Right-click a transport with a factory selected to ferry what it makes.",
             Self::Launch => "Fire stowed missiles at an enemy or a spot on the ground, from the selected launchers that reach it. A strategic missile goes once for each order; a tactical launcher keeps firing at its target until it is gone or given another order. Right-clicking an enemy launches too.",
             Self::Spread => "Fan out on the way in, each unit on its own line across a wide arc, and attack-move over the target across a front rather than all at one spot. Aircraft come in as a loose cloud from many sides.",
         }
@@ -159,6 +165,7 @@ impl ArmedOrder {
             Self::Repair => "Repair: left-click a friendly unit or structure that is being built, damaged, or building something. Right-click or Esc to cancel.",
             Self::Capture => "Capture: left-click an enemy unit or structure. Right-click or Esc to cancel.",
             Self::Unload => "Unload: left-click where to set the cargo down. Right-click or Esc to cancel.",
+            Self::Load => "Load: left-click a transport for the selected land units to board, or a land unit for the selected transport to pick up. Right-click or Esc to cancel.",
             Self::Launch => "Launch: left-click an enemy or a spot on the ground. Right-click or Esc to cancel.",
             Self::Spread => "Spread attack: left-click the target. Shift-click to queue it. Right-click or Esc to cancel.",
         }
@@ -686,16 +693,49 @@ pub fn stock_status(snapshot: &SimSnapshot, id: SimId, db: &BlueprintDb) -> Opti
 
 /// The selected transports with anything on board.
 pub fn loaded_transports(snapshot: &SimSnapshot, selected: &[SimId]) -> Vec<SimId> {
-    selected.iter().copied().filter(|id| snapshot.cargo.iter().any(|&(transport, count)| transport == *id && count > 0)).collect()
+    selected.iter().copied().filter(|id| snapshot.cargo.iter().any(|&(transport, counts)| transport == *id && counts.iter().sum::<u32>() > 0)).collect()
 }
 
-/// How many units a transport carries.
-pub fn cargo_status(snapshot: &SimSnapshot, id: SimId) -> Option<String> {
-    let &(_, count) = snapshot.cargo.iter().find(|(transport, _)| *transport == id)?;
-    Some(match count {
+/// Whether the Load order is offered: transports are selected, or land units that can ride
+/// while their side has a finished transport to board.
+pub fn can_load(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintDb) -> bool {
+    use crate::input::orders::{selected_riders, selected_transports};
+    if !selected_transports(selected, &snapshot.units, db).is_empty() {
+        return true;
+    }
+    let riders = selected_riders(selected, &snapshot.units, db);
+    let Some(team) = riders.first().and_then(|&id| find_unit(snapshot, id)).map(|unit| unit.team) else {
+        return false;
+    };
+    snapshot.units.iter().any(|unit| unit.team == team && unit.blueprint != u16::MAX && unit.built_permille == 1000 && db.get(BlueprintId(unit.blueprint)).transport.is_some())
+}
+
+/// How many more of each size, alone, fit beside what a transport has aboard.
+pub fn cargo_room(def: crate::sim::blueprints::TransportDef, counts: [u32; 3]) -> [u32; 3] {
+    std::array::from_fn(|size| {
+        let mut load = counts;
+        let mut more = 0;
+        while crate::sim::transport::fits(def, load, size) {
+            load[size] += 1;
+            more += 1;
+        }
+        more
+    })
+}
+
+/// How many units a transport carries, and its room for more by tier.
+pub fn cargo_status(snapshot: &SimSnapshot, id: SimId, db: &BlueprintDb) -> Option<String> {
+    let &(_, counts) = snapshot.cargo.iter().find(|(transport, _)| *transport == id)?;
+    let carrying = match counts.iter().sum::<u32>() {
         0 => "empty".to_string(),
         1 => "carrying 1 unit".to_string(),
         count => format!("carrying {count} units"),
+    };
+    let def = find_unit(snapshot, id).filter(|unit| unit.blueprint != u16::MAX).and_then(|unit| db.get(BlueprintId(unit.blueprint)).transport);
+    Some(match def.map(|def| cargo_room(def, counts)) {
+        Some([0, 0, 0]) => format!("{carrying}, full"),
+        Some([small, medium, large]) => format!("{carrying}, room for {small} T1, or {medium} T2, or {large} T3"),
+        None => carrying,
     })
 }
 
@@ -715,7 +755,10 @@ struct OrderOffers {
     weapons: bool,
     teleport: bool,
     capture: bool,
+    /// Transports are selected, which can be told to unload.
     unload: bool,
+    /// Transports, or land units with a transport to board, are selected.
+    load: bool,
     /// Missile launchers are selected, which take L from Discharge.
     launch: bool,
 }
@@ -749,6 +792,7 @@ const fn order_glyph(order: ArmedOrder) -> Glyph {
         ArmedOrder::Capture => Glyph::Capture,
         ArmedOrder::Repair => Glyph::Repair,
         ArmedOrder::Unload => Glyph::Unload,
+        ArmedOrder::Load => Glyph::Board,
         ArmedOrder::Launch => Glyph::Launch,
         ArmedOrder::Spread => Glyph::Spread,
     }
@@ -756,7 +800,7 @@ const fn order_glyph(order: ArmedOrder) -> Glyph {
 
 /// The unit orders, as glyph buttons: the armed one lit.
 fn unit_order_buttons(ui: &mut egui::Ui, armed: Option<ArmedOrder>, offers: &OrderOffers, actions: &mut Vec<UiAction>) {
-    let OrderOffers { discharge, weapons, teleport, capture, unload, launch } = *offers;
+    let OrderOffers { discharge, weapons, teleport, capture, unload, load, launch } = *offers;
     let offered = |order: &ArmedOrder| match order {
         ArmedOrder::Discharge => discharge,
         ArmedOrder::AttackGround => weapons,
@@ -780,6 +824,9 @@ fn unit_order_buttons(ui: &mut egui::Ui, armed: Option<ArmedOrder>, offers: &Ord
     }
     if teleport {
         arm(ui, ArmedOrder::Teleport, "^T");
+    }
+    if load {
+        arm(ui, ArmedOrder::Load, "^L");
     }
     if unload {
         arm(ui, ArmedOrder::Unload, "^U");
@@ -2839,7 +2886,7 @@ fn selection_info(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId],
                 notes.extend(shield_status(snapshot, first.id));
                 notes.extend(stock_status(snapshot, first.id, db));
                 notes.extend(intel_status(snapshot, first.id));
-                notes.extend(cargo_status(snapshot, first.id));
+                notes.extend(cargo_status(snapshot, first.id, db));
                 notes.extend(refit_status(snapshot, first.id));
                 if !notes.is_empty() {
                     ui.label(egui::RichText::new(notes.join(", ")).size(hud::SMALL).color(hud::DIM_TEXT));
@@ -3082,7 +3129,8 @@ pub fn command_panel(ctx: &egui::Context, snapshot: &SimSnapshot, selected: &[Si
                         weapons: has_weapons(snapshot, selected, db),
                         teleport: !teleporters(snapshot, selected, db).is_empty(),
                         capture: has_mobile_builders(snapshot, selected, db),
-                        unload: !loaded_transports(snapshot, selected).is_empty(),
+                        unload: !crate::input::orders::selected_transports(selected, &snapshot.units, db).is_empty(),
+                        load: can_load(snapshot, selected, db),
                         launch: !launching.is_empty(),
                     };
                     unit_order_buttons(ui, armed, &offers, actions);
@@ -3598,7 +3646,7 @@ pub const fn pointer_glyph(pointer: crate::input::orders::Pointer) -> Option<hud
         Pointer::Capture => hud::Glyph::Capture,
         Pointer::Assist => hud::Glyph::Assist,
         Pointer::Repair => hud::Glyph::Repair,
-        Pointer::Board => hud::Glyph::Unload,
+        Pointer::Board => hud::Glyph::Board,
         Pointer::Refuel => hud::Glyph::Refuel,
         Pointer::Reclaim => hud::Glyph::Reclaim,
     })
@@ -5039,6 +5087,14 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn a_transports_room_is_told_by_tier_beside_what_is_aboard() {
+        let def = crate::sim::blueprints::TransportDef { slots: [6, 2, 1] };
+        assert_eq!(cargo_room(def, [0, 0, 0]), [6, 2, 1]);
+        assert_eq!(cargo_room(def, [3, 0, 0]), [3, 1, 0], "half full: three more T1, or one T2");
+        assert_eq!(cargo_room(def, [0, 0, 1]), [0, 0, 0], "full");
+    }
     use crate::sim::world::{BuildQueueView, FactoryView, MissileQueueView, OrderStopView, UnitPlanView, UnitSpendingView};
 
     fn raw(value: f64) -> i32 {
@@ -5903,7 +5959,7 @@ mod tests {
     fn clicking_an_order_button_arms_it_and_the_armed_order_stays_lit() {
         let ctx = egui::Context::default();
         install_fonts(&ctx);
-        let offers = OrderOffers { discharge: false, weapons: true, teleport: false, capture: false, unload: false, launch: false };
+        let offers = OrderOffers { discharge: false, weapons: true, teleport: false, capture: false, unload: false, load: false, launch: false };
         let at = egui::pos2(8.0 + ORDER_BUTTON / 2.0, 8.0 + ORDER_BUTTON / 2.0);
         let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0));
         let mut actions = Vec::new();

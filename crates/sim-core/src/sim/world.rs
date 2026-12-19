@@ -709,9 +709,9 @@ pub struct SimSnapshot {
     /// How far out the arms of builders in `units` are, in thousandths, for those with them out
     /// at all, sorted by `SimId`. Drawing only (`SimWorld::builder_arms`).
     pub arms: Vec<(SimId, u16)>,
-    /// How many units each of the viewer's transports carries, sorted by `SimId`. Everyone's,
-    /// for a viewer who sees everything.
-    pub cargo: Vec<(SimId, u32)>,
+    /// How many units of each size (small, medium, large) each of the viewer's transports
+    /// carries, sorted by `SimId`. Everyone's, for a viewer who sees everything.
+    pub cargo: Vec<(SimId, [u32; 3])>,
     /// The viewer's structures sharing adjacency bonuses, as the giver's and the receiver's
     /// centers, raw `Fp` bits with ground height. Everyone's, for a viewer who sees everything.
     pub adjacency: Vec<([i32; 3], [i32; 3])>,
@@ -2564,7 +2564,7 @@ impl SimWorld {
                 let remaining = sqrt_wide(here.distance_squared(&leaving.exit));
                 let speed = stats.max_speed.max(Fp::ONE);
                 let next = if remaining <= speed {
-                    left_factory.push((id, entity, leaving.rally));
+                    left_factory.push((id, entity, leaving.rally, leaving.ferry));
                     leaving.exit
                 } else {
                     let direction = (leaving.exit - here).normalized();
@@ -2918,10 +2918,17 @@ impl SimWorld {
                 position.0 = Vec3Fp::new(next.x, next.y, surface(next) + stats.radius);
             }
         }
-        // Out of the factory: to the rally point, unless given an order on the way out.
-        for (id, entity, rally) in left_factory {
+        // Out of the factory: aboard the ferry while it has room, else to the rally point, unless
+        // given an order on the way out.
+        for (id, entity, rally, ferry) in left_factory {
             let exit = self.ecs.remove_one::<LeavingFactory>(entity).map_or(Vec2Fp::ZERO, |leaving| leaving.exit);
             let idle = self.ecs.get::<&Order>(entity).is_ok_and(|order| order.kind == OrderKind::Idle);
+            if let (Some(transport), true) = (ferry, idle) {
+                if self.ferry_takes(transport, entity) {
+                    self.command_load(&[id], transport);
+                    continue;
+                }
+            }
             if let (Some(point), true) = (rally, idle) {
                 self.send_to_rally(id, entity, exit, point);
             }
@@ -6090,7 +6097,7 @@ impl SimWorld {
             .transports
             .iter()
             .filter(|&&(_, entity)| viewer.is_none_or(|viewer| self.ecs.get::<&UnitStats>(entity).is_ok_and(|stats| stats.team == viewer)))
-            .map(|&(id, entity)| (id, self.ecs.get::<&Transport>(entity).map_or(0, |transport| transport.cargo.len() as u32)))
+            .map(|&(id, entity)| (id, self.cargo_counts(entity)))
             .collect();
         let adjacency = self
             .adjacency_links

@@ -334,7 +334,12 @@ Controls:
   Space                Tap: jump to your commander. Hold and move the mouse:
                        turn the camera round the middle of the view; let go
                        and it looks as usual again
-  Right-click a transport  With land units selected, board it
+  Right-click a transport  With land units selected, board it; with factories
+                       selected, ferry the land units they make aboard it
+  Right-click a land unit  With a transport selected, pick it up
+  Ctrl + L             Load: land units board the transport you click next, or the
+                       selected transport picks up the land unit you click next; with
+                       both selected, they board at once
   Ctrl + U             Unload the selected transports where you click next
   Ctrl + A             Select all your units that fight, or all your units if none do
   Ctrl + P             Pause or resume the game. Orders given while paused wait for
@@ -2165,6 +2170,32 @@ fn issue_planned_orders(
     send_orders(session, selection, map, feedback, orders, ground, reason)
 }
 
+/// The Load order, from its button or Ctrl+L. With land units and transports both selected, the
+/// land units board at once, shared out among the transports, and nothing is armed. Otherwise,
+/// true if Load should be armed for a click on what to load or what to board.
+fn start_load(session: &Session, selection: &Selection, map: &MapInfo, feedback: &mut OrderFeedback) -> bool {
+    use sim_engine::input::orders::{load_selection, selected_riders, selected_transports};
+    let selected = selection.selected();
+    let units = &session.current.units;
+    if !selected_riders(selected, units, &map.blueprints).is_empty() && !selected_transports(selected, units, &map.blueprints).is_empty() {
+        let orders = load_selection(selected, units, &map.blueprints, &session.current.cargo);
+        if orders.is_empty() {
+            feedback.show_rejected(None, "No room aboard the selected transports");
+        } else {
+            feedback.show_orders(&orders, None, &map.blueprints, "");
+            for order in orders {
+                session.send(order);
+            }
+        }
+        return false;
+    }
+    if ui::can_load(&session.current, selected, &map.blueprints) {
+        return true;
+    }
+    feedback.show_rejected(None, "Select land units and a transport: build one at an air factory");
+    false
+}
+
 /// The orders a click gives the selection using `plan`, and the ground under the cursor.
 #[allow(clippy::too_many_arguments)]
 fn plan_click_orders(
@@ -3480,11 +3511,16 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                             armed = None;
                                         }
                                     }
+                                    ArmedOrder::Load => {
+                                        if issue_planned_orders(&session, &selection, &camera, &map, &mut feedback, false, shift_held, false, "Click a transport for the selected land units to board, or a land unit for the selected transport to pick up", sim_engine::input::orders::load_orders) && !shift_held {
+                                            armed = None;
+                                        }
+                                    }
                                     ArmedOrder::Unload => {
                                         let transports = ui::loaded_transports(&session.current, selection.selected());
                                         let ground = camera.screen_to_ground(selection.cursor(), &map.heights);
                                         match ground {
-                                            _ if transports.is_empty() => feedback.show_rejected(None, "No transports selected with anything on board"),
+                                            _ if transports.is_empty() => feedback.show_rejected(None, "Nothing on board: load the transport first (Ctrl+L)"),
                                             Some(point) => {
                                                 armed = None;
                                                 let order = SimCommand::Unload { transports, point: Vec2Fp::new(Fp::from_num(point[0]), Fp::from_num(point[1])) };
@@ -3778,9 +3814,20 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                 }
                             }
                             // Ctrl+T arms a teleport, and Ctrl+K starts or stops a self-destruct.
+                            // Ctrl+L loads land units into transports, at once with both selected.
+                            PhysicalKey::Code(KeyCode::KeyL) if pressed && !event.repeat && command_held && is_match => {
+                                if start_load(&session, &selection, &map, &mut feedback) {
+                                    armed = Some(ArmedOrder::Load);
+                                    placing = None;
+                                    line_start = None;
+                                    patrol_points.clear();
+                                }
+                            }
                             PhysicalKey::Code(KeyCode::KeyU) if pressed && !event.repeat && command_held && is_match => {
-                                if ui::loaded_transports(&session.current, selection.selected()).is_empty() {
-                                    feedback.show_rejected(None, "No transports selected with anything on board");
+                                if sim_engine::input::orders::selected_transports(selection.selected(), &session.current.units, &map.blueprints).is_empty() {
+                                    feedback.show_rejected(None, "No transports selected");
+                                } else if ui::loaded_transports(&session.current, selection.selected()).is_empty() {
+                                    feedback.show_rejected(None, "Nothing on board: load the transport first (Ctrl+L)");
                                 } else {
                                     armed = Some(ArmedOrder::Unload);
                                     placing = None;
@@ -4580,6 +4627,14 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                     feedback.set_label(MarkerKind::Build, format!("Queue cleared: {}", ui::factory_count(factories.len())));
                                     for factory in factories {
                                         session.send(SimCommand::ClearQueue { factory });
+                                    }
+                                }
+                                UiAction::Arm(ArmedOrder::Load) => {
+                                    if start_load(&session, &selection, &map, &mut feedback) {
+                                        armed = Some(ArmedOrder::Load);
+                                        placing = None;
+                                        line_start = None;
+                                        patrol_points.clear();
                                     }
                                 }
                                 UiAction::Arm(order) => {

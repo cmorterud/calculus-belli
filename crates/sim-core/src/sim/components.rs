@@ -203,6 +203,9 @@ pub struct Carried {
 pub struct LeavingFactory {
     pub exit: Vec2Fp,
     pub rally: Option<Vec2Fp>,
+    /// The factory's ferry: a land unit boards this transport, if it has room, rather than
+    /// head for `rally`.
+    pub ferry: Option<SimId>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1165,6 +1168,9 @@ pub struct Factory {
     /// Progress on the front item, from 0 to 1.
     pub progress: Res,
     pub rally: Option<Vec2Fp>,
+    /// A transport its land units board as they come out (auto-ferry, GAME_SPECIFICATION.md
+    /// §5.2), while it has room; with none, or once it is full, they go to `rally`.
+    pub ferry: Option<SimId>,
     /// Another factory this one helps: with nothing of its own to build, it takes the next item
     /// that factory has not started, that it can build itself, and builds it.
     pub assisting: Option<SimId>,

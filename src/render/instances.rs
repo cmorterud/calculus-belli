@@ -1471,12 +1471,17 @@ pub fn unit_look(key: &str) -> UnitLook {
         },
         "t3_heavy_shield" => look(Shape::ShieldGeneratorT3, Some([0.45, 0.70, 1.00]), 0.9),
         "wall" => look(Shape::Wall, Some([0.70, 0.70, 0.70]), 0.9),
-        "t1_light_transport" => look(Shape::Transport, Some([0.85, 0.80, 0.60]), 1.0),
+        // Transports are drawn big enough to hold a full load (2026-12-19, the design owner's
+        // "realistic" ask): from above, as much ground as the largest full load they take
+        // (`transports_are_drawn_big_enough_to_hold_a_full_load`).
+        "t1_light_transport" => UnitLook { length: 43.0, ..look(Shape::Transport, Some([0.85, 0.80, 0.60]), 1.0) },
         "t2_transport" => UnitLook {
+            length: 65.0,
             turrets: mounts([mount(Shape::ChinTurret, 0, [0.0, 0.34, -0.08], false, 0.3)]),
             ..look(Shape::TransportT2, Some([0.70, 0.75, 0.80]), 1.0)
         },
         "t3_heavy_transport" => UnitLook {
+            length: 91.0,
             turrets: mounts([
                 mount(Shape::ChinTurret, 0, [0.0, 0.36, -0.08], false, 0.35),
                 mount(Shape::DorsalTurret, 1, [0.0, 0.14, 0.13], false, 0.25),
@@ -1625,7 +1630,8 @@ pub fn unit_look(key: &str) -> UnitLook {
         },
         "t3_spy_plane" => look(Shape::SpyPlane, Some([0.30, 0.30, 0.35]), 0.5),
         "t3_air_superiority" => UnitLook { length: 28.0, ..look(Shape::AirSuperiority, Some([0.95, 0.95, 1.00]), 0.5) },
-        // The largest aircraft with wings, longer and wider than even the heavy transport.
+        // The largest aircraft with wings, longer and wider than the heavy gunship. Transports,
+        // drawn to hold their loads, are bigger.
         "t3_strategic_bomber" => UnitLook { length: 44.0, ..look(Shape::StrategicBomber, Some([0.50, 0.52, 0.38]), 0.5) },
         "t2_fighter_bomber" => look(Shape::FighterBomber, Some([0.85, 0.70, 0.55]), 0.55),
         "t2_flak" => UnitLook { base: Some(Shape::FlakPit), ..look(Shape::FlakGun, Some([0.35, 0.75, 0.95]), 1.0) },
@@ -3269,7 +3275,8 @@ mod tests {
     }
 
     /// The strategic bomber is the largest aircraft with wings, from tip to tip and nose to
-    /// tail, as drawn: larger than the heavy transport and the heavy gunship.
+    /// tail, as drawn: larger than the heavy gunship. Transports are left out: they are drawn
+    /// big enough to hold their loads (2026-12-19), and the heavy one is bigger.
     #[test]
     fn the_strategic_bomber_is_the_largest_winged_aircraft() {
         let db = BlueprintDb::standard();
@@ -3288,9 +3295,43 @@ mod tests {
             (span * look.size, (ends[1] - ends[0]) * look.size)
         };
         let bomber = extent(&looks[usize::from(db.id("t3_strategic_bomber").0)]);
-        for unit in db.iter().filter(|unit| unit.is_air() && unit.key != "t3_strategic_bomber") {
+        for unit in db.iter().filter(|unit| unit.is_air() && unit.key != "t3_strategic_bomber" && unit.transport.is_none()) {
             let other = extent(&looks[usize::from(unit.id.0)]);
             assert!(bomber.0 > other.0 && bomber.1 > other.1, "{} is {other:?} across and long, the strategic bomber only {bomber:?}", unit.key);
+        }
+    }
+
+    /// A transport is drawn big enough to hold what it carries (2026-12-19, the design owner's ask
+    /// that transports look realistic, not tiny beside their cargo): from above, its outline
+    /// covers as much ground as the largest full load it takes, within 5%, counting each unit
+    /// as the biggest of its size (T1, T2, or T3), so that any full load would fit.
+    #[test]
+    fn transports_are_drawn_big_enough_to_hold_a_full_load() {
+        let db = BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let set = super::super::meshes::MeshSet::build();
+        let ground = |look: &UnitLook| {
+            let (mut xs, mut ys) = ([f32::MAX, f32::MIN], [f32::MAX, f32::MIN]);
+            for shape in look.base.into_iter().chain([look.shape]) {
+                let range = set.ranges[shape as usize].clone();
+                for &index in &set.indices[range.start as usize..range.end as usize] {
+                    let [x, y, _] = set.vertices[index as usize].position;
+                    (xs, ys) = ([xs[0].min(x), xs[1].max(x)], [ys[0].min(y), ys[1].max(y)]);
+                }
+            }
+            (xs[1] - xs[0]) * (ys[1] - ys[0]) * look.size * look.size
+        };
+        let mut biggest = [0.0_f32; 3];
+        for unit in db.iter().filter(|unit| !unit.is_structure()) {
+            if let Some(size) = crate::sim::transport::transport_size(unit) {
+                biggest[size] = biggest[size].max(ground(&looks[usize::from(unit.id.0)]));
+            }
+        }
+        for unit in db.iter().filter(|unit| unit.transport.is_some()) {
+            let slots = unit.transport.expect("filtered").slots;
+            let load = (0..3).map(|size| slots[size] as f32 * biggest[size]).fold(0.0, f32::max);
+            let drawn = ground(&looks[usize::from(unit.id.0)]);
+            assert!((drawn / load - 1.0).abs() <= 0.05, "{} covers {drawn:.0} from above, its largest full load {load:.0}", unit.key);
         }
     }
 
@@ -4921,3 +4962,4 @@ mod tests {
         assert!((difference - 1.0 / 4096.0).abs() < 1e-6, "difference was {difference}");
     }
 }
+
