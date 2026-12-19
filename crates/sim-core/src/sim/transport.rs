@@ -64,7 +64,7 @@ impl SimWorld {
     }
 
     /// How many of each size a transport is carrying.
-    fn cargo_counts(&self, transport: hecs::Entity) -> [u32; 3] {
+    pub(super) fn cargo_counts(&self, transport: hecs::Entity) -> [u32; 3] {
         let mut counts = [0; 3];
         if let Ok(cargo) = self.ecs.get::<&Transport>(transport) {
             for &id in &cargo.cargo {
@@ -78,6 +78,31 @@ impl SimWorld {
             }
         }
         counts
+    }
+
+    /// Whether a ferry would take this unit, just out of its factory: the transport is finished,
+    /// is not on its way to set a load down, and has room for it beside what is aboard and what
+    /// is already on its way to board it.
+    pub(super) fn ferry_takes(&self, transport: SimId, unit: hecs::Entity) -> bool {
+        let Some(transport_entity) = self.transport_entity(transport) else {
+            return false;
+        };
+        if self.ecs.get::<&super::components::Construction>(transport_entity).is_ok() || self.ecs.get::<&Transport>(transport_entity).is_ok_and(|cargo| cargo.unload.is_some()) {
+            return false;
+        }
+        let size_of = |entity: hecs::Entity| self.ecs.get::<&super::components::Blueprinted>(entity).ok().and_then(|unit| transport_size(self.blueprints.get(unit.0)));
+        let (Some(size), Some(def)) = (size_of(unit), self.ecs.get::<&super::components::Blueprinted>(transport_entity).ok().and_then(|unit| self.blueprints.get(unit.0).transport)) else {
+            return false;
+        };
+        let mut counts = self.cargo_counts(transport_entity);
+        for &(_, entity) in &self.boarding {
+            if self.ecs.get::<&Boarding>(entity).is_ok_and(|boarding| boarding.transport == transport) {
+                if let Some(size) = size_of(entity) {
+                    counts[size] += 1;
+                }
+            }
+        }
+        fits(def, counts, size)
     }
 
     fn transport_entity(&self, id: SimId) -> Option<hecs::Entity> {

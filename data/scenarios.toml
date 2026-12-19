@@ -872,3 +872,19 @@ red = [
     { unit = "t2_point_defense", cell = [175, 124] },
     { unit = "t2_point_defense", cell = [175, 132] },
 ]
+
+[[scenario]]
+id = "transport_drop"
+title = "Air drop: load transports and land behind a line"
+theme = "air"
+shows = "The three air transports beside the land units they carry, drawn big enough to hold a full load, and how loading and unloading work. Red holds a line of tanks across the middle, with nothing behind it."
+try = "Box-select the T1 bots and the Light Air Transport and press Load (Ctrl+L): they board at once. Or select the Heavy Walkers and click Load, then click the Heavy Air Transport. With a transport selected, right-click a land unit to pick it up. Then press Unload (Ctrl+U) and click the ground behind Red's line. The selection panel shows what is aboard and the room left."
+blue = [
+    { unit = "t1_light_transport", count = 1, at = [1_100, 2_400] },
+    { unit = "t2_transport", count = 1, at = [1_100, 2_560] },
+    { unit = "t3_heavy_transport", count = 1, at = [1_120, 2_740] },
+    { unit = "t1_light_walker", count = 6, at = [1_000, 2_400], columns = 3 },
+    { unit = "t2_heavy_tank", count = 6, at = [1_000, 2_560], columns = 3 },
+    { unit = "t3_heavy_walker", count = 6, at = [1_000, 2_740], columns = 3 },
+]
+red = [{ unit = "t1_medium_tank", count = 20, at = [2_560, 2_560], columns = 20 }]

@@ -91,6 +91,7 @@ pub fn describe(command: &SimCommand, blueprints: &BlueprintDb) -> Option<(Marke
         SimCommand::Unload { transports, .. } => (MarkerKind::Move, format!("Unload: {}", unit_count(transports)), None),
         SimCommand::Reclaim { units, .. } => (MarkerKind::Support, format!("Reclaim: {}", unit_count(units)), None),
         SimCommand::SetRally { .. } => (MarkerKind::Rally, "Rally point set".to_string(), None),
+        SimCommand::SetFerry { transport, .. } => (MarkerKind::Rally, "Ferry set: new land units board this transport".to_string(), Some(*transport)),
         SimCommand::Patrol { units, points, .. } => {
             (MarkerKind::Patrol, format!("Patrol: {} points, {}", points.len(), unit_count(units)), None)
         }

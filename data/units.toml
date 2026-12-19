@@ -2495,7 +2495,9 @@ build_time = 800
 # owner's number, 2026-11-27): as it was.
 health = 500
 speed = 20
-radius = 10
+# As much ground as its largest full load, each rider the biggest of its size
+# ([radii] transports, 2026-12-19, the design owner's): 10 until then.
+radius = 22
 vision = 640
 flight = { elevation = 198, turn_rate = 90, fuel = 600, hovers = true }
 transport = { small = 6, medium = 2, large = 1 }
@@ -2518,7 +2520,9 @@ build_time = 3316
 # owner's number, 2026-11-27): 1,675 to 1,810, still two of the cruiser's volleys.
 health = 1810
 speed = 30
-radius = 12
+# As much ground as its largest full load, each rider the biggest of its size
+# ([radii] transports, 2026-12-19, the design owner's): 12 until then.
+radius = 34
 # Sight: a little past its longest gun, as the land line sees (balance::gun_sight).
 vision = 495
 flight = { elevation = 198, turn_rate = 90, fuel = 600, hovers = true }
@@ -2538,20 +2542,24 @@ tier = 3
 # With hovering gunships that drift back and forth (2026-11-27), at the bases re-derived from the battle line.
 # With every shell flying by its family's rule (2026-11-28), at the T3 air base re-derived: 2,002 to 2,027.
 # Repriced at the T3 air base derived for compact bomber passes.
-mass = 1712
-energy = 64195
-build_time = 6419
-# The T2 Flak Cannon destroys it in about 55 seconds, through its shield and the shield's
-# regeneration ([kill_times], the design owner's number, 2026-11-27): 4,500 to 9,800.
+# Its shield taken off (2026-12-19, the design owner's), by the list: 2,242 to 2,127.
+mass = 1625
+energy = 60916
+build_time = 6092
+# The T2 Flak Cannon destroys it in about 55 seconds ([kill_times], the design owner's number,
+# 2026-11-27): 4,500 to 9,800. Its shield was taken off (2026-12-19, the design owner's), which
+# left that at 55 seconds: flak bursts on the transport inside its dome, so the dome never took it.
 health = 9800
 speed = 40
-radius = 12
+# As much ground as its largest full load, each rider the biggest of its size
+# ([radii] transports, 2026-12-19, the design owner's): 12 until then.
+radius = 48
 # Sight: a little past its longest gun, as the land line sees (balance::gun_sight).
 vision = 660
-flight = { elevation = 198, turn_rate = 80, fuel = 800, hovers = true }
+# A unit higher than its share of the Spy Plane's (2026-12-19): with its hull as big as its load,
+# at 198 it hung down into the Escort Corvette's dome, 150 high, and would fire from inside it.
+flight = { elevation = 199, turn_rate = 80, fuel = 800, hovers = true }
 transport = { small = 28, medium = 12, large = 6 }
-# Back 20 seconds after it falls, as every shield (2026-11-27; 35 until then).
-shield = { radius = 85, health = 3000, regen = 30, recharge_seconds = 20, upkeep = 0 }
 # Two plasma guns, and four anti-air missile racks. The guns reach 0.7 of the Mobile Flak's, as the
 # Heavy Gunship's do, and the racks its tier's fighter, the Air Superiority Fighter's 600 ([model]
 # aircraft_gun_over_anti_air, aircraft_anti_air_at_fighter; 500 and 1,000 until 2026-11-27).

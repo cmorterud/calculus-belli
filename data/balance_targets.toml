@@ -177,6 +177,11 @@ extractor_build_power_tier_multiple = 1.5
 land = { t1 = "t1_medium_tank", t2 = "t2_heavy_tank", t3 = "t3_heavy_walker" }
 navy = { t1 = "t1_frigate", t2 = "t2_destroyer", t3 = "t3_battleship" }
 air = { t1 = "t1_interceptor", t2 = "t2_gunship", t3 = "t3_air_superiority" }
+# Transports are the exception (2026-12-19, the design owner's: they must be as big as what they
+# carry, in the simulation as well as drawn): each covers as much ground as its largest full load,
+# counting each rider as a circle the size of the biggest unit of its size (T1, T2, T3), so its
+# radius is the square root of the largest of slots times that radius squared: 22, 34, 48.
+transports = "full_load"
 # No submarine was T2 before the Fathom (2026-12-12): it takes the radius of the sub hunter it
 # stands in for, the Torpedo Boat's.
 submarine = { t1 = "t1_attack_sub", t2 = "t2_torpedo_boat", t3 = "t3_missile_sub" }
@@ -1611,7 +1616,7 @@ handling = ["t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fig
 # energy a point regenerated, so no one rate held them. A dome's health with no target of its own
 # is a whole number of its tier's line unit's shots, the nearest to today's (Pass 4's way for
 # hulls), and its regeneration keeps today's share of its health.
-sizes_and_upkeep = ["shield_generator", "t3_heavy_shield", "t2_escort_corvette", "t2_mobile_shield", "t3_heavy_walker", "t3_heavy_transport", "t3_bulwark"]
+sizes_and_upkeep = ["shield_generator", "t3_heavy_shield", "t2_escort_corvette", "t2_mobile_shield", "t3_heavy_walker", "t3_bulwark"]
 health_hits = { t2_mobile_shield = { by = "t2_heavy_tank", hits = 29 }, t3_heavy_walker = { by = "t3_heavy_walker", hits = 10 }, t3_bulwark = { by = "t3_heavy_walker", hits = 116 } }
 
 [constants.sensors]
