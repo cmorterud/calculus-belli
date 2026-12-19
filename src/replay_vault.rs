@@ -648,28 +648,28 @@ impl Browser {
         let unplayable = entry.unplayable(units);
         ui.horizontal(|ui| {
             let star = if entry.starred { RichText::new("★").color(hud::GLOW) } else { RichText::new("☆").color(hud::DIM_TEXT) };
-            if ui.add(egui::Button::new(star.size(16.0)).frame(false)).on_hover_text(if entry.starred { "Starred: never deleted to make room. Click to unstar." } else { "Star it to keep it for good." }).clicked() {
+            if ui.add(egui::Button::new(star.size(hud::SUBHEAD)).frame(false)).on_hover_text(if entry.starred { "Starred: never deleted to make room. Click to unstar." } else { "Star it to keep it for good." }).clicked() {
                 actions.push(BrowserAction::Star(entry.id.clone(), !entry.starred));
             }
             ui.vertical(|ui| {
                 ui.horizontal(|ui| {
-                    ui.label(RichText::new(&entry.map).strong());
+                    ui.label(RichText::new(&entry.map).strong().family(hud::strong_family()));
                     ui.label(RichText::new(entry.mode()).color(hud::DIM_TEXT));
                     let outcome = entry.outcome();
                     ui.label(RichText::new(outcome.name()).color(outcome.color()));
-                    ui.label(RichText::new(crate::match_summary::match_length(entry.ticks)).monospace());
+                    ui.label(RichText::new(crate::match_summary::match_length(entry.ticks)));
                 });
                 let players = entry.players.iter().map(|player| player.name.as_str()).collect::<Vec<_>>().join(", ");
-                ui.label(RichText::new(format!("{} · {players} · seed {}", when(entry.saved_at, now), entry.seed)).color(hud::DIM_TEXT).size(12.0));
+                ui.label(RichText::new(format!("{} · {players} · seed {}", when(entry.saved_at, now), entry.seed)).color(hud::DIM_TEXT).size(hud::BODY));
                 if let Some(why) = &unplayable {
-                    ui.label(RichText::new(format!("No longer plays. {why}")).color(Color32::from_rgb(235, 170, 100)).size(12.0));
+                    ui.label(RichText::new(format!("No longer plays. {why}")).color(Color32::from_rgb(235, 170, 100)).size(hud::BODY));
                 }
                 match self.share_note.as_ref().filter(|(id, _)| *id == entry.id) {
                     Some((_, Ok(link))) => {
-                        ui.label(RichText::new(format!("Link copied: {link}")).color(hud::GLOW).size(12.0));
+                        ui.label(RichText::new(format!("Link copied: {link}")).color(hud::GLOW).size(hud::BODY));
                     }
                     Some((_, Err(why))) => {
-                        ui.label(RichText::new(format!("Not shared: {why}")).color(Color32::from_rgb(235, 130, 115)).size(12.0));
+                        ui.label(RichText::new(format!("Not shared: {why}")).color(Color32::from_rgb(235, 130, 115)).size(hud::BODY));
                     }
                     None => {}
                 }
@@ -851,6 +851,7 @@ mod tests {
     #[test]
     fn the_list_draws() {
         let ctx = egui::Context::default();
+        crate::hud::install_fonts(&ctx);
         let mut browser = Browser::default();
         let mut vault = Vault::default();
         vault.put(entry("a", 1, false));

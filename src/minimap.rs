@@ -176,7 +176,7 @@ pub fn grid_square(map_size: f64, point: [f64; 2]) -> (usize, usize) {
 /// The grid's letters across the top of the minimap and numbers down its left.
 fn draw_grid_labels(painter: &egui::Painter, map: Rect) {
     let step = map.width() / GRID_SQUARES as f32;
-    let font = egui::FontId::proportional(9.5);
+    let font = hud::regular(hud::CAPTION);
     for index in 0..GRID_SQUARES {
         let middle = (index as f32 + 0.5) * step;
         let letter = grid_square_name(index, 0)[..1].to_string();

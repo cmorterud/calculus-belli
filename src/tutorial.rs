@@ -9,6 +9,7 @@ use std::sync::Arc;
 
 use egui::{Align2, Color32, Pos2, Stroke, Vec2};
 
+use crate::hud;
 use crate::render::camera::{Camera, HeightField};
 use crate::sim::blueprints::{BlueprintDb, BlueprintId};
 use crate::sim::components::{SimId, Team};
@@ -229,11 +230,13 @@ impl Tutorial {
         let lesson = Arc::clone(&self.lessons[self.lesson]);
         let mut next = false;
         // On the right, under the score panel and left of the quick select column.
-        egui::Area::new(egui::Id::new("tutorial")).anchor(Align2::RIGHT_TOP, Vec2::new(-QUICK_SELECT_CLEARANCE, 92.0)).show(ctx, |ui| {
+        let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("tutorial"), Align2::RIGHT_TOP, Vec2::new(-QUICK_SELECT_CLEARANCE, 92.0));
+        area.show(ctx, |ui| {
+            arrival.fade(ui);
             egui::Frame::popup(ui.style()).inner_margin(12.0).show(ui, |ui| {
                 ui.set_width(PANEL_WIDTH);
                 ui.horizontal(|ui| {
-                    ui.label(egui::RichText::new(format!("Lesson {} of {}", self.lesson + 1, self.lessons.len())).size(12.0).weak());
+                    ui.label(egui::RichText::new(format!("Lesson {} of {}", self.lesson + 1, self.lessons.len())).size(hud::SMALL).weak());
                     ui.with_layout(egui::Layout::right_to_left(egui::Align::Center), |ui| {
                         ui.menu_button("Lessons", |ui| {
                             for (index, other) in self.lessons.iter().enumerate() {
@@ -245,7 +248,7 @@ impl Tutorial {
                         });
                     });
                 });
-                ui.label(egui::RichText::new(&lesson.title).size(20.0).strong());
+                ui.label(egui::RichText::new(&lesson.title).size(hud::HEADING).strong().family(hud::strong_family()));
                 ui.add_space(4.0);
                 match self.state {
                     State::Playing => {
@@ -256,7 +259,7 @@ impl Tutorial {
                         let Some(step) = self.current_step() else {
                             return;
                         };
-                        ui.label(egui::RichText::new(format!("Step {} of {}", self.step + 1, lesson.step.len())).size(12.0).weak());
+                        ui.label(egui::RichText::new(format!("Step {} of {}", self.step + 1, lesson.step.len())).size(hud::SMALL).weak());
                         ui.label(crate::ui::bold_keys(&crate::input::hotkeys::relabel(&step.text(db))));
                         let goal = step.goal;
                         if let Some(note) = &self.note {
@@ -276,7 +279,7 @@ impl Tutorial {
                         });
                     }
                     State::Done => {
-                        ui.label(egui::RichText::new("Lesson complete").color(RING_COLOR).strong());
+                        ui.label(egui::RichText::new("Lesson complete").color(RING_COLOR).strong().family(hud::strong_family()));
                         ui.label(crate::sim::lessons::fill(&lesson.outro, db));
                         ui.add_space(6.0);
                         ui.horizontal(|ui| {
@@ -289,7 +292,7 @@ impl Tutorial {
                         });
                     }
                     State::Failed => {
-                        ui.label(egui::RichText::new("Not this time").color(Color32::from_rgb(255, 140, 120)).strong());
+                        ui.label(egui::RichText::new("Not this time").color(Color32::from_rgb(255, 140, 120)).strong().family(hud::strong_family()));
                         ui.label("Your units were destroyed. Have another go: the hints in the last step say how to win it.");
                         ui.add_space(6.0);
                         if ui.button("Try again").clicked() {

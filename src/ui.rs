@@ -235,15 +235,12 @@ fn find_unit(snapshot: &SimSnapshot, id: SimId) -> Option<&UnitView> {
     snapshot.units.binary_search_by_key(&id, |unit| unit.id).ok().map(|index| &snapshot.units[index])
 }
 
-/// The bold weight of the interface's font, for hotkeys, so that they stand out from the words.
-const BOLD: &str = "bold";
+/// The strong weight of the interface's font, for hotkeys, names and headings.
+const BOLD: &str = hud::STRONG_FAMILY;
 
-/// Adds the bold font to the interface. Call once, before the first frame.
+/// Adds the interface's fonts and type sizes. Call once, before the first frame.
 pub fn install_fonts(context: &egui::Context) {
-    let mut fonts = egui::FontDefinitions::default();
-    fonts.font_data.insert(BOLD.to_owned(), egui::FontData::from_static(include_bytes!("../assets/fonts/Ubuntu-Bold.ttf")));
-    fonts.families.insert(egui::FontFamily::Name(BOLD.into()), vec![BOLD.to_owned()]);
-    context.set_fonts(fonts);
+    hud::install_fonts(context);
 }
 
 /// How long after the pointer stops moving a button's popup shows, in seconds. egui waits half
@@ -541,11 +538,11 @@ pub fn icon_button(ui: &mut egui::Ui, db: &BlueprintDb, option: BlueprintId, suf
         // The bar's toggle says the level, so there are no tech dots.
         unit_art(painter, rect, db, &unit.key);
         if let Some(letter) = blueprint_hotkey(&unit.key) {
-            let font = FontId::new(14.0, egui::FontFamily::Name(BOLD.into()));
+            let font = hud::strong(hud::LEAD);
             hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-2.0, 0.0), Align2::RIGHT_BOTTOM, &hotkeys::key_name(letter), font, Color32::WHITE);
         }
         if !suffix.is_empty() {
-            hud::outlined_text(painter, rect.left_bottom() + Vec2::new(2.0, 0.0), Align2::LEFT_BOTTOM, &suffix, FontId::proportional(10.0), Color32::YELLOW);
+            hud::outlined_text(painter, rect.left_bottom() + Vec2::new(2.0, 0.0), Align2::LEFT_BOTTOM, &suffix, hud::regular(hud::CAPTION), Color32::YELLOW);
         }
     })
 }
@@ -558,7 +555,7 @@ fn tier_toggles(ui: &mut egui::Ui, id: egui::Id, options: &[BlueprintId], shown:
             let available = options.iter().any(|option| db.get(*option).tier == tier);
             let toggle = hud::square_button(ui, Vec2::new(28.0, (BAR_BUTTON - 4.0) / 3.0), tier == shown, available, |painter, rect| {
                 let color = if tier == shown { Color32::WHITE } else { hud::DIM_TEXT };
-                painter.text(rect.center(), Align2::CENTER_CENTER, format!("T{tier}"), FontId::new(11.0, egui::FontFamily::Name(BOLD.into())), color);
+                painter.text(rect.center(), Align2::CENTER_CENTER, format!("T{tier}"), hud::strong(hud::SMALL), color);
             });
             if toggle.on_hover_text(format!("Show what can be built at tech level {tier}. [{}] shows the next level.", hotkeys::CYCLE_TIER)).clicked() {
                 ui.ctx().data_mut(|data| data.insert_temp(id, tier));
@@ -816,8 +813,8 @@ fn launch_button(ui: &mut egui::Ui, armed: Option<ArmedOrder>, (stowed, room): (
         hud::draw_glyph(painter, rect.shrink(2.0), Glyph::Launch);
         let bold = |size: f32| FontId::new(size, egui::FontFamily::Name(BOLD.into()));
         let color = if stowed > 0 { Color32::WHITE } else { Color32::from_gray(150) };
-        hud::outlined_text(painter, rect.left_top() + Vec2::new(0.0, -1.0), Align2::LEFT_TOP, &count, bold(9.0), color);
-        hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-1.0, 1.0), Align2::RIGHT_BOTTOM, &key, bold(12.0), Color32::WHITE);
+        hud::outlined_text(painter, rect.left_top() + Vec2::new(0.0, -1.0), Align2::LEFT_TOP, &count, bold(hud::CAPTION), color);
+        hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-1.0, 1.0), Align2::RIGHT_BOTTOM, &key, bold(hud::BODY), Color32::WHITE);
     });
     if response.on_hover_text(bold_keys(&hint)).clicked() {
         actions.push(UiAction::Arm(order));
@@ -896,9 +893,9 @@ fn missile_buttons(ui: &mut egui::Ui, menu: &MissileMenu, db: &BlueprintDb, acti
         hud::draw_glyph(painter, rect.shrink(2.0), Glyph::BuildMissile);
         let count = if menu.repeat == RepeatState::On { "\u{221e}".to_string() } else { menu.ordered.to_string() };
         if menu.ordered > 0 || menu.repeat == RepeatState::On {
-            hud::outlined_text(painter, rect.left_top() + Vec2::new(0.0, -1.0), Align2::LEFT_TOP, &count, bold(9.0), Color32::WHITE);
+            hud::outlined_text(painter, rect.left_top() + Vec2::new(0.0, -1.0), Align2::LEFT_TOP, &count, bold(hud::CAPTION), Color32::WHITE);
         }
-        hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-1.0, 1.0), Align2::RIGHT_BOTTOM, &key, bold(12.0), Color32::WHITE);
+        hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-1.0, 1.0), Align2::RIGHT_BOTTOM, &key, bold(hud::BODY), Color32::WHITE);
         if let Some(permille) = menu.progress_permille {
             let bar = Rect::from_min_size(Pos2::new(rect.left() + 1.0, rect.bottom() - 3.0), Vec2::new((rect.width() - 2.0) * f32::from(permille) / 1000.0, 2.0));
             painter.rect_filled(bar, Rounding::ZERO, hud::MISSILE_PROGRESS);
@@ -970,7 +967,7 @@ pub fn upgrade_menu(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintDb
 fn upgrade_controls(ui: &mut egui::Ui, menu: &UpgradeMenu, db: &BlueprintDb, actions: &mut Vec<UiAction>) {
     let options: Vec<BlueprintId> = menu.options.iter().map(|(level, _)| *level).collect();
     if options.is_empty() {
-        ui.label(egui::RichText::new("Upgrading: right-click it in the queue to cancel.").color(hud::DIM_TEXT).size(12.0));
+        ui.label(egui::RichText::new("Upgrading: right-click it in the queue to cancel.").color(hud::DIM_TEXT).size(hud::BODY));
         return;
     }
     let able = |level: BlueprintId| menu.options.iter().find(|(existing, _)| *existing == level).map_or(&[][..], |(_, able)| able.as_slice());
@@ -1139,7 +1136,7 @@ fn enhancement_bar(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId]
                 }
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 1.0;
-                    ui.label(egui::RichText::new(slot.name()).size(10.5).color(hud::DIM_TEXT));
+                    ui.label(egui::RichText::new(slot.name()).size(hud::SMALL).color(hud::DIM_TEXT));
                     ui.horizontal(|ui| {
                         ui.spacing_mut().item_spacing.x = 3.0;
                         for offer in offers {
@@ -1150,9 +1147,9 @@ fn enhancement_bar(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId]
                             }
                             let enabled = !offer.units.is_empty();
                             let button = hud::square_button(ui, Vec2::new(ENHANCEMENT_BUTTON_WIDTH, BAR_BUTTON - 14.0), offer.installed, enabled, |painter, rect| {
-                                painter.text(rect.center_top() + Vec2::new(0.0, 1.0), Align2::CENTER_TOP, &enhancement.name, FontId::proportional(10.5), hud::TEXT);
+                                painter.text(rect.center_top() + Vec2::new(0.0, 1.0), Align2::CENTER_TOP, &enhancement.name, hud::regular(hud::SMALL), hud::TEXT);
                                 let cost = format!("{}  {}", hud::compact(enhancement.mass.to_num::<i64>()), hud::compact(enhancement.energy.to_num::<i64>()));
-                                painter.text(rect.center_bottom() - Vec2::new(0.0, 1.0), Align2::CENTER_BOTTOM, cost, FontId::proportional(9.5), hud::DIM_TEXT);
+                                painter.text(rect.center_bottom() - Vec2::new(0.0, 1.0), Align2::CENTER_BOTTOM, cost, hud::regular(hud::CAPTION), hud::DIM_TEXT);
                             });
                             if button.on_hover_text(hint).clicked() {
                                 actions.push(UiAction::Enhance { units: offer.units.clone(), enhancement: offer.enhancement });
@@ -1352,7 +1349,7 @@ pub fn kills_of(snapshot: &SimSnapshot, id: SimId) -> u32 {
 /// A small mark at the bottom left of a nameplate's portrait: a cross and how many enemies the
 /// selection has destroyed.
 fn kills_badge(painter: &egui::Painter, portrait: Rect, kills: u32) {
-    let font = FontId::proportional(10.0);
+    let font = hud::regular(hud::CAPTION);
     let text = painter.layout_no_wrap(kills.to_string(), font, Color32::WHITE);
     let badge = Rect::from_min_size(Pos2::new(portrait.left() + 1.0, portrait.bottom() - 14.0), Vec2::new(text.size().x + 17.0, 13.0));
     painter.rect_filled(badge, 3.0, Color32::from_rgba_unmultiplied(10, 14, 20, 220));
@@ -1793,7 +1790,7 @@ fn queue_chip_row(ui: &mut egui::Ui, chips: &[QueueChip], db: &BlueprintDb, acti
         ui.set_min_height(QUEUE_BUTTON);
         ui.spacing_mut().item_spacing.x = 3.0;
         if chips.is_empty() {
-            ui.label(egui::RichText::new("Queue empty").color(hud::DIM_TEXT).size(12.0));
+            ui.label(egui::RichText::new("Queue empty").color(hud::DIM_TEXT).size(hud::BODY));
             return;
         }
         egui::ScrollArea::horizontal().id_source("queue row").show(ui, |ui| {
@@ -1805,7 +1802,7 @@ fn queue_chip_row(ui: &mut egui::Ui, chips: &[QueueChip], db: &BlueprintDb, acti
                             ChipIcon::Order(glyph) => hud::draw_glyph(painter, rect.shrink(3.0), glyph),
                         }
                         if chip.count > 1 {
-                            hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-1.0, 1.0), Align2::RIGHT_BOTTOM, &chip.count.to_string(), FontId::new(13.0, egui::FontFamily::Name(BOLD.into())), Color32::WHITE);
+                            hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-1.0, 1.0), Align2::RIGHT_BOTTOM, &chip.count.to_string(), hud::strong(hud::BODY), Color32::WHITE);
                         }
                         if let Some(progress) = chip.progress {
                             let bar = Rect::from_min_max(Pos2::new(rect.left() + 1.0, rect.bottom() - 4.0), Pos2::new(rect.right() - 1.0, rect.bottom() - 1.0));
@@ -1935,7 +1932,7 @@ fn idle_badge_rect(button: Rect, idle: usize) -> Rect {
 fn draw_idle_badge(painter: &egui::Painter, rect: Rect, idle: usize) {
     hud::hatched(painter, rect, IDLE, IDLE_STRIPE);
     painter.rect_stroke(rect, 1.0, Stroke::new(1.0_f32, IDLE_EDGE));
-    painter.text(rect.center(), Align2::CENTER_CENTER, format!("{idle} IDLE"), FontId::new(9.0, egui::FontFamily::Name(BOLD.into())), Color32::WHITE);
+    painter.text(rect.center(), Align2::CENTER_CENTER, format!("{idle} IDLE"), hud::strong(hud::CAPTION), Color32::WHITE);
 }
 
 /// A big square with a unit's symbol, a count in its corner, and how many are idle.
@@ -1946,7 +1943,7 @@ fn quick_square(ui: &mut egui::Ui, db: &BlueprintDb, key: &str, count: Option<us
             draw_idle_badge(painter, idle_badge_rect(rect.expand(2.0), idle), idle);
         }
         if let Some(count) = count {
-            hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-2.0, 1.0), Align2::RIGHT_BOTTOM, &count.to_string(), FontId::new(16.0, egui::FontFamily::Name(BOLD.into())), Color32::WHITE);
+            hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-2.0, 1.0), Align2::RIGHT_BOTTOM, &count.to_string(), hud::strong(hud::SUBHEAD), Color32::WHITE);
         }
         if let Some(permille) = health {
             let bar = Rect::from_min_max(Pos2::new(rect.left() + 2.0, rect.bottom() - 5.0), Pos2::new(rect.right() - 2.0, rect.bottom() - 1.0));
@@ -2006,7 +2003,7 @@ fn quick_rows(
             let any_selected = tier.units.iter().any(|id| selected.contains(id));
             let hint = "Click for the closest to your view. Double-click for all.";
             let button = hud::square_button(ui, Vec2::new(QUICK_BUTTON, QUICK_TIER_HEIGHT), any_selected, true, |painter, rect| {
-                painter.text(rect.center(), Align2::CENTER_CENTER, tier.label.replace(" x", " \u{d7}"), FontId::proportional(12.0), hud::TEXT);
+                painter.text(rect.center(), Align2::CENTER_CENTER, tier.label.replace(" x", " \u{d7}"), hud::regular(hud::BODY), hud::TEXT);
             });
             if button.on_hover_text(hint).clicked() {
                 let row = format!("{} {}", family.name, tier.label.split(' ').next().unwrap_or(""));
@@ -2056,7 +2053,9 @@ pub fn quick_select_bar(
     }
     set_art_faction(ctx, team_faction(snapshot, team));
     let top = ctx.data(|data| data.get_temp::<f32>(egui::Id::new(BELOW_SCORE))).unwrap_or(QUICK_SELECT_TOP);
-    egui::Area::new(egui::Id::new("quick select")).anchor(Align2::RIGHT_TOP, Vec2::new(-8.0, top)).show(ctx, |ui| {
+    let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("quick select"), Align2::RIGHT_TOP, Vec2::new(-8.0, top));
+    area.show(ctx, |ui| {
+        arrival.fade(ui);
         quick_rows(ui, snapshot, db, &groups, team_color(team), selected, view_center, state, actions);
     });
 }
@@ -2111,8 +2110,8 @@ fn control_group_rows(ui: &mut egui::Ui, groups: &[(usize, Vec<SimId>)], snapsho
             let button = hud::square_button(ui, Vec2::new(CONTROL_GROUP_WIDTH, CONTROL_GROUP_HEIGHT), any_selected, true, |painter, rect| {
                 unit_art_without_symbol(painter, Rect::from_center_size(rect.center() + Vec2::new(0.0, 6.0), Vec2::splat(rect.width() - 2.0)), db, key);
                 let bold = |size| FontId::new(size, egui::FontFamily::Name(BOLD.into()));
-                hud::outlined_text(painter, rect.left_top() + Vec2::new(3.0, 0.0), Align2::LEFT_TOP, &group.to_string(), bold(16.0), Color32::WHITE);
-                hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-2.0, 1.0), Align2::RIGHT_BOTTOM, &members.len().to_string(), bold(12.0), hud::TEXT);
+                hud::outlined_text(painter, rect.left_top() + Vec2::new(3.0, 0.0), Align2::LEFT_TOP, &group.to_string(), bold(hud::SUBHEAD), Color32::WHITE);
+                hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-2.0, 1.0), Align2::RIGHT_BOTTOM, &members.len().to_string(), bold(hud::BODY), hud::TEXT);
             });
             if button.on_hover_text(hint).clicked() {
                 actions.push(UiAction::QuickSelect { units: members.clone(), add: shift });
@@ -2131,7 +2130,9 @@ pub fn control_group_bar(ctx: &egui::Context, groups: &[(usize, Vec<SimId>)], sn
     }
     let top = crate::minimap::below_minimap(ctx).unwrap_or(CONTROL_GROUPS_TOP);
     set_art_faction(ctx, team_faction(snapshot, team));
-    egui::Area::new(egui::Id::new("control groups")).anchor(Align2::LEFT_TOP, Vec2::new(8.0, top)).show(ctx, |ui| {
+    let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("control groups"), Align2::LEFT_TOP, Vec2::new(8.0, top));
+    area.show(ctx, |ui| {
+        arrival.fade(ui);
         control_group_rows(ui, groups, snapshot, db, team_color(team), selected, actions);
     });
 }
@@ -2145,15 +2146,14 @@ pub fn commander_alert(ctx: &egui::Context, strength: f32) {
     if strength <= 0.0 {
         return;
     }
-    egui::Area::new(egui::Id::new("commander alert"))
-        .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 150.0))
-        .interactable(false)
-        .show(ctx, |ui| {
-            let text = egui::RichText::new("Commander under attack").size(22.0).strong().color(STALLED.gamma_multiply(strength));
-            egui::Frame::popup(ui.style()).multiply_with_opacity(strength).show(ui, |ui| {
-                one_line_label(ui, text);
-            });
+    let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("commander alert"), Align2::CENTER_TOP, Vec2::new(0.0, 150.0));
+    area.interactable(false).show(ctx, |ui| {
+        arrival.fade(ui);
+        let text = egui::RichText::new("Commander under attack").size(hud::HEADING).strong().family(hud::strong_family()).color(STALLED.gamma_multiply(strength));
+        egui::Frame::popup(ui.style()).multiply_with_opacity(strength).show(ui, |ui| {
+            one_line_label(ui, text);
         });
+    });
 }
 
 /// The battlefield alerts (`crate::alerts`): a few short lines down the right, beside the quick
@@ -2170,7 +2170,7 @@ pub fn alert_feed(ctx: &egui::Context, alerts: &crate::alerts::Alerts, actions: 
             for (index, alert) in alerts.feed().iter().enumerate() {
                 let strength = alert.strength();
                 let color = if alert.kind.urgent() { STALLED } else { hud::TEXT };
-                let text = egui::RichText::new(&alert.text).size(14.0).color(color.gamma_multiply(strength));
+                let text = egui::RichText::new(&alert.text).size(hud::LEAD).color(color.gamma_multiply(strength));
                 let frame = egui::Frame::none().fill(Color32::from_black_alpha((170.0 * strength) as u8)).rounding(3.0).inner_margin(egui::Margin::symmetric(8.0, 3.0));
                 let line = frame.show(ui, |ui| one_line_label(ui, text)).response;
                 if let Some(at) = alert.at {
@@ -2209,8 +2209,8 @@ pub fn planetfall_overlay(ctx: &egui::Context, time: f64, length: f64, map_name:
     if words > 0.0 {
         let left = screen.min.x + screen.width() * 0.05;
         let base = screen.max.y - bar - 24.0;
-        let bold = egui::FontId::new(30.0, egui::FontFamily::Name(BOLD.into()));
-        let small = egui::FontId::proportional(15.0);
+        let bold = hud::strong(hud::TITLE);
+        let small = hud::regular(hud::LEAD);
         let ink = Color32::from_rgb(236, 232, 220).gamma_multiply(words);
         let faint = Color32::from_rgb(190, 186, 172).gamma_multiply(words);
         let line = |y: f32, text: &str, font: egui::FontId, color: Color32| {
@@ -2228,7 +2228,7 @@ pub fn planetfall_overlay(ctx: &egui::Context, time: f64, length: f64, map_name:
             egui::pos2(screen.max.x - screen.width() * 0.04, screen.max.y - bar - 24.0),
             Align2::RIGHT_BOTTOM,
             "Any key or click to skip",
-            egui::FontId::proportional(14.0),
+            hud::regular(hud::LEAD),
             Color32::from_rgb(190, 186, 172).gamma_multiply(hint * 0.8),
         );
     }
@@ -2258,9 +2258,11 @@ pub fn scenario_score(ctx: &egui::Context, snapshot: &SimSnapshot, blueprints: &
         let red = share(Team::Red);
         format!("Blue keeps {:.0}%  ·  Red keeps {:.0}%  ·  score {:+.2}", blue * 100.0, red * 100.0, blue - red)
     };
-    egui::Area::new(egui::Id::new("scenario score")).anchor(Align2::CENTER_TOP, Vec2::new(0.0, 48.0)).interactable(false).show(ctx, |ui| {
+    let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("scenario score"), Align2::CENTER_TOP, Vec2::new(0.0, 48.0));
+    area.interactable(false).show(ctx, |ui| {
+        arrival.fade(ui);
         egui::Frame::popup(ui.style()).show(ui, |ui| {
-            one_line_label(ui, egui::RichText::new(text).size(15.0));
+            one_line_label(ui, egui::RichText::new(text).size(hud::LEAD));
         });
     });
 }
@@ -2301,12 +2303,12 @@ fn economy_row(ui: &mut egui::Ui, energy: bool, stored: i64, capacity: i64, inco
     let bar = Rect::from_min_size(Pos2::new(rect.left() + 24.0, rect.top() + 4.0), Vec2::new(118.0, 6.0));
     let share = if capacity > 0 { stored as f32 / capacity as f32 } else { 0.0 };
     hud::meter(painter, bar, share, color);
-    let small = FontId::proportional(11.0);
+    let small = hud::regular(hud::SMALL);
     painter.text(Pos2::new(bar.left(), bar.bottom() + 2.0), Align2::LEFT_TOP, stored.to_string(), small.clone(), hud::TEXT);
     painter.text(Pos2::new(bar.right(), bar.bottom() + 2.0), Align2::RIGHT_TOP, capacity.to_string(), small.clone(), hud::DIM_TEXT);
     let net = income - demand;
     let net_color = if net < 0 { hud::LOSS } else if net == 0 { hud::TEXT } else { hud::GAIN };
-    painter.text(Pos2::new(bar.right() + 8.0, rect.center().y), Align2::LEFT_CENTER, hud::signed(net), FontId::proportional(22.0), net_color);
+    painter.text(Pos2::new(bar.right() + 8.0, rect.center().y), Align2::LEFT_CENTER, hud::signed(net), hud::regular(hud::HEADING), net_color);
     // Reclaim: what it brings in now, over all it has brought in.
     let (rate, total) = reclaim;
     painter.text(Pos2::new(rect.right() - 54.0, rect.top() + 1.0), Align2::RIGHT_TOP, format!("+{rate}"), small.clone(), hud::DIM_TEXT);
@@ -2334,7 +2336,7 @@ fn economy_summary(energy: bool, stored: i64, capacity: i64, income: i64, demand
 fn economy_rows(ui: &mut egui::Ui, economy: &EconomyView, title: Option<(&str, Color32)>, hints: bool) -> [egui::Response; 2] {
     ui.spacing_mut().item_spacing.y = 2.0;
     if let Some((name, color)) = title {
-        ui.label(egui::RichText::new(name).color(color).strong().size(12.0));
+        ui.label(egui::RichText::new(name).color(color).strong().family(hud::strong_family()).size(hud::BODY));
     }
     let stalled = economy.satisfaction_permille < 1000;
     let rows = [
@@ -2342,7 +2344,7 @@ fn economy_rows(ui: &mut egui::Ui, economy: &EconomyView, title: Option<(&str, C
         economy_row(ui, true, economy.energy, economy.energy_capacity, economy.energy_income, economy.energy_demand, (economy.energy_reclaim, economy.energy_reclaimed), stalled && economy.energy == 0, hints),
     ];
     if stalled {
-        ui.label(egui::RichText::new(format!("Stalled: building at {}%", economy.satisfaction_permille / 10)).color(STALLED).size(12.0));
+        ui.label(egui::RichText::new(format!("Stalled: building at {}%", economy.satisfaction_permille / 10)).color(STALLED).size(hud::BODY));
     }
     rows
 }
@@ -2418,11 +2420,17 @@ fn economy_breakdown(ctx: &egui::Context, snapshot: &SimSnapshot, db: &Blueprint
         return;
     };
     let top = rows[usize::from(energy)].rect.top() - 8.0;
-    let shown = egui::Area::new(egui::Id::new("economy breakdown panel"))
+    let area = egui::Id::new("economy breakdown panel");
+    let arrival = hud::arrival(ctx, area);
+    let shown = egui::Area::new(area)
         .order(egui::Order::Foreground)
-        .fixed_pos(Pos2::new(panel.right() + 4.0, top))
+        .fixed_pos(Pos2::new(panel.right() + 4.0, top) + arrival.slide(Align2::LEFT_CENTER))
+        .fade_in(false)
         .constrain(true)
-        .show(ctx, |ui| hud::framed(ui, Vec2::new(10.0, 8.0), |ui| breakdown_contents(ui, snapshot, db, energy, actions)));
+        .show(ctx, |ui| {
+            arrival.fade(ui);
+            hud::framed(ui, Vec2::new(10.0, 8.0), |ui| breakdown_contents(ui, snapshot, db, energy, actions))
+        });
     ctx.data_mut(|data| data.insert_temp(id, (Some(energy), Some(shown.response.rect))));
 }
 
@@ -2435,13 +2443,13 @@ fn breakdown_contents(ui: &mut egui::Ui, snapshot: &SimSnapshot, db: &BlueprintD
     } else {
         (economy.mass, economy.mass_capacity, economy.mass_income, economy.mass_demand, (economy.mass_reclaim, economy.mass_reclaimed))
     };
-    ui.label(egui::RichText::new(economy_summary(energy, stored, capacity, income, demand, reclaim)).size(12.0).color(hud::DIM_TEXT));
+    ui.label(egui::RichText::new(economy_summary(energy, stored, capacity, income, demand, reclaim)).size(hud::BODY).color(hud::DIM_TEXT));
     ui.add_space(4.0);
     let title = if energy { "ENERGY GOES TO" } else { "MATERIEL GOES TO" };
-    ui.label(egui::RichText::new(title).size(11.0).strong().color(hud::DIM_TEXT));
+    ui.label(egui::RichText::new(title).size(hud::SMALL).strong().family(hud::strong_family()).color(hud::DIM_TEXT));
     let groups = spending_groups(snapshot, db, energy);
     if groups.is_empty() {
-        ui.label(egui::RichText::new("Nothing is spending it.").size(12.0).color(hud::TEXT));
+        ui.label(egui::RichText::new("Nothing is spending it.").size(hud::BODY).color(hud::TEXT));
     }
     let color = if energy { hud::ENERGY } else { hud::MASS };
     let most = groups.first().map_or(1, |group| group.tenths.max(1));
@@ -2453,22 +2461,22 @@ fn breakdown_contents(ui: &mut egui::Ui, snapshot: &SimSnapshot, db: &BlueprintD
             painter.rect_filled(rect, 2.0, hud::GLOW.gamma_multiply(0.16));
         }
         let name = Rect::from_min_max(rect.left_top(), Pos2::new(rect.right() - 120.0, rect.bottom()));
-        painter.with_clip_rect(name).text(Pos2::new(name.left() + 6.0, rect.center().y), Align2::LEFT_CENTER, &group.name, FontId::proportional(13.0), hud::TEXT);
+        painter.with_clip_rect(name).text(Pos2::new(name.left() + 6.0, rect.center().y), Align2::LEFT_CENTER, &group.name, hud::regular(hud::BODY), hud::TEXT);
         let bar = Rect::from_min_size(Pos2::new(rect.right() - 112.0, rect.center().y - 3.0), Vec2::new(70.0, 6.0));
         hud::meter(painter, bar, group.tenths as f32 / most as f32, color);
-        painter.text(Pos2::new(rect.right() - 6.0, rect.center().y), Align2::RIGHT_CENTER, breakdown_amount(group.tenths), FontId::proportional(12.0), hud::TEXT);
+        painter.text(Pos2::new(rect.right() - 6.0, rect.center().y), Align2::RIGHT_CENTER, breakdown_amount(group.tenths), hud::regular(hud::BODY), hud::TEXT);
         if response.clicked() {
             actions.push(UiAction::QuickSelect { units: group.units.clone(), add: shift });
         }
     }
     if groups.len() > BREAKDOWN_KINDS {
-        ui.label(egui::RichText::new(format!("and {} more kinds", groups.len() - BREAKDOWN_KINDS)).size(11.0).color(hud::DIM_TEXT));
+        ui.label(egui::RichText::new(format!("and {} more kinds", groups.len() - BREAKDOWN_KINDS)).size(hud::SMALL).color(hud::DIM_TEXT));
     }
     ui.add_space(2.0);
     // Only an empty store holds building back.
     let short = if stored == 0 { demand - income - reclaim.0 } else { 0 };
     let footer = if short > 0 { format!("Click a kind to select it. Short by {short} a second.") } else { "Click a kind to select it.".to_string() };
-    ui.label(egui::RichText::new(footer).size(11.0).color(if short > 0 { hud::LOSS } else { hud::DIM_TEXT }));
+    ui.label(egui::RichText::new(footer).size(hud::SMALL).color(if short > 0 { hud::LOSS } else { hud::DIM_TEXT }));
 }
 
 /// A team's row in the score panel: its color and name, then its figures in columns, each
@@ -2478,11 +2486,11 @@ fn score_row(ui: &mut egui::Ui, color: Color32, name: &str, figures: [String; 3]
     let painter = ui.painter();
     let swatch = Rect::from_center_size(Pos2::new(rect.left() + 6.0, rect.center().y), Vec2::splat(9.0));
     painter.rect(swatch, 1.0, color, Stroke::new(1.0_f32, Color32::from_black_alpha(160)));
-    painter.text(Pos2::new(rect.left() + 16.0, rect.center().y), Align2::LEFT_CENTER, name, FontId::proportional(13.0), hud::TEXT);
+    painter.text(Pos2::new(rect.left() + 16.0, rect.center().y), Align2::LEFT_CENTER, name, hud::regular(hud::BODY), hud::TEXT);
     for (figure, column) in figures.iter().zip(SCORE_COLUMNS) {
-        painter.text(Pos2::new(rect.left() + column, rect.center().y), Align2::RIGHT_CENTER, figure, FontId::proportional(12.0), hud::TEXT);
+        painter.text(Pos2::new(rect.left() + column, rect.center().y), Align2::RIGHT_CENTER, figure, hud::regular(hud::BODY), hud::TEXT);
     }
-    painter.text(Pos2::new(rect.right(), rect.center().y), Align2::RIGHT_CENTER, state.0, FontId::proportional(12.0), state.1);
+    painter.text(Pos2::new(rect.right(), rect.center().y), Align2::RIGHT_CENTER, state.0, hud::regular(hud::BODY), state.1);
 }
 
 /// A line of the score panel in a team match: a team with its players' totals, or one player
@@ -2575,12 +2583,12 @@ fn score_line(ui: &mut egui::Ui, line: &ScoreLine, actions: &mut Vec<UiAction>) 
     let indent = if line.player { 12.0 } else { 0.0 };
     let swatch = Rect::from_center_size(Pos2::new(rect.left() + 6.0 + indent, rect.center().y), Vec2::splat(if line.player { 7.0 } else { 9.0 }));
     painter.rect(swatch, 1.0, line.color, Stroke::new(1.0_f32, Color32::from_black_alpha(160)));
-    let name = if line.player { FontId::proportional(12.5) } else { FontId::proportional(13.0) };
+    let name = if line.player { hud::strong(hud::BODY) } else { hud::regular(hud::BODY) };
     painter.text(Pos2::new(rect.left() + 16.0 + indent, rect.center().y), Align2::LEFT_CENTER, &line.name, name, hud::TEXT);
     for (figure, column) in line.figures.iter().zip(SCORE_COLUMNS) {
-        painter.text(Pos2::new(rect.left() + column, rect.center().y), Align2::RIGHT_CENTER, figure, FontId::proportional(12.0), hud::TEXT);
+        painter.text(Pos2::new(rect.left() + column, rect.center().y), Align2::RIGHT_CENTER, figure, hud::regular(hud::BODY), hud::TEXT);
     }
-    painter.text(Pos2::new(rect.right(), rect.center().y), Align2::RIGHT_CENTER, &line.state.0, FontId::proportional(12.0), line.state.1);
+    painter.text(Pos2::new(rect.right(), rect.center().y), Align2::RIGHT_CENTER, &line.state.0, hud::regular(hud::BODY), line.state.1);
     if let Some(at) = line.jump {
         if response.on_hover_text("Click to look at their base.").clicked() {
             actions.push(UiAction::CenterCamera(at));
@@ -2625,13 +2633,13 @@ fn slim_line(ui: &mut egui::Ui, line: &ScoreLine, actions: &mut Vec<UiAction>) {
     let indent = if line.player { 12.0 } else { 0.0 };
     let swatch = Rect::from_center_size(Pos2::new(rect.left() + 6.0 + indent, rect.center().y), Vec2::splat(if line.player { 7.0 } else { 9.0 }));
     painter.rect(swatch, 1.0, line.color, Stroke::new(1.0_f32, Color32::from_black_alpha(160)));
-    let font = if line.player { FontId::proportional(12.5) } else { FontId::proportional(13.0) };
+    let font = if line.player { hud::strong(hud::BODY) } else { hud::regular(hud::BODY) };
     let name = painter.text(Pos2::new(rect.left() + 16.0 + indent, rect.center().y), Align2::LEFT_CENTER, &line.name, font, hud::TEXT);
     if line.state.0 != "Playing" {
-        painter.text(Pos2::new(name.right() + 6.0, rect.center().y), Align2::LEFT_CENTER, &line.state.0, FontId::proportional(11.5), line.state.1);
+        painter.text(Pos2::new(name.right() + 6.0, rect.center().y), Align2::LEFT_CENTER, &line.state.0, hud::regular(hud::SMALL), line.state.1);
     }
-    painter.text(Pos2::new(rect.left() + SLIM_COLUMNS[0], rect.center().y), Align2::RIGHT_CENTER, slim_income(&line.figures[1]), FontId::proportional(12.0), hud::DIM_TEXT);
-    painter.text(Pos2::new(rect.left() + SLIM_COLUMNS[1], rect.center().y), Align2::RIGHT_CENTER, &line.figures[2], FontId::proportional(12.0), hud::TEXT);
+    painter.text(Pos2::new(rect.left() + SLIM_COLUMNS[0], rect.center().y), Align2::RIGHT_CENTER, slim_income(&line.figures[1]), hud::regular(hud::BODY), hud::DIM_TEXT);
+    painter.text(Pos2::new(rect.left() + SLIM_COLUMNS[1], rect.center().y), Align2::RIGHT_CENTER, &line.figures[2], hud::regular(hud::BODY), hud::TEXT);
     let hint = "Materiel income a second, and the materiel its mobile units in sight cost.";
     let response = response.on_hover_text(if line.jump.is_some() { format!("{hint}\nClick to look at their base.") } else { hint.to_string() });
     if let Some(at) = line.jump {
@@ -2646,7 +2654,7 @@ fn score_columns(ui: &mut egui::Ui) {
     let (rect, response) = ui.allocate_exact_size(Vec2::new(SCORE_WIDTH, 14.0), egui::Sense::hover());
     let painter = ui.painter();
     for (heading, column) in ["Units", "Materiel/s", "Army"].iter().zip(SCORE_COLUMNS) {
-        painter.text(Pos2::new(rect.left() + column, rect.center().y), Align2::RIGHT_CENTER, heading, FontId::proportional(10.5), hud::DIM_TEXT);
+        painter.text(Pos2::new(rect.left() + column, rect.center().y), Align2::RIGHT_CENTER, heading, hud::regular(hud::SMALL), hud::DIM_TEXT);
     }
     response.on_hover_text("Units: how many it has that you can see. Materiel/s: its materiel income. Army: the materiel its mobile units cost. A team out of sight shows only what you can see of it.");
 }
@@ -2672,8 +2680,8 @@ fn score_header(ui: &mut egui::Ui, width: f32, tick: u32, right: &str) {
     let painter = ui.painter();
     painter.circle_stroke(Pos2::new(rect.left() + 6.0, rect.center().y), 5.5, Stroke::new(1.4_f32, hud::CLOCK));
     painter.line_segment([Pos2::new(rect.left() + 6.0, rect.center().y), Pos2::new(rect.left() + 6.0, rect.center().y - 3.5)], Stroke::new(1.4_f32, hud::CLOCK));
-    painter.text(Pos2::new(rect.left() + 16.0, rect.center().y), Align2::LEFT_CENTER, clock_text(tick), FontId::proportional(13.0), hud::CLOCK);
-    painter.text(Pos2::new(rect.right(), rect.center().y), Align2::RIGHT_CENTER, right, FontId::proportional(12.0), hud::DIM_TEXT);
+    painter.text(Pos2::new(rect.left() + 16.0, rect.center().y), Align2::LEFT_CENTER, clock_text(tick), hud::regular(hud::BODY), hud::CLOCK);
+    painter.text(Pos2::new(rect.right(), rect.center().y), Align2::RIGHT_CENTER, right, hud::regular(hud::BODY), hud::DIM_TEXT);
 }
 
 /// A thin line across a panel, `width` wide.
@@ -2692,8 +2700,10 @@ fn team_state(result: Option<MatchResult>, team: Team) -> (&'static str, Color32
 }
 
 fn paused_banner(ctx: &egui::Context) {
-    egui::Area::new(egui::Id::new("paused")).anchor(Align2::CENTER_TOP, Vec2::new(0.0, 136.0)).interactable(false).show(ctx, |ui| {
-        ui.add(egui::Label::new(egui::RichText::new("PAUSED").size(32.0).strong().color(Color32::from_rgb(255, 230, 140))).extend());
+    let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("paused"), Align2::CENTER_TOP, Vec2::new(0.0, 136.0));
+    area.interactable(false).show(ctx, |ui| {
+        arrival.fade(ui);
+        ui.add(egui::Label::new(egui::RichText::new("PAUSED").size(hud::TITLE).strong().family(hud::strong_family()).color(Color32::from_rgb(255, 230, 140))).extend());
     });
 }
 
@@ -2808,7 +2818,7 @@ fn selection_info(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId],
                 (count, true) => format!("{} \u{d7}{count}", unit.name),
                 (count, false) => format!("{count} units"),
             };
-            ui.label(egui::RichText::new(title).strong().size(14.0).color(hud::TEXT));
+            ui.label(egui::RichText::new(title).strong().family(hud::strong_family()).size(hud::LEAD).color(hud::TEXT));
             // Health, as a bar with the figures on it for one unit, or the average for several.
             let permille = units.iter().map(|unit| u32::from(unit.health_permille)).sum::<u32>() / units.len() as u32;
             let (bar, _) = ui.allocate_exact_size(Vec2::new(width.max(80.0), 13.0), egui::Sense::hover());
@@ -2819,7 +2829,7 @@ fn selection_info(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId],
             } else {
                 format!("{}%", permille / 10)
             };
-            hud::outlined_text(ui.painter(), bar.center(), Align2::CENTER_CENTER, &text, FontId::proportional(11.0), Color32::WHITE);
+            hud::outlined_text(ui.painter(), bar.center(), Align2::CENTER_CENTER, &text, hud::regular(hud::SMALL), Color32::WHITE);
             if units.len() == 1 {
                 let rank = rank_of(snapshot, first.id);
                 let mut notes: Vec<String> = Vec::new();
@@ -2832,7 +2842,7 @@ fn selection_info(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId],
                 notes.extend(cargo_status(snapshot, first.id));
                 notes.extend(refit_status(snapshot, first.id));
                 if !notes.is_empty() {
-                    ui.label(egui::RichText::new(notes.join(", ")).size(11.0).color(hud::DIM_TEXT));
+                    ui.label(egui::RichText::new(notes.join(", ")).size(hud::SMALL).color(hud::DIM_TEXT));
                 }
             }
             // What it makes or uses, and its build power, each by its mark.
@@ -2843,7 +2853,7 @@ fn selection_info(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId],
                 let hint = [rates.output, rates.spending].into_iter().filter(|line| !line.is_empty()).collect::<Vec<_>>().join("\n");
                 let (row, _) = ui.allocate_exact_size(Vec2::new(width.max(80.0), 16.0), egui::Sense::hover());
                 let painter = ui.painter();
-                let font = FontId::proportional(12.0);
+                let font = hud::regular(hud::BODY);
                 let mut x = row.left() + 7.0;
                 let figure = |painter: &egui::Painter, x: &mut f32, text: String, color: Color32| {
                     let galley = painter.layout_no_wrap(text, font.clone(), color);
@@ -2878,7 +2888,7 @@ fn selection_info(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId],
                 }
                 unit_art(ui.painter(), rect.shrink(1.0), db, &db.get(*item).key);
                 let progress = menu.and_then(|menu| menu.progress_permille).unwrap_or(0);
-                ui.label(egui::RichText::new(format!("{}%", progress / 10)).size(12.0).color(hud::TEXT));
+                ui.label(egui::RichText::new(format!("{}%", progress / 10)).size(hud::BODY).color(hud::TEXT));
             });
         }
     });
@@ -2906,14 +2916,14 @@ fn selection_info(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId],
     }
     if let Some(menu) = menu {
         if let Some(note) = construction_note(menu.unfinished, menu.factories.len()) {
-            ui.label(egui::RichText::new(note).size(11.0).color(hud::DIM_TEXT));
+            ui.label(egui::RichText::new(note).size(hud::SMALL).color(hud::DIM_TEXT));
         }
         if menu.queue.is_empty() {
-            ui.label(egui::RichText::new("Queue is empty. Right-click the ground to set a rally point.").size(11.0).color(hud::DIM_TEXT));
+            ui.label(egui::RichText::new("Queue is empty. Right-click the ground to set a rally point.").size(hud::SMALL).color(hud::DIM_TEXT));
         }
     }
     if let Some(missiles) = missile_menu(snapshot, selected, db) {
-        ui.label(egui::RichText::new(missile_queue_note(&missiles, db)).size(11.0).color(hud::DIM_TEXT));
+        ui.label(egui::RichText::new(missile_queue_note(&missiles, db)).size(hud::SMALL).color(hud::DIM_TEXT));
     }
 }
 
@@ -3023,13 +3033,21 @@ fn selection_group_bar(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[Si
             let unit = db.get(BlueprintId(blueprint));
             let button = hud::square_button(ui, Vec2::splat(BAR_BUTTON), false, true, |painter, rect| {
                 unit_art(painter, rect, db, &unit.key);
-                hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-2.0, 1.0), Align2::RIGHT_BOTTOM, &units.len().to_string(), FontId::new(15.0, egui::FontFamily::Name(BOLD.into())), Color32::WHITE);
+                hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-2.0, 1.0), Align2::RIGHT_BOTTOM, &units.len().to_string(), hud::strong(hud::LEAD), Color32::WHITE);
             });
             if button.on_hover_text(format!("{} \u{d7}{}\nClick to select only these.", unit.name, units.len())).clicked() {
                 actions.push(UiAction::QuickSelect { units, add: false });
             }
         }
     });
+}
+
+/// Which kinds of unit are selected, as one number that changes when they do.
+fn selection_kinds(snapshot: &SimSnapshot, selected: &[SimId]) -> u64 {
+    let mut kinds: Vec<u16> = selected.iter().filter_map(|id| find_unit(snapshot, *id)).map(|unit| unit.blueprint).collect();
+    kinds.sort_unstable();
+    kinds.dedup();
+    egui::Id::new(kinds).value()
 }
 
 /// The bar along the bottom: orders and toggles at the left, then what the selection can build,
@@ -3039,7 +3057,9 @@ pub fn command_panel(ctx: &egui::Context, snapshot: &SimSnapshot, selected: &[Si
     set_art_faction(ctx, faction_of(snapshot, selected));
     let known = selected.iter().filter_map(|id| find_unit(snapshot, *id)).any(|unit| unit.blueprint != u16::MAX);
     if !selected.is_empty() {
-        egui::Area::new(egui::Id::new("selection info")).anchor(Align2::LEFT_BOTTOM, Vec2::new(4.0, -(COMMAND_BAR_HEIGHT + 2.0))).show(ctx, |ui| {
+        let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("selection info"), Align2::LEFT_BOTTOM, Vec2::new(4.0, -(COMMAND_BAR_HEIGHT + 2.0)));
+        area.show(ctx, |ui| {
+            arrival.fade(ui);
             hud::framed(ui, Vec2::new(11.0, 9.0), |ui| selection_info(ui, snapshot, selected, db, menu.as_ref()));
         });
     }
@@ -3050,6 +3070,8 @@ pub fn command_panel(ctx: &egui::Context, snapshot: &SimSnapshot, selected: &[Si
         for shape in hud::panel_shapes(orders).into_iter().chain(hud::panel_shapes(main)) {
             ui.painter().add(shape);
         }
+        // What is on the bar fades in afresh whenever the kinds of unit selected change.
+        hud::arrival_of(ctx, ui.id(), selection_kinds(snapshot, selected)).fade(ui);
         ui.allocate_ui_at_rect(orders.shrink2(Vec2::new(10.0, 10.0)), |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::splat(4.0);
@@ -3412,10 +3434,10 @@ pub fn watch_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, 
             }
         }
         panel_rule(ui, SCORE_WIDTH);
-        ui.label(egui::RichText::new(if state.replay { "Replay" } else { "Observer" }).strong().color(Color32::from_rgb(255, 170, 60)));
+        ui.label(egui::RichText::new(if state.replay { "Replay" } else { "Observer" }).strong().family(hud::strong_family()).color(Color32::from_rgb(255, 170, 60)));
         ui.vertical_centered(|ui| {
             let hint = if state.replay { "A saved match, played again from its commands." } else { "The match the soak plays for this map and seed, which plays out the same every time." };
-            ui.label(egui::RichText::new(format!("Map: {}   seed {}", state.map, state.seed)).size(12.0).color(hud::DIM_TEXT)).on_hover_text(hint);
+            ui.label(egui::RichText::new(format!("Map: {}   seed {}", state.map, state.seed)).size(hud::BODY).color(hud::DIM_TEXT)).on_hover_text(hint);
         });
     });
     note_score_bottom(ctx, score.bottom());
@@ -3488,9 +3510,9 @@ pub fn replay_timeline(ctx: &egui::Context, state: &TimelineState, scrub: &mut O
                 actions.push(UiAction::Seek((shown + TIMELINE_JUMP_TICKS).min(state.end)));
             }
             let time = format!("{} / {}", clock_text(shown), clock_text(state.end));
-            ui.label(egui::RichText::new(time).monospace().size(12.0).color(hud::CLOCK));
+            ui.label(egui::RichText::new(time).size(hud::BODY).color(hud::CLOCK));
             if state.seeking {
-                ui.label(egui::RichText::new("Seeking\u{2026}").size(12.0).color(hud::DIM_TEXT));
+                ui.label(egui::RichText::new("Seeking\u{2026}").size(hud::BODY).color(hud::DIM_TEXT));
             }
         });
     });
@@ -3609,14 +3631,13 @@ pub fn target_pointer_shapes(at: Pos2) -> Vec<egui::Shape> {
 }
 
 pub fn armed_order_hint(ctx: &egui::Context, order: ArmedOrder) {
-    egui::Area::new(egui::Id::new("armed order hint"))
-        .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 62.0))
-        .interactable(false)
-        .show(ctx, |ui| {
-            egui::Frame::popup(ui.style()).show(ui, |ui| {
-                one_line_label(ui, order.hint());
-            });
+    let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("armed order hint"), Align2::CENTER_TOP, Vec2::new(0.0, 62.0));
+    area.interactable(false).show(ctx, |ui| {
+        arrival.fade(ui);
+        egui::Frame::popup(ui.style()).show(ui, |ui| {
+            one_line_label(ui, order.hint());
         });
+    });
 }
 
 fn marker_color(kind: MarkerKind) -> Color32 {
@@ -3691,7 +3712,7 @@ pub fn order_feedback(ctx: &egui::Context, camera: &Camera, snapshot: &SimSnapsh
             .interactable(false)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).multiply_with_opacity((remaining * 3.0).min(1.0)).show(ui, |ui| {
-                    one_line_label(ui, egui::RichText::new(&label.text).strong().color(color));
+                    one_line_label(ui, egui::RichText::new(&label.text).strong().family(hud::strong_family()).color(color));
                 });
             });
     }
@@ -4016,7 +4037,7 @@ pub fn order_trails(ctx: &egui::Context, camera: &Camera, legs: &[TrailLeg], pix
         }
         painter.circle_filled(end, 2.5, color);
         if leg.number > 0 {
-            painter.text(end + Vec2::new(6.0, -6.0), Align2::LEFT_BOTTOM, leg.number.to_string(), FontId::proportional(14.0), Color32::WHITE.gamma_multiply(leg.opacity));
+            painter.text(end + Vec2::new(6.0, -6.0), Align2::LEFT_BOTTOM, leg.number.to_string(), hud::regular(hud::LEAD), Color32::WHITE.gamma_multiply(leg.opacity));
         }
         if let Some(eta) = leg.eta {
             // Stops within a few points of each other on screen count as one.
@@ -4026,7 +4047,7 @@ pub fn order_trails(ctx: &egui::Context, camera: &Camera, legs: &[TrailLeg], pix
         }
     }
     for (end, eta) in arrivals.into_values() {
-        hud::outlined_text(&painter, end + Vec2::new(8.0, 4.0), Align2::LEFT_TOP, &eta_text(eta), FontId::proportional(11.0), Color32::WHITE);
+        hud::outlined_text(&painter, end + Vec2::new(8.0, 4.0), Align2::LEFT_TOP, &eta_text(eta), hud::regular(hud::SMALL), Color32::WHITE);
     }
 }
 
@@ -4355,7 +4376,7 @@ pub fn draw_range_outlines(ctx: &egui::Context, camera: &Camera, heights: &crate
                 top.y -= 14.0;
             }
             named.push(top);
-            painter.text(top, Align2::CENTER_BOTTOM, format!("{} {}", kind.name(), radius.round() as i64), FontId::proportional(12.0), kind.color());
+            painter.text(top, Align2::CENTER_BOTTOM, format!("{} {}", kind.name(), radius.round() as i64), hud::regular(hud::BODY), kind.color());
         }
     }
 }
@@ -4401,10 +4422,12 @@ fn range_menu(ui: &mut egui::Ui, toggles: &mut RangeToggles) {
         return;
     }
     let below = button.rect.left_bottom() + Vec2::new(0.0, 8.0);
-    let area = egui::Area::new(id.with("list")).order(egui::Order::Foreground).fixed_pos(below).constrain(true).show(ui.ctx(), |ui| {
+    let arrival = hud::arrival(ui.ctx(), id.with("list"));
+    let area = egui::Area::new(id.with("list")).order(egui::Order::Foreground).fixed_pos(below + arrival.slide(Align2::CENTER_TOP)).fade_in(false).constrain(true).show(ui.ctx(), |ui| {
+        arrival.fade(ui);
         hud::framed(ui, Vec2::new(11.0, 8.0), |ui| {
             ui.spacing_mut().item_spacing.y = 2.0;
-            ui.label(egui::RichText::new("Show for all units").size(12.0).color(hud::DIM_TEXT));
+            ui.label(egui::RichText::new("Show for all units").size(hud::BODY).color(hud::DIM_TEXT));
             for kind in RangeKind::ALL {
                 let mut shown = toggles.shown(kind);
                 if ui.checkbox(&mut shown, egui::RichText::new(kind.name()).color(kind.color())).changed() {
@@ -4733,15 +4756,14 @@ pub fn placement_grid(ctx: &egui::Context, camera: &Camera, lines: &[([f64; 3], 
 
 /// A small floating reminder of the placement in progress.
 pub fn placement_hint(ctx: &egui::Context, db: &BlueprintDb, blueprint: BlueprintId) {
-    egui::Area::new(egui::Id::new("placement hint"))
-        .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 62.0))
-        .interactable(false)
-        .show(ctx, |ui| {
-            egui::Frame::popup(ui.style()).show(ui, |ui| {
-                ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-                ui.label(format!("Placing {}: left-click to build, Shift-click to queue more, Shift-drag for a row, right-click to cancel", db.get(blueprint).name));
-            });
+    let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("placement hint"), Align2::CENTER_TOP, Vec2::new(0.0, 62.0));
+    area.interactable(false).show(ctx, |ui| {
+        arrival.fade(ui);
+        egui::Frame::popup(ui.style()).show(ui, |ui| {
+            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
+            ui.label(format!("Placing {}: left-click to build, Shift-click to queue more, Shift-drag for a row, right-click to cancel", db.get(blueprint).name));
         });
+    });
 }
 
 fn team_color(team: Team) -> Color32 {
@@ -4883,18 +4905,18 @@ pub fn world_overlay(ctx: &egui::Context, camera: &Camera, snapshot: &SimSnapsho
         if blueprint.is_commander() {
             let name = commander_name(unit.team);
             let below = center + Vec2::new(0.0, if show_icons { icon_bottom + 2.0 } else { 18.0 });
-            let galley = painter.layout_no_wrap(name.to_string(), FontId::proportional(12.0), Color32::WHITE);
+            let galley = painter.layout_no_wrap(name.to_string(), hud::regular(hud::BODY), Color32::WHITE);
             let width = galley.size().x;
-            hud::outlined_text(&painter, below, Align2::CENTER_TOP, name, FontId::proportional(12.0), Color32::WHITE);
+            hud::outlined_text(&painter, below, Align2::CENTER_TOP, name, hud::regular(hud::BODY), Color32::WHITE);
             let underline = below.y + galley.size().y + 1.0;
             painter.line_segment([Pos2::new(below.x - width / 2.0, underline), Pos2::new(below.x + width / 2.0, underline)], Stroke::new(1.2_f32, palette.unit(unit.team, unit.owner, unit.ally).ui));
         }
         if snapshot.paused.binary_search(&unit.id).is_ok() {
-            painter.text(center, Align2::CENTER_CENTER, "PAUSED", FontId::proportional(13.0), Color32::YELLOW);
+            painter.text(center, Align2::CENTER_CENTER, "PAUSED", hud::regular(hud::BODY), Color32::YELLOW);
         }
         // Stunned by an EMP, on either side, as long as it is in sight.
         if snapshot.stunned.binary_search(&unit.id).is_ok() {
-            painter.text(center + Vec2::new(0.0, 16.0), Align2::CENTER_CENTER, "STUNNED", FontId::proportional(12.0), STUNNED);
+            painter.text(center + Vec2::new(0.0, 16.0), Align2::CENTER_CENTER, "STUNNED", hud::regular(hud::BODY), STUNNED);
         }
         // Only on what is selected: on every veteran at once, the pips cluttered the battlefield.
         let rank = if is_selected { rank_of(snapshot, unit.id) } else { 0 };
@@ -4952,14 +4974,14 @@ pub fn world_overlay(ctx: &egui::Context, camera: &Camera, snapshot: &SimSnapsho
         let bar = Rect::from_center_size(middle, Vec2::new(width, 5.0));
         hud::hatched(&painter, bar, IDLE, IDLE_STRIPE);
         painter.rect_stroke(bar, 0.0, Stroke::new(1.0_f32, IDLE_EDGE));
-        hud::outlined_text(&painter, Pos2::new(middle.x, bar.bottom() + 1.0), Align2::CENTER_TOP, "IDLE", FontId::new(10.0, egui::FontFamily::Name(BOLD.into())), IDLE_EDGE);
+        hud::outlined_text(&painter, Pos2::new(middle.x, bar.bottom() + 1.0), Align2::CENTER_TOP, "IDLE", hud::strong(hud::CAPTION), IDLE_EDGE);
     }
     if show_icons {
         painter.text(
             Pos2::new(viewport.right() - 8.0, viewport.bottom() - COMMAND_BAR_HEIGHT - 6.0),
             Align2::RIGHT_BOTTOM,
             format!("{} visible units", snapshot.units.len()),
-            FontId::proportional(12.0),
+            hud::regular(hud::BODY),
             Color32::from_white_alpha(120),
         );
     }

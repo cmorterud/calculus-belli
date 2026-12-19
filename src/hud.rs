@@ -31,6 +31,167 @@ pub const LOSS: Color32 = Color32::from_rgb(255, 92, 76);
 const FACE: Color32 = Color32::from_rgb(34, 39, 34);
 const FACE_EDGE: Color32 = Color32::from_rgb(60, 66, 59);
 
+// The interface's type: IBM Plex Sans (SIL Open Font License, `assets/fonts/OFL.txt`) in two
+// weights, Regular for reading and SemiBold for names, headings, hotkeys and the figures that
+// matter. Plex's figures are all one width, so numbers that tick over (stores, incomes, the clock)
+// hold still. Sizes come from one short scale, so the same kind of text is the same size on every
+// panel.
+
+/// The font family of the SemiBold weight.
+pub const STRONG_FAMILY: &str = "strong";
+
+/// Tags on buttons and icons: counts, tier marks, IDLE.
+pub const CAPTION: f32 = 10.0;
+/// Labels and notes that matter less: column headings, capacities, hints under a panel.
+pub const SMALL: f32 = 11.0;
+/// Ordinary text, figures in tables, and egui's own widgets.
+pub const BODY: f32 = 12.5;
+/// Names in tables, alerts, briefing paragraphs and menu buttons: text read at a glance.
+pub const LEAD: f32 = 14.0;
+/// A panel's heading.
+pub const SUBHEAD: f32 = 16.0;
+/// A window's heading.
+pub const HEADING: f32 = 20.0;
+/// The big word in the middle of the screen: PAUSED, Victory, a mission's title.
+pub const TITLE: f32 = 28.0;
+
+/// The SemiBold family, for `RichText::family`.
+pub fn strong_family() -> egui::FontFamily {
+    egui::FontFamily::Name(STRONG_FAMILY.into())
+}
+
+/// Regular text at `size`.
+pub fn regular(size: f32) -> FontId {
+    FontId::proportional(size)
+}
+
+/// SemiBold text at `size`.
+pub fn strong(size: f32) -> FontId {
+    FontId::new(size, strong_family())
+}
+
+/// Puts the interface's type in place: Plex Sans Regular as egui's ordinary font, SemiBold as
+/// the strong family, both falling back to egui's own fonts for symbols that Plex lacks, and the
+/// sizes of egui's own text styles taken from the scale. Call once, before the first frame.
+pub fn install_fonts(context: &egui::Context) {
+    const REGULAR: &str = "IBM Plex Sans Regular";
+    const SEMIBOLD: &str = "IBM Plex Sans SemiBold";
+    let mut fonts = egui::FontDefinitions::default();
+    fonts.font_data.insert(REGULAR.to_owned(), egui::FontData::from_static(include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf")));
+    fonts.font_data.insert(SEMIBOLD.to_owned(), egui::FontData::from_static(include_bytes!("../assets/fonts/IBMPlexSans-SemiBold.ttf")));
+    // egui's own fonts stay behind ours, for arrows, shapes and emoji.
+    let fallbacks = fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
+    let family = |first: &str| std::iter::once(first.to_owned()).chain(fallbacks.iter().cloned()).collect::<Vec<_>>();
+    fonts.families.insert(egui::FontFamily::Proportional, family(REGULAR));
+    fonts.families.insert(egui::FontFamily::Name(STRONG_FAMILY.into()), family(SEMIBOLD));
+    context.set_fonts(fonts);
+    context.style_mut(|style| {
+        use egui::TextStyle;
+        style.text_styles = [
+            (TextStyle::Small, regular(SMALL)),
+            (TextStyle::Body, regular(BODY)),
+            (TextStyle::Button, regular(BODY)),
+            (TextStyle::Heading, strong(HEADING)),
+            (TextStyle::Monospace, FontId::monospace(BODY - 0.5)),
+        ]
+        .into();
+    });
+}
+
+// Panels arrive rather than pop: over a short moment after they first show, they fade up from
+// clear and slide the last few points in from the edge they are anchored to. Nothing waits on it:
+// a panel takes clicks from its first frame, wherever it is drawn.
+
+/// How long a panel takes to arrive, in seconds.
+pub const ARRIVE_SECONDS: f32 = 0.12;
+/// How far a panel slides as it arrives, in points.
+const ARRIVE_SLIDE: f32 = 8.0;
+
+/// When a panel last started showing, and the last frame it showed in.
+#[derive(Clone, Copy)]
+struct Showing {
+    since: f64,
+    frame: u64,
+}
+
+/// How far along its arrival something shown this frame is, from just shown to settled.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct Arrival {
+    /// From 0 when it first shows to 1 once settled, eased so that it starts quick and settles
+    /// gently.
+    pub progress: f32,
+}
+
+impl Arrival {
+    /// Settled, with nothing left to animate.
+    pub const SETTLED: Self = Self { progress: 1.0 };
+
+    /// How far to shift a panel anchored at `anchor` this frame: in from its side of the screen,
+    /// or up from below for one in the middle.
+    pub fn slide(self, anchor: Align2) -> Vec2 {
+        let side = |align: egui::Align| match align {
+            egui::Align::Min => -1.0,
+            egui::Align::Center => 0.0,
+            egui::Align::Max => 1.0,
+        };
+        let (x, y) = (side(anchor.x()), side(anchor.y()));
+        // A corner panel slides sideways, so that the panels stacked under it stay put.
+        let direction = if x != 0.0 { Vec2::new(x, 0.0) } else if y != 0.0 { Vec2::new(0.0, y) } else { Vec2::new(0.0, 1.0) };
+        direction * ARRIVE_SLIDE * (1.0 - self.progress)
+    }
+
+    /// Fades what `ui` draws from here on by how far along it is.
+    pub fn fade(self, ui: &mut Ui) {
+        if self.progress < 1.0 {
+            ui.multiply_opacity(self.progress);
+        }
+    }
+}
+
+/// How far along its arrival the thing called `id` is, counting it as shown this frame. It
+/// arrives afresh whenever it was not shown the frame before.
+pub fn arrival(ctx: &egui::Context, id: egui::Id) -> Arrival {
+    let key = id.with("arrival");
+    let (now, frame) = (ctx.input(|input| input.time), ctx.frame_nr());
+    let showing = ctx.data_mut(|data| {
+        let fresh = Showing { since: now, frame };
+        let showing = data.get_temp::<Showing>(key).filter(|showing| showing.frame + 1 >= frame).map_or(fresh, |showing| Showing { frame, ..showing });
+        data.insert_temp(key, showing);
+        showing
+    });
+    arrival_at((now - showing.since) as f32, ctx)
+}
+
+/// How far along its arrival something is `age` seconds after it first showed.
+fn arrival_at(age: f32, ctx: &egui::Context) -> Arrival {
+    let share = (age / ARRIVE_SECONDS).clamp(0.0, 1.0);
+    if share < 1.0 {
+        ctx.request_repaint();
+    }
+    Arrival { progress: egui::emath::easing::cubic_out(share) }
+}
+
+/// Like `arrival`, but it arrives afresh whenever `what` changes, not when it first shows: for
+/// a panel that always shows but whose contents change, such as the command bar.
+pub fn arrival_of(ctx: &egui::Context, id: egui::Id, what: u64) -> Arrival {
+    let key = id.with("arrival of");
+    let now = ctx.input(|input| input.time);
+    let since = ctx.data_mut(|data| {
+        let (since, last) = data.get_temp::<(f64, u64)>(key).unwrap_or((f64::NEG_INFINITY, what));
+        let since = if last == what { since } else { now };
+        data.insert_temp(key, (since, what));
+        since
+    });
+    arrival_at((now - since) as f32, ctx)
+}
+
+/// An area anchored at `anchor`, `offset` from it, that arrives when it first shows: shown with
+/// `add`, which should start by calling `Arrival::fade` on its `Ui` with the arrival it is given.
+pub fn arriving_area(ctx: &egui::Context, id: egui::Id, anchor: Align2, offset: Vec2) -> (egui::Area, Arrival) {
+    let arrival = arrival(ctx, id);
+    (egui::Area::new(id).anchor(anchor, offset + arrival.slide(anchor)).fade_in(false), arrival)
+}
+
 /// A convex polygon filled with a vertical gradient, `top` at its top edge and `bottom` at its
 /// bottom.
 fn gradient_polygon(points: &[Pos2], top: Color32, bottom: Color32) -> Shape {
@@ -87,7 +248,11 @@ pub fn panel<R>(ctx: &egui::Context, id: &str, anchor: Align2, offset: Vec2, add
 
 /// A framed panel, as `panel`, also returning where on the screen it is.
 pub fn panel_rect<R>(ctx: &egui::Context, id: &str, anchor: Align2, offset: Vec2, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
-    let shown = egui::Area::new(egui::Id::new(id)).anchor(anchor, offset).constrain(true).show(ctx, |ui| framed(ui, Vec2::new(11.0, 8.0), add));
+    let (area, arrival) = arriving_area(ctx, egui::Id::new(id), anchor, offset);
+    let shown = area.constrain(true).show(ctx, |ui| {
+        arrival.fade(ui);
+        framed(ui, Vec2::new(11.0, 8.0), add)
+    });
     (shown.inner, shown.response.rect)
 }
 
