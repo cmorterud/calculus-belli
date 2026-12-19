@@ -469,9 +469,9 @@ timing = "anchor: the design owner's, today's ([constants.owned] spreads, 2026-1
 sensors = "rule: its tier's line unit's vision, of the land line ([price_list] line) (balance::tier_sight)"
 
 [units.t3_azimuth]
-health = "rule: [missiles] azimuth, the Mobile Heavy Artillery's at [missiles] strength_over_artillery of its strength per materiel, at its time to kill"
+health = "rule: [siege] seconds_max, the least strength at which its cost breaks the T3 position (balance::derive_azimuth), at the Mobile Heavy Artillery's time to kill ([missiles] azimuth)"
 body = "rule: its tier's line unit's radius in its domain, [radii] land, navy and air (D2, the design owner's pick, 2026-12-02)"
-damage = "rule: [missiles] azimuth, the Mobile Heavy Artillery's at [missiles] strength_over_artillery of its strength per materiel, at its time to kill, split over its volley"
+damage = "rule: [siege] seconds_max, the least strength at which its cost breaks the T3 position (balance::derive_azimuth), at the Mobile Heavy Artillery's time to kill, split over its volley"
 range = "rule: [missiles] azimuth, a tenth under the Mobile Heavy Artillery's (the design owner's), the same share of it its least range"
 speed = "rule: [missiles] azimuth, the Mobile Heavy Artillery's"
 turning = "rule: its tightest arc is as many of its own radii as the anchor's, [constants] hull_arc_anchor; its turn rate is its tier's line unit's circle ([constants] hull_turning)"

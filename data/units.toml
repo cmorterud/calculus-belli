@@ -1276,9 +1276,10 @@ weapon = { range = 1666, reload_ticks = 142, projectile_speed = "46.9", damage =
 # By rule, from the Mobile Heavy Artillery ([missiles] azimuth):
 #   reach a tenth under its 1,666, 1,515 (the design owner: it must slightly outrange this),
 #     which still outranges the Heavy Point Defense's 1,448; its least range the same share;
-#   strength per materiel [missiles] strength_over_artillery of its, 0.54, as the T2 Mobile
-#     Missile Launcher's is of T1 artillery's, at its cost and its time to kill, so health and
-#     damage a second are each 0.54 of its;
+#   its cost and time to kill its, and its strength the least at which an equal cost of it, as
+#     the Directorate fields it, breaks the T3 position within [siege] seconds_max, 120 s (the
+#     design owner's pick, 2026-12-19, balance::derive_azimuth): 0.84 of its strength per
+#     materiel. At [missiles] strength_over_artillery, 0.54, as the T2 launcher has, it took 263 s;
 #   its body, speed, turning, sight and setting up its.
 [[unit]]
 id = "t3_azimuth"
@@ -1289,13 +1290,13 @@ factions = ["directorate"]
 mass = 480
 energy = 2400
 build_time = 2880
-health = "702.0"
+health = "1088.5"
 speed = "5.8"
 turn_rate = 114
 turn_radius = 43
 radius = 13
 vision = 580
-weapon = { kind = "tactical_missile", automatic = true, artillery = true, min_range = 379, range = 1515, reload_ticks = 142, projectile_speed = 32, damage = "119.1", splash_radius = 11, cruise_height = 40, setup_ticks = 10, salvo = { shots = 4, ticks = 20 } }
+weapon = { kind = "tactical_missile", automatic = true, artillery = true, min_range = 379, range = 1515, reload_ticks = 142, projectile_speed = 32, damage = "184.7", splash_radius = 11, cruise_height = 40, setup_ticks = 10, salvo = { shots = 4, ticks = 20 } }
 
 # The inspiration's fighter-bomber: a carpet of napalm bombs, burning included, as one bomb, and two railguns at
 # aircraft, as one. Cost, build time, health, and damage set against the Medium Tank as the

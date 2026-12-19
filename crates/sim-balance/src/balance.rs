@@ -2282,6 +2282,49 @@ pub fn derive_fathom(base: &BlueprintDb) -> (BlueprintDb, f64) {
     (scaled_to(base, fathom, 2, cost), cost)
 }
 
+/// The Azimuth's strength from the T3 siege target (the design owner's pick, 2026-12-19, over
+/// [missiles] strength_over_artillery, at which it took 263 s): the least multiple of its health
+/// and damage, both together so its time to kill holds, at which an equal cost of it, as the
+/// Survey Directorate fields it, breaks the T3 position within `[siege] seconds_max`. Returns
+/// the data with it so, and its strength per materiel over the Mobile Heavy Artillery's.
+pub fn derive_azimuth(base: &BlueprintDb) -> (BlueprintDb, f64) {
+    let table: toml::Table = TARGETS.parse().expect("data/balance_targets.toml is valid");
+    let limit = as_number(&table["siege"]["seconds_max"][2]);
+    let id = base.id("t3_azimuth");
+    let faction = base.find_faction("directorate").expect("the Survey Directorate");
+    let at = |k: f64| {
+        let health = base.get(id).health.to_num::<f64>();
+        let damage = base.get(id).weapon.expect("missiles").damage.to_num::<f64>();
+        base.with_unit(id, |unit| {
+            unit.health = Fp::from_num((health * k * 10.0).round() / 10.0);
+            if let Some(weapon) = unit.weapon.as_mut() {
+                weapon.damage = Fp::from_num((damage * k * 10.0).round() / 10.0);
+            }
+        })
+    };
+    let seconds = |db: BlueprintDb| {
+        let db = Arc::new(db);
+        let unit = db.variant(id, faction);
+        let count = (position_materiel(&db, T3_POSITION) / cost(db.get(unit))).round() as u32;
+        let result = siege(&db, unit, count, T3_POSITION);
+        if result.broken { result.seconds } else { f64::INFINITY }
+    };
+    // Bisect the multiple on a log scale, from a quarter to four times as strong.
+    let (mut low, mut high) = (-2.0f64, 2.0f64);
+    for _ in 0..12 {
+        let middle = (low + high) / 2.0;
+        if seconds(at(middle.exp2())) <= limit {
+            high = middle;
+        } else {
+            low = middle;
+        }
+    }
+    let db = at(high.exp2());
+    let anchor = Anchor::from_targets();
+    let share = strength_of(&db, &anchor, "t3_azimuth") / strength_of(&db, &anchor, "t3_mobile_artillery");
+    (db, share)
+}
+
 /// The `--balance-derive counters` report: the counters' costs from the duels they win.
 pub fn derive_counters_report() {
     let base = BlueprintDb::standard();
@@ -2292,6 +2335,9 @@ pub fn derive_counters_report() {
         let unit = derived.get(derived.id(key));
         println!("  {key}: cost {:.1}, from {:.1} (mass = {}, energy = {}, build_time = {}; the duel there {measure:.3})", cost_at(unit, 2), cost_at(base.get(base.id(key)), 2), unit.mass, unit.energy, unit.build_time);
     }
+    let (derived, share) = derive_azimuth(&base);
+    let unit = derived.get(derived.id("t3_azimuth"));
+    println!("  t3_azimuth: health = {}, damage = {} a missile; strength per materiel {share:.3} of the Mobile Heavy Artillery's ([siege] seconds_max at T3)", unit.health, unit.weapon.expect("missiles").damage);
     let (derived, cost) = derive_fathom(&base);
     let unit = derived.get(derived.id("t2_fathom"));
     println!("  t2_fathom: cost {cost:.1}, from {:.1} (mass = {}, energy = {}, build_time = {}; [submarine_hunters], from the boat as it is)", cost_at(base.get(base.id("t2_fathom")), 2), unit.mass, unit.energy, unit.build_time);

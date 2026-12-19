@@ -1,7 +1,7 @@
 //! The Survey Directorate's Azimuth, its T3 missile battery (`[missiles] azimuth` in
-//! data/balance_targets.toml, the design owner's targets, 2026-12-12): the Mobile Heavy
-//! Artillery's body and cost, at the missile launchers' share of its strength per materiel, a
-//! tenth shorter in reach, with missiles that neither home in nor scatter.
+//! data/balance_targets.toml, the design owner's targets, 2026-12-12 and 2026-12-19): the Mobile
+//! Heavy Artillery's body, cost and time to kill, a tenth shorter in reach, with missiles that
+//! neither home in nor scatter, at the least strength that breaks the T3 position in time.
 
 use std::sync::Arc;
 
@@ -56,7 +56,7 @@ fn only_the_directorate_fields_it_and_it_keeps_the_mobile_heavy_artillery() {
 }
 
 #[test]
-fn it_is_the_artillerys_body_a_tenth_shorter_at_the_launchers_share_of_its_strength() {
+fn it_is_the_artillerys_body_a_tenth_shorter_at_the_strength_the_siege_target_derives() {
     let db = BlueprintDb::standard();
     let table = missiles();
     let azimuth_table = &table["azimuth"];
@@ -75,16 +75,17 @@ fn it_is_the_artillerys_body_a_tenth_shorter_at_the_launchers_share_of_its_stren
     }
     assert_eq!(missile.setup_ticks, shell.setup_ticks, "it sets up as the artillery does");
     assert_near("cost over the artillery's", cost(azimuth), cost(artillery), 0.001);
+    let (derived, share) = sim_balance::balance::derive_azimuth(&db);
     let anchor = Anchor::from_targets();
-    let share = number(&table["strength_over_artillery"]);
-    assert_near("strength per materiel over the artillery's", strength_of(&db, &anchor, "t3_azimuth") / strength_of(&db, &anchor, "t3_mobile_artillery"), share, 0.005);
+    assert_near("strength per materiel over the artillery's, against what the siege target derives", strength_of(&db, &anchor, "t3_azimuth") / strength_of(&db, &anchor, "t3_mobile_artillery"), share, 0.005);
+    assert_eq!(derived.get(derived.id("t3_azimuth")).health, azimuth.health, "run --balance-derive counters and copy its health and damage");
     let time_to_kill = |unit: &Blueprint| f(unit.health) / sim_balance::balance::damage_per_second(&unit.weapon.expect("a weapon"));
     assert_near("time to kill over the artillery's", time_to_kill(azimuth), time_to_kill(artillery), 0.005);
 }
 
-/// What it is for, measured as the Directorate fields it: it loses to the Mobile Heavy Artillery
-/// it is cheaper per strength than, and to Heavy Walkers that walk into it, as a missile launcher
-/// does to what keeps moving; and an equal cost of it breaks the T3 position, which it outranges.
+/// What it is for, measured as the Directorate fields it: an equal cost of it breaks the T3
+/// position within the siege target; it loses to the Mobile Heavy Artillery, which outranges it,
+/// and to Heavy Walkers that walk into it, as a missile launcher does to what keeps moving.
 #[test]
 #[cfg_attr(debug_assertions, ignore = "release only")]
 fn it_loses_to_the_artillery_and_to_the_line_and_breaks_a_position() {
@@ -96,8 +97,10 @@ fn it_loses_to_the_artillery_and_to_the_line_and_breaks_a_position() {
     let line = forces_fight(&db, field, &[(db.variant(db.id("t3_heavy_walker"), directorate), 1)], 10.0, &[(azimuth, 1)]);
     let count = (sim_balance::balance::position_materiel(&db, T3_POSITION) / cost(db.get(azimuth))).round() as u32;
     let broke = siege(&db, azimuth, count, T3_POSITION);
-    eprintln!("PROBE artillery vs azimuth {:+.3}; walkers vs azimuth {:+.3}; {count} azimuths vs T3 position: broken {} in {:.0} s, losing {:.0}%", artillery.score, line.score, broke.broken, broke.seconds, broke.losses * 100.0);
+    eprintln!("Azimuth: artillery vs azimuth {:+.3}; walkers vs azimuth {:+.3}; {count} azimuths vs T3 position: broken {} in {:.0} s, losing {:.0}%", artillery.score, line.score, broke.broken, broke.seconds, broke.losses * 100.0);
     assert!(artillery.score > 0.0, "the Mobile Heavy Artillery against an equal cost of Azimuths scores {:+.3}", artillery.score);
     assert!(line.score > 0.0, "Heavy Walkers walking into an equal cost of Azimuths score {:+.3}", line.score);
-    assert!(broke.broken, "{count} Azimuths did not break the T3 position");
+    let table: toml::Table = TARGETS.parse().expect("data/balance_targets.toml is valid");
+    let limit = number(&table["siege"]["seconds_max"][2]);
+    assert!(broke.broken && broke.seconds <= limit, "{count} Azimuths took {:.0} s to break the T3 position (broken: {}), past {limit} s", broke.seconds, broke.broken);
 }
