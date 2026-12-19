@@ -3523,13 +3523,35 @@ pub fn draw_target_pointer(ctx: &egui::Context) {
 /// The armed order's glyph, small, below and to the right of the crosshair, so that the pointer
 /// says what a click does: for Repair, which would otherwise look like Assist.
 pub fn draw_armed_pointer(ctx: &egui::Context, order: ArmedOrder) {
+    draw_glyph_pointer(ctx, order_glyph(order));
+}
+
+/// An order's glyph, small, below and to the right of the pointer, so that the pointer says what
+/// a click does.
+pub fn draw_glyph_pointer(ctx: &egui::Context, glyph: hud::Glyph) {
     let Some(at) = ctx.pointer_hover_pos() else {
         return;
     };
     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Tooltip, egui::Id::new("armed pointer")));
     let rect = egui::Rect::from_min_size(at + Vec2::new(10.0, 10.0), Vec2::splat(18.0));
     painter.rect_filled(rect.expand(2.0), 3.0, Color32::from_black_alpha(170));
-    hud::draw_glyph(&painter, rect, order_glyph(order));
+    hud::draw_glyph(&painter, rect, glyph);
+}
+
+/// The glyph the pointer carries over a friend, a wreck or an enemy to capture: what a
+/// right-click there does. `None` for an attack, which has its own red target, and for an
+/// enemy out of reach, which shows not allowed.
+pub const fn pointer_glyph(pointer: crate::input::orders::Pointer) -> Option<hud::Glyph> {
+    use crate::input::orders::Pointer;
+    Some(match pointer {
+        Pointer::Enemy(_) => return None,
+        Pointer::Capture => hud::Glyph::Capture,
+        Pointer::Assist => hud::Glyph::Assist,
+        Pointer::Repair => hud::Glyph::Repair,
+        Pointer::Board => hud::Glyph::Unload,
+        Pointer::Refuel => hud::Glyph::Refuel,
+        Pointer::Reclaim => hud::Glyph::Reclaim,
+    })
 }
 
 /// Half the side of the red target's square of corner brackets, in points.
