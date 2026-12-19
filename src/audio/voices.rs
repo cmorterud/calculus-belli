@@ -42,12 +42,40 @@ pub enum OneShot {
     /// Its sides blowing open: the crack of the bolts, a rush of steam, and the clang of the
     /// plates falling flat.
     PodOpen,
+    /// An order given: one soft cue for the whole click, however many units it moves, by what
+    /// was ordered.
+    Order(Cue),
+    /// A button pressed: the faintest tick.
+    Click,
+}
+
+/// What an order cue says. Each is short and soft, under the selection cue, and differs from
+/// the others in shape as well as pitch, so that an order can be told by ear without being
+/// loud.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+pub enum Cue {
+    /// Go somewhere: a move, a rally point, a patrol. Two quick notes, rising.
+    Move,
+    /// Fight: an attack or an attack-move. A low, firm double tick.
+    Attack,
+    /// Help or ride: assist, repair, reclaim, board, refuel. One warm note.
+    Support,
+    /// Build or upgrade: a bright, short tick.
+    Build,
+    /// The click arrived but ordered nothing: two soft notes, falling.
+    Refused,
 }
 
 impl OneShot {
     /// The two great explosions, which are loud and dip everything else.
     pub const fn is_great(self) -> bool {
         matches!(self, Self::CommanderExplosion | Self::Nuke)
+    }
+
+    /// The interface's own cues, orders and buttons, which never crowd each other
+    /// (`Synth::play`).
+    pub const fn is_interface(self) -> bool {
+        matches!(self, Self::Order(_) | Self::Click)
     }
 
     /// How long it lasts, in seconds.
@@ -67,6 +95,12 @@ impl OneShot {
             Self::RetroBurn => 1.3,
             Self::Touchdown => 2.6,
             Self::PodOpen => 1.8,
+            Self::Order(Cue::Move) => 0.16,
+            Self::Order(Cue::Attack) => 0.14,
+            Self::Order(Cue::Support) => 0.16,
+            Self::Order(Cue::Build) => 0.09,
+            Self::Order(Cue::Refused) => 0.24,
+            Self::Click => 0.035,
         }
     }
 
@@ -97,6 +131,10 @@ impl OneShot {
             Self::RetroBurn => 0.14,
             Self::Touchdown => 0.38,
             Self::PodOpen => 0.12,
+            // Under the selection cue (0.14): heard after every click, so never insistent.
+            Self::Order(Cue::Refused) => 0.07,
+            Self::Order(_) => 0.08,
+            Self::Click => 0.05,
         }
     }
 }
@@ -317,6 +355,30 @@ impl Voice {
                 let clangs = clang(0.55, tone) + 0.7 * clang(0.72, other);
                 crack + hiss + 0.8 * clangs
             }
+            // A soft note struck and ringing out at once: a sine with a little of its octave.
+            OneShot::Order(cue) => {
+                let note = |phase: &mut f32, pitch: f32, since: f32, ring: f32| {
+                    if since < 0.0 {
+                        return 0.0;
+                    }
+                    let voice = sine(advance(phase, pitch, rate)) + 0.15 * sine((*phase * 2.0).fract());
+                    voice * (since / 0.005).min(1.0) * (-since / ring).exp()
+                };
+                let shape = ((length - age) / 0.02).clamp(0.0, 1.0);
+                shape
+                    * match cue {
+                        Cue::Move => note(tone, 587.33, age, 0.035) + note(other, 783.99, age - 0.06, 0.04),
+                        Cue::Attack => {
+                            let thud = note(tone, 293.66, age, 0.025) + note(other, 293.66, age - 0.055, 0.03);
+                            thud + rush(2_000.0) * 2.0 * envelope(age, 0.002, 0.01, length)
+                        }
+                        Cue::Support => note(tone, 523.25, age, 0.05) + 0.5 * note(other, 783.99, age, 0.04),
+                        Cue::Build => note(tone, 1_046.5, age, 0.022) + 0.4 * note(other, 1_567.98, age, 0.015),
+                        Cue::Refused => note(tone, 392.0, age, 0.05) + note(other, 311.13, age - 0.09, 0.06),
+                    }
+            }
+            // A tiny tick of bright noise, gone in a few hundredths of a second.
+            OneShot::Click => (rush(4_000.0) - moving(deep, 1_500.0, white, rate)) * 4.0 * envelope(age, 0.001, 0.006, length),
         };
         out * sound.gain()
     }

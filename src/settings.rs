@@ -68,6 +68,9 @@ pub struct Settings {
     pub ambience: u8,
     /// The sounds that play once: guns, hits and explosions, in percent.
     pub effects: u8,
+    /// The interface's own sounds: a soft cue for each order and a tick for each button, in
+    /// percent. 0 turns them off.
+    pub interface: u8,
     pub quality: QualityChoice,
     pub bloom: bool,
     /// The interface's size, as a share of the system's own.
@@ -87,7 +90,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { volume: 60, muted: false, ambience: 100, effects: 100, quality: QualityChoice::Automatic, bloom: false, ui_scale: 1.0, pan_speed: 1.0, edge_scroll: false, screen_shake: true, world_tally: true, keys: std::collections::BTreeMap::new() }
+        Self { volume: 60, muted: false, ambience: 100, effects: 100, interface: 70, quality: QualityChoice::Automatic, bloom: false, ui_scale: 1.0, pan_speed: 1.0, edge_scroll: false, screen_shake: true, world_tally: true, keys: std::collections::BTreeMap::new() }
     }
 }
 
@@ -97,6 +100,7 @@ impl Settings {
         self.volume = self.volume.min(100);
         self.ambience = self.ambience.min(100);
         self.effects = self.effects.min(100);
+        self.interface = self.interface.min(100);
         self.ui_scale = finite_or(self.ui_scale, 1.0).clamp(UI_SCALE_RANGE.0, UI_SCALE_RANGE.1);
         self.pan_speed = finite_or(self.pan_speed, 1.0).clamp(PAN_SPEED_RANGE.0, PAN_SPEED_RANGE.1);
         self
@@ -134,6 +138,10 @@ impl Settings {
 
     pub fn effects_gain(&self) -> f32 {
         f32::from(self.effects) / 100.0
+    }
+
+    pub fn interface_gain(&self) -> f32 {
+        f32::from(self.interface) / 100.0
     }
 
     /// One step louder, on the = key: unmutes.
@@ -254,7 +262,7 @@ mod tests {
 
     #[test]
     fn settings_survive_saving_and_reading_back() {
-        let settings = Settings { volume: 35, muted: true, ambience: 20, effects: 80, quality: QualityChoice::Low, bloom: true, ui_scale: 1.25, pan_speed: 1.5, edge_scroll: true, screen_shake: false, world_tally: false, keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
+        let settings = Settings { volume: 35, muted: true, ambience: 20, effects: 80, interface: 45, quality: QualityChoice::Low, bloom: true, ui_scale: 1.25, pan_speed: 1.5, edge_scroll: true, screen_shake: false, world_tally: false, keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
         assert_eq!(Settings::from_text(&settings.to_text()), settings);
     }
 

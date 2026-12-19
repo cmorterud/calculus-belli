@@ -2097,6 +2097,12 @@ fn sound_check() {
         ("a tank destroyed", audio::OneShot::Destroyed(0.3)),
         ("a large unit destroyed", audio::OneShot::Destroyed(0.9)),
         ("a strategic missile launched", audio::OneShot::LaunchWarning),
+        ("ordered to move", audio::OneShot::Order(audio::Cue::Move)),
+        ("ordered to attack", audio::OneShot::Order(audio::Cue::Attack)),
+        ("ordered to assist", audio::OneShot::Order(audio::Cue::Support)),
+        ("ordered to build", audio::OneShot::Order(audio::Cue::Build)),
+        ("an order refused", audio::OneShot::Order(audio::Cue::Refused)),
+        ("a button pressed", audio::OneShot::Click),
     ];
     for (name, sound) in shots {
         println!("{name}");
@@ -2192,6 +2198,17 @@ fn right_click_refusal(session: &Session, selection: &Selection, camera: &Camera
     match sim_engine::input::orders::right_click_target(&click) {
         Some(sim_engine::input::orders::PointerTarget::OutOfReach) => "Out of reach: the selected units cannot hit that from anywhere they can go",
         _ => "The selected units cannot do that",
+    }
+}
+
+/// The sound of an order, by what the click did.
+const fn order_cue(kind: MarkerKind) -> audio::Cue {
+    match kind {
+        MarkerKind::Move | MarkerKind::Rally | MarkerKind::Patrol => audio::Cue::Move,
+        MarkerKind::AttackMove | MarkerKind::Attack => audio::Cue::Attack,
+        MarkerKind::Support => audio::Cue::Support,
+        MarkerKind::Build => audio::Cue::Build,
+        MarkerKind::Rejected => audio::Cue::Refused,
     }
 }
 
@@ -4021,6 +4038,10 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                             if picked {
                                 sound.play_select();
                             }
+                            // One soft cue for each click that ordered something, or was refused.
+                            if let Some(kind) = feedback.take_cue() {
+                                sound.play(audio::SoundEvent { sound: audio::OneShot::Order(order_cue(kind)), gain: settings.interface_gain(), pan: 0.0 });
+                            }
                             let viewport = camera.viewport();
                             movement.update(&session.current);
                             // Where a unit is across the screen, from -1 at the left to 1 at the right, if on it.
@@ -4397,6 +4418,12 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                             }
                             menu_actions = game_menu.show(ctx, &mut settings, &menu_options);
                         });
+                        // A faint tick for each button pressed.
+                        if let Some(sound) = &sound {
+                            if output.platform_output.events.iter().any(|event| matches!(event, egui::output::OutputEvent::Clicked(_))) {
+                                sound.play(audio::SoundEvent { sound: audio::OneShot::Click, gain: settings.interface_gain(), pan: 0.0 });
+                            }
+                        }
                         egui_state.handle_platform_output(&window, output.platform_output);
                         for action in menu_actions {
                             match action {

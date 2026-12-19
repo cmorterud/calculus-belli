@@ -120,6 +120,9 @@ pub fn face_shapes(rect: Rect, hovered: bool, chosen: bool, enabled: bool) -> Ve
 pub fn square_button(ui: &mut Ui, size: Vec2, chosen: bool, enabled: bool, paint: impl FnOnce(&egui::Painter, Rect)) -> Response {
     let sense = if enabled { Sense::click() } else { Sense::hover() };
     let (rect, response) = ui.allocate_exact_size(size, sense);
+    // Reported as a button, so that a press is heard as one (the interface tick) and screen
+    // readers know what it is.
+    response.widget_info(|| egui::WidgetInfo::new(egui::WidgetType::Button));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         for shape in face_shapes(rect, response.hovered(), chosen, enabled) {
