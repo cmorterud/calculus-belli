@@ -2556,7 +2556,9 @@ speed = 40
 radius = 48
 # Sight: a little past its longest gun, as the land line sees (balance::gun_sight).
 vision = 660
-flight = { elevation = 198, turn_rate = 80, fuel = 800, hovers = true }
+# A unit higher than its share of the Spy Plane's (2026-12-19): with its hull as big as its load,
+# at 198 it hung down into the Escort Corvette's dome, 150 high, and would fire from inside it.
+flight = { elevation = 199, turn_rate = 80, fuel = 800, hovers = true }
 transport = { small = 28, medium = 12, large = 6 }
 # Two plasma guns, and four anti-air missile racks. The guns reach 0.7 of the Mobile Flak's, as the
 # Heavy Gunship's do, and the racks its tier's fighter, the Air Superiority Fighter's 600 ([model]
