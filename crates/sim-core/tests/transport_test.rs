@@ -125,6 +125,24 @@ fn a_move_queued_before_boarding_does_not_come_off_the_transport() {
     assert!(world.order_queues.is_empty(), "with no queued orders left");
 }
 
+/// A patrol queued before boarding ends on board: it stayed in the list of patrols without its
+/// waypoints, and the first idle tick after it was set down panicked (the order fuzzer, nightly
+/// 2026-12-19: Scattered Isles seed 2080613, Saddleback 2080513).
+#[test]
+fn a_patrol_queued_before_boarding_does_not_come_off_the_transport() {
+    let mut world = test_world();
+    let transport = spawn(&mut world, "t1_light_transport", 1_500, 1_500);
+    let bots: Vec<SimId> = (0..2).map(|index| spawn(&mut world, "t1_light_walker", 2_000 + index * 30, 2_000)).collect();
+    world.advance_tick(&[SimCommand::Load { units: bots.clone(), transport }]);
+    world.advance_tick(&[SimCommand::Patrol { units: bots.clone(), points: vec![point(3_000, 3_000), point(3_200, 3_000)], queued: true }]);
+    run(&mut world, 300);
+    assert_eq!(cargo(&world, transport).len(), 2, "both on board");
+    assert!(world.patrols.is_empty(), "with no patrol left");
+    world.advance_tick(&[SimCommand::Unload { transports: vec![transport], point: point(4_000, 3_500) }]);
+    run(&mut world, 400);
+    assert!(cargo(&world, transport).is_empty(), "both set down");
+}
+
 /// Two transports that are mirror images, unloading at mirror-image spots, set their cargo down as
 /// mirror images: the search for open cells goes the same way round for each side. It went the
 /// same way across the map for both, so a drop on Twin Passes put Red's units two cells off

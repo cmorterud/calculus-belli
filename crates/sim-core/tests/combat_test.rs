@@ -176,6 +176,27 @@ fn two_targets_behind_a_wall_do_not_hide_one_in_the_open() {
     let _ = shooter;
 }
 
+/// More enemies behind a wall than a weapon can pass over at once: it took each in turn, and
+/// never the one in the open (the nightly soak, 2026-12-19: a destroyer below a bank, walkers
+/// behind a rise, each with five or more hidden enemies nearer than one it could hit).
+#[test]
+fn many_targets_behind_a_wall_do_not_hide_one_in_the_open() {
+    let (mut world, _, behind) = enemy_behind_a_wall();
+    let mut hidden = vec![behind];
+    for y in [94, 97, 103, 106] {
+        hidden.push(passive_unit(&mut world, Team::Red, point(141, y)));
+    }
+    // Farther than any of them, at the edge of its reach.
+    let open = passive_unit(&mut world, Team::Red, point(112, 131));
+    for _ in 0..300 {
+        world.advance_tick(&[]);
+    }
+    assert!(world.unit_health(open).is_none_or(|health| health < fp_int(100)), "it fires at the one it can hit");
+    for unit in hidden {
+        assert_eq!(world.unit_health(unit), Some(fp_int(100)));
+    }
+}
+
 #[test]
 fn a_unit_does_not_shell_a_wall_in_front_of_its_target() {
     let (mut world, shooter, target) = enemy_behind_a_wall();
@@ -184,8 +205,9 @@ fn a_unit_does_not_shell_a_wall_in_front_of_its_target() {
         assert!(world.projectiles.is_empty(), "the wall would stop every shell");
     }
     assert_eq!(world.unit_health(target), Some(fp_int(100)));
+    // The ground's say is had when it looks for a target, so the hidden one is never picked.
     let combat = *world.ecs.get::<&Combat>(world.unit_entity(shooter).unwrap()).unwrap();
-    assert!(combat.blocked.contains(target));
+    assert_eq!(combat.target, None);
 }
 
 #[test]
