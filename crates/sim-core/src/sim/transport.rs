@@ -4,7 +4,7 @@
 //! fires. It rides at its transport's position, and goes down with it.
 
 use super::blueprints::{Blueprint, TransportDef, UnitClass};
-use super::components::{Boarding, Builder, Carried, LeavingFactory, MoveClass, Order, OrderKind, OrderQueue, Patrol, Position, SimId, Transport, UnitStats, Velocity};
+use super::components::{Boarding, Builder, Carried, LeavingFactory, MoveClass, Order, OrderKind, OrderQueue, Position, SimId, Transport, UnitStats, Velocity};
 use super::config::TERRAIN_CELL_UNITS;
 use super::world::SimWorld;
 use crate::math::fp::{fp_int, wide_mul, Fp, Vec2Fp, Vec3Fp};
@@ -266,7 +266,10 @@ impl SimWorld {
         if self.ecs.remove_one::<OrderQueue>(entity).is_ok() {
             self.order_queues.retain(|queue| queue.0 != id);
         }
-        let _ = self.ecs.remove_one::<Patrol>(entity);
+        // A patrol ends on board, and leaves the patrol list with its component: kept listed, it
+        // came back off the transport in the list without one, and the next idle tick panicked
+        // (the order fuzzer, nightly 2026-12-19: scattered_isles seed 2080613, saddleback 2080513).
+        self.end_patrol(id, entity);
         let _ = self.ecs.remove_one::<LeavingFactory>(entity);
         self.ecs.get::<&mut Velocity>(entity).expect("units have velocities").0 = Vec3Fp::ZERO;
         let mut lists = 0_u32;
