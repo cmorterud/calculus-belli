@@ -2121,6 +2121,15 @@ fn sound_check() {
     println!("Commander under attack");
     engine.play_alarm();
     wait(2);
+    // The score, calm, then building as a fight would, then settling.
+    let music = Settings::default().music_gain();
+    for (name, intensity, seconds) in [("the score, calm", 0.0, 15), ("the score in a skirmish", 0.35, 10), ("the score in a battle", 1.0, 15), ("the score settling", 0.0, 10)] {
+        println!("{name}");
+        engine.set_music(music, intensity);
+        wait(seconds);
+    }
+    engine.set_music(0.0, 0.0);
+    wait(4);
     println!("{} frames played", engine.frames_played());
 }
 
@@ -3229,6 +3238,8 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
     let mut movement = audio::Movement::default();
     // The snapshot whose one-shot sounds have been played: each is heard once.
     let mut heard_tick = None;
+    // How intense the fighting in view has been lately, for the score.
+    let mut fight_heat = audio::FightHeat::default();
     // The last tick checked for guns that shake the view.
     let mut jolt_tick = None;
     // Whether the player has clicked or pressed a key yet, which the browser waits for before it
@@ -4101,9 +4112,14 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                     event.gain *= settings.effects_gain();
                                     sound.play(event);
                                 }
+                                fight_heat.observe(&session.previous, &session.current);
                                 heard_tick = Some(session.current.tick);
                             }
                             sound.set_volume(settings.master_gain());
+                            // The score plays through a match, and fades away once it is over.
+                            let heat = fight_heat.update(dt as f32);
+                            let music = if is_match && session.current.match_result.is_none() { settings.music_gain() } else { 0.0 };
+                            sound.set_music(music, heat);
                             if attacked {
                                 sound.play_alarm();
                             }
@@ -4691,6 +4707,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                         observer_history.clear();
                                     }
                                     attack_alarm = AttackAlarm::default();
+                                    fight_heat = audio::FightHeat::default();
                                     alerts = sim_engine::alerts::Alerts::default();
                                     summary_state.hidden = false;
                                     control_groups = ControlGroups::default();
