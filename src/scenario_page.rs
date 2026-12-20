@@ -18,9 +18,12 @@ use crate::unit_database::{escape, number, seconds};
 /// The page's own look, the game's dark panels and blue accent, kept apart from the unit
 /// database's so either can change alone.
 const STYLE: &str = r#"
-:root { color-scheme: dark; --bg: #05060a; --panel: #10131b; --panel-raised: #171b26; --line: #262c3a; --text: #c8ccd4; --text-strong: #eef0f4; --muted: #8a91a0; --accent: #3c78ff; --accent-strong: #5b8eff; --star: #ffc94d;
+:root { color-scheme: dark; --bg: #05060a; --panel: #10131b; --panel-raised: #171b26; --line: #262c3a; --text: #c8ccd4; --text-strong: #eef0f4; --muted: #8a91a0; --accent: #3c78ff; --accent-strong: #5b8eff; --accent-fill: #2b5fd9; --accent-fill-hover: #2452c0; --star: #ffc94d;
   --land: #8fbf6a; --air: #7fc4ff; --navy: #4f8dff; --coast: #4fc7b8; --defense: #e0a050; --nuclear: #ff6b5b; }
 * { box-sizing: border-box; }
+.skip { position: absolute; left: 8px; top: -60px; z-index: 5; background: var(--panel-raised); color: var(--text-strong); padding: 8px 14px; border-radius: 8px; }
+.skip:focus { top: 8px; }
+#list:focus { outline: none; }
 body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
 a { color: var(--accent-strong); }
 code { font-size: 13px; }
@@ -35,12 +38,14 @@ h1 { color: var(--text-strong); font-size: 28px; margin: 6px 0 2px; }
 .search { position: relative; flex: 1 1 280px; max-width: 520px; }
 .search input { width: 100%; font: inherit; font-size: 16px; color: var(--text-strong); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 40px 8px 12px; }
 .search input:focus { outline: none; border-color: var(--accent); }
+.search input:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
 .search kbd { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; font: 12px/18px system-ui; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button { font: inherit; font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
 .chips button:hover { border-color: var(--muted); }
-.chips button[aria-pressed="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.chips button[aria-pressed="true"] { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; }
 .chips button .n { opacity: .7; margin-left: 4px; font-variant-numeric: tabular-nums; }
+.chips button[aria-pressed="true"] .n { opacity: 1; color: #dfe8ff; }
 .chips .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
 .fog { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; cursor: pointer; user-select: none; }
 .fog input { accent-color: var(--accent); width: 16px; height: 16px; }
@@ -58,19 +63,20 @@ h1 { color: var(--text-strong); font-size: 28px; margin: 6px 0 2px; }
 .theme h2 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: 2px; }
 .theme header p { margin: 0; color: var(--muted); font-size: 13px; }
 .list { display: grid; gap: 4px; }
-.scenario { background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--tc, var(--line)); border-radius: 8px; scroll-margin-top: 170px; }
+.scenario { position: relative; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--tc, var(--line)); border-radius: 8px; scroll-margin-top: 170px; }
 .scenario:target, .scenario.hit { border-color: var(--accent-strong); }
-.scenario > summary { list-style: none; display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 4px 10px; align-items: center; padding: 8px 10px; cursor: pointer; }
-.scenario > summary::-webkit-details-marker { display: none; }
-.scenario > summary:hover { background: var(--panel-raised); border-radius: 8px; }
-.scenario > summary:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
+.scenario > details > summary { list-style: none; display: block; padding: 8px 150px 8px 40px; cursor: pointer; }
+.scenario > details > summary::-webkit-details-marker { display: none; }
+.scenario > details > summary:hover { background: var(--panel-raised); border-radius: 8px; }
+.scenario > details > summary:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
+.scenario > .star { position: absolute; left: 8px; top: 11px; }
 .star { font: 18px/1 system-ui; color: var(--muted); background: none; border: 0; padding: 2px 4px; cursor: pointer; }
 .star[aria-pressed="true"] { color: var(--star); }
 .star[hidden] { display: none; }
 .name { min-width: 0; }
 .name h3 { margin: 0; color: var(--text-strong); font-size: 15px; font-weight: 600; }
 .name h3::after { content: " \25B8"; color: var(--muted); font-size: 12px; }
-.scenario[open] .name h3::after { content: " \25BE"; }
+.scenario > details[open] .name h3::after { content: " \25BE"; }
 .vs { color: var(--muted); font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .vs .b { color: #8fb0ff; }
 .vs .r { color: #ff9c90; }
@@ -79,9 +85,10 @@ h1 { color: var(--text-strong); font-size: 28px; margin: 6px 0 2px; }
 .tag.tier { color: var(--text-strong); }
 .tag.tested { color: #b9d36a; border-color: #3b4524; }
 .go { display: flex; gap: 6px; align-items: center; }
+.scenario > .go { position: absolute; right: 10px; top: 8px; }
 .go a { text-decoration: none; font-weight: 600; font-size: 14px; border-radius: 7px; padding: 6px 14px; white-space: nowrap; }
-.go a.primary { background: var(--accent); color: #fff; }
-.go a.primary:hover { background: var(--accent-strong); }
+.go a.primary { background: var(--accent-fill); color: #fff; }
+.go a.primary:hover { background: var(--accent-fill-hover); }
 .go a.alt { font-size: 12px; font-weight: 500; color: var(--muted); padding: 6px 4px; }
 .go a:focus-visible { outline: 2px solid var(--text-strong); outline-offset: 2px; }
 .more { padding: 2px 14px 14px 44px; }
@@ -102,14 +109,15 @@ h1 { color: var(--text-strong); font-size: 28px; margin: 6px 0 2px; }
 .side .total { margin-top: 6px; color: var(--muted); font-size: 13px; }
 .play { display: flex; flex-wrap: wrap; gap: 8px; }
 .play a { display: inline-block; text-decoration: none; font-weight: 600; border-radius: 8px; padding: 8px 16px; border: 1px solid var(--accent); }
-.play a.primary { background: var(--accent); color: #fff; }
+.play a.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; }
+.play a.primary:hover { background: var(--accent-fill-hover); }
 .play a.secondary { color: var(--accent-strong); }
 .none { display: none; color: var(--muted); padding: 40px 0; text-align: center; }
 .none.shown { display: block; }
 mark { background: #3c78ff55; color: inherit; border-radius: 2px; }
 @media (max-width: 700px) {
-  .scenario > summary { grid-template-columns: auto minmax(0, 1fr); }
-  .go { grid-column: 2; }
+  .scenario > details > summary { padding-right: 10px; }
+  .scenario > .go { position: static; padding: 0 10px 8px 40px; }
   .vs { white-space: normal; }
   .more { padding-left: 14px; }
   .count { margin-left: 0; }
@@ -260,7 +268,7 @@ const SCRIPT: &str = r##"
     if (!row) return;
     row.hidden = false;
     row.closest('.theme').hidden = false;
-    row.open = true;
+    row.querySelector('details').open = true;
     row.scrollIntoView({ block: 'start' });
   };
   window.addEventListener('hashchange', openNamed);
@@ -397,17 +405,20 @@ fn scenario_row(out: &mut String, db: &BlueprintDb, scenario: &PlaytestScenario)
     let theme = scenario.theme.key();
     let _ = write!(
         out,
-        "<details class=\"scenario\" id=\"{id}\" style=\"--tc:var(--{theme})\" data-theme=\"{theme}\" data-tier=\"{tier}\" data-title=\"{}\" data-search=\"{}\">\n<summary>",
+        "<div class=\"scenario\" id=\"{id}\" style=\"--tc:var(--{theme})\" data-theme=\"{theme}\" data-tier=\"{tier}\" data-title=\"{}\" data-search=\"{}\">\n",
         escape(&scenario.title),
         escape(&search_text(db, scenario, tier)),
     );
+    // The star and the Play links sit beside the row's summary, not in it, so that a screen
+    // reader reads the summary as one toggle and reaches each button on its own.
     let _ = write!(out, "<button type=\"button\" class=\"star\" aria-pressed=\"false\" aria-label=\"Star {}\" title=\"Star it, to keep it at the top\" hidden>&#9733;</button>", escape(&scenario.title));
+    out.push_str("<details><summary>");
     let _ = write!(out, "<div class=\"name\"><h3>{}</h3><div class=\"vs\"><span class=\"tags\"><span class=\"tag tier\">T{tier}</span><span class=\"tag\">{}</span>", escape(&scenario.title), ground_tag(scenario.ground));
     if scenario.target.is_some() {
         out.push_str("<span class=\"tag tested\" title=\"A balance test checks this fight\">Tested</span>");
     }
     let _ = write!(out, "</span><span class=\"b\">{}</span> vs <span class=\"r\">{}</span></div></div>", line_up(db, &scenario.blue), line_up(db, &scenario.red));
-    let _ = writeln!(out, "<div class=\"go\"><a class=\"primary\" href=\"?scenario={id}&amp;fog=on\">Play</a><a class=\"alt\" href=\"?scenario={id}&amp;fog=off\">no fog</a></div></summary>");
+    out.push_str("</summary>\n");
     let _ = writeln!(out, "<div class=\"more\">\n<p class=\"ground\"><b>Where:</b> on {}, at T{tier} prices.</p>\n<p>{}</p>\n<p class=\"try\"><b>Try:</b> {}</p>", escape(scenario.ground.name()), escape(&scenario.shows), escape(&scenario.to_try));
     if let Some(target) = &scenario.target {
         let value = target_value(target).unwrap_or_else(|| "missing".to_string());
@@ -421,6 +432,8 @@ fn scenario_row(out: &mut String, db: &BlueprintDb, scenario: &PlaytestScenario)
         out,
         "<div class=\"play\"><a class=\"primary\" href=\"?scenario={id}&amp;fog=on\">Play with fog of war</a><a class=\"secondary\" href=\"?scenario={id}&amp;fog=off\">Play without fog of war</a></div>\n</div>\n</details>"
     );
+    let _ = writeln!(out, "<div class=\"go\"><a class=\"primary\" href=\"?scenario={id}&amp;fog=on\" aria-label=\"Play {0}\">Play</a><a class=\"alt\" href=\"?scenario={id}&amp;fog=off\">no fog</a></div>", escape(&scenario.title));
+    out.push_str("</div>\n");
 }
 
 /// The page, from the scenarios and the blueprints the game plays with.
@@ -432,7 +445,7 @@ pub fn page(scenarios: &[PlaytestScenario], db: &BlueprintDb) -> String {
     out.push_str(&site.head(&crate::site::PageMeta { path: "scenarios/", title: "Playtest scenarios", description: &description }));
     out.push_str("<link rel=\"icon\" type=\"image/png\" href=\"thumbnail.png\">\n");
     out.push_str("<!-- Written by the game from data/scenarios.toml and data/units.toml, by src/scenario_page.rs. -->\n");
-    let _ = writeln!(out, "<style>{STYLE}</style>\n</head>\n<body>\n<div class=\"page\">");
+    let _ = writeln!(out, "<style>{STYLE}</style>\n</head>\n<body>\n<a class=\"skip\" href=\"#list\">Skip to the scenarios</a>\n<main class=\"page\">");
     out.push_str("<div class=\"top\"><h1>Playtest scenarios</h1><a class=\"back\" href=\"./\">&larr; Back to the game</a></div>\n");
     out.push_str("<details class=\"lede\"><summary>The fights the balance harness measures, to play yourself. How they work</summary><p>Each is on flat open ground, open sea, or a shore, the sea in the west and land in the east, as it says. Materiel is valued as the harness values it, energy at the fight's tier's rate. You play Blue, in the west, with only the units listed: no commander, factories, or income. Red's units either attack at once or hold their ground. The bar at the top of the game shows how much of each side's materiel is left, weighted by health, as the harness scores a fight: with fog of war on, Red's is hidden. Reload the page to play a scenario again. <b>Tested</b> marks a fight a balance test checks.</p></details>\n");
     let tiers: std::collections::BTreeMap<u8, usize> = scenarios.iter().fold(Default::default(), |mut tiers, scenario| {
@@ -444,7 +457,7 @@ pub fn page(scenarios: &[PlaytestScenario], db: &BlueprintDb) -> String {
     for (tier, count) in &tiers {
         let _ = write!(out, "<button type=\"button\" data-key=\"{tier}\" aria-pressed=\"false\">T{tier}<span class=\"n\">{count}</span></button>");
     }
-    out.push_str("</div><label class=\"fog\" title=\"Whether the Play buttons start with fog of war\"><input type=\"checkbox\" id=\"fog\" checked> Fog of war</label><span class=\"count\" id=\"count\"></span></div>\n");
+    out.push_str("</div><label class=\"fog\" title=\"Whether the Play buttons start with fog of war\"><input type=\"checkbox\" id=\"fog\" checked> Fog of war</label><span class=\"count\" id=\"count\" role=\"status\"></span></div>\n");
     let _ = write!(out, "<div class=\"chips\" id=\"themes\" role=\"group\" aria-label=\"Theme\"><button type=\"button\" data-key=\"all\" aria-pressed=\"true\">All<span class=\"n\">{}</span></button>", scenarios.len());
     for theme in Theme::ALL {
         let count = scenarios.iter().filter(|scenario| scenario.theme == theme).count();
@@ -453,7 +466,7 @@ pub fn page(scenarios: &[PlaytestScenario], db: &BlueprintDb) -> String {
         }
     }
     out.push_str("<button type=\"button\" id=\"starred\" aria-pressed=\"false\">&#9733; Starred</button></div>\n</div>\n");
-    out.push_str("<div class=\"quick\" id=\"quick\" hidden></div>\n");
+    out.push_str("<div class=\"quick\" id=\"quick\" hidden></div>\n<div id=\"list\" tabindex=\"-1\">\n");
     for theme in Theme::ALL {
         let mine: Vec<&PlaytestScenario> = scenarios.iter().filter(|scenario| scenario.theme == theme).collect();
         if mine.is_empty() {
@@ -465,7 +478,7 @@ pub fn page(scenarios: &[PlaytestScenario], db: &BlueprintDb) -> String {
         }
         out.push_str("</div>\n</section>\n");
     }
-    out.push_str("<p class=\"none\" id=\"none\">No scenario matches. Try fewer words, or clear the filters.</p>\n");
-    let _ = writeln!(out, "</div>\n<script>{SCRIPT}</script>\n</body>\n</html>");
+    out.push_str("</div>\n<p class=\"none\" id=\"none\">No scenario matches. Try fewer words, or clear the filters.</p>\n");
+    let _ = writeln!(out, "</main>\n<script>{SCRIPT}</script>\n</body>\n</html>");
     out
 }

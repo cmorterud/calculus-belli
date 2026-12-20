@@ -144,6 +144,8 @@
     .hero .lede { margin: 16px 0 0; max-width: 54ch; font-size: clamp(16px, 1.6vw, 18.5px); color: var(--text); }
     .hero .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
     .hero .again { margin: 16px 0 0; font-size: 14px; color: var(--muted); }
+    .motion-toggle { position: absolute; right: 20px; top: 16px; z-index: 2; font: inherit; font-size: 13px; font-weight: 600; color: var(--text-strong); background: rgb(29 34 30 / 0.85); border: 1px solid var(--rim); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
+    .motion-toggle[hidden] { display: none; }
     .hero .caption { position: absolute; right: 20px; bottom: 14px; z-index: 1; margin: 0; max-width: 40ch; font-size: 12px; color: var(--muted); text-align: right; }
 
     section.block { padding: 56px 0 8px; }
@@ -257,6 +259,7 @@
     select, input[type=number], input.text { font: inherit; color: var(--text-strong); background: var(--panel-raised); border: 1px solid var(--line); border-radius: 7px; padding: 9px 10px; min-width: 170px; }
     select:hover, input[type=number]:hover, input.text:hover { border-color: var(--rim); }
     input[type=file] { font: inherit; font-size: 14px; color: var(--text); max-width: 100%; }
+    .field { min-width: 0; grid-template-columns: minmax(0, 1fr); }
     .hint { font-size: 12.5px; color: var(--muted); }
     .field .hint { max-width: 32ch; }
     details summary { cursor: pointer; color: var(--text); font-weight: 600; font-size: 14.5px; }
@@ -349,6 +352,7 @@
           </div>
           <p class="again" id="play-again" hidden>Or <a id="play-again-link" href="#">play again: <span id="play-again-text"></span></a></p>
         </div>
+        <button type="button" class="motion-toggle" id="motion-toggle" hidden>Pause animations</button>
         <p class="caption">Hundreds of torpedo bombers fall on an escorted fleet from every side. Played and filmed by the game itself.</p>
       </section>
 
@@ -435,28 +439,28 @@
           <p class="section-lede">Staged set pieces, played by the engine on the game's own maps and filmed by a camera that follows the fighting.</p>
           <div class="gallery">
             <figure>
-              <video muted loop playsinline preload="none" poster="media/battle_at_the_pass.jpg" role="img" aria-label="A horde of tanks storms a land bridge into Heavy Walkers under their shields, with gunships and fighter-bombers overhead" data-set-piece>
+              <video muted loop playsinline preload="none" poster="media/battle_at_the_pass.jpg" aria-label="A horde of tanks storms a land bridge into Heavy Walkers under their shields, with gunships and fighter-bombers overhead" data-set-piece>
                 <source src="media/battle_at_the_pass.mp4" type="video/mp4">
                 <img src="media/battle_at_the_pass.webp" loading="lazy" alt="A horde of tanks storms a land bridge into Heavy Walkers under their shields, with gunships and fighter-bombers overhead">
               </video>
               <figcaption><strong>Battle at the pass</strong>A horde of tanks storms a land bridge into heavy walkers under their shields, with gunships overhead.</figcaption>
             </figure>
             <figure>
-              <video muted loop playsinline preload="none" poster="media/fleet_against_air.jpg" role="img" aria-label="Fighters dogfight over a T3 fleet while heavy gunships fan out on its cruisers through the flak" data-set-piece>
+              <video muted loop playsinline preload="none" poster="media/fleet_against_air.jpg" aria-label="Fighters dogfight over a T3 fleet while heavy gunships fan out on its cruisers through the flak" data-set-piece>
                 <source src="media/fleet_against_air.mp4" type="video/mp4">
                 <img src="media/fleet_against_air.webp" loading="lazy" alt="Fighters dogfight over a T3 fleet while heavy gunships fan out on its cruisers through the flak">
               </video>
               <figcaption><strong>Fleet against air</strong>Fighters dogfight over a fleet while heavy gunships go for its cruisers through the flak.</figcaption>
             </figure>
             <figure>
-              <video muted loop playsinline preload="none" poster="media/coastal_assault.jpg" role="img" aria-label="A fleet storms a defended island: hovercraft run up the beach under gunships while cruisers and a battleship shell the shore" data-set-piece>
+              <video muted loop playsinline preload="none" poster="media/coastal_assault.jpg" aria-label="A fleet storms a defended island: hovercraft run up the beach under gunships while cruisers and a battleship shell the shore" data-set-piece>
                 <source src="media/coastal_assault.mp4" type="video/mp4">
                 <img src="media/coastal_assault.webp" loading="lazy" alt="A fleet storms a defended island: hovercraft run up the beach under gunships while cruisers and a battleship shell the shore">
               </video>
               <figcaption><strong>Coastal assault</strong>Hovercraft run up the beach under gunships, while cruisers and a battleship shell the shore.</figcaption>
             </figure>
             <figure>
-              <video muted loop playsinline preload="none" poster="media/strategic_strike.jpg" role="img" aria-label="A strategic missile flattens a shielded base in the hills, and the army waiting behind it rolls in through the smoke" data-set-piece>
+              <video muted loop playsinline preload="none" poster="media/strategic_strike.jpg" aria-label="A strategic missile flattens a shielded base in the hills, and the army waiting behind it rolls in through the smoke" data-set-piece>
                 <source src="media/strategic_strike.mp4" type="video/mp4">
                 <img src="media/strategic_strike.webp" loading="lazy" alt="A strategic missile flattens a shielded base in the hills, and the army waiting behind it rolls in through the smoke">
               </video>
@@ -998,6 +1002,7 @@
     <footer>
       <div class="wrap">
         <p>__SITE_NAME__ is free and open source, under the GPL. <a href="https://github.com/cmorterud/sim-engine">Source on GitHub</a> &middot; <a href="https://github.com/cmorterud/sim-engine/blob/main/docs/how-balance-works.md">How balance works</a></p>
+        <p id="accessibility"><strong>Accessibility.</strong> This site aims to meet WCAG 2.1 AA. Known gaps: the battlefield itself is a picture, and screen readers can't yet read the in-match menus. If anything here gets in your way, write to <a href="mailto:contact@calculusbelli.com">contact@calculusbelli.com</a>.</p>
         <p id="deployed" hidden>This is <span id="deployed-release" hidden><a id="deployed-release-link"></a>, </span>the game as of commit <a id="deployed-link"><code id="deployed-commit"></code></a><span id="deployed-date"></span>.</p>
       </div>
     </footer>
@@ -1849,19 +1854,29 @@
     // so a visitor downloads just what they look at, and none plays for anyone who asks for
     // reduced motion (they see the poster still). Nothing loads while a game is running.
     (() => {
-      // A browser that cannot play H.264 gets the animated WebP inside instead.
+      // A browser that cannot play H.264 gets the animated WebP inside instead, which the
+      // Pause button swaps for the still poster.
+      const pictures = [];
       if (!document.createElement('video').canPlayType('video/mp4; codecs="avc1.640028"')) {
         for (const video of document.querySelectorAll('video[data-set-piece]')) {
           const img = video.querySelector('img');
           img.className = video.className;
+          img.dataset.moving = img.getAttribute('src');
+          img.dataset.still = video.getAttribute('poster');
           video.replaceWith(img);
+          pictures.push(img);
         }
       }
       const videos = document.querySelectorAll('video[data-set-piece]');
       const still = matchMedia('(prefers-reduced-motion: reduce)');
+      // Anyone can stop the moving pictures from the page itself (WCAG 2.2.2), and the choice is
+      // kept for their next visit.
+      const toggle = document.getElementById('motion-toggle');
+      let paused = false;
+      try { paused = localStorage.getItem('calculus-belli-animations') === 'paused'; } catch {}
       const onScreen = new Set();
       const update = (video) => {
-        const want = onScreen.has(video) && !still.matches && !document.hidden && !document.getElementById('landing').hidden;
+        const want = onScreen.has(video) && !still.matches && !paused && !document.hidden && !document.getElementById('landing').hidden;
         if (want && video.paused) video.play().catch(() => {});
         else if (!want && !video.paused) video.pause();
       };
@@ -1872,7 +1887,18 @@
         }
       }, { rootMargin: '200px 0px' });
       for (const video of videos) watcher.observe(video);
-      const all = () => videos.forEach(update);
+      const all = () => {
+        videos.forEach(update);
+        for (const img of pictures) img.src = (paused || still.matches) ? img.dataset.still : img.dataset.moving;
+        toggle.hidden = still.matches;
+        toggle.textContent = paused ? 'Play animations' : 'Pause animations';
+      };
+      toggle.addEventListener('click', () => {
+        paused = !paused;
+        try { localStorage.setItem('calculus-belli-animations', paused ? 'paused' : 'playing'); } catch {}
+        all();
+      });
+      all();
       document.addEventListener('visibilitychange', all);
       still.addEventListener('change', all);
     })();

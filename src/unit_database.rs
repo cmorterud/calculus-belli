@@ -1452,7 +1452,7 @@ pub fn page(db: &BlueprintDb) -> String {
         concat!(
             "<header class=\"top\"><a class=\"home\" href=\"./\">&larr; Game</a><h1>Unit database</h1>",
             "<label class=\"search\"><span class=\"glass\" aria-hidden=\"true\"></span><input id=\"search\" type=\"search\" placeholder=\"Search: tank, anti-air, sub, T3…\" aria-label=\"Find a unit\" autocomplete=\"off\"><kbd>/</kbd></label>",
-            "<span class=\"count\" id=\"count\">{} units</span>",
+            "<span class=\"count\" id=\"count\" role=\"status\">{} units</span>",
             "<button type=\"button\" class=\"filters-toggle\" id=\"filters-toggle\" aria-expanded=\"false\" hidden>Filters</button>",
             "</header>"
         ),
