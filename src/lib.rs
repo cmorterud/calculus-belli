@@ -16,6 +16,7 @@ pub mod hud;
 pub mod icons;
 pub mod input;
 pub mod match_summary;
+pub mod menu_access;
 pub mod minimap;
 pub mod observer;
 pub mod player_colors;

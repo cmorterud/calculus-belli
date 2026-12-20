@@ -3215,6 +3215,13 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
         Some(window.scale_factor() as f32),
         None,
     );
+    // In the browser, the open menu mirrored into the page for screen readers (src/menu_access.rs).
+    #[cfg(target_arch = "wasm32")]
+    let mut menu_mirror = {
+        use wasm_bindgen::JsCast;
+        use winit::platform::web::WindowExtWebSys;
+        window.canvas().and_then(|canvas| sim_engine::menu_access::WebMirror::new(canvas.unchecked_into()))
+    };
     // Screen readers see the menus' buttons, sliders and labels (WCAG 4.1.2).
     #[cfg(not(target_arch = "wasm32"))]
     {
@@ -4296,7 +4303,15 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                         report_vault(keep_in_vault(&mut session, VaultSave::WhenDue));
                         // The interface.
                         let mut actions = std::mem::take(&mut hotkey_actions);
+                        // What a screen reader did to the mirrored menu, for egui.
+                        #[cfg(target_arch = "wasm32")]
+                        if let Some(mirror) = &mut menu_mirror {
+                            for request in mirror.take_requests() {
+                                egui_state.egui_input_mut().events.push(egui::Event::AccessKitActionRequest(request));
+                            }
+                        }
                         let raw_input = egui_state.take_egui_input(&window);
+                        let mut summary_title = None;
                         camera.set_pixels_per_point(window.scale_factor());
                         // Points on the interface, which the interface size scales.
                         let pixels_per_point = window.scale_factor() as f32 * ui_scale;
@@ -4534,7 +4549,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                                 can_restart: session.online.is_none(),
                                                 world: session.tally.as_ref().filter(|_| settings.world_tally).and_then(|tally| tally.line.lock().ok().map(|line| line.clone())),
                                             };
-                                            sim_engine::match_summary::window(ctx, &summary, &mut summary_state, &mut actions);
+                                            summary_title = sim_engine::match_summary::window(ctx, &summary, &mut summary_state, &mut actions);
                                         }
                                     }
                                 }
@@ -4550,7 +4565,31 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                 sound.play(audio::SoundEvent { sound: audio::OneShot::Click, gain: settings.interface_gain(), pan: 0.0 });
                             }
                         }
-                        egui_state.handle_platform_output(&window, output.platform_output);
+                        #[cfg_attr(not(target_arch = "wasm32"), allow(unused_mut))]
+                        let mut platform_output = output.platform_output;
+                        #[cfg(target_arch = "wasm32")]
+                        if let Some(mirror) = &mut menu_mirror {
+                            // The open menu, or else the match summary, if either shows.
+                            let menu = if game_menu.is_open() {
+                                Some((game_menu.title(), true, sim_engine::game_menu::GameMenu::window_id(), game_menu.backdrop()))
+                            } else {
+                                summary_title.map(|title| (title, false, sim_engine::match_summary::window_id(), None))
+                            };
+                            match menu {
+                                Some((title, modal, id, after)) => {
+                                    // egui writes its tree from the frame after it is asked to.
+                                    egui_context.enable_accesskit();
+                                    let area = egui_context.memory(|memory| memory.area_rect(id));
+                                    if let (Some(update), Some(area)) = (platform_output.accesskit_update.take(), area) {
+                                        mirror.sync(Some((title, modal)), &sim_engine::menu_access::controls(&update, area, after));
+                                    }
+                                }
+                                None => mirror.sync(None, &[]),
+                            }
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        let _ = summary_title;
+                        egui_state.handle_platform_output(&window, platform_output);
                         for action in menu_actions {
                             match action {
                                 MenuAction::Resume => close_menu(&mut game_menu, &session),
