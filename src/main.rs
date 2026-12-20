@@ -3270,6 +3270,8 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
     let mut last_selected: Vec<SimId> = Vec::new();
     let mut attack_alarm = AttackAlarm::default();
     let mut alerts = sim_engine::alerts::Alerts::default();
+    // What a screen reader hears, for players who turn it on (Settings > Sound > Screen reader).
+    let mut announcer = sim_engine::announcer::Announcer::default();
     let mut alerts_tick = None;
     // The player's settings, kept between matches (src/settings.rs), and the menu that changes
     // them. What was last saved and put into effect, to see what changed.
@@ -3904,6 +3906,12 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                     session.send(order);
                                 }
                             }
+                            // F1 reads the status out to a screen reader, for players who turned it on.
+                            PhysicalKey::Code(KeyCode::F1) if pressed && !event.repeat && is_match && settings.announcements => {
+                                let kinds = sim_engine::announcer::kinds_of(&session.current, selection.selected());
+                                let latest = alerts.feed().last().map(|alert| alert.text.as_str());
+                                announcer.say(sim_engine::announcer::status(&session.current.economy, &map.blueprints, &kinds, latest));
+                            }
                             PhysicalKey::Code(KeyCode::F9) if pressed && !event.repeat => {
                                 ally_colors = ally_colors.toggled();
                                 feedback.set_label(MarkerKind::Move, ally_colors.name().to_string());
@@ -4148,6 +4156,16 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                         if is_match && !watching && alerts_tick != Some(session.current.tick) {
                             alerts_tick = Some(session.current.tick);
                             alert_chime = alerts.observe(&session.previous, &session.current, player_team(), &map.blueprints, commander.map(|(id, _)| id));
+                        }
+                        // New alert lines, and the commander's alarm, read out to a screen reader.
+                        let new_lines = alerts.take_new_lines();
+                        if settings.announcements {
+                            if attacked {
+                                announcer.say("Commander under attack".to_string());
+                            }
+                            for line in new_lines {
+                                announcer.say(line);
+                            }
                         }
                         let cancelled = session.current.orders_cancelled;
                         if cancelled > cancelled_seen {
@@ -4558,6 +4576,9 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                 }
                             }
                             menu_actions = game_menu.show(ctx, &mut settings, &menu_options);
+                            // The desktop's live region; the browser's is in the page.
+                            #[cfg(not(target_arch = "wasm32"))]
+                            announcer.show(ctx);
                         });
                         // A faint tick for each button pressed.
                         if let Some(sound) = &sound {
@@ -4567,6 +4588,12 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                         }
                         #[cfg_attr(not(target_arch = "wasm32"), allow(unused_mut))]
                         let mut platform_output = output.platform_output;
+                        #[cfg(target_arch = "wasm32")]
+                        if let (Some(mirror), Some(words)) = (&mut menu_mirror, announcer.take_unsaid()) {
+                            mirror.say(&words);
+                        }
+                        #[cfg(not(target_arch = "wasm32"))]
+                        let _ = announcer.take_unsaid();
                         #[cfg(target_arch = "wasm32")]
                         if let Some(mirror) = &mut menu_mirror {
                             // The open menu, or else the match summary, if either shows.

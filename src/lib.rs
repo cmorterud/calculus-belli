@@ -8,6 +8,7 @@ pub use sim_core::{ai, ai_strategy, campaign, fuzz, invariants, math, replay, si
 pub use sim_balance::{balance, experimentals, factions, fuzz_runs, price_list, set_pieces, soak, stat_sources};
 
 pub mod alerts;
+pub mod announcer;
 pub mod audio;
 pub mod campaign_panel;
 pub mod game_menu;
