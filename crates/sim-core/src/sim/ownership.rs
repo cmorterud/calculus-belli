@@ -34,6 +34,10 @@ impl SimWorld {
             | SimCommand::RemoveQueued { factory, .. }
             | SimCommand::SetRepeat { factory, .. }
             | SimCommand::SetRally { factory, .. } => one(*factory)?,
+            SimCommand::SetFerry { factory, transport } => {
+                one(*factory)?;
+                one(*transport)?;
+            }
             SimCommand::Unload { transports, .. } => *transports = mine(transports)?,
             SimCommand::Move { units, .. }
             | SimCommand::AttackMove { units, .. }

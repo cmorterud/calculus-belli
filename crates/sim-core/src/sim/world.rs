@@ -709,9 +709,9 @@ pub struct SimSnapshot {
     /// How far out the arms of builders in `units` are, in thousandths, for those with them out
     /// at all, sorted by `SimId`. Drawing only (`SimWorld::builder_arms`).
     pub arms: Vec<(SimId, u16)>,
-    /// How many units each of the viewer's transports carries, sorted by `SimId`. Everyone's,
-    /// for a viewer who sees everything.
-    pub cargo: Vec<(SimId, u32)>,
+    /// How many units of each size (small, medium, large) each of the viewer's transports
+    /// carries, sorted by `SimId`. Everyone's, for a viewer who sees everything.
+    pub cargo: Vec<(SimId, [u32; 3])>,
     /// The viewer's structures sharing adjacency bonuses, as the giver's and the receiver's
     /// centers, raw `Fp` bits with ground height. Everyone's, for a viewer who sees everything.
     pub adjacency: Vec<([i32; 3], [i32; 3])>,
@@ -2564,7 +2564,7 @@ impl SimWorld {
                 let remaining = sqrt_wide(here.distance_squared(&leaving.exit));
                 let speed = stats.max_speed.max(Fp::ONE);
                 let next = if remaining <= speed {
-                    left_factory.push((id, entity, leaving.rally));
+                    left_factory.push((id, entity, leaving.rally, leaving.ferry));
                     leaving.exit
                 } else {
                     let direction = (leaving.exit - here).normalized();
@@ -2918,10 +2918,17 @@ impl SimWorld {
                 position.0 = Vec3Fp::new(next.x, next.y, surface(next) + stats.radius);
             }
         }
-        // Out of the factory: to the rally point, unless given an order on the way out.
-        for (id, entity, rally) in left_factory {
+        // Out of the factory: aboard the ferry while it has room, else to the rally point, unless
+        // given an order on the way out.
+        for (id, entity, rally, ferry) in left_factory {
             let exit = self.ecs.remove_one::<LeavingFactory>(entity).map_or(Vec2Fp::ZERO, |leaving| leaving.exit);
             let idle = self.ecs.get::<&Order>(entity).is_ok_and(|order| order.kind == OrderKind::Idle);
+            if let (Some(transport), true) = (ferry, idle) {
+                if self.ferry_takes(transport, entity) {
+                    self.command_load(&[id], transport);
+                    continue;
+                }
+            }
             if let (Some(point), true) = (rally, idle) {
                 self.send_to_rally(id, entity, exit, point);
             }
@@ -3330,6 +3337,9 @@ impl SimWorld {
         let disabled = &self.disabled;
         let grabs = &mut self.pending_grabs;
         grabs.clear();
+        // A search's targets within reach, nearest first, as `(rank, distance, id)` and where each
+        // is, so that one the ground hides can be passed over for the next.
+        let mut picks: Vec<((u8, i64, SimId), Vec3Fp, bool)> = Vec::new();
         for (index, &(id, entity)) in units.iter().enumerate() {
             let (stats, combat, turret, turning, mut discharge, discharge_order, mut launcher, anti_air, bomb_bay, flight, artillery, adjacency, extras, torpedo, (tractor, stun_weapon, order, builder, scatter, (setup, velocity, nose_gun, mut salvo, high_arc))) =
                 view.get_mut(entity).expect("unit list only holds live units");
@@ -3534,9 +3544,19 @@ impl SimWorld {
                 // its whole reach at once, for structures first, then what has stopped, and only
                 // then what is moving, which it would miss.
                 let mut ring = if missile.is_some() { range } else { (8i64 << FP_FRAC_BITS).max(range / 8) };
+                // A shell or beam the ground would stop is not fired, and its target passed over
+                // for a while; that is found here too, before it is picked, as the shot would go,
+                // or a unit with more such targets in reach than it can pass over at once turned to
+                // each in turn and never fired at the one it could hit (the nightly soak,
+                // 2026-12-19: destroyers below a bank, walkers behind a rise).
+                let direct = missile.is_none() && bomb_bay.is_none() && tractor.is_none() && high_arc.is_none() && !torpedo;
+                let gun = match (turret.as_deref(), turning) {
+                    (Some(turret), Some(turning)) => turret.position((me.x, me.y), turning.facing),
+                    _ => (me.x, me.y),
+                };
+                let from = Vec3Fp::new(Fp::from_bits(gun.0), Fp::from_bits(gun.1), Fp::from_bits(muzzle));
                 loop {
                     let radius = ring.min(range);
-                    let mut best: Option<(u8, i64, SimId)> = None;
                     let mut consider = |other: &super::spatial::GridEntry| {
                         let distance = reach_distance(other);
                         let reach = radius + i64::from(other.radius);
@@ -3550,10 +3570,8 @@ impl SimWorld {
                                 let (vx, vy) = (i64::from(other.velocity[0]), i64::from(other.velocity[1]));
                                 1 + u8::from(vx * vx + vy * vy > MISSILE_STILL_SPEED_RAW * MISSILE_STILL_SPEED_RAW)
                             };
-                            let candidate = (rank, distance, other.id);
-                            if best.is_none_or(|current| candidate < current) {
-                                best = Some(candidate);
-                            }
+                            let at = Vec3Fp::new(Fp::from_bits(other.x), Fp::from_bits(other.y), Fp::from_bits(other.z));
+                            picks.push(((rank, distance, other.id), at, other.is_air));
                         }
                     };
                     let enemy = Some(stats.team.enemy());
@@ -3569,7 +3587,10 @@ impl SimWorld {
                     if torpedo {
                         grid.for_each_candidate(enemy, Layer::Sub, me.x, me.y, radius as i32 + max_mobile, &mut consider);
                     }
-                    if let Some((_, _, found)) = best {
+                    picks.sort_unstable_by_key(|pick| pick.0);
+                    let found = picks.iter().find(|&&(_, to, air)| !direct || air || shot_is_clear(terrain, from, to, combat.projectile_speed)).map(|&((_, _, found), _, _)| found);
+                    picks.clear();
+                    if let Some(found) = found {
                         combat.target = Some(found);
                         break;
                     }
@@ -6079,7 +6100,7 @@ impl SimWorld {
             .transports
             .iter()
             .filter(|&&(_, entity)| viewer.is_none_or(|viewer| self.ecs.get::<&UnitStats>(entity).is_ok_and(|stats| stats.team == viewer)))
-            .map(|&(id, entity)| (id, self.ecs.get::<&Transport>(entity).map_or(0, |transport| transport.cargo.len() as u32)))
+            .map(|&(id, entity)| (id, self.cargo_counts(entity)))
             .collect();
         let adjacency = self
             .adjacency_links

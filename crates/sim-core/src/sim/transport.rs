@@ -4,7 +4,7 @@
 //! fires. It rides at its transport's position, and goes down with it.
 
 use super::blueprints::{Blueprint, TransportDef, UnitClass};
-use super::components::{Boarding, Builder, Carried, LeavingFactory, MoveClass, Order, OrderKind, OrderQueue, Patrol, Position, SimId, Transport, UnitStats, Velocity};
+use super::components::{Boarding, Builder, Carried, LeavingFactory, MoveClass, Order, OrderKind, OrderQueue, Position, SimId, Transport, UnitStats, Velocity};
 use super::config::TERRAIN_CELL_UNITS;
 use super::world::SimWorld;
 use crate::math::fp::{fp_int, wide_mul, Fp, Vec2Fp, Vec3Fp};
@@ -21,7 +21,9 @@ const UNLOAD_SPREAD_CELLS: i32 = 12;
 /// Which of a transport's sizes a unit takes: T1 land units are small, T2 medium, and T3 and
 /// field rigs large. Aircraft, ships, structures, and commanders cannot be carried.
 pub fn transport_size(unit: &Blueprint) -> Option<usize> {
-    let carriable = !unit.is_structure() && !unit.is_air() && unit.class != UnitClass::Commander && unit.class != UnitClass::Ammo && unit.speed > Fp::ZERO;
+    // No transport carries an experimental (tier 4): the Heavy Transport would have lifted one as
+    // a large unit (2026-12-20, the first experimental in the roster).
+    let carriable = !unit.is_structure() && !unit.is_air() && unit.class != UnitClass::Commander && unit.class != UnitClass::Ammo && unit.speed > Fp::ZERO && unit.tier <= 3;
     let afloat = matches!(unit.movement, MoveClass::Naval | MoveClass::Submarine);
     if !carriable || afloat {
         return None;
@@ -64,7 +66,7 @@ impl SimWorld {
     }
 
     /// How many of each size a transport is carrying.
-    fn cargo_counts(&self, transport: hecs::Entity) -> [u32; 3] {
+    pub(super) fn cargo_counts(&self, transport: hecs::Entity) -> [u32; 3] {
         let mut counts = [0; 3];
         if let Ok(cargo) = self.ecs.get::<&Transport>(transport) {
             for &id in &cargo.cargo {
@@ -78,6 +80,31 @@ impl SimWorld {
             }
         }
         counts
+    }
+
+    /// Whether a ferry would take this unit, just out of its factory: the transport is finished,
+    /// is not on its way to set a load down, and has room for it beside what is aboard and what
+    /// is already on its way to board it.
+    pub(super) fn ferry_takes(&self, transport: SimId, unit: hecs::Entity) -> bool {
+        let Some(transport_entity) = self.transport_entity(transport) else {
+            return false;
+        };
+        if self.ecs.get::<&super::components::Construction>(transport_entity).is_ok() || self.ecs.get::<&Transport>(transport_entity).is_ok_and(|cargo| cargo.unload.is_some()) {
+            return false;
+        }
+        let size_of = |entity: hecs::Entity| self.ecs.get::<&super::components::Blueprinted>(entity).ok().and_then(|unit| transport_size(self.blueprints.get(unit.0)));
+        let (Some(size), Some(def)) = (size_of(unit), self.ecs.get::<&super::components::Blueprinted>(transport_entity).ok().and_then(|unit| self.blueprints.get(unit.0).transport)) else {
+            return false;
+        };
+        let mut counts = self.cargo_counts(transport_entity);
+        for &(_, entity) in &self.boarding {
+            if self.ecs.get::<&Boarding>(entity).is_ok_and(|boarding| boarding.transport == transport) {
+                if let Some(size) = size_of(entity) {
+                    counts[size] += 1;
+                }
+            }
+        }
+        fits(def, counts, size)
     }
 
     fn transport_entity(&self, id: SimId) -> Option<hecs::Entity> {
@@ -266,7 +293,10 @@ impl SimWorld {
         if self.ecs.remove_one::<OrderQueue>(entity).is_ok() {
             self.order_queues.retain(|queue| queue.0 != id);
         }
-        let _ = self.ecs.remove_one::<Patrol>(entity);
+        // A patrol ends on board, and leaves the patrol list with its component: kept listed, it
+        // came back off the transport in the list without one, and the next idle tick panicked
+        // (the order fuzzer, nightly 2026-12-19: scattered_isles seed 2080613, saddleback 2080513).
+        self.end_patrol(id, entity);
         let _ = self.ecs.remove_one::<LeavingFactory>(entity);
         self.ecs.get::<&mut Velocity>(entity).expect("units have velocities").0 = Vec3Fp::ZERO;
         let mut lists = 0_u32;

@@ -661,7 +661,7 @@ impl SimWorld {
             self.transports.push((id, entity));
         }
         if is_factory {
-            let factory = Factory { power, queue: Vec::new(), repeat: false, progress: Res::ZERO, rally: None, assisting: None };
+            let factory = Factory { power, queue: Vec::new(), repeat: false, progress: Res::ZERO, rally: None, ferry: None, assisting: None };
             self.ecs.insert_one(entity, factory).expect("entity was just spawned");
             self.factories.push((id, entity));
         } else if let Some(missile) = unit.missile() {
@@ -997,7 +997,17 @@ impl SimWorld {
             }
             SimCommand::SetRally { factory, point } => {
                 if let Some(entity) = self.factory_entity(*factory) {
-                    self.ecs.get::<&mut Factory>(entity).expect("factory list only holds factories").rally = Some(*point);
+                    let mut factory = self.ecs.get::<&mut Factory>(entity).expect("factory list only holds factories");
+                    factory.rally = Some(*point);
+                    factory.ferry = None;
+                }
+            }
+            SimCommand::SetFerry { factory, transport } => {
+                let team = |world: &Self, id: SimId| world.find_unit(id).and_then(|(_, entity)| world.ecs.get::<&UnitStats>(entity).ok().map(|stats| stats.team));
+                let carries = self.transports.binary_search_by_key(transport, |unit| unit.0).is_ok();
+                let same_side = team(self, *factory).is_some() && team(self, *factory) == team(self, *transport);
+                if let (Some(entity), true) = (self.factory_entity(*factory), carries && same_side) {
+                    self.ecs.get::<&mut Factory>(entity).expect("factory list only holds factories").ferry = Some(*transport);
                 }
             }
             SimCommand::Move { .. }
@@ -2029,12 +2039,12 @@ impl SimWorld {
                 if factory.repeat && !self.blueprints.get(finished).is_factory_upgrade() {
                     factory.queue.push(finished);
                 }
-                let (rally, helped) = (factory.rally, factory.assisting);
+                let (rally, helped, ferry) = (factory.rally, factory.assisting, factory.ferry);
                 drop(factory);
                 // A factory helping another sends what it makes to that one's rally point, if it
                 // has none of its own.
                 let rally = rally.or_else(|| helped.and_then(|helped| self.factory_entity(helped)).and_then(|entity| self.ecs.get::<&Factory>(entity).ok().and_then(|factory| factory.rally)));
-                self.finish_factory_item(item.entity, finished, rally);
+                self.finish_factory_item(item.entity, finished, rally, ferry);
             }
         }
     }
@@ -2084,6 +2094,7 @@ impl SimWorld {
             factory.repeat = false;
             factory.progress = Res::ZERO;
             factory.rally = None;
+            factory.ferry = None;
         }
         if let Ok(mut queue) = self.ecs.get::<&mut MissileQueue>(entity) {
             (queue.ordered, queue.repeat, queue.progress) = (0, false, Res::ZERO);
@@ -2137,7 +2148,7 @@ impl SimWorld {
         factory.rally.or_else(|| factory.assisting.and_then(|helped| self.factory_entity(helped)).and_then(|entity| self.ecs.get::<&Factory>(entity).ok().and_then(|factory| factory.rally)))
     }
 
-    fn finish_factory_item(&mut self, entity: hecs::Entity, finished: BlueprintId, rally: Option<Vec2Fp>) {
+    fn finish_factory_item(&mut self, entity: hecs::Entity, finished: BlueprintId, rally: Option<Vec2Fp>, ferry: Option<SimId>) {
         let unit = self.blueprints.get(finished);
         if unit.is_factory_upgrade() {
             // An upgrade: the same structure takes on its new stats, at the same share of health.
@@ -2183,7 +2194,7 @@ impl SimWorld {
             self.assign_route(&[id], OrderKind::Move, rally.unwrap_or(exit), None);
         } else {
             let entity = self.find_unit(id).expect("just spawned").1;
-            self.ecs.insert_one(entity, super::components::LeavingFactory { exit, rally }).expect("just spawned");
+            self.ecs.insert_one(entity, super::components::LeavingFactory { exit, rally, ferry }).expect("just spawned");
         }
     }
 
@@ -2974,6 +2985,10 @@ impl SimWorld {
                 hasher.write(&rally.x.to_bits().to_le_bytes());
                 hasher.write(&rally.y.to_bits().to_le_bytes());
             }
+            if let Some(ferry) = factory.ferry {
+                hasher.write(&[9]);
+                hasher.write(&ferry.0.to_le_bytes());
+            }
             if let Some(helped) = factory.assisting {
                 hasher.write(&[7]);
                 hasher.write(&helped.0.to_le_bytes());
@@ -3209,6 +3224,10 @@ impl SimWorld {
             if let Some(rally) = leaving.rally {
                 hasher.write(&rally.x.to_bits().to_le_bytes());
                 hasher.write(&rally.y.to_bits().to_le_bytes());
+            }
+            if let Some(ferry) = leaving.ferry {
+                hasher.write(&[62]);
+                hasher.write(&ferry.0.to_le_bytes());
             }
         }
         if let Ok(patrol) = self.ecs.get::<&Patrol>(entity) {

@@ -403,6 +403,15 @@ pub fn right_click_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
             commands.push(SimCommand::Load { units: riders, transport: target });
             return commands;
         }
+        // Factories sent to a finished transport ferry what they make aboard it.
+        if transport && !parts.factories.is_empty() && parts.mobile.is_empty() && parts.builders.is_empty() {
+            return parts.factories.iter().map(|&factory| SimCommand::SetFerry { factory, transport: target }).collect();
+        }
+        // Transports sent to a land unit that can ride pick it up.
+        if let Some(command) = pick_up(unit, click) {
+            commands.push(command);
+            return commands;
+        }
     }
     // Selected factories right-clicked onto another factory help it with its queue.
     let mut helping = Vec::new();
@@ -810,6 +819,111 @@ pub fn capture_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
     vec![SimCommand::Capture { units: builders, target }]
 }
 
+/// Whether this is a finished transport.
+fn is_transport(unit: &UnitView, blueprints: &BlueprintDb) -> bool {
+    unit.blueprint != u16::MAX && unit.built_permille == 1000 && blueprints.get(BlueprintId(unit.blueprint)).transport.is_some()
+}
+
+/// Whether this unit can ride in a transport.
+fn rides(unit: &UnitView, blueprints: &BlueprintDb) -> bool {
+    unit.blueprint != u16::MAX && unit.built_permille == 1000 && crate::sim::transport::transport_size(blueprints.get(BlueprintId(unit.blueprint))).is_some()
+}
+
+/// The selected transports, finished, of the player's team.
+pub fn selected_transports(selected: &[SimId], units: &[UnitView], blueprints: &BlueprintDb) -> Vec<SimId> {
+    selected
+        .iter()
+        .filter_map(|id| units.binary_search_by_key(id, |unit| unit.id).ok().map(|index| &units[index]))
+        .filter(|unit| is_transport(unit, blueprints))
+        .map(|unit| unit.id)
+        .collect()
+}
+
+/// The selected land units that can ride in a transport.
+pub fn selected_riders(selected: &[SimId], units: &[UnitView], blueprints: &BlueprintDb) -> Vec<SimId> {
+    selected
+        .iter()
+        .filter_map(|id| units.binary_search_by_key(id, |unit| unit.id).ok().map(|index| &units[index]))
+        .filter(|unit| rides(unit, blueprints))
+        .map(|unit| unit.id)
+        .collect()
+}
+
+/// A selected transport, the nearest with room, picks up `unit` if it can ride.
+fn pick_up(unit: &UnitView, click: &RightClick<'_>) -> Option<SimCommand> {
+    if unit.team != click.team || !rides(unit, click.blueprints) {
+        return None;
+    }
+    let carriers = selected_transports(click.selected, click.units, click.blueprints);
+    let distance = |id: &SimId| {
+        let carrier = &click.units[click.units.binary_search_by_key(id, |unit| unit.id).expect("selected_transports found it")];
+        (i64::from(carrier.x) - i64::from(unit.x)).pow(2) + (i64::from(carrier.y) - i64::from(unit.y)).pow(2)
+    };
+    let transport = carriers.into_iter().min_by_key(distance)?;
+    Some(SimCommand::Load { units: vec![unit.id], transport })
+}
+
+/// The Load order, on a click: the selected land units board the transport under the cursor, or
+/// the selected transport nearest the land unit under the cursor picks it up.
+pub fn load_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
+    let Some(target) = nearest_unit(click.units, click.camera, click.team, click.cursor) else {
+        return Vec::new();
+    };
+    let unit = &click.units[click.units.binary_search_by_key(&target, |unit| unit.id).expect("found in this list")];
+    if is_transport(unit, click.blueprints) {
+        let riders = selected_riders(click.selected, click.units, click.blueprints);
+        if riders.is_empty() {
+            return Vec::new();
+        }
+        return vec![SimCommand::Load { units: riders, transport: target }];
+    }
+    pick_up(unit, click).into_iter().collect()
+}
+
+/// Load with both land units and transports selected: the land units are shared out among the
+/// transports, largest first, each to the nearest with room for it beside what is aboard
+/// (`cargo`, as the snapshot gives it) and what this order already sends it. Those with no room
+/// anywhere are left out.
+pub fn load_selection(selected: &[SimId], units: &[UnitView], blueprints: &BlueprintDb, cargo: &[(SimId, [u32; 3])]) -> Vec<SimCommand> {
+    let view = |id: SimId| &units[units.binary_search_by_key(&id, |unit| unit.id).expect("selected units are in the list")];
+    let mut transports: Vec<(SimId, crate::sim::blueprints::TransportDef, [u32; 3], Vec<SimId>)> = selected_transports(selected, units, blueprints)
+        .into_iter()
+        .filter_map(|id| {
+            let def = blueprints.get(BlueprintId(view(id).blueprint)).transport?;
+            let counts = cargo.iter().find(|(transport, _)| *transport == id).map_or([0; 3], |&(_, counts)| counts);
+            Some((id, def, counts, Vec::new()))
+        })
+        .collect();
+    let mut riders: Vec<(usize, SimId)> = selected_riders(selected, units, blueprints)
+        .into_iter()
+        .filter_map(|id| crate::sim::transport::transport_size(blueprints.get(BlueprintId(view(id).blueprint))).map(|size| (size, id)))
+        .collect();
+    riders.sort_by_key(|&(size, id)| (std::cmp::Reverse(size), id));
+    for (size, id) in riders {
+        let rider = view(id);
+        let distance = |transport: SimId| {
+            let carrier = view(transport);
+            (i64::from(carrier.x) - i64::from(rider.x)).pow(2) + (i64::from(carrier.y) - i64::from(rider.y)).pow(2)
+        };
+        let best = transports
+            .iter_mut()
+            .filter(|(_, def, counts, _)| crate::sim::transport::fits(*def, *counts, size))
+            .min_by_key(|(transport, ..)| (distance(*transport), *transport));
+        if let Some((_, _, counts, aboard)) = best {
+            counts[size] += 1;
+            aboard.push(id);
+        }
+    }
+    transports
+        .into_iter()
+        .filter(|(.., aboard)| !aboard.is_empty())
+        .map(|(transport, _, _, mut units)| {
+            units.sort_unstable();
+            SimCommand::Load { units, transport }
+        })
+        .collect()
+}
+
 /// The selected units that can walk.
 pub fn mobile_units(selected: &[SimId], units: &[UnitView], blueprints: &BlueprintDb) -> Vec<SimId> {
     sort_selection(selected, units, blueprints).mobile
@@ -994,7 +1108,7 @@ pub fn right_click_pointer(click: &RightClick<'_>) -> Option<Pointer> {
         SimCommand::Capture { .. } => Some(Pointer::Capture),
         SimCommand::Assist { .. } => Some(Pointer::Assist),
         SimCommand::Repair { .. } | SimCommand::Finish { .. } => Some(Pointer::Repair),
-        SimCommand::Load { .. } => Some(Pointer::Board),
+        SimCommand::Load { .. } | SimCommand::SetFerry { .. } => Some(Pointer::Board),
         SimCommand::Refit { .. } => Some(Pointer::Refuel),
         SimCommand::Reclaim { .. } => Some(Pointer::Reclaim),
         _ => None,
@@ -1510,6 +1624,71 @@ mod tests {
         let camera = camera();
         let orders = click_at(&[SimId(1), SimId(2), SimId(3)], &units, &[], &db, &camera, [2_000.0, 2_050.0]);
         assert_eq!(orders, [SimCommand::Load { units: vec![SimId(1), SimId(2)], transport: SimId(4) }], "the interceptor cannot board");
+    }
+
+    #[test]
+    fn right_clicking_a_land_unit_with_a_transport_selected_picks_it_up() {
+        let db = db();
+        let units = [
+            view(1, Team::Blue, db.id("t1_light_transport"), &db, 2_000.0, 1_950.0),
+            view(2, Team::Blue, db.id("t2_transport"), &db, 2_600.0, 1_950.0),
+            view(3, Team::Blue, db.id("t2_heavy_tank"), &db, 2_000.0, 2_050.0),
+        ];
+        let camera = camera();
+        let orders = click_at(&[SimId(1), SimId(2)], &units, &[], &db, &camera, [2_000.0, 2_050.0]);
+        assert_eq!(orders, [SimCommand::Load { units: vec![SimId(3)], transport: SimId(1) }], "the nearer transport comes for it");
+        let click = click_for(&[SimId(1)], &units, &db, &camera, [2_000.0, 2_050.0]);
+        assert_eq!(right_click_pointer(&click), Some(Pointer::Board));
+    }
+
+    #[test]
+    fn right_clicking_a_transport_with_a_factory_selected_ferries_onto_it() {
+        let db = db();
+        let units = [
+            view(1, Team::Blue, db.id("land_factory_t1"), &db, 1_500.0, 1_500.0),
+            view(2, Team::Blue, db.id("t1_light_transport"), &db, 2_000.0, 2_050.0),
+        ];
+        let camera = camera();
+        let orders = click_at(&[SimId(1)], &units, &[], &db, &camera, [2_000.0, 2_050.0]);
+        assert_eq!(orders, [SimCommand::SetFerry { factory: SimId(1), transport: SimId(2) }]);
+    }
+
+    #[test]
+    fn the_load_order_boards_the_transport_clicked_or_picks_up_the_unit_clicked() {
+        let db = db();
+        let units = [
+            view(1, Team::Blue, db.id("t1_light_walker"), &db, 2_000.0, 1_950.0),
+            view(2, Team::Blue, db.id("t1_light_transport"), &db, 2_000.0, 2_050.0),
+            view(3, Team::Blue, db.id("t1_medium_tank"), &db, 2_400.0, 2_050.0),
+        ];
+        let camera = camera();
+        assert_eq!(load_orders(&click_for(&[SimId(1)], &units, &db, &camera, [2_000.0, 2_050.0])), [SimCommand::Load { units: vec![SimId(1)], transport: SimId(2) }]);
+        assert_eq!(load_orders(&click_for(&[SimId(2)], &units, &db, &camera, [2_400.0, 2_050.0])), [SimCommand::Load { units: vec![SimId(3)], transport: SimId(2) }]);
+        assert!(load_orders(&click_for(&[SimId(1)], &units, &db, &camera, [2_400.0, 2_050.0])).is_empty(), "a tank is nothing to board");
+    }
+
+    #[test]
+    fn loading_a_selection_shares_the_land_units_out_by_room_largest_first() {
+        let db = db();
+        let units = [
+            view(1, Team::Blue, db.id("t1_light_walker"), &db, 2_000.0, 2_000.0),
+            view(2, Team::Blue, db.id("t1_light_walker"), &db, 2_020.0, 2_000.0),
+            view(3, Team::Blue, db.id("t3_heavy_walker"), &db, 2_040.0, 2_000.0),
+            view(4, Team::Blue, db.id("t3_heavy_walker"), &db, 2_060.0, 2_000.0),
+            view(5, Team::Blue, db.id("t1_light_transport"), &db, 2_000.0, 2_100.0),
+            view(6, Team::Blue, db.id("t1_light_transport"), &db, 2_400.0, 2_100.0),
+        ];
+        let all: Vec<SimId> = (1..=6).map(SimId).collect();
+        // A light transport holds one T3 unit: each takes a heavy walker, and the bots find no
+        // room left.
+        let orders = load_selection(&all, &units, &db, &[]);
+        assert_eq!(orders, [SimCommand::Load { units: vec![SimId(3)], transport: SimId(5) }, SimCommand::Load { units: vec![SimId(4)], transport: SimId(6) }]);
+        // With a bot already aboard the second, it has no room for a heavy walker, but has for
+        // the bots.
+        let orders = load_selection(&all, &units, &db, &[(SimId(6), [1, 0, 0])]);
+        assert_eq!(orders, [SimCommand::Load { units: vec![SimId(3)], transport: SimId(5) }, SimCommand::Load { units: vec![SimId(1), SimId(2)], transport: SimId(6) }]);
+        let bots: Vec<SimId> = [1, 2, 5, 6].map(SimId).to_vec();
+        assert_eq!(load_selection(&bots, &units, &db, &[]), [SimCommand::Load { units: vec![SimId(1), SimId(2)], transport: SimId(5) }]);
     }
 
     #[test]

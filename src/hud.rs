@@ -345,6 +345,8 @@ pub enum Glyph {
     Capture,
     Teleport,
     Unload,
+    /// An arrow up off the ground: land units going aboard.
+    Board,
     Pause,
     Resume,
     Cloak,
@@ -456,6 +458,11 @@ pub fn draw_glyph(painter: &egui::Painter, rect: Rect, glyph: Glyph) {
         Glyph::Unload => {
             painter.line_segment([at(0.0, -1.0), at(0.0, 0.3)], line(teal));
             painter.add(Shape::line(vec![at(-0.45, -0.1), at(0.0, 0.35), at(0.45, -0.1)], line(teal)));
+            painter.line_segment([at(-0.9, 0.85), at(0.9, 0.85)], line(teal));
+        }
+        Glyph::Board => {
+            painter.line_segment([at(0.0, 0.65), at(0.0, -0.95)], line(teal));
+            painter.add(Shape::line(vec![at(-0.45, -0.5), at(0.0, -0.95), at(0.45, -0.5)], line(teal)));
             painter.line_segment([at(-0.9, 0.85), at(0.9, 0.85)], line(teal));
         }
         Glyph::Pause => {

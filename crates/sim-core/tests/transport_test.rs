@@ -125,6 +125,24 @@ fn a_move_queued_before_boarding_does_not_come_off_the_transport() {
     assert!(world.order_queues.is_empty(), "with no queued orders left");
 }
 
+/// A patrol queued before boarding ends on board: it stayed in the list of patrols without its
+/// waypoints, and the first idle tick after it was set down panicked (the order fuzzer, nightly
+/// 2026-12-19: Scattered Isles seed 2080613, Saddleback 2080513).
+#[test]
+fn a_patrol_queued_before_boarding_does_not_come_off_the_transport() {
+    let mut world = test_world();
+    let transport = spawn(&mut world, "t1_light_transport", 1_500, 1_500);
+    let bots: Vec<SimId> = (0..2).map(|index| spawn(&mut world, "t1_light_walker", 2_000 + index * 30, 2_000)).collect();
+    world.advance_tick(&[SimCommand::Load { units: bots.clone(), transport }]);
+    world.advance_tick(&[SimCommand::Patrol { units: bots.clone(), points: vec![point(3_000, 3_000), point(3_200, 3_000)], queued: true }]);
+    run(&mut world, 300);
+    assert_eq!(cargo(&world, transport).len(), 2, "both on board");
+    assert!(world.patrols.is_empty(), "with no patrol left");
+    world.advance_tick(&[SimCommand::Unload { transports: vec![transport], point: point(4_000, 3_500) }]);
+    run(&mut world, 400);
+    assert!(cargo(&world, transport).is_empty(), "both set down");
+}
+
 /// Two transports that are mirror images, unloading at mirror-image spots, set their cargo down as
 /// mirror images: the search for open cells goes the same way round for each side. It went the
 /// same way across the map for both, so a drop on Twin Passes put Red's units two cells off
@@ -191,4 +209,64 @@ fn a_transported_match_replays_exactly() {
         (mid, world.compute_checksum())
     };
     assert_eq!(play(), play());
+}
+
+/// Auto-ferry (GAME_SPECIFICATION.md §5.2): a factory told to ferry onto a transport sends each
+/// land unit it makes aboard, the transport coming for it, until it is full; the rest go to the
+/// rally point. Unloaded, it takes the next ones again, and a new rally point ends the ferry.
+#[test]
+fn a_factory_ferries_what_it_makes_aboard_a_transport_until_it_is_full() {
+    let mut world = test_world();
+    for economy in &mut world.economies {
+        economy.base_mass_capacity = Res::from_num(100_000);
+        economy.mass_capacity = economy.base_mass_capacity;
+        economy.mass = economy.mass_capacity;
+    }
+    let factory = world.spawn_finished_structure(id(&world, "land_factory_t1"), Team::Blue, 50, 50).unwrap();
+    let transport = spawn(&mut world, "t1_light_transport", 2_400, 2_400);
+    let rally = point(1_000, 2_400);
+    let tank = id(&world, "t1_medium_tank");
+    // Room for six small units; eight are made.
+    world.advance_tick(&[
+        SimCommand::SetRally { factory, point: rally },
+        SimCommand::SetFerry { factory, transport },
+        SimCommand::QueueUnit { factory, blueprint: tank, count: 8 },
+    ]);
+    let made = |world: &SimWorld| world.units.iter().filter(|&&(unit, entity)| unit != factory && unit != transport && world.ecs.get::<&sim_core::sim::components::UnitStats>(entity).is_ok_and(|stats| !stats.is_structure)).count();
+    let mut ticks = 0;
+    while cargo(&world, transport).len() + made(&world) < 8 || made(&world) < 2 {
+        world.advance_tick(&[]);
+        ticks += 1;
+        assert!(ticks < 12_000, "the factory should make all eight: {} aboard, {} out", cargo(&world, transport).len(), made(&world));
+    }
+    run(&mut world, 900);
+    assert_eq!(cargo(&world, transport).len(), 6, "six aboard: all it has room for");
+    let left: Vec<Vec2Fp> = world.units.iter().filter(|&&(unit, entity)| unit != factory && unit != transport && world.ecs.get::<&sim_core::sim::components::UnitStats>(entity).is_ok_and(|stats| !stats.is_structure)).map(|&(unit, _)| world.unit_position(unit).unwrap().xy()).collect();
+    assert_eq!(left.len(), 2, "two left over");
+    for at in left {
+        assert!(at.distance_squared(&rally) < fp_int(200) * fp_int(200), "the two with no room went to the rally point: {at:?}");
+    }
+    // Set down, it comes back for the next one.
+    world.advance_tick(&[SimCommand::Unload { transports: vec![transport], point: point(3_500, 3_500) }]);
+    run(&mut world, 900);
+    assert!(cargo(&world, transport).is_empty(), "set down");
+    world.advance_tick(&[SimCommand::QueueUnit { factory, blueprint: tank, count: 1 }]);
+    run(&mut world, 2_400);
+    assert_eq!(cargo(&world, transport).len(), 1, "it came back for the next one");
+    // A new rally point ends the ferry.
+    world.advance_tick(&[SimCommand::SetRally { factory, point: rally }, SimCommand::QueueUnit { factory, blueprint: tank, count: 1 }]);
+    run(&mut world, 2_400);
+    assert_eq!(cargo(&world, transport).len(), 1, "no longer ferried");
+}
+
+/// A factory cannot ferry onto an enemy transport, or onto something that carries nothing.
+#[test]
+fn a_ferry_must_be_a_transport_of_the_same_side() {
+    let mut world = test_world();
+    let factory = world.spawn_finished_structure(id(&world, "land_factory_t1"), Team::Blue, 50, 50).unwrap();
+    let enemy = world.spawn_mobile(id(&world, "t1_light_transport"), Team::Red, point(2_400, 2_400));
+    let tank = spawn(&mut world, "t1_medium_tank", 2_400, 2_600);
+    world.advance_tick(&[SimCommand::SetFerry { factory, transport: enemy }, SimCommand::SetFerry { factory, transport: tank }]);
+    let ferry = world.ecs.get::<&sim_core::sim::components::Factory>(world.unit_entity(factory).unwrap()).unwrap().ferry;
+    assert_eq!(ferry, None);
 }

@@ -115,6 +115,10 @@ pub enum SimCommand {
     /// what is already ordered, and what is queued after it waits until they are done. Last,
     /// so that replays saved before it still read.
     Dock { units: Vec<SimId>, staging: Option<SimId>, queued: bool },
+    /// Auto-ferry (GAME_SPECIFICATION.md §5.2): each land unit the factory makes boards this
+    /// transport of its team, which comes for it, while it has room; the rest go to the rally
+    /// point. A new rally point ends it. Last, so that replays saved before it still read.
+    SetFerry { factory: SimId, transport: SimId },
 }
 
 /// A command and the player who gave it: what a replay records and what goes between players
