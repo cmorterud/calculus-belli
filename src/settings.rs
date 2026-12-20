@@ -8,7 +8,7 @@ use serde::{Deserialize, Serialize};
 use crate::render::pipeline::Quality;
 
 /// The interface's size, as a share of the system's own: smallest, largest, and a step.
-pub const UI_SCALE_RANGE: (f32, f32) = (0.75, 1.5);
+pub const UI_SCALE_RANGE: (f32, f32) = (0.75, 2.0);
 pub const UI_SCALE_STEP: f32 = 0.05;
 /// How fast the arrow keys and the screen's edges move the camera, as a share of the usual.
 pub const PAN_SPEED_RANGE: (f32, f32) = (0.5, 2.0);

@@ -158,3 +158,24 @@ fn the_page_lists_every_scenario_where_links_point() {
         assert!(scenarios.iter().any(|scenario| scenario.theme == theme), "theme {} has no scenario", theme.key());
     }
 }
+
+/// No button or link sits inside a row's summary (WCAG 4.1.2): a screen reader reads a summary
+/// as one toggle, so the star and the Play links sit beside it. The page has one main landmark
+/// and announces its result count.
+#[test]
+fn the_page_keeps_controls_out_of_summaries() {
+    let db = BlueprintDb::standard();
+    let page = scenario_page::page(&playtest_scenarios::all(), &db);
+    let mut rest = page.as_str();
+    let mut summaries = 0;
+    while let Some(start) = rest.find("<summary>") {
+        let end = rest[start..].find("</summary>").expect("summary closed") + start;
+        let inside = &rest[start..end];
+        assert!(!inside.contains("<a ") && !inside.contains("<button") && !inside.contains("<input"), "a control inside a summary: {inside}");
+        summaries += 1;
+        rest = &rest[end..];
+    }
+    assert!(summaries > 1, "the rows have summaries");
+    assert_eq!(page.matches("<main").count(), 1, "one main landmark");
+    assert!(page.contains("id=\"count\" role=\"status\""), "the result count is announced");
+}

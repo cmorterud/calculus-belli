@@ -62,6 +62,8 @@ web-time = "1"
 
 # Online play's WebSocket on the desktop (src/net/socket.rs); the browser uses its own.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# Screen readers read the menus on desktop (AccessKit); egui has no such bridge in the browser.
+egui-winit = { version = "0.28", default-features = false, features = ["links", "wayland", "x11", "accesskit"] }
 tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
 
 # The browser build: started from JavaScript, drawing with WebGPU or WebGL2 into a canvas.
