@@ -49,7 +49,9 @@ use sim_engine::ui::{self, ArmedOrder, DraggableOrder, OrderHandle, QuickSelectS
 use winit::dpi::LogicalSize;
 use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, Event, MouseButton, MouseScrollDelta, WindowEvent};
-use winit::event_loop::{ControlFlow, EventLoop};
+#[cfg(not(target_arch = "wasm32"))]
+use winit::event_loop::EventLoop;
+use winit::event_loop::{ControlFlow, EventLoopBuilder, EventLoopWindowTarget};
 use winit::keyboard::{KeyCode, PhysicalKey};
 use winit::window::WindowBuilder;
 
@@ -783,6 +785,13 @@ fn show_why_it_cannot_start(message: &str) {
         log::error!("the game cannot start: {message}");
     }
 }
+
+/// What the game's event loop carries beyond winit's own events: on desktop, a screen reader's
+/// requests (AccessKit) for the menus, which egui answers.
+#[cfg(not(target_arch = "wasm32"))]
+type UserEvent = egui_winit::accesskit_winit::ActionRequestEvent;
+#[cfg(target_arch = "wasm32")]
+type UserEvent = ();
 
 fn main() {
     #[cfg(target_arch = "wasm32")]
@@ -1950,7 +1959,7 @@ fn close_menu(menu: &mut GameMenu, session: &Session) {
 }
 
 /// Leaves the game: in the browser, back to the site's front page; on the desktop, it quits.
-fn leave_game(target: &winit::event_loop::EventLoopWindowTarget<()>) {
+fn leave_game(target: &EventLoopWindowTarget<UserEvent>) {
     #[cfg(target_arch = "wasm32")]
     {
         let _ = target;
@@ -3058,10 +3067,11 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
     #[cfg(not(target_arch = "wasm32"))]
     let replay_figures = replay.map(sim_engine::observer::backfill);
 
-    let event_loop = EventLoop::new().expect("event loop starts");
+    let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build().expect("event loop starts");
     let builder = WindowBuilder::new().with_title(sim_engine::site::site().name.as_str());
+    // Hidden until the screen reader bridge is set up, which AccessKit needs.
     #[cfg(not(target_arch = "wasm32"))]
-    let builder = builder.with_inner_size(LogicalSize::new(1440.0, 900.0));
+    let builder = builder.with_inner_size(LogicalSize::new(1440.0, 900.0)).with_visible(false);
     // In the browser, a canvas the page sizes, which keeps the keys and right-clicks it is given.
     #[cfg(target_arch = "wasm32")]
     let builder = {
@@ -3135,6 +3145,17 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
         Some(window.scale_factor() as f32),
         None,
     );
+    // Screen readers see the menus' buttons, sliders and labels (WCAG 4.1.2).
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let context = egui_context.clone();
+        egui_state.init_accesskit(&window, event_loop.create_proxy(), move || {
+            context.enable_accesskit();
+            context.request_repaint();
+            context.accesskit_placeholder_tree_update()
+        });
+        window.set_visible(true);
+    }
 
     let mut selection = Selection::default();
     selection.set_armed(sim_engine::input::selection::army_table(&map.blueprints));
@@ -3240,7 +3261,12 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
     event_loop.set_control_flow(ControlFlow::Poll);
     #[cfg(target_arch = "wasm32")]
     event_loop.set_control_flow(ControlFlow::Wait);
-    let handle_event = move |event: Event<()>, target: &winit::event_loop::EventLoopWindowTarget<()>| match event {
+    let handle_event = move |event: Event<UserEvent>, target: &EventLoopWindowTarget<UserEvent>| match event {
+            #[cfg(not(target_arch = "wasm32"))]
+            Event::UserEvent(egui_winit::accesskit_winit::ActionRequestEvent { request, .. }) => {
+                egui_state.on_accesskit_action_request(request);
+                window.request_redraw();
+            }
             #[cfg(target_arch = "wasm32")]
             Event::NewEvents(winit::event::StartCause::Init) => window.request_redraw(),
             #[cfg(not(target_arch = "wasm32"))]

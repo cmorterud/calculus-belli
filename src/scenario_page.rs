@@ -403,9 +403,9 @@ fn scenario_row(out: &mut String, db: &BlueprintDb, scenario: &PlaytestScenario)
     let id = escape(&scenario.id);
     let tier = scenario.tier(db);
     let theme = scenario.theme.key();
-    let _ = write!(
+    let _ = writeln!(
         out,
-        "<div class=\"scenario\" id=\"{id}\" style=\"--tc:var(--{theme})\" data-theme=\"{theme}\" data-tier=\"{tier}\" data-title=\"{}\" data-search=\"{}\">\n",
+        "<div class=\"scenario\" id=\"{id}\" style=\"--tc:var(--{theme})\" data-theme=\"{theme}\" data-tier=\"{tier}\" data-title=\"{}\" data-search=\"{}\">",
         escape(&scenario.title),
         escape(&search_text(db, scenario, tier)),
     );

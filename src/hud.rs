@@ -451,9 +451,13 @@ pub fn apply_visuals(style: &mut egui::Style) {
     let widgets = &mut visuals.widgets;
     widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT);
     widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(46, 52, 45));
+    // egui greys hint and weak text halfway towards this: it keeps them at 5.7:1 on the panels
+    // (WCAG 1.4.3), where egui's own was 4.3:1.
+    widgets.noninteractive.weak_bg_fill = Color32::from_rgb(64, 68, 62);
     widgets.inactive.weak_bg_fill = Color32::from_rgb(34, 39, 34);
     widgets.inactive.bg_fill = Color32::from_rgb(34, 39, 34);
-    widgets.inactive.bg_stroke = Stroke::new(1.0_f32, FACE_EDGE);
+    // Checkbox and button edges at 3.5:1 on the panels, so an empty checkbox shows (WCAG 1.4.11).
+    widgets.inactive.bg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(104, 110, 101));
     widgets.inactive.fg_stroke = Stroke::new(1.0_f32, TEXT);
     widgets.hovered.weak_bg_fill = Color32::from_rgb(44, 49, 43);
     widgets.hovered.bg_fill = Color32::from_rgb(44, 49, 43);
