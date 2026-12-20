@@ -644,6 +644,18 @@ pub fn is_experimental(key: &str) -> bool {
     specs().iter().any(|spec| spec.id == key)
 }
 
+/// The blast `[splash]` gives an experimental's weapon: none for its guns and lasers, the Mobile
+/// Flak's for its flak, and the T3 artillery's for its artillery, whose shells are that unit's.
+pub fn weapon_blast(weapon: &sim_core::sim::blueprints::WeaponDef) -> f64 {
+    if weapon.kind == sim_core::sim::blueprints::WeaponKind::Flak {
+        balance::anti_air_splash("t2_mobile_flak")
+    } else if weapon.artillery {
+        balance::splash_size(T3_ARTILLERY)
+    } else {
+        0.0
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
