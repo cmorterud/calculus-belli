@@ -1717,11 +1717,16 @@ pub fn unit_looks(blueprints: &BlueprintDb) -> Vec<UnitLook> {
             let look = unit_look(&unit.key);
             let mut shots = [None; 4];
             let mut guns = [None; 4];
-            for (slot, weapon) in shots
-                .iter_mut()
-                .zip(unit.weapon.iter().chain(&unit.extra_weapons))
-            {
-                *slot = ShotLook::of(weapon).map(|look| (weapon.splash_radius.to_bits(), look));
+            // Each kind of shot once, by its blast: an experimental's many like turrets would
+            // otherwise fill the table before its other guns (2026-12-20, the Rampart's eleven
+            // artillery turrets left its flak a plain tracer).
+            let mut filled = 0;
+            for weapon in unit.weapon.iter().chain(&unit.extra_weapons) {
+                let Some(entry) = ShotLook::of(weapon).map(|look| (weapon.splash_radius.to_bits(), look)) else { continue };
+                if filled < shots.len() && !shots[..filled].contains(&Some(entry)) {
+                    shots[filled] = Some(entry);
+                    filled += 1;
+                }
             }
             // By the weapon's index, as the simulation counts them: the main one, then the extra ones.
             for (gun, weapon) in guns.iter_mut().zip(
@@ -3582,7 +3587,8 @@ mod tests {
         use super::super::meshes::tests::view;
         let db = BlueprintDb::standard();
         let set = super::super::meshes::MeshSet::build();
-        let mobile = db.iter().filter(|unit| unit.class != crate::sim::blueprints::UnitClass::Ammo && !unit.is_structure());
+        // An experimental's placeholder borrows another's model until its own is made.
+        let mobile = db.iter().filter(|unit| unit.class != crate::sim::blueprints::UnitClass::Ammo && !unit.is_structure() && !crate::experimentals::is_experimental(&unit.key));
         for unit in mobile {
             let shared = unit_look(&unit.key);
             let look = UnitLook {

@@ -64,4 +64,4 @@ A siege experimental (`role = "artillery"`) is solved differently, because artil
 - Air experimentals wait for a T4 anti-air rule.
 - Weapons are guns, lasers, artillery and anti-air flak; missiles, ground blasts and shields come later.
 - The simulation holds numbers up to 524,287, so a very tough experimental tops out around 12,000 materiel.
-- Until it has a model of its own, it is drawn as a placeholder (a walker's body on heavy legs on land, a battleship's hull at sea, glowing red) at its own size, with its kind's map icon under four red tech bars, and no portrait on its button.
+- Until it has a model of its own, it is drawn as a placeholder (a walker's body on heavy legs on land, a battleship's hull at sea, glowing red) at its own size, with its kind's map icon under four red tech bars. Its button shows a portrait of that placeholder: run `cargo run --release --example portrait_sheet` (and again with `-- --faction directorate`) after adding one, as for any change to a look.
