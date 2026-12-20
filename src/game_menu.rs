@@ -58,7 +58,7 @@ impl Tab {
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
-enum Page {
+pub(crate) enum Page {
     #[default]
     Main,
     Settings(Tab),
@@ -91,11 +91,13 @@ pub struct MenuOptions {
 #[derive(Debug, Default)]
 pub struct GameMenu {
     open: bool,
-    page: Page,
+    pub(crate) page: Page,
     /// The menu stopped the clock when it opened, and starts it again when it closes.
     paused_it: bool,
     /// Waiting for a key to put this game letter on.
     capturing: Option<char>,
+    /// The backdrop drawn last frame: everything egui lays out after it is the menu's.
+    backdrop: Option<egui::Id>,
     /// The replays page's list, and the vault it shows.
     replays: Browser,
     vault: Option<Vault>,
@@ -106,6 +108,27 @@ pub struct GameMenu {
 impl GameMenu {
     pub const fn is_open(&self) -> bool {
         self.open
+    }
+
+    /// The page's title, as its window shows it.
+    pub fn title(&self) -> &'static str {
+        match self.page {
+            Page::Main => "Menu",
+            Page::Settings(_) => "Settings",
+            Page::Replays => "Your replays",
+            Page::ConfirmLeave => "Leave the match?",
+        }
+    }
+
+    /// The backdrop under the menu, drawn just before it: for `menu_access`, which reads what
+    /// follows it in egui's tree as the menu's.
+    pub fn backdrop(&self) -> Option<egui::Id> {
+        self.backdrop
+    }
+
+    /// The id of the menu's window, which egui keeps its place under.
+    pub fn window_id() -> egui::Id {
+        egui::Id::new("game menu")
     }
 
     /// Opens at its first page. `paused_it` says whether opening it stopped the clock.
@@ -185,17 +208,13 @@ impl GameMenu {
         let screen = ctx.screen_rect();
         egui::Area::new(egui::Id::new("game menu backdrop")).fixed_pos(screen.min).order(egui::Order::Middle).interactable(true).show(ctx, |ui| {
             let (_, response) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
+            self.backdrop = Some(response.id);
             ui.painter().rect_filled(screen, 0.0, BACKDROP);
             if response.clicked() && self.page == Page::Main {
                 actions.push(MenuAction::Resume);
             }
         });
-        let title = match self.page {
-            Page::Main => "Menu",
-            Page::Settings(_) => "Settings",
-            Page::Replays => "Your replays",
-            Page::ConfirmLeave => "Leave the match?",
-        };
+        let title = self.title();
         // egui fades the window in; it also rises the last few points into place.
         let rise = hud::arrival(ctx, egui::Id::new("game menu")).slide(Align2::CENTER_CENTER);
         egui::Window::new(title)
@@ -361,12 +380,17 @@ impl GameMenu {
                     let waiting = self.capturing == Some(letter);
                     let text = if waiting { "Press a key".to_string() } else { keymap.physical_of(letter).to_string() };
                     let moved = keymap.physical_of(letter) != letter;
-                    let label = RichText::new(text).size(hud::LEAD).color(if moved { hud::GLOW } else { hud::TEXT });
+                    let label = RichText::new(text.as_str()).size(hud::LEAD).color(if moved { hud::GLOW } else { hud::TEXT });
                     let hint = if moved { format!("Usually {letter}. Click to change.") } else { "Click to change.".to_string() };
-                    if ui.add(egui::Button::new(label).selected(waiting).min_size(Vec2::new(96.0, 22.0))).on_hover_text(hint).clicked() {
+                    let uses = crate::input::hotkeys::uses_of(letter).join(", ");
+                    let button = ui.add(egui::Button::new(label).selected(waiting).min_size(Vec2::new(96.0, 22.0)));
+                    // Read out with what the key does, which sits beside it.
+                    let spoken = format!("{uses}: {text}");
+                    button.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, waiting, &spoken));
+                    if button.on_hover_text(hint).clicked() {
                         self.capturing = if waiting { None } else { Some(letter) };
                     }
-                    ui.label(crate::input::hotkeys::uses_of(letter).join(", "));
+                    ui.label(uses);
                     ui.end_row();
                 }
             });

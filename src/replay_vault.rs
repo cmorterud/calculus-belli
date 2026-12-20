@@ -606,7 +606,14 @@ impl Browser {
     pub fn show(&mut self, ui: &mut egui::Ui, vault: &Vault, units: &str, now: u64) -> Vec<BrowserAction> {
         let mut actions = Vec::new();
         ui.horizontal(|ui| {
-            ui.add(egui::TextEdit::singleline(&mut self.filter.text).hint_text("Search maps, players, seeds").desired_width(220.0));
+            let search = ui.add(egui::TextEdit::singleline(&mut self.filter.text).hint_text("Search maps, players, seeds").desired_width(220.0));
+            // Its name for screen readers: the hint shows only while it is empty.
+            let text = self.filter.text.clone();
+            search.widget_info(|| {
+                let mut info = egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Search replays");
+                info.current_text_value = Some(text.clone());
+                info
+            });
             for show in Show::ALL {
                 ui.selectable_value(&mut self.filter.show, show, show.name());
             }

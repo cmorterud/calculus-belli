@@ -80,8 +80,9 @@ fn player_result(result: MatchResult, team: Team, out: bool) -> (&'static str, C
     }
 }
 
-/// The summary window, or while it is put away, a button to bring it back.
-pub fn window(ctx: &egui::Context, summary: &Summary, state: &mut SummaryState, actions: &mut Vec<UiAction>) {
+/// The summary window, or while it is put away, a button to bring it back. The window's
+/// headline while the window shows, for screen readers (`menu_access`).
+pub fn window(ctx: &egui::Context, summary: &Summary, state: &mut SummaryState, actions: &mut Vec<UiAction>) -> Option<&'static str> {
     let (title, line, color) = headline(summary.result, summary.player);
     if state.hidden {
         let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("summary tab"), Align2::CENTER_TOP, Vec2::new(0.0, 64.0));
@@ -96,7 +97,7 @@ pub fn window(ctx: &egui::Context, summary: &Summary, state: &mut SummaryState, 
                 });
             });
         });
-        return;
+        return None;
     }
     let palette = Palette::of(ctx);
     // egui fades the window in; it also rises the last few points into place.
@@ -147,6 +148,12 @@ pub fn window(ctx: &egui::Context, summary: &Summary, state: &mut SummaryState, 
                 }
             });
         });
+    Some(title)
+}
+
+/// The id of the summary's window, which egui keeps its place under.
+pub fn window_id() -> egui::Id {
+    egui::Id::new("Match summary")
 }
 
 /// "This match added 412 units built and 300 destroyed to the world tally", and the world's
@@ -275,7 +282,9 @@ mod tests {
         let mut actions = Vec::new();
         for hidden in [false, true] {
             state.hidden = hidden;
-            let _ = ctx.run(egui::RawInput::default(), |ctx| window(ctx, &summary, &mut state, &mut actions));
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                window(ctx, &summary, &mut state, &mut actions);
+            });
         }
         assert!(actions.is_empty(), "nothing is chosen without a click");
         // With the world tally's line, while its totals roll up and once they have.
@@ -284,7 +293,9 @@ mod tests {
         let world = Counts { built: 1_000, destroyed: 500, commanders: 9, missiles: 3 };
         for arrived in [web_time::Instant::now(), web_time::Instant::now() - std::time::Duration::from_secs(5)] {
             let summary = Summary { world: Some(WorldLine { added: Some(added), world: Some((world, arrived)) }), ..summary };
-            let _ = ctx.run(egui::RawInput::default(), |ctx| window(ctx, &summary, &mut state, &mut actions));
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                window(ctx, &summary, &mut state, &mut actions);
+            });
         }
     }
 }
