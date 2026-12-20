@@ -20,3 +20,17 @@
 #     { job = "surface", kind = "gun", share = 0.8 },   # gun, laser or artillery
 #     { job = "air", kind = "gun", share = 0.2 },
 # ]
+
+[[experimental]]
+id = "rampart"
+name = "Rampart"
+domain = "land"
+movement = "land"
+role = "artillery"
+cost = 8000
+speed_over_line = 0.75
+answer = "t3_heavy_walker"
+weapons = [
+    { job = "surface", kind = "artillery", share = 0.8 },
+    { job = "air", kind = "flak", share = 0.2 },
+]

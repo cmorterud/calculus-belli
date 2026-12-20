@@ -489,6 +489,9 @@ pub struct ExtraWeapon {
     pub arc: Option<Fp>,
     /// How far from where it aims its shots land, as `Scatter`. Fixed from the blueprint.
     pub spread: Fp,
+    /// Artillery's least range, as the main gun's `Artillery::min_range`: it passes over what is
+    /// closer (an experimental's artillery turrets, 2026-12-20). Zero for every other gun.
+    pub min_range: Fp,
     /// What it hits is stunned this many ticks.
     pub stun_ticks: u32,
     /// Fires in volleys, and where it is in its volley.

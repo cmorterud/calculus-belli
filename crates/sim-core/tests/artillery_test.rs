@@ -423,6 +423,10 @@ fn artillery_lobs_its_shells_over_what_is_between_onto_its_target() {
             if let Ok(mut artillery) = world.ecs.get::<&mut Artillery>(world.unit_entity(gun).unwrap()) {
                 artillery.spread = Fp::ZERO;
             }
+            // An experimental's other artillery turrets pick their own targets, the nearer unit
+            // among them: only its main gun's arc is in question here.
+            let entity = world.unit_entity(gun).unwrap();
+            let _ = world.ecs.remove_one::<sim_core::sim::components::ExtraWeapons>(entity);
             let x = from.x.to_num::<i32>() + distance;
             let target = standing_tank(&mut world, point(x, y));
             let between = standing_tank(&mut world, point(from.x.to_num::<i32>() + distance / 2, y));

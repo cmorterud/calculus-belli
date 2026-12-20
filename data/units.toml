@@ -2568,3 +2568,35 @@ transport = { small = 28, medium = 12, large = 6 }
 # and 270 until then).
 weapon = { range = 560, reload_ticks = 5, projectile_speed = 102, damage = "8.5" }
 extra_weapons = [{ range = 600, reload_ticks = 1, projectile_speed = 90, damage = "7.7", targets = "air" }]
+
+# experimental begin: rampart
+# Derived from data/experimentals.toml by `--balance-derive experimental rampart` (src/experimentals.rs).
+[[unit]]
+id = "rampart"
+name = "Rampart"
+class = "artillery"
+tier = 4
+mass = 8000
+energy = 40000
+build_time = 48000
+health = 19483
+speed = "4.6"
+turn_rate = 90
+turn_radius = 203
+radius = 61
+vision = 580
+weapon = { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "861.9", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60 }
+extra_weapons = [
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "861.9", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "861.9", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "861.9", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "861.9", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "861.9", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "861.9", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "861.9", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "861.9", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "861.9", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "861.9", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60 },
+    { range = 1088, reload_ticks = 3, projectile_speed = 40, damage = "50.1", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
+]
+# experimental end: rampart

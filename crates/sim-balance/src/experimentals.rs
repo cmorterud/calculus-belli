@@ -12,14 +12,15 @@
 //!
 //! | Stat | Rule |
 //! | --- | --- |
-//! | strength | solved: beats an equal cost of its domain's T3 line keeping `winner_survivors[0]` |
+//! | strength | solved: beats an equal cost of its domain's T3 line keeping `winner_survivors[0]`; artillery (a siege experimental, 2026-12-20) breaks the T3 position within its cost's share of `[siege] seconds_max` at T3 |
 //! | health, damage | the strength split by its time to kill, `[model]` at T4 times its role |
 //! | reach | `[model]` closing share at T4 x its speed x its time to kill; artillery and anti-air as multiples of the T4 line's reach; at sea, the Battleship's guns and anti-air carried one tier on (closing share and time to kill, T3 to T4) times its role |
 //! | speed | the entry's multiple of its domain's T3 line unit |
 //! | radius | the ground the equal cost of its T3 line stands on: the line's radius x sqrt(cost / its cost) |
 //! | turning | its tier's line circle (`[constants] hull_turning`), its tightest arc in its own radii (`hull_arc_anchor`) |
 //! | sight | a little past its gun, as the land line sees (`balance::gun_sight`), or its T3 line's (`balance::tier_sight`) |
-//! | reload, turrets | guns and lasers at the T3 line's reload, artillery at its role's; as many turrets as keep every shot to the T1 line unit's health, each spreading its fire |
+//! | reload, turrets | guns and lasers at the T3 line's reload, artillery at the T3 artillery's; as many turrets as keep every shot to the T1 line unit's health (artillery: to the T3 artillery's shell), each spreading its fire |
+//! | artillery least range, blast, spread | the T3 artillery's (the Mobile Heavy Artillery's) |
 //! | shell flight | `balance::shell_speed` and `balance::artillery_shell_speed`; flak the `[shells] flak_speed` anchor |
 //! | flak burst, spread | the Mobile Flak's (`[splash] kept_anti_air`, `[constants.owned] spreads`) |
 //! | turret | `balance::turret_swivel` |
@@ -105,11 +106,15 @@ struct RoleShape {
     min_range: Option<f64>,
 }
 
+/// The T3 artillery role's unit: an artillery experimental's reload, least range, shell size,
+/// blast and spread are its (2026-12-20).
+const T3_ARTILLERY: &str = "t3_mobile_artillery";
+
 fn t3_line_reload() -> f64 {
     balance::t3_land_roles().into_iter().find(|role| role.role == "line").expect("a T3 line role").reload_seconds
 }
 
-fn role_shape(role: &str) -> Result<RoleShape, String> {
+fn role_shape(db: &BlueprintDb, role: &str) -> Result<RoleShape, String> {
     let t3 = balance::t3_land_roles();
     let t3_role = |name: &str| t3.iter().find(|role| role.role == name).cloned().expect("a T3 land role");
     let line = t3_role("line");
@@ -120,12 +125,14 @@ fn role_shape(role: &str) -> Result<RoleShape, String> {
             let heavy = t3_role("heavy");
             Ok(RoleShape { time_to_kill: heavy.time_to_kill / line.time_to_kill, reload_seconds: heavy.reload_seconds, min_range: None })
         }
-        // `[model] role_time_to_kill artillery`; the reload and least range of the Light
-        // Artillery, the only artillery role.
+        // `[model] role_time_to_kill artillery`; the reload and least range of the T3 artillery,
+        // the Mobile Heavy Artillery (2026-12-20: the T1 Light Artillery's least range, half its
+        // reach, left a siege experimental's walls open to a walker army).
         "artillery" => {
-            let artillery = balance::t1_land_roles().into_iter().find(|role| role.role == "artillery").expect("a T1 artillery role");
+            let artillery = db.get(db.find(T3_ARTILLERY).ok_or("no T3 artillery")?).weapon.ok_or("the T3 artillery has a gun")?;
             let factor = number(&targets()["model"]["role_time_to_kill"]["artillery"]);
-            Ok(RoleShape { time_to_kill: factor, reload_seconds: artillery.reload_seconds, min_range: artillery.min_range })
+            let reload_seconds = f64::from(artillery.reload_ticks) / sim_core::sim::blueprints::TICKS_PER_SECOND as f64;
+            Ok(RoleShape { time_to_kill: factor, reload_seconds, min_range: Some(artillery.min_range.to_num::<f64>() / artillery.range.to_num::<f64>()) })
         }
         other => Err(format!("role {other:?}: an experimental's role is line, heavy or artillery")),
     }
@@ -214,7 +221,7 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
     if spec.weapons.is_empty() || (shares - 1.0).abs() > 1e-6 {
         return Err(format!("its weapons' shares add to {shares}, not 1"));
     }
-    let role = role_shape(&spec.role)?;
+    let role = role_shape(db, &spec.role)?;
     let line_key = targets["price_list"]["line"][domain][2].as_str().expect("a T3 line unit").to_string();
     let line = db.get(db.find(&line_key).ok_or("no T3 line unit")?);
     let line_cost = cost_at(line, 4);
@@ -284,7 +291,7 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
         };
         let reload_seconds = if weapon.kind == "artillery" { role.reload_seconds } else { gatling };
         let reload_ticks = (reload_seconds * per_second).round().max(1.0) as u32;
-        let (mut splash, mut spread) = (0.0, 0.0);
+        let (mut splash, mut spread, mut artillery_shell) = (0.0, 0.0, 0.0);
         let (kind, range, projectile_speed, min_range) = match (air, weapon.kind.as_str()) {
             (true, "flak") => {
                 // Flak (the design owner's ask, 2026-12-05): it reaches as its gun anti-air would,
@@ -324,6 +331,11 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
                 let anchor_key = targets["shells"]["artillery_anchor"].as_str().expect("a unit");
                 let shell = db.get(db.id(anchor_key)).weapon.ok_or("the artillery anchor has a gun")?;
                 let flight = (shell.projectile_speed.to_num::<f64>() * (range / shell.range.to_num::<f64>()).sqrt() * 10.0).round() / 10.0;
+                // Its blast and spread are the T3 artillery's, and so is its shell (below).
+                let heavy = db.get(db.id(T3_ARTILLERY)).weapon.ok_or("the T3 artillery has a gun")?;
+                splash = heavy.splash_radius.to_num::<f64>();
+                spread = heavy.spread.to_num::<f64>();
+                artillery_shell = heavy.damage.to_num::<f64>();
                 ("artillery", range, Some(flight), (range * role.min_range.unwrap_or(0.5)).round())
             }
             (air, kind) => return Err(format!("a {kind:?} {}: guns or flak at aircraft; guns, lasers or artillery at the surface", if air { "at aircraft" } else { "at the surface" })),
@@ -336,7 +348,15 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
             projectile_speed,
             damage_per_second_unit: damage_unit * weapon.share,
             min_range,
-            shot_cap: if air { air_health } else { anchor_health },
+            // Artillery breaks structures, so its shells are the T3 artillery's, not a swarm's
+            // (2026-12-20: at a tank's health a siege experimental carried about a hundred guns).
+            shot_cap: if air {
+                air_health
+            } else if kind == "artillery" {
+                artillery_shell
+            } else {
+                anchor_health
+            },
             splash,
             spread,
         });
@@ -406,7 +426,7 @@ fn block(spec: &Spec, shape: &Shape, strength: f64, turrets: &[u32]) -> String {
                 let _ = write!(fields, ", kind = \"flak\", splash_radius = {}, spread = {}", decimal(weapon.splash), decimal(weapon.spread));
             }
             "artillery" => {
-                let _ = write!(fields, ", artillery = true, min_range = {}", weapon.min_range);
+                let _ = write!(fields, ", artillery = true, min_range = {}, splash_radius = {}, spread = {}", weapon.min_range, decimal(weapon.splash), decimal(weapon.spread));
             }
             _ => {}
         }
@@ -467,6 +487,20 @@ fn score_against(db: &Arc<BlueprintDb>, ground: Ground, key: &str, against: &str
     mirrored_on(db, Field::new(ground, 4), &[side(id, 1)], &[side(other, count)], 1.0).score
 }
 
+/// A siege experimental against the T3 position (`balance::T3_POSITION`, its shields kept up):
+/// as many of it as come nearest the position's cost, at least one, and how long they take to
+/// break it. Returns the seconds and the share of `[siege] seconds_max` that equal materiel
+/// allows them, the position's cost over theirs, since an equal cost of artillery must break it
+/// within the limit and more of it hits as much harder; None if it does not break.
+fn siege_on_t3(db: &Arc<BlueprintDb>, key: &str) -> Option<(f64, f64)> {
+    let id = db.id(key);
+    let position = balance::position_materiel(db, balance::T3_POSITION);
+    let one = balance::cost(db.get(id));
+    let count = (position / one).round().max(1.0);
+    let result = balance::siege(db, id, count as u32, balance::T3_POSITION);
+    result.broken.then_some((result.seconds, position / (count * one)))
+}
+
 /// Works an experimental out against the unit data `units` (data/units.toml's text).
 pub fn derive(units: &str, spec: &Spec) -> Result<Derivation, String> {
     let base = BlueprintDb::parse(units)?;
@@ -485,14 +519,42 @@ pub fn derive(units: &str, spec: &Spec) -> Result<Derivation, String> {
     // counts as winning outright, so the search comes back down, and is refused at the end.
     let at = |strength: f64| -> Option<Arc<BlueprintDb>> { database(units, &spec.id, &block(spec, &shape, strength, &turrets)).ok().map(Arc::new) };
     let keeps = number(&targets()["counters"]["winner_survivors"].as_array().expect("a band")[0]);
-    let strength = nearest_strength(keeps, true, |strength| at(strength).map_or(1.0, |db| score_against(&db, ground, &spec.id, &shape.line_key)));
+    let siege = spec.role == "artillery";
+    let strength = if siege {
+        // A siege experimental (2026-12-20, the design owner's pick): the least strength at which
+        // its cost breaks the T3 position as fast as an equal cost of artillery must
+        // ([siege] seconds_max at T3), outranging it; its answer catches it in the field.
+        let limit = number(&targets()["siege"]["seconds_max"].as_array().expect("by tier")[2]);
+        let (mut low, mut high) = (-3.0f64, 3.0f64);
+        for _ in 0..12 {
+            let middle = (low + high) / 2.0;
+            let met = at(middle.exp2()).is_none_or(|db| siege_on_t3(&db, &spec.id).is_some_and(|(seconds, target)| seconds <= target * limit));
+            if met {
+                high = middle;
+            } else {
+                low = middle;
+            }
+        }
+        high.exp2()
+    } else {
+        nearest_strength(keeps, true, |strength| at(strength).map_or(1.0, |db| score_against(&db, ground, &spec.id, &shape.line_key)))
+    };
     let db = at(strength).ok_or_else(|| format!("at the strength its target needs ({strength:.2} of the price list's) its numbers pass the most the simulation holds (524,287)"))?;
     let score_against_line = score_against(&db, ground, &spec.id, &shape.line_key);
     let answer_score = -score_against(&db, ground, &spec.id, &spec.answer);
     let unit = db.get(db.id(&spec.id));
     let mut card = vec![
         ("cost".into(), format!("{}", shape.mass), "the designer's".into()),
-        ("strength".into(), format!("{strength:.3} of the price list's"), format!("beats an equal cost of {} keeping {keeps} ([counters] winner_survivors)", shape.line_key)),
+        (
+            "strength".into(),
+            format!("{strength:.3} of the price list's"),
+            if siege {
+                let (seconds, share) = siege_on_t3(&db, &spec.id).unwrap_or((f64::INFINITY, 1.0));
+                format!("breaks the T3 position in {seconds:.0} s, its cost's share of [siege] seconds_max at T3 ({:.0} s)", share * number(&targets()["siege"]["seconds_max"].as_array().expect("by tier")[2]))
+            } else {
+                format!("beats an equal cost of {} keeping {keeps} ([counters] winner_survivors)", shape.line_key)
+            },
+        ),
         ("health".into(), format!("{}", unit.health), format!("strength x sqrt(time to kill), time to kill {:.1} s ([model] T4 x role {})", shape.time_to_kill, spec.role)),
         ("speed".into(), format!("{}", unit.speed), format!("{} x {}'s", spec.speed_over_line, shape.line_key)),
         ("radius".into(), format!("{}", unit.radius), format!("{}'s x sqrt(cost / its cost)", shape.line_key)),
@@ -504,7 +566,7 @@ pub fn derive(units: &str, spec: &Spec) -> Result<Derivation, String> {
         card.push((
             format!("weapon {} ({} {})", index + 1, weapon.kind, weapon.targets),
             format!("{} turrets, reach {}, reload {} ticks, swivel {}", weapon.turrets(strength), weapon.range, weapon.reload_ticks, turrets.get(index).copied().unwrap_or(0)),
-            "[model] closing share at T4 x speed x time to kill (artillery, anti-air: multiples of the T4 line's reach); the T3 line's reload (artillery its role's); turrets so no shot passes the T1 line unit's health; balance::turret_swivel".into(),
+            "[model] closing share at T4 x speed x time to kill (artillery, anti-air: multiples of the T4 line's reach); the T3 line's reload (artillery the T3 artillery's); turrets so no shot passes the T1 line unit's health (artillery the T3 artillery's shell); balance::turret_swivel".into(),
         ));
     }
     card.push(("against its answer".into(), format!("{answer_score:.2}"), format!("{} must win at equal cost (score above 0)", spec.answer)));
@@ -554,12 +616,13 @@ pub fn stat_source(key: &str, family: crate::stat_sources::Family) -> Option<Opt
     let gun_sight = spec.domain == "land" && spec.weapons.iter().all(|weapon| weapon.job == "surface" && weapon.kind == "gun");
     let rule = |text: &str| Some(format!("rule: {text} (experimentals::derive, from data/experimentals.toml)"));
     Some(match family {
+        Family::Health | Family::Damage if spec.role == "artillery" => rule("the strength at which its cost breaks the T3 position within its share of [siege] seconds_max at T3, split by [model] time_to_kill_tier at T4 and its role"),
         Family::Health | Family::Damage => rule("the strength that beats an equal cost of its domain's T3 line keeping [counters] winner_survivors, split by [model] time_to_kill_tier at T4 and its role"),
         Family::Body => rule("the ground an equal cost of its T3 line unit stands on, [price_list] line"),
         Family::Range => rule("[model] closing_share_land at T4 x its speed x its time to kill; artillery [model] artillery_over_line and anti-air [model] mobile_anti_air_over_line of the T4 line's reach; at sea, the Battleship's guns and anti-air carried from T3 to T4 by [model] closing_share_land and time_to_kill_tier, times its role"),
         Family::Speed => rule("the designer's multiple of its T3 line unit's speed, [price_list] line"),
         Family::Turning => rule("its tier's line unit's circle ([constants] hull_turning), its tightest arc in its own radii ([constants] hull_arc_anchor)"),
-        Family::Timing => rule("the T3 line's reload, turrets enough that no shot passes the T1 line unit's health, shells by balance::shell_speed and balance::artillery_shell_speed (flak [shells] flak_speed, its burst and spread the Mobile Flak's), turrets by balance::turret_swivel"),
+        Family::Timing => rule("the T3 line's reload (artillery the T3 artillery's), turrets enough that no shot passes the T1 line unit's health (artillery the T3 artillery's shell), shells by balance::shell_speed and balance::artillery_shell_speed (flak [shells] flak_speed, its burst and spread the Mobile Flak's), turrets by balance::turret_swivel"),
         Family::Sensors if gun_sight => rule("a little past its gun, as the land line sees (balance::gun_sight)"),
         Family::Sensors => rule("its T3 line unit's (balance::tier_sight)"),
         Family::Economy | Family::Special => None,
@@ -579,6 +642,18 @@ pub fn spec(key: &str) -> Option<&'static Spec> {
 /// Whether a unit is one data/experimentals.toml derives.
 pub fn is_experimental(key: &str) -> bool {
     specs().iter().any(|spec| spec.id == key)
+}
+
+/// The blast `[splash]` gives an experimental's weapon: none for its guns and lasers, the Mobile
+/// Flak's for its flak, and the T3 artillery's for its artillery, whose shells are that unit's.
+pub fn weapon_blast(weapon: &sim_core::sim::blueprints::WeaponDef) -> f64 {
+    if weapon.kind == sim_core::sim::blueprints::WeaponKind::Flak {
+        balance::anti_air_splash("t2_mobile_flak")
+    } else if weapon.artillery {
+        balance::splash_size(T3_ARTILLERY)
+    } else {
+        0.0
+    }
 }
 
 #[cfg(test)]

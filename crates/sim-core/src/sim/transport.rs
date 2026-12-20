@@ -21,7 +21,9 @@ const UNLOAD_SPREAD_CELLS: i32 = 12;
 /// Which of a transport's sizes a unit takes: T1 land units are small, T2 medium, and T3 and
 /// field rigs large. Aircraft, ships, structures, and commanders cannot be carried.
 pub fn transport_size(unit: &Blueprint) -> Option<usize> {
-    let carriable = !unit.is_structure() && !unit.is_air() && unit.class != UnitClass::Commander && unit.class != UnitClass::Ammo && unit.speed > Fp::ZERO;
+    // No transport carries an experimental (tier 4): the Heavy Transport would have lifted one as
+    // a large unit (2026-12-20, the first experimental in the roster).
+    let carriable = !unit.is_structure() && !unit.is_air() && unit.class != UnitClass::Commander && unit.class != UnitClass::Ammo && unit.speed > Fp::ZERO && unit.tier <= 3;
     let afloat = matches!(unit.movement, MoveClass::Naval | MoveClass::Submarine);
     if !carriable || afloat {
         return None;

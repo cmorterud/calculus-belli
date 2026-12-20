@@ -50,3 +50,33 @@ fn an_experimental_beats_its_t3_line_and_loses_to_its_answer() {
     let twice = with_block(&with_block(STANDARD_DATA, &spec.id, &derivation.block), &spec.id, &derivation.block);
     assert_eq!(twice.matches(&format!("id = \"{}\"", spec.id)).count(), 1);
 }
+
+/// A placeholder siege experimental (the artillery role, 2026-12-20) is solved from the T3 siege
+/// target: its cost breaks the T3 position within its share of [siege] seconds_max, its answer
+/// beats it in the field, and it fires a few of the T3 artillery's shells, not a swarm's, from
+/// turrets that keep the T3 artillery's least range.
+#[test]
+fn a_siege_experimental_breaks_the_t3_position_and_loses_to_its_answer() {
+    let file = experimentals::parse(include_str!("../../../tests/fixtures/experimental_siege_example.toml")).expect("the example parses");
+    let spec = file.experimental.into_iter().next().expect("one experimental");
+    let derivation = derive(STANDARD_DATA, &spec).expect("the example derives");
+    for (stat, value, rule) in &derivation.card {
+        println!("{stat:<24} {value:<36} {rule}");
+    }
+    assert!(derivation.answer_score > 0.0, "its answer scores {:.2}", derivation.answer_score);
+    let strength = derivation.card.iter().find(|(stat, _, _)| stat == "strength").expect("a strength");
+    assert!(strength.2.starts_with("breaks the T3 position"), "{}", strength.2);
+
+    let db = BlueprintDb::parse(&with_block(STANDARD_DATA, &spec.id, &derivation.block)).expect("the block parses");
+    let unit = db.get(db.id(&spec.id));
+    let heavy = db.get(db.id("t3_mobile_artillery")).weapon.expect("a gun");
+    let artillery: Vec<_> = unit.weapon.iter().chain(&unit.extra_weapons).filter(|weapon| weapon.artillery).collect();
+    assert!((2..=20).contains(&artillery.len()), "{} artillery turrets", artillery.len());
+    for weapon in artillery {
+        assert!(weapon.damage <= heavy.damage, "a shell of {} past the T3 artillery's {}", weapon.damage, heavy.damage);
+        assert_eq!(weapon.reload_ticks, heavy.reload_ticks);
+        assert_eq!(weapon.splash_radius, heavy.splash_radius);
+        let share = |w: &sim_core::sim::blueprints::WeaponDef| w.min_range.to_num::<f64>() / w.range.to_num::<f64>();
+        assert!((share(weapon) - share(&heavy)).abs() < 0.01, "least range {} of {}", weapon.min_range, weapon.range);
+    }
+}

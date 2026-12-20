@@ -130,6 +130,8 @@ fn every_blast_is_the_design_owners_size() {
         for weapon in unit.weapon.iter().chain(&unit.extra_weapons) {
             let wanted = match weapon.kind {
                 WeaponKind::StrategicMissile => continue,
+                // An experimental's blasts are the units' whose weapons it carries.
+                _ if sim_balance::experimentals::is_experimental(&unit.key) => sim_balance::experimentals::weapon_blast(weapon),
                 WeaponKind::TacticalMissile => missile,
                 _ if weapon.targets == Targets::Air => sim_balance::balance::anti_air_splash(&unit.key),
                 // Torpedoes strike one hull.
