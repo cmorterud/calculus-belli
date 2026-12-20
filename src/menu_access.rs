@@ -155,6 +155,10 @@ mod web {
         root: HtmlElement,
         heading: HtmlElement,
         list: HtmlElement,
+        /// Where the match's announcements are read from (`crate::announcer`).
+        live: HtmlElement,
+        /// Flips each time, so that the same words said twice are read twice.
+        flip: bool,
         elements: BTreeMap<u64, (HtmlElement, &'static str)>,
         shown: Vec<Control>,
         open: bool,
@@ -179,6 +183,12 @@ mod web {
             root.append_child(&heading).ok()?;
             root.append_child(&list).ok()?;
             document.body()?.append_child(&root).ok()?;
+            let live: HtmlElement = document.create_element("div").ok()?.dyn_into().ok()?;
+            live.set_id("announcements");
+            let _ = live.set_attribute("role", "status");
+            let _ = live.set_attribute("aria-live", "polite");
+            let _ = live.set_attribute("style", "position:fixed;left:0;top:0;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap;");
+            document.body()?.append_child(&live).ok()?;
             let requests: Rc<RefCell<Vec<ActionRequest>>> = Rc::default();
             let mut listeners = Vec::new();
             let node_of = |event: &web_sys::Event| -> Option<(u64, HtmlElement)> {
@@ -253,7 +263,14 @@ mod web {
                 root.add_event_listener_with_callback(kind, on_key.as_ref().unchecked_ref()).ok()?;
                 listeners.push(on_key);
             }
-            Some(Self { document, canvas, root, heading, list, elements: BTreeMap::new(), shown: Vec::new(), open: false, requests, _listeners: listeners })
+            Some(Self { document, canvas, root, heading, list, live, flip: false, elements: BTreeMap::new(), shown: Vec::new(), open: false, requests, _listeners: listeners })
+        }
+
+        /// Has a screen reader read `words` out.
+        pub fn say(&mut self, words: &str) {
+            self.flip = !self.flip;
+            let words = if self.flip { format!("{words}\u{a0}") } else { words.to_string() };
+            self.live.set_text_content(Some(&words));
         }
 
         /// What the player did to the mirrored controls since last asked, for egui.

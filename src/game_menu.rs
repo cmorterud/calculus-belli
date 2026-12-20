@@ -352,6 +352,7 @@ pub fn reset(settings: &mut Settings, tab: Tab) {
             settings.interface = defaults.interface;
             settings.alerts = defaults.alerts;
             settings.music = defaults.music;
+            settings.announcements = defaults.announcements;
         }
         Tab::Graphics => {
             settings.quality = defaults.quality;
@@ -424,6 +425,11 @@ fn sound_settings(ui: &mut egui::Ui, settings: &mut Settings, options: &MenuOpti
     ui.end_row();
     ui.label("Music");
     percent_slider(ui, &mut settings.music, enabled).on_hover_text("A quiet score that builds as fighting starts and settles after. 0% turns it off.");
+    ui.end_row();
+    // Not a sound the game plays, so it works without a sound device too.
+    ui.label("Screen reader");
+    ui.checkbox(&mut settings.announcements, "Speak alerts, and F1 reads the status")
+        .on_hover_text("For players using a screen reader: each battlefield alert is read out as it comes, and F1 reads your materiel, energy, what is selected and the latest alert.");
     ui.end_row();
 }
 
@@ -528,7 +534,7 @@ mod tests {
 
     #[test]
     fn reset_puts_back_only_its_own_page() {
-        let mut settings = Settings { volume: 10, muted: true, ambience: 5, effects: 7, interface: 3, alerts: 4, music: 9, quality: QualityChoice::Low, bloom: true, ui_scale: 1.3, pan_speed: 1.7, edge_scroll: true, screen_shake: false, world_tally: false, keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
+        let mut settings = Settings { volume: 10, muted: true, ambience: 5, effects: 7, interface: 3, alerts: 4, music: 9, quality: QualityChoice::Low, bloom: true, ui_scale: 1.3, pan_speed: 1.7, edge_scroll: true, screen_shake: false, world_tally: false, announcements: true, keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
         reset(&mut settings, Tab::Sound);
         assert_eq!((settings.volume, settings.muted, settings.ambience, settings.effects, settings.music), (60, false, 100, 100, 50));
         assert_eq!(settings.quality, QualityChoice::Low);

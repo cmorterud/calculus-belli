@@ -120,6 +120,8 @@ pub struct Alert {
     pub age: f64,
     /// Seconds since it first showed, for its ping.
     pub shown: f64,
+    /// Which line it is, counting from the match's first.
+    pub serial: u64,
 }
 
 impl Alert {
@@ -139,6 +141,9 @@ pub struct Alerts {
     /// The places of the latest alerts, newest last, and how far back Tab has gone.
     places: Vec<[f64; 2]>,
     jumped: usize,
+    /// New lines not yet handed to a screen reader (`take_new_lines`), by serial.
+    new_lines: Vec<u64>,
+    serial: u64,
 }
 
 fn raw(value: i32) -> f64 {
@@ -176,6 +181,13 @@ fn economy_states(economy: &EconomyView) -> [(AlertKind, bool); 4] {
 impl Alerts {
     pub fn feed(&self) -> &[Alert] {
         &self.feed
+    }
+
+    /// The lines added since last asked, as they read now, for a screen reader: each new line
+    /// once, with what merged into it so far, and not again as more merge in.
+    pub fn take_new_lines(&mut self) -> Vec<String> {
+        let serials = std::mem::take(&mut self.new_lines);
+        self.feed.iter().filter(|alert| serials.contains(&alert.serial)).map(|alert| alert.text.clone()).collect()
     }
 
     /// The pings to draw on the minimap: where, how far through from 0 to 1, and whether urgent.
@@ -264,7 +276,9 @@ impl Alerts {
         if self.feed.len() == FEED_LINES {
             self.feed.remove(0);
         }
-        self.feed.push(Alert { kind, at, count, text: kind.text(count, name), age: 0.0, shown: 0.0 });
+        self.serial += 1;
+        self.feed.push(Alert { kind, at, count, text: kind.text(count, name), age: 0.0, shown: 0.0, serial: self.serial });
+        self.new_lines.push(self.serial);
         true
     }
 

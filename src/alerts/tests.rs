@@ -119,6 +119,9 @@ fn structures_finished_together_are_one_line() {
     assert!(!alerts.observe(&before, &now, Team::Blue, &db, None), "finishing never chimes");
     let texts: Vec<&str> = alerts.feed().iter().map(|alert| alert.text.as_str()).collect();
     assert_eq!(texts, ["2 structures finished"]);
+    // A screen reader hears the line once, as it reads after the merge.
+    assert_eq!(alerts.take_new_lines(), ["2 structures finished"]);
+    assert!(alerts.take_new_lines().is_empty());
 }
 
 /// Running short says so once as it happens, then waits out its cooldown before saying it
