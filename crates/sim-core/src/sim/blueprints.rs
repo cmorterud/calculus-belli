@@ -1296,14 +1296,15 @@ impl BlueprintDb {
             let weapon = unit.weapon.as_ref().map(parse_weapon).transpose()?;
             // Extra weapons fire shells, or steering shots at aircraft, on their own targets.
             let extra_weapons = unit.extra_weapons.iter().map(parse_weapon).collect::<Result<Vec<_>, _>>()?;
-            // Extra weapons fire shells, flak (an experimental's, 2026-12-05), steering shots, or
-            // missiles that pick their own targets.
+            // Extra weapons fire shells, flak (an experimental's, 2026-12-05), artillery (an
+            // experimental's turrets, 2026-12-20), steering shots, or missiles that pick their own
+            // targets.
             // An extra weapon lobs at the usual arc: only a main gun's can be its own.
             if extra_weapons.iter().any(|extra| extra.arc_permille != super::combat::ARC_PERMILLE) {
                 return Err(context("only a main weapon can have an arc_permille".into()));
             }
-            if extra_weapons.iter().any(|extra| extra.artillery || !(matches!(extra.kind, WeaponKind::Shell | WeaponKind::Flak | WeaponKind::Laser) || (extra.kind == WeaponKind::TacticalMissile && extra.automatic))) {
-                return Err(context("extra weapons can only fire shells, flak, lasers, or automatic tactical missiles".into()));
+            if extra_weapons.iter().any(|extra| !(matches!(extra.kind, WeaponKind::Shell | WeaponKind::Flak | WeaponKind::Laser) || (extra.kind == WeaponKind::TacticalMissile && extra.automatic))) {
+                return Err(context("extra weapons can only fire shells, flak, artillery, lasers, or automatic tactical missiles".into()));
             }
             if !extra_weapons.is_empty() && weapon.is_none() {
                 return Err(context("extra weapons need a main weapon".into()));

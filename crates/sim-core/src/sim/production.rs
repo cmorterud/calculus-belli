@@ -569,6 +569,7 @@ impl SimWorld {
                     turret: weapon.turn_rate.map(|rate| Turret::mounted(facing, rate, weapon.mount, weapon.aft, weapon.laid_for_range())),
                     arc: weapon.arc,
                     spread: weapon.spread,
+                    min_range: weapon.min_range,
                     stun_ticks: weapon.stun_ticks,
                     salvo: weapon.salvo.map(super::components::Salvo::new),
                     broadside: weapon.broadside,

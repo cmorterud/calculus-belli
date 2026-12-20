@@ -3935,6 +3935,8 @@ impl SimWorld {
                         salvo.tick();
                     }
                     let reach = i64::from(weapon.range.to_bits());
+                    // Artillery turrets cannot hit what is closer than their least range.
+                    let least = i64::from(weapon.min_range.to_bits());
                     weapon.blocked.expire(tick);
                     let passed_over = weapon.blocked;
                     // A gun fixed to the nose, as a fighter-bomber's, hits only what is within its
@@ -3964,6 +3966,7 @@ impl SimWorld {
                             weapon.hits_ground || (weapon.torpedo && entry.is_naval)
                         };
                         reach_distance(entry) <= within * within
+                            && squared_distance(entry.x, entry.y) >= least * least
                             && hit
                             && sensed(entry)
                             && !hidden(entry.id)
@@ -4026,7 +4029,7 @@ impl SimWorld {
                             } else {
                                 weapon.hits_ground || (weapon.torpedo && other.is_naval)
                             };
-                            if hit && reach_distance(other) <= within * within && sensed(other) && !hidden(other.id) {
+                            if hit && reach_distance(other) <= within * within && squared_distance(other.x, other.y) >= least * least && sensed(other) && !hidden(other.id) {
                                 let candidate = (other.is_structure, squared_distance(other.x, other.y), other.id);
                                 if best.is_none_or(|current| candidate < current) {
                                     best = Some(candidate);
