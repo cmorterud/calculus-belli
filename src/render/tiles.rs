@@ -28,6 +28,7 @@ use std::ops::Range;
 
 use glam::{Mat4, Vec4};
 
+use super::grading::Area;
 use super::shore::{ShoreField, SHORE_RANGE};
 
 /// Grid cells a side in a block. The shaders' `BLOCK_CELLS` is the same.
@@ -169,6 +170,19 @@ pub struct HeightRanges {
     levels: Vec<(usize, Vec<(i16, i16)>)>,
 }
 
+/// The range of the block at `x`, `y`, from those of the four blocks under it, `side` a side.
+fn range_under(below: &[(i16, i16)], side: usize, x: usize, y: usize) -> (i16, i16) {
+    let mut range = (i16::MAX, i16::MIN);
+    for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
+        let (bx, by) = (x * 2 + dx, y * 2 + dy);
+        if bx < side && by < side {
+            let (low, high) = below[by * side + bx];
+            range = (range.0.min(low), range.1.max(high));
+        }
+    }
+    range
+}
+
 impl HeightRanges {
     pub fn new(samples: usize, heights: &[i16]) -> Self {
         let mut levels = vec![(samples, heights.iter().map(|&height| (height, height)).collect::<Vec<_>>())];
@@ -178,20 +192,33 @@ impl HeightRanges {
             let mut level = Vec::with_capacity(half * half);
             for y in 0..half {
                 for x in 0..half {
-                    let mut range = (i16::MAX, i16::MIN);
-                    for (dx, dy) in [(0, 0), (1, 0), (0, 1), (1, 1)] {
-                        let (bx, by) = (x * 2 + dx, y * 2 + dy);
-                        if bx < *side && by < *side {
-                            let (low, high) = below[by * side + bx];
-                            range = (range.0.min(low), range.1.max(high));
-                        }
-                    }
-                    level.push(range);
+                    level.push(range_under(below, *side, x, y));
                 }
             }
             levels.push((half, level));
         }
         Self { samples, levels }
+    }
+
+    /// Takes in new heights in one stretch of the map, the rest being as they were.
+    pub fn update(&mut self, heights: &[i16], area: Area) {
+        let Area { mut min, mut max } = area;
+        for y in min[1]..=max[1] {
+            for x in min[0]..=max[0] {
+                let at = y * self.samples + x;
+                self.levels[0].1[at] = (heights[at], heights[at]);
+            }
+        }
+        for level in 1..self.levels.len() {
+            let (finer, coarser) = self.levels.split_at_mut(level);
+            let ((side, below), (half, ranges)) = (&finer[level - 1], &mut coarser[0]);
+            (min, max) = (min.map(|at| at / 2), max.map(|at| at / 2));
+            for y in min[1]..=max[1] {
+                for x in min[0]..=max[0] {
+                    ranges[y * *half + x] = range_under(below, *side, x, y);
+                }
+            }
+        }
     }
 
     /// The lowest and highest sample from `min` to `max` inclusive, each way, clamped to the map.
@@ -453,6 +480,22 @@ mod tests {
     fn levels_hold_then_blend() {
         for (raw, shaped) in [(-1.0, 0.0), (0.0, 0.0), (0.4, 0.0), (0.75, 0.5), (1.0, 1.0), (1.3, 1.0), (1.9, 1.8), (9.0, 4.0)] {
             assert!((shaped_level(raw) - shaped).abs() < 1e-9, "{raw} gave {}", shaped_level(raw));
+        }
+    }
+
+    #[test]
+    fn height_ranges_updated_in_a_stretch_match_ranges_made_anew() {
+        let samples = 77;
+        let mut heights: Vec<i16> = (0..samples * samples).map(|index| ((index * 7919) % 1_013) as i16).collect();
+        let mut ranges = HeightRanges::new(samples, &heights);
+        for area in [Area { min: [3, 5], max: [11, 5] }, Area { min: [60, 70], max: [76, 76] }] {
+            for y in area.min[1]..=area.max[1] {
+                for x in area.min[0]..=area.max[0] {
+                    heights[y * samples + x] -= 2_000;
+                }
+            }
+            ranges.update(&heights, area);
+            assert_eq!(ranges.levels, HeightRanges::new(samples, &heights).levels);
         }
     }
 

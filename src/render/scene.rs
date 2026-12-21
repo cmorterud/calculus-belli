@@ -7,7 +7,7 @@
 use super::camera::HeightField;
 use super::effects::Effects;
 use super::flora::Flora;
-use super::grading::{grade, Pad};
+use super::grading::GradedGround;
 use super::instances::{self, InstanceBatches, Motion, UnitLook};
 use super::links::{self, WorkBeam};
 use super::meshes::Shape;
@@ -74,17 +74,15 @@ pub struct WorldScene {
     pub looks: Vec<UnitLook>,
     /// The map's ground, and the same graded round finished structures' slabs as the terrain
     /// draws it (grading.rs), for what stands on it: cover, gulls, explosions' scorch.
-    base: HeightField,
-    ground: HeightField,
-    pads: Vec<Pad>,
+    ground: GradedGround,
 }
 
 impl WorldScene {
     pub fn new(looks: Vec<UnitLook>, ground: &HeightField) -> Self {
         let mut motion = Motion::new();
         // Structures stand level on slopes, on a slab down to the ground.
-        motion.set_ground(copy_of(ground));
-        Self { motion, effects: Effects::new(), looks, base: copy_of(ground), ground: copy_of(ground), pads: Vec::new() }
+        motion.set_ground(ground.clone());
+        Self { motion, effects: Effects::new(), looks, ground: GradedGround::new(ground.clone()) }
     }
 
     /// Adds the world's instances for one frame to `out`, and notes what changed between the
@@ -100,15 +98,13 @@ impl WorldScene {
         motion.note_arms(&previous.arms, &current.arms);
         motion.note_beams(&current.landed, &current.units, looks);
         instances::build_unit_instances(&previous.units, &current.units, alpha, eye, frame.selected, looks, &current.work_links, frame.palette, motion, out);
-        if out.pads != self.pads {
-            self.pads.clone_from(&out.pads);
-            self.ground = grade(&self.base, &self.pads);
-            motion.set_graded(self.pads.iter().any(|pad| pad.built).then(|| copy_of(&self.ground)));
+        if !self.ground.update(&out.pads).is_empty() {
+            motion.set_graded(self.ground.is_graded().then(|| self.ground.graded().clone()));
         }
         // Explosions, missile trails, and wakes, made from the snapshots alone. The snapshot's
         // events come first, so that a new shell's look, from the weapon that fired it, is
         // known before it is drawn.
-        let ground = &self.ground;
+        let ground = self.ground.graded();
         effects.note_events(previous, current, motion.time, &|x, y| ground.height_at(x, y), map.water, looks);
         let units = out.total();
         instances::build_projectile_instances(
@@ -138,27 +134,23 @@ impl WorldScene {
         }
         for &(x, y) in &map.deposits {
             let (center_x, center_y) = ((f64::from(x) + 0.5) * cell, (f64::from(y) + 0.5) * cell);
-            let center = [center_x, center_y, self.base.height_at(center_x, center_y) + 0.5];
+            let center = [center_x, center_y, self.ground.base().height_at(center_x, center_y) + 0.5];
             out.push(Shape::Cube, instances::deposit_instance(center, cell * 0.8, eye));
         }
         // A vent is wider, as wide as the plant that goes on it.
         for &(x, y) in &map.vents {
             let (center_x, center_y) = ((f64::from(x) + 0.5) * cell, (f64::from(y) + 0.5) * cell);
-            let center = [center_x, center_y, self.base.height_at(center_x, center_y) + 0.5];
+            let center = [center_x, center_y, self.ground.base().height_at(center_x, center_y) + 0.5];
             out.push(Shape::Cube, instances::vent_instance(center, cell * 2.6, eye));
         }
         wrecks::build_wreck_instances(&previous.wrecks, &current.wrecks, alpha, eye, effects, looks, map.water, map.flora, motion.time, out);
         if frame.ground_cover {
-            super::cover::build_cover(eye, &self.ground, map.water, map.flora, &current.units, out);
-            super::life::build_gulls(eye, &self.ground, map.water, motion.time, out);
+            super::cover::build_cover(eye, self.ground.graded(), map.water, map.flora, &current.units, out);
+            super::life::build_gulls(eye, self.ground.graded(), map.water, motion.time, out);
         }
         for shield in frame.shown.shields.iter().filter(|shield| shield.up) {
             out.push(Shape::Dome, instances::dome_instance(shield, eye));
         }
         counts
     }
-}
-
-fn copy_of(heights: &HeightField) -> HeightField {
-    HeightField::new(heights.samples(), heights.heights().to_vec(), heights.cell_units(), heights.units_per_step())
 }

@@ -864,7 +864,9 @@ impl Inline {
         if !self.paced {
             return 0;
         }
-        self.next_tick.saturating_duration_since(Instant::now()).as_millis().min(1_000) as i32
+        // Whole milliseconds, rounded up: a timer that wakes just short of the tick comes back
+        // only after the 4 ms that browsers hold repeated timers to.
+        self.next_tick.saturating_duration_since(Instant::now()).as_micros().div_ceil(1_000).min(1_000) as i32
     }
 
     /// Runs the ticks that are due, if any: at most one a frame at normal speed, and when sped

@@ -2059,10 +2059,12 @@ pub fn build_unit_instances(
                 // ground under it down below the lowest, rather than sinking into the hill on one side.
                 let half = f64::from(footprint) * 0.5 * f64::from(APRON_WIDTH);
                 let slab = motion.ground_under(center[0], center[1], half);
-                if let Some((_, high)) = slab {
-                    let foot = center[2] - f64::from(unit.radius) * RAW_TO_WORLD;
-                    center[2] += (high - foot).max(0.0);
-                }
+                let foot = center[2] - f64::from(unit.radius) * RAW_TO_WORLD;
+                // Where it stands, worked out here and not from its body below, whose height grows
+                // as it is built: rounding there moved this a hair every tick, and each move had
+                // the ground of the whole map graded and sent to the graphics card again.
+                let level = slab.map_or(foot, |(_, high)| high.max(foot));
+                center[2] += level - foot;
                 let size = if shape == Shape::Wall {
                     footprint
                 } else {
@@ -2195,7 +2197,7 @@ pub fn build_unit_instances(
                             out.push(Shape::Footing, painted([center[0], center[1], (top + bottom) * 0.5], [width, width, (top - bottom) as f32], NORTH, color, hull, hull, NO_ICON, eye));
                         }
                         // Once it is finished, the ground round it is graded level with it.
-                        out.pads.push(Pad { center: [center[0], center[1]], half: f64::from(width) * 0.5, level: ground, built: unit.built_permille >= 1000 });
+                        out.pads.push(Pad { center: [center[0], center[1]], half: f64::from(width) * 0.5, level, built: unit.built_permille >= 1000 });
                     }
                 }
                 // The Directorate's rises through a ring of light on the ground, under a thin ring
@@ -4034,6 +4036,37 @@ mod tests {
         assert!(footing_top > slab_bottom, "and up into the foundation: {footing_top} against {slab_bottom}");
         assert!(out.pads.len() == 1 && out.pads[0].built && (out.pads[0].half - half).abs() < 1e-3, "one finished slab to grade round: {:?}", out.pads);
         assert!((out.pads[0].level - high).abs() < 0.05, "its ground is graded to where it stands");
+    }
+
+    /// While a structure goes up, on a slope or not, its slab stays exactly where it was laid: the
+    /// ground is graded and sent to the graphics card again whenever a slab differs at all, which
+    /// a slab moved by rounding every tick once made happen ten times a second.
+    #[test]
+    fn a_slab_stays_exactly_put_while_its_structure_goes_up() {
+        let db = BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let samples = 101;
+        let heights: Vec<i16> = (0..samples * samples).map(|index| ((index % samples) * 7 * 20) as i16).collect();
+        let raw = |value: f64| (value * 4096.0) as i32;
+        for faction in [FactionId::GARRISON, db.find_faction("directorate").expect("the Directorate")] {
+            for key in ["power_generator", "land_factory_t1", "mass_extractor"] {
+                let mut motion = Motion::new();
+                motion.set_ground(crate::render::camera::HeightField::new(samples, heights.clone(), 20.0, 1.0 / 16.0));
+                let mut site = unit(1, 0);
+                (site.blueprint, site.is_structure, site.radius, site.faction) = (db.id(key).0, true, raw(20.0), faction);
+                (site.x, site.y, site.z) = (raw(1_003.3), raw(987.1), raw(460.7));
+                let mut first = None;
+                for permille in 0..1000 {
+                    let before = UnitView { built_permille: permille, ..site };
+                    let now = UnitView { built_permille: permille + 1, ..site };
+                    let mut out = InstanceBatches::default();
+                    build_unit_instances(&[before], &[now], 0.37, [0.0; 3], &[], &looks, &[], &Palette::default(), &mut motion, &mut out);
+                    let [pad] = out.pads[..] else { panic!("one slab for {key}") };
+                    let laid = *first.get_or_insert(pad);
+                    assert_eq!(Pad { built: false, ..pad }, laid, "{key} at {permille} of 1000");
+                }
+            }
+        }
     }
 
     /// On flat ground a structure needs no footing under its foundation.

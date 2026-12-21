@@ -20,6 +20,7 @@ pub mod match_summary;
 pub mod menu_access;
 pub mod minimap;
 pub mod observer;
+pub mod playback;
 pub mod player_colors;
 pub mod render;
 pub mod replay_vault;

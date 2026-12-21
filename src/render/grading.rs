@@ -47,6 +47,98 @@ impl Pad {
     }
 }
 
+/// A stretch of height samples, as its first and last column and row, both inclusive.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Area {
+    pub min: [usize; 2],
+    pub max: [usize; 2],
+}
+
+impl Area {
+    /// Every sample of a square field.
+    pub const fn whole(samples: usize) -> Self {
+        Self { min: [0; 2], max: [samples - 1; 2] }
+    }
+
+    fn union(self, other: Self) -> Self {
+        let each = |of: fn(usize, usize) -> usize, a: [usize; 2], b: [usize; 2]| [of(a[0], b[0]), of(a[1], b[1])];
+        Self { min: each(usize::min, self.min, other.min), max: each(usize::max, self.max, other.max) }
+    }
+
+    fn meets(self, other: Self) -> bool {
+        (0..2).all(|axis| self.min[axis] <= other.max[axis] && other.min[axis] <= self.max[axis])
+    }
+}
+
+/// The samples a pad's grading can reach.
+fn span(pad: &Pad, samples: usize, cell: f64) -> Area {
+    let reach = pad.reach(cell);
+    let last = (samples - 1) as f64;
+    let from = |at: f64| ((at - reach) / cell).floor().clamp(0.0, last) as usize;
+    let to = |at: f64| ((at + reach) / cell).ceil().clamp(0.0, last) as usize;
+    Area { min: pad.center.map(from), max: pad.center.map(to) }
+}
+
+/// The map's ground and the same ground graded round structures, kept up to date as they come
+/// and go by grading only the stretches round those that changed: a match has structures begun
+/// and finished all through it, and grading the whole map for each missed frames, above all in
+/// the browser.
+pub struct GradedGround {
+    base: HeightField,
+    graded: HeightField,
+    pads: Vec<Pad>,
+}
+
+impl GradedGround {
+    pub fn new(base: HeightField) -> Self {
+        Self { graded: base.clone(), base, pads: Vec::new() }
+    }
+
+    /// The map's own ground.
+    pub const fn base(&self) -> &HeightField {
+        &self.base
+    }
+
+    /// The ground as graded.
+    pub const fn graded(&self) -> &HeightField {
+        &self.graded
+    }
+
+    /// Whether the ground is graded round any structure.
+    pub fn is_graded(&self) -> bool {
+        self.pads.iter().any(|pad| pad.built)
+    }
+
+    /// Starts again from other ground, graded round the same structures.
+    pub fn set_base(&mut self, base: HeightField) {
+        self.graded = grade(&base, &self.pads);
+        self.base = base;
+    }
+
+    /// Grades round these structures instead, and returns the stretches where that moved the
+    /// ground: none at all for the same structures, nor for one begun on open ground.
+    pub fn update(&mut self, pads: &[Pad]) -> Vec<Area> {
+        if pads == self.pads.as_slice() {
+            return Vec::new();
+        }
+        let samples = self.base.samples();
+        let cell = self.base.cell_units();
+        let changed = self.pads.iter().filter(|pad| !pads.contains(pad)).chain(pads.iter().filter(|pad| !self.pads.contains(pad)));
+        // Those that meet are one stretch, so that no ground is worked out twice.
+        let mut areas: Vec<Area> = Vec::new();
+        for pad in changed {
+            let mut area = span(pad, samples, cell);
+            while let Some(index) = areas.iter().position(|other| other.meets(area)) {
+                area = area.union(areas.swap_remove(index));
+            }
+            areas.push(area);
+        }
+        self.pads = pads.to_vec();
+        areas.retain(|area| grade_area(&self.base, &self.pads, *area, &mut self.graded));
+        areas
+    }
+}
+
 /// `base` with the ground round every finished pad graded to it. Under a slab and just round it
 /// the ground is at that slab's level, or where two such stretches meet, at the level of the slab
 /// it is most within. Where the easing round two slabs meets, it eases towards both, as much as
@@ -54,42 +146,43 @@ impl Pad {
 /// neighbors. Ground round a structure still going up keeps the map's shape.
 #[must_use]
 pub fn grade(base: &HeightField, pads: &[Pad]) -> HeightField {
+    let mut graded = base.clone();
+    let all = pads.iter().filter(|pad| pad.built).map(|pad| span(pad, base.samples(), base.cell_units())).reduce(Area::union);
+    if let Some(area) = all {
+        grade_area(base, pads, area, &mut graded);
+    }
+    graded
+}
+
+/// Grades one stretch of `base` (`grade`) into `graded`, and returns whether that changed it.
+fn grade_area(base: &HeightField, pads: &[Pad], area: Area, graded: &mut HeightField) -> bool {
     let samples = base.samples();
     let cell = base.cell_units();
     let step = base.units_per_step();
-    let mut heights = base.heights().to_vec();
-    let last = samples as i64 - 1;
-    // The samples each pad reaches, as inclusive ranges of columns and rows.
-    let span = |pad: &Pad| {
-        let reach = pad.reach(cell);
-        let along = |at: f64| (((at - reach) / cell).floor().max(0.0) as i64, (((at + reach) / cell).ceil() as i64).min(last));
-        (along(pad.center[0]), along(pad.center[1]))
-    };
-    let Some((min, max)) = pads.iter().filter(|pad| pad.built).map(span).fold(None, |all: Option<([i64; 2], [i64; 2])>, ((x0, x1), (y0, y1))| {
-        Some(all.map_or(([x0, y0], [x1, y1]), |(min, max)| ([min[0].min(x0), min[1].min(y0)], [max[0].max(x1), max[1].max(y1)])))
-    }) else {
-        return HeightField::new(samples, heights, cell, step);
-    };
-    // Over the stretch the finished pads reach: for each sample, the level stretch it is most
+    let Area { min, max } = area;
+    // For each sample, the level stretch it is most
     // within, if any, as how far within the slab it is and the slab's level; how much the
     // easing round slabs holds it, as the share it is left free; the easing's levels, weighed
     // by how strongly each holds it; and whether a structure going up keeps it as it is.
-    let width = (max[0] - min[0] + 1) as usize;
-    let count = width * (max[1] - min[1] + 1) as usize;
+    let width = max[0] - min[0] + 1;
+    let count = width * (max[1] - min[1] + 1);
     let mut level_of: Vec<Option<(f64, f64)>> = vec![None; count];
     let mut free = vec![1.0_f64; count];
     let mut weighed = vec![(0.0_f64, 0.0_f64); count];
     let mut kept = vec![false; count];
     for pad in pads {
-        let ((x0, x1), (y0, y1)) = span(pad);
+        let reached = span(pad, samples, cell);
+        if !reached.meets(area) {
+            continue;
+        }
         let reach = pad.reach(cell);
-        for y in y0.max(min[1])..=y1.min(max[1]) {
-            for x in x0.max(min[0])..=x1.min(max[0]) {
+        for y in reached.min[1].max(min[1])..=reached.max[1].min(max[1]) {
+            for x in reached.min[0].max(min[0])..=reached.max[0].min(max[0]) {
                 let along = (x as f64 * cell - pad.center[0]).abs().max((y as f64 * cell - pad.center[1]).abs());
                 if along > reach {
                     continue;
                 }
-                let index = (y - min[1]) as usize * width + (x - min[0]) as usize;
+                let index = (y - min[1]) * width + (x - min[0]);
                 if !pad.built {
                     kept[index] = true;
                     continue;
@@ -110,21 +203,26 @@ pub fn grade(base: &HeightField, pads: &[Pad]) -> HeightField {
             }
         }
     }
+    let mut moved = false;
     for y in min[1]..=max[1] {
         for x in min[0]..=max[0] {
-            let index = (y - min[1]) as usize * width + (x - min[0]) as usize;
-            let at = y as usize * samples + x as usize;
-            let own = f64::from(heights[at]) * step;
-            let graded = match (kept[index], level_of[index], weighed[index]) {
-                (true, _, _) => continue,
-                (false, Some((_, level)), _) => level,
-                (false, None, (weights, levels)) if weights > 0.0 => own + (levels / weights - own) * (1.0 - free[index]),
-                _ => continue,
+            let index = (y - min[1]) * width + (x - min[0]);
+            let at = y * samples + x;
+            let ground = base.heights()[at];
+            let own = f64::from(ground) * step;
+            let level = match (kept[index], level_of[index], weighed[index]) {
+                (true, _, _) => None,
+                (false, Some((_, level)), _) => Some(level),
+                (false, None, (weights, levels)) if weights > 0.0 => Some(own + (levels / weights - own) * (1.0 - free[index])),
+                _ => None,
             };
-            heights[at] = (graded / step).round().clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16;
+            let height = level.map_or(ground, |level| (level / step).round().clamp(f64::from(i16::MIN), f64::from(i16::MAX)) as i16);
+            let drawn = &mut graded.heights_mut()[at];
+            moved |= *drawn != height;
+            *drawn = height;
         }
     }
-    HeightField::new(samples, heights, cell, step)
+    moved
 }
 
 /// Eased from 0 to 1, flat at both ends.
@@ -172,6 +270,37 @@ mod tests {
             assert!((graded.height_at(x, 110.0) - x).abs() < 0.07, "the map's ground under the one going up: {x}");
         }
         assert!((graded.height_at(80.0, 160.0) - 120.0).abs() < 0.07, "and the finished one's level under it");
+    }
+
+    /// Grading only round what changed, as a base goes up and comes down again, leaves the ground
+    /// as grading the whole map does, and says every stretch it moved.
+    #[test]
+    fn grading_what_changed_matches_grading_it_all() {
+        let samples = 65;
+        let heights = (0..samples * samples).map(|index| (((index % samples) * 97 + (index / samples) * 41) % 700) as i16).collect();
+        let ground = HeightField::new(samples, heights, 10.0, 1.0 / 16.0);
+        let pad = |x: f64, y: f64, half: f64, built: bool| Pad { center: [x, y], half, level: (x + y) / 40.0, built };
+        let steps = [
+            vec![pad(100.0, 100.0, 20.0, false)],
+            vec![pad(100.0, 100.0, 20.0, true), pad(500.0, 500.0, 30.0, true)],
+            vec![pad(100.0, 100.0, 20.0, true), pad(150.0, 100.0, 20.0, false), pad(500.0, 500.0, 30.0, true)],
+            vec![pad(500.0, 500.0, 30.0, true), pad(100.0, 100.0, 20.0, true), pad(150.0, 100.0, 20.0, true), pad(0.0, 640.0, 20.0, true)],
+            vec![pad(150.0, 100.0, 20.0, true)],
+            vec![],
+        ];
+        let mut kept = GradedGround::new(ground.clone());
+        for (step, pads) in steps.iter().enumerate() {
+            let before = kept.graded().heights().to_vec();
+            let areas = kept.update(pads);
+            assert_eq!(kept.graded().heights(), grade(&ground, pads).heights(), "step {step}");
+            for (index, (was, is)) in before.iter().zip(kept.graded().heights()).enumerate() {
+                let (x, y) = (index % samples, index / samples);
+                let told = areas.iter().any(|area| area.meets(Area { min: [x, y], max: [x, y] }));
+                assert!(told || was == is, "step {step} moved {x}, {y} without saying so");
+            }
+            assert!(kept.update(pads).is_empty(), "the same structures again move nothing");
+            assert_eq!(areas.is_empty(), step == 0, "only one begun on open ground moves nothing: step {step}");
+        }
     }
 
     #[test]

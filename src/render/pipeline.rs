@@ -13,7 +13,7 @@ use wgpu::util::{BufferInitDescriptor, DeviceExt};
 use winit::window::Window;
 
 use super::camera::{Camera, HeightField};
-use super::grading::{grade, Pad};
+use super::grading::{Area, GradedGround, Pad};
 use super::instances::{InstanceBatches, UnitInstanceRaw};
 use super::meshes::{MeshSet, MeshVertex, Shape};
 use super::bloom::{self, Bloom};
@@ -26,7 +26,7 @@ use super::climate::Climate;
 use super::detail::detail_levels;
 use super::land::LandField;
 use super::shore::{smooth_coast, ShoreField};
-use super::relief::relief_levels;
+use super::relief::{relief_area, relief_levels, ReliefLevel};
 use super::tiles::{block_indices, coast_levels, coast_reach, plan_blocks, strays, BlockLayout, BlockPlan, GridPlacement, HeightRanges, Lod, Strays, LOD_ERROR_PIXELS};
 use super::waves::wave_levels;
 use super::sight::{Presence, Sight};
@@ -336,6 +336,7 @@ pub struct Renderer {
     detail_view: wgpu::TextureView,
     /// The shaders' tile of random values for smooth noise (`noise_texels`).
     noise_view: wgpu::TextureView,
+    relief_texture: wgpu::Texture,
     relief_view: wgpu::TextureView,
     instance_buffer: InstanceBuffer,
     /// Every shape's instances, one after another, with where each shape's begin and end.
@@ -357,10 +358,9 @@ pub struct Renderer {
     /// The ground's heights, for telling where shadows fall when leaving out what is out of sight.
     ground: HeightField,
     /// The heights the terrain is drawn from before the ground round structures is graded
-    /// (grading.rs): the map's, with the coast rounded off once the water level is known.
-    drawn: HeightField,
-    /// The slabs the ground is graded round now, to grade it afresh when they change.
-    pads: Vec<Pad>,
+    /// (grading.rs): the map's, with the coast rounded off once the water level is known. And
+    /// the same as graded, which is what is drawn.
+    drawn: GradedGround,
     icon_scale: f32,
     fog_texture: wgpu::Texture,
     fog_side: u32,
@@ -436,8 +436,8 @@ impl Renderer {
         // follow the heights as drawn.
         let started = Instant::now();
         let drawn = smooth_coast(&self.ground, f64::from(level));
-        self.drawn = HeightField::new(drawn.samples(), drawn.heights().to_vec(), drawn.cell_units(), drawn.units_per_step());
-        self.upload_terrain(&grade(&drawn, &self.pads));
+        self.drawn.set_base(drawn.clone());
+        self.upload_ground(Area::whole(drawn.samples()));
         log::info!("coast rounded off in {:.0} ms", started.elapsed().as_secs_f64() * 1000.0);
         let started = Instant::now();
         let shore = ShoreField::bake(&drawn, f64::from(level));
@@ -454,33 +454,27 @@ impl Renderer {
         self.bind_group = make_bind_group(&self.device, &self.bind_group_layout, self);
     }
 
-    /// Draws the terrain from these heights: the grid, the light and colors that follow the
-    /// ground (relief.rs), and the culling of blocks by how high they reach.
-    fn upload_terrain(&mut self, heights: &HeightField) {
-        let samples = heights.samples() as u32;
-        self.queue.write_texture(
-            wgpu::ImageCopyTexture { texture: &self.height_texture, mip_level: 0, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-            bytemuck::cast_slice(heights.heights()),
-            wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(samples * 2), rows_per_image: Some(samples) },
-            wgpu::Extent3d { width: samples, height: samples, depth_or_array_layers: 1 },
-        );
-        let relief = relief_levels(heights);
-        self.relief_view = half_float_texture(&self.device, &self.queue, "relief", &relief.iter().map(|level| (level.side, level.texels.as_slice())).collect::<Vec<_>>());
-        self.height_ranges = HeightRanges::new(heights.samples(), heights.heights());
+    /// Sends the drawn ground in one stretch of the map to the graphics card: the grid, the light
+    /// and colors that follow the ground (relief.rs), and the culling of blocks by how high they
+    /// reach.
+    fn upload_ground(&mut self, area: Area) {
+        let heights = self.drawn.graded();
+        let size = [area.max[0] - area.min[0] + 1, area.max[1] - area.min[1] + 1];
+        let rows: Vec<i16> = heights.heights().chunks_exact(heights.samples()).skip(area.min[1]).take(size[1]).flat_map(|row| &row[area.min[0]..=area.max[0]]).copied().collect();
+        write_area(&self.queue, &self.height_texture, 0, area.min.map(|at| at as u32), size.map(|length| length as u32), bytemuck::cast_slice(&rows));
+        for (level, relief) in relief_area(heights, area).iter().enumerate() {
+            write_area(&self.queue, &self.relief_texture, level as u32, relief.origin, relief.size, bytemuck::cast_slice(&relief.texels));
+        }
+        self.height_ranges.update(heights.heights(), area);
     }
 
     /// Grades the ground round structures' slabs (grading.rs), when they have changed since the
-    /// last frame: a structure finished, begun or gone.
+    /// last frame: a structure finished, begun or gone. Only the ground round those is worked
+    /// out and sent again: for the whole map it took long enough to miss frames.
     fn grade_ground(&mut self, pads: &[Pad]) {
-        if pads == self.pads.as_slice() {
-            return;
+        for area in self.drawn.update(pads) {
+            self.upload_ground(area);
         }
-        let started = Instant::now();
-        self.pads = pads.to_vec();
-        let graded = grade(&self.drawn, pads);
-        self.upload_terrain(&graded);
-        self.bind_group = make_bind_group(&self.device, &self.bind_group_layout, self);
-        log::debug!("ground graded round {} slabs in {:.1} ms", pads.len(), started.elapsed().as_secs_f64() * 1000.0);
     }
 
     /// Draws land, sea and sky in this climate's colors from the next frame on.
@@ -856,7 +850,8 @@ impl Renderer {
         let started = Instant::now();
         let relief = relief_levels(heights);
         log::info!("relief field baked in {:.0} ms", started.elapsed().as_secs_f64() * 1000.0);
-        let relief_view = half_float_texture(&device, &queue, "relief", &relief.iter().map(|level| (level.side, level.texels.as_slice())).collect::<Vec<_>>());
+        let relief_texture = relief_field(&device, &queue, &relief);
+        let relief_view = relief_texture.create_view(&wgpu::TextureViewDescriptor::default());
         // As many samples a side as the map has, so that the ground, and the shore where the
         // water meets it, can be drawn at full detail at every zoom. A coarser grid zoomed out
         // drew a curving coast as straight lines, which changed shape as the camera came down;
@@ -1001,6 +996,7 @@ impl Renderer {
             land_view,
             detail_view,
             noise_view,
+            relief_texture,
             relief_view,
             instance_buffer,
             flat_instances: Vec::new(),
@@ -1014,8 +1010,7 @@ impl Renderer {
             water_level: -1.0e6,
             lowest_ground: heights.heights().iter().copied().min().map_or(0.0, |lowest| f32::from(lowest) * heights.units_per_step() as f32),
             ground: HeightField::new(heights.samples(), heights.heights().to_vec(), heights.cell_units(), heights.units_per_step()),
-            drawn: HeightField::new(heights.samples(), heights.heights().to_vec(), heights.cell_units(), heights.units_per_step()),
-            pads: Vec::new(),
+            drawn: GradedGround::new(heights.clone()),
             icon_scale,
             fog_texture,
             fog_side: fog_extent,
@@ -2022,13 +2017,12 @@ fn rgba_texture(device: &wgpu::Device, queue: &wgpu::Queue, label: &str, levels:
     texture.create_view(&wgpu::TextureViewDescriptor::default())
 }
 
-/// A texture of four half floats a texel from its mip levels, largest first, each `(side,
-/// texels)`, and its view.
-fn half_float_texture(device: &wgpu::Device, queue: &wgpu::Queue, label: &str, levels: &[(u32, &[u16])]) -> wgpu::TextureView {
-    let side = levels[0].0;
+/// The relief field (relief.rs) as a texture, with its smaller copies.
+fn relief_field(device: &wgpu::Device, queue: &wgpu::Queue, levels: &[ReliefLevel]) -> wgpu::Texture {
+    let [width, height] = levels[0].size;
     let texture = device.create_texture(&wgpu::TextureDescriptor {
-        label: Some(label),
-        size: wgpu::Extent3d { width: side, height: side, depth_or_array_layers: 1 },
+        label: Some("relief"),
+        size: wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
         mip_level_count: levels.len() as u32,
         sample_count: 1,
         dimension: wgpu::TextureDimension::D2,
@@ -2036,15 +2030,23 @@ fn half_float_texture(device: &wgpu::Device, queue: &wgpu::Queue, label: &str, l
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
-    for (mip_level, &(side, texels)) in levels.iter().enumerate() {
-        queue.write_texture(
-            wgpu::ImageCopyTexture { texture: &texture, mip_level: mip_level as u32, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
-            bytemuck::cast_slice(texels),
-            wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(side * 8), rows_per_image: Some(side) },
-            wgpu::Extent3d { width: side, height: side, depth_or_array_layers: 1 },
-        );
+    for (mip_level, level) in levels.iter().enumerate() {
+        write_area(queue, &texture, mip_level as u32, level.origin, level.size, bytemuck::cast_slice(&level.texels));
     }
-    texture.create_view(&wgpu::TextureViewDescriptor::default())
+    texture
+}
+
+/// Writes one stretch of one size of a texture, its rows one after another in `bytes`.
+fn write_area(queue: &wgpu::Queue, texture: &wgpu::Texture, mip_level: u32, [x, y]: [u32; 2], [width, height]: [u32; 2], bytes: &[u8]) {
+    if width == 0 || height == 0 {
+        return;
+    }
+    queue.write_texture(
+        wgpu::ImageCopyTexture { texture, mip_level, origin: wgpu::Origin3d { x, y, z: 0 }, aspect: wgpu::TextureAspect::All },
+        bytes,
+        wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(bytes.len() as u32 / height), rows_per_image: Some(height) },
+        wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
+    );
 }
 
 /// A texture of one half float a texel, `side` a side, and its view.

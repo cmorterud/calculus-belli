@@ -20,6 +20,7 @@ const ZOOM_RATE: f64 = 8.0;
 const ZOOM_STEP: f64 = 1.18;
 
 /// Render-side copy of the height map, for keeping the camera above ground and for clicks.
+#[derive(Clone)]
 pub struct HeightField {
     samples: usize,
     heights: Vec<i16>,
@@ -38,6 +39,11 @@ impl HeightField {
 
     pub fn heights(&self) -> &[i16] {
         &self.heights
+    }
+
+    /// The heights, for changing some of them in place (grading.rs).
+    pub(super) fn heights_mut(&mut self) -> &mut [i16] {
+        &mut self.heights
     }
 
     pub const fn cell_units(&self) -> f64 {
