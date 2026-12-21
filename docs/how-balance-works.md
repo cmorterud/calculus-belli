@@ -1,6 +1,6 @@
 # How balance works
 
-Most strategy games are balanced by hand: someone changes a number, people play, and it changes again. In sim-engine, a unit's stats and cost come out of a small mathematical model instead. The designer sets a few dozen targets, such as "a tank kills a copy of itself in 14 seconds", and every other number is worked out from them. No number is copied from another game or fitted to make an old value come out right.
+Most strategy games are balanced by hand: someone changes a number, people play, and it changes again. In Calculus Belli, a unit's stats and cost come out of a small mathematical model instead. The designer sets a few dozen targets, such as "a tank kills a copy of itself in 14 seconds", and every other number is worked out from them. No number is copied from another game or fitted to make an old value come out right.
 
 That means you can read why a unit costs what it does, and a new unit can be priced before anyone has played it.
 

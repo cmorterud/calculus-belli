@@ -78,7 +78,7 @@ harness = false
 ## 3. Architecture & Directory Layout
 
 ```text
-sim-engine/
+calculus-belli/
 ├── Cargo.toml
 ├── clippy.toml                 # Bans HashMap, HashSet, and wall-clock types in simulation code
 ├── SPECIFICATION.md

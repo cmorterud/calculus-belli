@@ -328,7 +328,7 @@
           <a href="?campaign">Campaign</a>
           <a href="#watch" data-view-link="watch">Watch</a>
           <a href="units/" data-local-href="?units">Unit database</a>
-          <a href="https://github.com/cmorterud/sim-engine">Source</a>
+          <a href="https://github.com/cmorterud/calculus-belli">Source</a>
         </nav>
         <a class="cta" href="#play" id="topbar-play">Play</a>
       </div>
@@ -475,7 +475,7 @@
           <h2 id="features-heading">What makes it different</h2>
           <p class="section-lede">An original game, written from scratch in Rust, and free under the GPL.</p>
           <ul class="features">
-            <li><strong>Balance you can read</strong><p>A few dozen targets, such as "a tank destroys a copy of itself in 14 seconds", and a model works out every unit's cost from them. A harness fights every pair at equal cost to check the math. <a href="https://github.com/cmorterud/sim-engine/blob/main/docs/how-balance-works.md">How balance works</a></p></li>
+            <li><strong>Balance you can read</strong><p>A few dozen targets, such as "a tank destroys a copy of itself in 14 seconds", and a model works out every unit's cost from them. A harness fights every pair at equal cost to check the math. <a href="https://github.com/cmorterud/calculus-belli/blob/main/docs/how-balance-works.md">How balance works</a></p></li>
             <li><strong>Big battles</strong><p>Tested to 5,000 units and 2,000 shells in flight at once, each shell on a real arc, leading its target.</p></li>
             <li><strong>Land, sea and air</strong><p>Tanks and walkers, fleets with shield domes and submarines, bombers and fighters, artillery, shields and strategic missiles.</p></li>
             <li><strong>The same seed, the same match</strong><p>Fixed-point maths and no floating point in the simulation, so a match replays exactly on any machine. Any AI match can be watched again from its seed.</p></li>
@@ -1035,7 +1035,7 @@
 
     <footer>
       <div class="wrap">
-        <p>__SITE_NAME__ is free and open source, under the GPL. <a href="https://github.com/cmorterud/sim-engine">Source on GitHub</a> &middot; <a href="https://github.com/cmorterud/sim-engine/blob/main/docs/how-balance-works.md">How balance works</a></p>
+        <p>__SITE_NAME__ is free and open source, under the GPL. <a href="https://github.com/cmorterud/calculus-belli">Source on GitHub</a> &middot; <a href="https://github.com/cmorterud/calculus-belli/blob/main/docs/how-balance-works.md">How balance works</a></p>
         <p id="accessibility"><strong>Accessibility.</strong> This site aims to meet WCAG 2.1 AA. Screen readers can read the in-match menus, in the browser and on the desktop. The known gap is the battlefield itself, which is a picture. If anything here gets in your way, write to <a href="mailto:contact@calculusbelli.com">contact@calculusbelli.com</a>.</p>
         <p id="deployed" hidden>This is <span id="deployed-release" hidden><a id="deployed-release-link"></a>, </span>the game as of commit <a id="deployed-link"><code id="deployed-commit"></code></a><span id="deployed-date"></span>.</p>
       </div>
@@ -1089,7 +1089,7 @@
     const commit = document.querySelector('meta[name="deployed-commit"]').content;
     if (/^[0-9a-f]{40}$/.test(commit)) {
       const link = document.getElementById('deployed-link');
-      link.href = `https://github.com/cmorterud/sim-engine/commit/${commit}`;
+      link.href = `https://github.com/cmorterud/calculus-belli/commit/${commit}`;
       link.title = commit;
       document.getElementById('deployed-commit').textContent = commit.slice(0, 7);
       const date = new Date(document.querySelector('meta[name="deployed-commit-date"]').content);
@@ -1100,7 +1100,7 @@
       const version = document.querySelector('meta[name="deployed-version"]').content;
       if (/^\d{4}\.\d{2}\.\d{2}\.\d+$/.test(version)) {
         const releaseLink = document.getElementById('deployed-release-link');
-        releaseLink.href = `https://github.com/cmorterud/sim-engine/releases/tag/release-${version}`;
+        releaseLink.href = `https://github.com/cmorterud/calculus-belli/releases/tag/release-${version}`;
         releaseLink.textContent = `release ${version}`;
         document.getElementById('deployed-release').hidden = false;
       }

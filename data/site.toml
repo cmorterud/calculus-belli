@@ -23,7 +23,7 @@ image_alt = "The game's name and tagline beside a commander, tanks and a gunship
 # `cargo run --release --example generate_social_assets`.
 author = "Cody Morterud"
 author_url = "https://codymorterud.com/"
-source = "https://github.com/cmorterud/sim-engine"
+source = "https://github.com/cmorterud/calculus-belli"
 license = "https://www.gnu.org/licenses/gpl-3.0.html"
 genre = ["Real-time strategy", "Strategy"]
 # Visitor counts: the GoatCounter site every published page reports a page view to (no cookies,
