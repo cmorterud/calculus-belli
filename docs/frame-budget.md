@@ -50,6 +50,26 @@ renderer (CI and cloud machines) the times are many times a real card's and are 
 comparing one build with another; the units pass in `army`, `army_wide`, and `fleet` is the one
 to watch for unit detail. A pull request that adds to the picture says what it costs there.
 
+### Stutter in the browser
+
+In the browser the page works out each frame on one thread, so one long piece of work there
+misses a frame however fast the graphics card is. CI checks for that in the job that builds for
+the browser, and the same check runs on any machine:
+
+    trunk build --release
+    python3 -m pip install playwright && python3 -m playwright install chromium
+    python3 scripts/browser_stutter.py
+
+It plays three matches in headless Chromium with WebGL's draw calls taken out, since test
+machines have no graphics card, and fails if the page works far longer than usual on some
+frames, if the match moves unevenly, or if frames are missed. On 2026-12-21, on a cloud machine,
+the page worked 2 to 5 ms on a usual frame. It does not see a graphics card too slow for the
+picture: `--profile` below does, on the desktop.
+
+Work that a change in the match sets off, such as grading the ground round a new structure,
+belongs to the few frames it touches: redo only the stretch that changed (`GradedGround` in
+`src/render/grading.rs`), never the whole map.
+
 ### Where the time goes, on any card
 
 `--profile` breaks each view's frame down by the clock, which works on every adapter, Apple's

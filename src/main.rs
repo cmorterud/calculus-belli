@@ -740,6 +740,21 @@ fn publish_frame_stats(fps: f64, tick_ms: f64, tick: u32, backend: wgpu::Backend
     let _ = js_sys::Reflect::set(&js_sys::global(), &"simEngineStats".into(), &stats);
 }
 
+/// Where a test script has the frames written down: `window.simEngineFrames`, an array it puts
+/// on the page before the game starts (scripts/browser_stutter.py). Nobody else has one.
+#[cfg(target_arch = "wasm32")]
+fn frame_log() -> Option<js_sys::Array> {
+    use wasm_bindgen::JsCast;
+    js_sys::Reflect::get(&js_sys::global(), &"simEngineFrames".into()).ok()?.dyn_into().ok()
+}
+
+/// Writes a frame down as when it began, the moment of the match it shows, in ticks, and how
+/// long the page's thread worked on it, times in milliseconds.
+#[cfg(target_arch = "wasm32")]
+fn log_frame(log: &js_sys::Array, began: Duration, shows: f64, worked: Duration) {
+    log.push(&js_sys::Array::of3(&(began.as_secs_f64() * 1000.0).into(), &shows.into(), &(worked.as_secs_f64() * 1000.0).into()));
+}
+
 /// The browser's simulation worker starts here (`sim_worker`), with the messages that came
 /// while the game was loading.
 #[cfg(target_arch = "wasm32")]
@@ -1848,7 +1863,8 @@ struct Session {
     driver: Option<SimDriver>,
     previous: Arc<SimSnapshot>,
     current: Arc<SimSnapshot>,
-    current_arrived: Instant,
+    /// Paces the snapshots, so that uneven ones still move evenly (`playback`).
+    playback: sim_engine::playback::Playback<Arc<SimSnapshot>>,
     /// An online match's connection state; the clock then belongs to the relay.
     online: Option<Arc<std::sync::Mutex<OnlineStatus>>>,
     /// An online match's seat and rematch switch, for its end.
@@ -1897,7 +1913,7 @@ impl Session {
             driver: Some(driver),
             previous: Arc::new(SimSnapshot::default()),
             current: Arc::new(SimSnapshot::default()),
-            current_arrived: Instant::now(),
+            playback: sim_engine::playback::Playback::default(),
             online: None,
             online_end: None,
             tally: None,
@@ -1914,7 +1930,7 @@ impl Session {
             driver: Some(SimDriver::start_online(scenario, online, viewer)),
             previous: Arc::new(SimSnapshot::default()),
             current: Arc::new(SimSnapshot::default()),
-            current_arrived: Instant::now(),
+            playback: sim_engine::playback::Playback::default(),
             online: Some(status),
             tally: None,
             vault: None,
@@ -3333,6 +3349,8 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
     // The waves move on wall time, so that they keep moving while the game is paused and do
     // not race when it runs fast.
     let wave_clock = Instant::now();
+    #[cfg(target_arch = "wasm32")]
+    let frame_log = frame_log();
     let mut title_timer = Instant::now();
     let mut title_frames = 0u32;
     let mut autotest_selected = false;
@@ -4016,7 +4034,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                             applied_keys = settings.keys.clone();
                         }
 
-                        // Take the newest snapshots. The frame draws between the last two.
+                        // Take the snapshots whose time has come. The frame draws between the last two.
                         if let Some(driver) = session.driver.as_ref() {
                             let mut arrived = false;
                             #[cfg(not(target_arch = "wasm32"))]
@@ -4025,7 +4043,14 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                     observer_history.insert(second, stats);
                                 }
                             }
+                            session.playback.frame(now - clock);
                             while let Some(snapshot) = driver.try_snapshot() {
+                                let tick = snapshot.tick;
+                                session.playback.arrived(snapshot, tick);
+                            }
+                            // A watched match sped up has ticks closer together.
+                            let interval = TICK_DURATION / driver.speed();
+                            while let Some(snapshot) = session.playback.take(interval) {
                                 // For the observer's graph, and the summary at the end of a match.
                                 observer_history.note(&snapshot);
                                 if settings.world_tally {
@@ -4034,7 +4059,6 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                     }
                                 }
                                 session.previous = std::mem::replace(&mut session.current, snapshot);
-                                session.current_arrived = now;
                                 arrived = true;
                             }
                             // After a seek, nothing moves between the snapshots either side of it.
@@ -4059,9 +4083,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                             }
                         }
                         selection.retain_alive(&session.current.units);
-                        // A watched match sped up has ticks closer together.
-                        let speed = session.driver.as_ref().map_or(1, SimDriver::speed);
-                        let alpha = ((now - session.current_arrived).as_secs_f64() * f64::from(speed) / TICK_DURATION.as_secs_f64()).clamp(0.0, 1.0);
+                        let alpha = session.playback.alpha();
 
                         let mut pan_x = f64::from(u8::from(held_keys[3])) - f64::from(u8::from(held_keys[2]));
                         let mut pan_y = f64::from(u8::from(held_keys[0])) - f64::from(u8::from(held_keys[1]));
@@ -5020,6 +5042,11 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                 }
                                 target.exit();
                             }
+                        }
+
+                        #[cfg(target_arch = "wasm32")]
+                        if let Some(log) = &frame_log {
+                            log_frame(log, now - clock, f64::from(session.current.tick) - 1.0 + alpha, now.elapsed());
                         }
 
                         // The FPS counter.

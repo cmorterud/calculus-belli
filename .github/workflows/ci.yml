@@ -492,6 +492,11 @@ jobs:
         run: |
           "$RUNNER_TEMP/browser-smoke/bin/python" scripts/browser_smoke.py
 
+      # Whether matches play evenly in the browser: see the script for what counts as stutter.
+      - name: Measure stutter in the browser
+        run: |
+          "$RUNNER_TEMP/browser-smoke/bin/python" scripts/browser_stutter.py
+
   # Which of the path-limited jobs this run needs. A pull request is compared with main as it
   # stands, a push with the commit before it, and a run by hand with where it left main. With
   # nothing to compare with, everything runs.
