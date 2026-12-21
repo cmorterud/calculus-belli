@@ -1,6 +1,6 @@
 # Provenance
 
-sim-engine is a free, open-source game under the GNU General Public License version 3
+Calculus Belli is a free, open-source game under the GNU General Public License version 3
 (`LICENSE`). It is a spiritual successor to *Supreme Commander: Forged Alliance*, and is not
 affiliated with or endorsed by its makers or by Forged Alliance Forever (FAF). It is its own game:
 its own engine, written from scratch, and its own setting, names, and look (GAME_SPECIFICATION.md
