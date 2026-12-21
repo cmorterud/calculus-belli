@@ -905,7 +905,7 @@ jobs:
              && needs.browser-build.result == 'success'
              && (needs.relay.result == 'success' || needs.relay.result == 'skipped')) }}
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     # One publish at a time, never cut off partway; a newer one waits in place of an older.
     concurrency:
       group: site
@@ -963,8 +963,22 @@ jobs:
             echo "::warning::No R2 bucket calculus-belli-replays (or the token cannot see R2): published with sharing replays off. See server/README.md."
             sed -i '/^\[\[r2_buckets\]\]/,/^bucket_name/d' wrangler.toml
           fi
-          npx wrangler deploy | tee deploy.txt
-          echo "Published to https://calculusbelli.com/" >> "$GITHUB_STEP_SUMMARY"
+          # wrangler's own exit status decides: piped through tee without pipefail, a failed deploy
+          # once passed as published (every publish from 19 to 21 Dec 2026 was refused, unseen).
+          # Cloudflare's API can refuse with "Rate limited" [code: 10429] for a while, so it tries
+          # again after 1, 2, 4 and 8 minutes before failing the job.
+          set -o pipefail
+          for wait in 60 120 240 480 0; do
+            if npx wrangler deploy 2>&1 | tee deploy.txt; then
+              echo "Published to https://calculusbelli.com/" >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            [ "$wait" -eq 0 ] && break
+            echo "::warning::wrangler deploy failed; trying again in $wait seconds."
+            sleep "$wait"
+          done
+          echo "::error::wrangler deploy failed five times: the site was NOT published. See deploy.txt above."
+          exit 1
 
   # Once the new address is live, the old one (GitHub Pages) becomes a redirect to it.
   pages-redirect:
