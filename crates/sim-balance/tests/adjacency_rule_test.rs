@@ -52,7 +52,7 @@ fn every_structure_has_its_jobs_footprint() {
     let listed = |list: &str, key: &str| table[list].as_array().expect("a list").iter().any(|entry| entry.as_str() == Some(key));
     let db = BlueprintDb::standard();
     let mut checked = 0;
-    for unit in db.iter().filter(|unit| unit.footprint > 0) {
+    for unit in db.iter().filter(|unit| unit.is_structure()) {
         if let Some(own) = table["own"].get(&unit.key) {
             assert_eq!(i64::from(unit.footprint), own.as_integer().expect("a whole size"), "{}, the design owner's own", unit.key);
             checked += 1;
