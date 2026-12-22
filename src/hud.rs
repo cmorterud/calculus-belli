@@ -652,6 +652,9 @@ const PORTRAIT_INDEX: &str = include_str!("../assets/portraits.txt");
 /// --faction directorate`, laid out the same way.
 const DIRECTORATE_PORTRAIT_SHEET: &[u8] = include_bytes!("../assets/portraits-directorate.png");
 const DIRECTORATE_PORTRAIT_INDEX: &str = include_str!("../assets/portraits-directorate.txt");
+/// The Breakers' Union's, drawn by `examples/portrait_sheet.rs --faction breakers`.
+const BREAKERS_PORTRAIT_SHEET: &[u8] = include_bytes!("../assets/portraits-breakers.png");
+const BREAKERS_PORTRAIT_INDEX: &str = include_str!("../assets/portraits-breakers.txt");
 const PORTRAITS: &str = "unit portraits";
 
 /// The portraits, once loaded: the sheet, and where on it each unit's tile is.
@@ -662,11 +665,12 @@ struct Portraits {
 }
 
 /// Every faction's portraits: the Garrison Corps', which are also every faction's without models
-/// of its own, and the Survey Directorate's.
+/// of its own, the Survey Directorate's and the Breakers' Union's.
 #[derive(Clone)]
 struct PortraitSheets {
     garrison: Portraits,
     directorate: Option<Portraits>,
+    breakers: Option<Portraits>,
 }
 
 /// The portrait index: the tile size, the tiles a row, and the units' keys, tile by tile.
@@ -688,7 +692,8 @@ pub fn install_portraits(ctx: &egui::Context) {
         return;
     };
     let directorate = load_portraits(ctx, DIRECTORATE_PORTRAIT_SHEET, DIRECTORATE_PORTRAIT_INDEX, "directorate unit portraits");
-    ctx.data_mut(|data| data.insert_temp(egui::Id::new(PORTRAITS), Arc::new(PortraitSheets { garrison, directorate })));
+    let breakers = load_portraits(ctx, BREAKERS_PORTRAIT_SHEET, BREAKERS_PORTRAIT_INDEX, "breakers unit portraits");
+    ctx.data_mut(|data| data.insert_temp(egui::Id::new(PORTRAITS), Arc::new(PortraitSheets { garrison, directorate, breakers })));
 }
 
 /// One sheet of portraits, as a texture, with where each unit's tile is on it.
@@ -717,7 +722,13 @@ pub fn draw_portrait(painter: &egui::Painter, rect: Rect, key: &str, faction: cr
     let Some(sheets) = sheets else {
         return false;
     };
-    let own = if faction == crate::render::instances::DIRECTORATE { sheets.directorate.as_ref() } else { None };
+    let own = if faction == crate::render::instances::DIRECTORATE {
+        sheets.directorate.as_ref()
+    } else if faction == crate::render::instances::BREAKERS {
+        sheets.breakers.as_ref()
+    } else {
+        None
+    };
     let Some((portraits, uv)) = own.and_then(|portraits| Some((portraits, portraits.tiles.get(key)?))).or_else(|| Some((&sheets.garrison, sheets.garrison.tiles.get(key)?))) else {
         return false;
     };
@@ -904,8 +915,12 @@ mod tests {
     #[test]
     fn the_portrait_sheet_has_a_tile_for_every_unit_and_structure() {
         let db = crate::sim::blueprints::BlueprintDb::standard();
-        // The Garrison Corps' sheet, and the Survey Directorate's, of its own models.
-        for (sheet, index, run) in [(PORTRAIT_SHEET, PORTRAIT_INDEX, ""), (DIRECTORATE_PORTRAIT_SHEET, DIRECTORATE_PORTRAIT_INDEX, " -- --faction directorate")] {
+        // The Garrison Corps' sheet, and those of the factions with models of their own.
+        for (sheet, index, run) in [
+            (PORTRAIT_SHEET, PORTRAIT_INDEX, ""),
+            (DIRECTORATE_PORTRAIT_SHEET, DIRECTORATE_PORTRAIT_INDEX, " -- --faction directorate"),
+            (BREAKERS_PORTRAIT_SHEET, BREAKERS_PORTRAIT_INDEX, " -- --faction breakers"),
+        ] {
             let (tile, columns, keys) = parse_portrait_index(index);
             assert_eq!((tile, columns), (96, 12));
             // An experimental's placeholder has no portrait until its model is made; its button

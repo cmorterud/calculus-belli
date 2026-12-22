@@ -122,6 +122,15 @@ pub(super) const SURVEY_CERAMIC: [f32; 3] = [0.90, 0.89, 0.86];
 /// The survey-white (#EAF2FF) of the Directorate's halos, a little under full so that bloom
 /// keeps it a ring rather than a blur.
 const SURVEY_WHITE: [f32; 3] = [0.80, 0.86, 0.95];
+/// The Breakers' Union's bare titanium, a warm mid grey between the Garrison Corps' dark
+/// gunmetal and the Directorate's white. Copper told them apart better, but Red's color sank
+/// into it (2026-12-22).
+pub(super) const BREAKERS_TITANIUM: [f32; 3] = [0.60, 0.58, 0.54];
+/// The hydrogen pink of the Breakers' drive cores and the charge between their guns' rails: no
+/// player's color, and no role's.
+const BREAKERS_DRIVE: [f32; 3] = [1.00, 0.45, 0.75];
+/// The Breakers' Union, as `data/factions.toml` numbers it (checked by a test).
+pub const BREAKERS: FactionId = FactionId(1);
 /// The Survey Directorate, as `data/factions.toml` numbers it (checked by a test).
 pub const DIRECTORATE: FactionId = FactionId(2);
 /// How a faction's units are drawn over the shared models, in a part's marks from
@@ -254,8 +263,36 @@ pub(super) fn style(faction: FactionId) -> u32 {
 pub(super) fn hull_color(faction: FactionId) -> [f32; 3] {
     if faction == DIRECTORATE {
         SURVEY_CERAMIC
+    } else if faction == BREAKERS {
+        BREAKERS_TITANIUM
     } else {
         FACTION_HULL
+    }
+}
+
+/// The shape a faction draws for a shared one: its own model, where it has one.
+pub(super) fn own_shape(faction: FactionId, shape: Shape) -> Shape {
+    if faction == DIRECTORATE {
+        shape.survey_shape()
+    } else if faction == BREAKERS {
+        shape.breakers_shape()
+    } else {
+        shape
+    }
+}
+
+/// A shared look as a faction draws it: its own models, and for the Breakers' Union its drive
+/// light in place of the unit's tint. What a light says something by keeps its color: the
+/// engineers' yellow tools and a shield's blue emitter.
+pub(super) fn own_look(faction: FactionId, look: &UnitLook) -> UnitLook {
+    let own = |shape: Shape| own_shape(faction, shape);
+    let keeps_tint = matches!(look.shape, Shape::Engineer | Shape::EngineerT2 | Shape::EngineerT3 | Shape::ShieldEmitter);
+    UnitLook {
+        shape: own(look.shape),
+        base: look.base.map(own),
+        turrets: look.turrets.map(|mount| mount.map(|mount| TurretMount { shape: own(mount.shape), ..mount })),
+        tint: if faction == BREAKERS && look.moves != Moves::Stands && !keeps_tint { Some(BREAKERS_DRIVE) } else { look.tint },
+        ..*look
     }
 }
 
@@ -1046,18 +1083,21 @@ fn eased(list: &[(SimId, f32, f32)], id: SimId, alpha: f64) -> f32 {
 fn tool_tips(shape: Shape, reach: f32) -> Vec<[f32; 3]> {
     use super::meshes::{engineer_tool_tips, COMMANDER_TOOL_TIP, FIELD_RIG_TOOL_TIP};
     match shape {
-        Shape::Commander | Shape::SurveyCommander => vec![COMMANDER_TOOL_TIP],
-        Shape::FieldRig | Shape::SurveyFieldRig => vec![FIELD_RIG_TOOL_TIP],
-        Shape::Engineer => engineer_tool_tips(1, reach).collect(),
-        Shape::EngineerT2 => engineer_tool_tips(2, reach).collect(),
-        Shape::EngineerT3 => engineer_tool_tips(3, reach).collect(),
+        Shape::Commander | Shape::SurveyCommander | Shape::BreakersCommander => vec![COMMANDER_TOOL_TIP],
+        Shape::FieldRig | Shape::SurveyFieldRig | Shape::BreakersFieldRig => vec![FIELD_RIG_TOOL_TIP],
+        Shape::Engineer | Shape::BreakersEngineer => engineer_tool_tips(1, reach).collect(),
+        Shape::EngineerT2 | Shape::BreakersEngineerT2 => engineer_tool_tips(2, reach).collect(),
+        Shape::EngineerT3 | Shape::BreakersEngineerT3 => engineer_tool_tips(3, reach).collect(),
         _ => Vec::new(),
     }
 }
 
 /// Whether a shape's arms fold away while it is not at work: an engineer's.
 const fn folds_arms(shape: Shape) -> bool {
-    matches!(shape, Shape::Engineer | Shape::EngineerT2 | Shape::EngineerT3)
+    matches!(
+        shape,
+        Shape::Engineer | Shape::EngineerT2 | Shape::EngineerT3 | Shape::BreakersEngineer | Shape::BreakersEngineerT2 | Shape::BreakersEngineerT3
+    )
 }
 
 fn interpolate(previous: [i32; 3], current: [i32; 3], alpha: f64) -> [f64; 3] {
@@ -1725,20 +1765,13 @@ pub fn portrait_fingerprint(blueprints: &BlueprintDb, faction: FactionId) -> u64
         }
     };
     let set = super::meshes::MeshSet::build();
-    let survey = style(faction) == STYLE_SURVEY;
-    let own = |shape: Shape| if survey { shape.survey_shape() } else { shape };
     let mut shapes = Vec::new();
     for look in unit_looks(blueprints) {
-        let look = UnitLook {
-            shape: own(look.shape),
-            base: look.base.map(own),
-            turrets: look.turrets.map(|mounts| mounts.map(|mount| TurretMount { shape: own(mount.shape), ..mount })),
-            ..look
-        };
+        let look = own_look(faction, &look);
         eat(format!("{look:?}").as_bytes());
         shapes.extend(look.base.into_iter().chain([look.shape]).chain(look.turrets.into_iter().flatten().map(|mount| mount.shape)));
     }
-    if survey {
+    if style(faction) == STYLE_SURVEY {
         shapes.push(Shape::Halo);
     }
     shapes.sort_unstable_by_key(|shape| *shape as usize);
@@ -1764,7 +1797,13 @@ pub fn portrait_fingerprint(blueprints: &BlueprintDb, faction: FactionId) -> u64
 /// The fingerprint `portrait_fingerprint` gave when a faction's committed portrait sheet was
 /// drawn, as the generator wrote it beside the sheet.
 pub fn committed_portrait_fingerprint(faction: FactionId) -> Option<u64> {
-    let text = if style(faction) == STYLE_SURVEY { include_str!("../../assets/portraits-directorate.fingerprint") } else { include_str!("../../assets/portraits.fingerprint") };
+    let text = if faction == DIRECTORATE {
+        include_str!("../../assets/portraits-directorate.fingerprint")
+    } else if faction == BREAKERS {
+        include_str!("../../assets/portraits-breakers.fingerprint")
+    } else {
+        include_str!("../../assets/portraits.fingerprint")
+    };
     u64::from_str_radix(text.trim(), 16).ok()
 }
 
@@ -2011,16 +2050,11 @@ pub fn build_unit_instances(
             // A faction draws its own models in place of the shared ones, where it has them.
             let shared = looks.get(usize::from(unit.blueprint));
             let faction_look;
-            let look = if style(unit.faction) == STYLE_SURVEY {
-                faction_look = shared.map(|look| UnitLook {
-                    shape: look.shape.survey_shape(),
-                    base: look.base.map(Shape::survey_shape),
-                    turrets: look.turrets.map(|mount| mount.map(|mount| TurretMount { shape: mount.shape.survey_shape(), ..mount })),
-                    ..*look
-                });
-                faction_look.as_ref()
-            } else {
+            let look = if unit.faction == FactionId::GARRISON {
                 shared
+            } else {
+                faction_look = shared.map(|look| own_look(unit.faction, look));
+                faction_look.as_ref()
             };
             let tint = look.and_then(|look| look.tint);
             let hull = hull_color(unit.faction);
@@ -2380,11 +2414,11 @@ pub fn build_unit_instances(
                         let made_hull = hull_color(unit.faction).map(|channel| channel * dim);
                         // The factory's faction's own model of it.
                         let made_look;
-                        let made = if style(unit.faction) == STYLE_SURVEY {
-                            made_look = UnitLook { shape: made.shape.survey_shape(), base: made.base.map(Shape::survey_shape), turrets: made.turrets.map(|mount| mount.map(|mount| TurretMount { shape: mount.shape.survey_shape(), ..mount })), ..*made };
-                            &made_look
-                        } else {
+                        let made = if unit.faction == FactionId::GARRISON {
                             made
+                        } else {
+                            made_look = own_look(unit.faction, made);
+                            &made_look
                         };
                         let extent = [made.size, made.size, rise];
                         // It faces the way it will leave.
@@ -3593,6 +3627,40 @@ mod tests {
         assert!(base.shape(Shape::Halo).is_empty(), "structures carry no halo");
     }
 
+    /// Every land unit the Breakers' Union fields is drawn from its own models, in bare titanium
+    /// with its pink drive light; engineers and shields keep the lights that say what they do,
+    /// and nothing of theirs floats a halo.
+    #[test]
+    fn breakers_land_units_are_their_own_models_in_titanium_and_pink() {
+        let db = BlueprintDb::standard();
+        assert_eq!(db.find_faction("breakers"), Some(BREAKERS), "data/factions.toml numbers the Breakers as the renderer does");
+        let looks = unit_looks(&db);
+        let land = db.iter().filter(|unit| {
+            unit.class != crate::sim::blueprints::UnitClass::Ammo
+                && !unit.is_structure()
+                && !unit.is_air()
+                && !matches!(unit.movement, MoveClass::Naval | MoveClass::Submarine)
+                && !crate::experimentals::is_experimental(&unit.key)
+                && unit.fielded_by(BREAKERS)
+        });
+        for blueprint in land {
+            let shared = unit_look(&blueprint.key);
+            for part in shared.base.into_iter().chain([shared.shape]).chain(shared.turrets.into_iter().flatten().map(|mount| mount.shape)) {
+                assert_ne!(part.breakers_shape(), part, "the Breakers' {} has its own {part:?}", blueprint.key);
+            }
+            let mut drawn = unit(1, 0);
+            drawn.blueprint = blueprint.id.0;
+            drawn.faction = BREAKERS;
+            let mut out = InstanceBatches::default();
+            build_unit_instances(&[], &[drawn], 0.0, [0.0; 3], &[], &looks, &[], &Palette::default(), &mut Motion::new(), &mut out);
+            let body = out.shape(shared.shape.breakers_shape())[0];
+            assert_eq!(body.hull[..3], bytes(BREAKERS_TITANIUM)[..3], "{}", blueprint.key);
+            assert!(out.shape(Shape::Halo).is_empty());
+            let says_something = blueprint.key.contains("engineer") || blueprint.key.contains("shield");
+            assert_eq!(own_look(BREAKERS, &looks[usize::from(blueprint.id.0)]).tint == Some(BREAKERS_DRIVE), !says_something, "{}", blueprint.key);
+        }
+    }
+
     /// A wreck whose unit is known is drawn with that unit's models, charred, lower than it
     /// stood, and in no team's colors.
     #[test]
@@ -3670,11 +3738,12 @@ mod tests {
 
     /// Each faction's button portraits were drawn from the models as they are now: after any
     /// change to a model, a look, the hull colors or the shaders, run
-    /// `cargo run --release --example portrait_sheet` and again with `-- --faction directorate`.
+    /// `cargo run --release --example portrait_sheet` and again with `-- --faction directorate`
+    /// and `-- --faction breakers`.
     #[test]
     fn portrait_sheets_match_the_models() {
         let db = BlueprintDb::standard();
-        for (faction, command) in [(FactionId::GARRISON, ""), (DIRECTORATE, " -- --faction directorate")] {
+        for (faction, command) in [(FactionId::GARRISON, ""), (DIRECTORATE, " -- --faction directorate"), (BREAKERS, " -- --faction breakers")] {
             let now = portrait_fingerprint(&db, faction);
             assert_eq!(
                 committed_portrait_fingerprint(faction),
@@ -3696,19 +3765,36 @@ mod tests {
         // An experimental's placeholder borrows another's model until its own is made.
         let mobile = db.iter().filter(|unit| unit.class != crate::sim::blueprints::UnitClass::Ammo && !unit.is_structure() && !crate::experimentals::is_experimental(&unit.key));
         for unit in mobile {
-            let shared = unit_look(&unit.key);
-            let look = UnitLook {
-                shape: shared.shape.survey_shape(),
-                base: shared.base.map(Shape::survey_shape),
-                turrets: shared.turrets.map(|mounts| mounts.map(|mount| TurretMount { shape: mount.shape.survey_shape(), ..mount })),
-                ..shared
-            };
+            let look = own_look(DIRECTORATE, &unit_look(&unit.key));
             let seen = view(&set, &look_parts(&look), PLAY_PITCH_DEGREES);
             let covered = seen.iter().filter(|material| material.is_some()).count().max(1) as f32;
             let trim = seen.iter().filter(|material| material.map(|material| material as usize) == Some(0)).count() as f32 / covered;
             let floor = if unit.is_air() || matches!(unit.movement, MoveClass::Naval | MoveClass::Submarine) { 0.05 } else { 0.06 };
             assert!(trim >= floor, "the Directorate's {} shows {:.0}% team color", unit.key, trim * 100.0);
         }
+    }
+
+    /// The Breakers' land units wear the team's color on both halves, enough that whose each one
+    /// is reads from the camera: a tenth, between the Garrison's floor and the Directorate's.
+    #[test]
+    fn breakers_land_units_show_their_team_color() {
+        use super::super::meshes::tests::view;
+        let db = BlueprintDb::standard();
+        let set = super::super::meshes::MeshSet::build();
+        let mut faint = Vec::new();
+        for unit in db.iter().filter(|unit| unit.class != crate::sim::blueprints::UnitClass::Ammo && !unit.is_structure()) {
+            let shared = unit_look(&unit.key);
+            if shared.shape.breakers_shape() == shared.shape {
+                continue;
+            }
+            let seen = view(&set, &look_parts(&own_look(BREAKERS, &shared)), PLAY_PITCH_DEGREES);
+            let covered = seen.iter().filter(|material| material.is_some()).count().max(1) as f32;
+            let trim = seen.iter().filter(|material| material.map(|material| material as usize) == Some(0)).count() as f32 / covered;
+            if trim < 0.10 {
+                faint.push(format!("{} shows {:.1}%", unit.key, trim * 100.0));
+            }
+        }
+        assert!(faint.is_empty(), "too little of the team's color on the Breakers' {faint:?}");
     }
 
     fn shell(id: u32, source: u32) -> ProjectileView {

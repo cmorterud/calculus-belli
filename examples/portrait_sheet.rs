@@ -6,9 +6,10 @@
 //!
 //! `--faction` draws a faction's own look (`data/factions.toml`): `--faction directorate` writes
 //! the Survey Directorate's sheet, `assets/portraits-directorate.png`, with its index beside it,
-//! which its players' buttons show. Run it for both after changing a model, a look, the hull
+//! which its players' buttons show, and `--faction breakers` the Breakers' Union's,
+//! `assets/portraits-breakers.png`. Run it for all three after changing a model, a look, the hull
 //! colors or the shaders: each sheet's `.fingerprint` records what it was drawn from, and the
-//! test `portrait_sheets_match_the_models` fails until both are drawn again.
+//! test `portrait_sheets_match_the_models` fails until all are drawn again.
 //!
 //! With `--out`, the sheet is written there, with its index beside it (`<sheet>.txt`), and the
 //! game's own portraits are left alone, which is how to compare looks, or see the other team's

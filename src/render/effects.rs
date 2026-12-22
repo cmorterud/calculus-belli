@@ -1499,7 +1499,7 @@ impl Effects {
             }
             let Some(look) = looks.get(usize::from(unit.blueprint)) else { continue };
             // The Directorate's own models are sealed: its generators let off no steam.
-            let shape = if unit.faction == super::instances::DIRECTORATE { look.shape.survey_shape() } else { look.shape };
+            let shape = super::instances::own_shape(unit.faction, look.shape);
             let vents = shape.vents();
             if vents.is_empty() {
                 continue;
@@ -1796,7 +1796,7 @@ impl Effects {
             let look = looks.get(usize::from(unit.blueprint));
             let tracked = look.is_some_and(|look| look.base.is_some_and(Shape::leaves_tracks) || look.shape.leaves_tracks());
             // Heavy walkers leave footprints instead, a pair a stride, and kick up dust.
-            let stomps = look.and_then(|look| look.base).filter(|legs| matches!(legs, Shape::HeavyWalkerLegs | Shape::CommanderLegs | Shape::SurveyHeavyWalkerLegs | Shape::SurveyCommanderLegs));
+            let stomps = look.and_then(|look| look.base).filter(|legs| matches!(legs, Shape::HeavyWalkerLegs | Shape::CommanderLegs | Shape::SurveyHeavyWalkerLegs | Shape::SurveyCommanderLegs | Shape::BreakersHeavyWalkerLegs | Shape::BreakersCommanderLegs));
             if !(tracked || stomps.is_some()) || unit.built_permille < 1000 {
                 return;
             }
