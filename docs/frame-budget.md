@@ -71,6 +71,12 @@ Nor does it see a browser that is slow to put the picture on the screen. In Safa
 game stuttered with WebGPU and was much smoother with WebGL2 (2026-12-21), so it draws with
 WebGL2 there unless the address says `?gpu=webgpu` (`prefers_webgl2` in `src/render/pipeline.rs`).
 
+To find out why, open https://calculusbelli.com/?graphics-check in the browser that stutters. In
+about three minutes it plays one match eleven times, each time leaving out or changing one part
+of the drawing, and shows a table of how evenly each ran, with a button to copy the full numbers
+(`assets/web/graphics-check.js`). It runs on the player's own computer because the Macs GitHub
+lends give Safari no WebGPU.
+
 Work that a change in the match sets off, such as grading the ground round a new structure,
 belongs to the few frames it touches: redo only the stretch that changed (`GradedGround` in
 `src/render/grading.rs`), never the whole map.

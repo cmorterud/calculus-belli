@@ -43,6 +43,14 @@
       };
     }
   </script>
+  <!-- ?graphics-check: tries ways of drawing and measures each. It wraps the browser's graphics
+       calls, so it has to run before the game (assets/web/graphics-check.js). -->
+  <script>
+    if (location.search === '?graphics-check' || sessionStorage.getItem('graphics-check')) {
+      document.write('<script src="graphics-check.js"><\/script>');
+    }
+  </script>
+  <link data-trunk rel="copy-file" href="assets/web/graphics-check.js" />
   <!-- trunk builds the game for the browser and wires it in here. It loads while the player
        reads the landing page or sets up a match, and starts only when the address has options (see parse_options). -->
   <link data-trunk rel="rust" data-bin="sim-engine" data-wasm-opt="3" />
