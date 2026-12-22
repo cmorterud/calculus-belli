@@ -85,7 +85,11 @@ pub(crate) fn seconds(ticks: u32) -> String {
 /// The factions the page shows, those the match setup offers, each with its portrait sheet
 /// and that sheet's index (`examples/portrait_sheet.rs`). A unit a faction's sheet has no
 /// portrait for shows the Garrison Corps', as in the game.
-const SHEETS: [(&str, &str, &str); 2] = [("garrison", "portraits.png", PORTRAIT_INDEX), ("directorate", "portraits-directorate.png", DIRECTORATE_PORTRAIT_INDEX)];
+const SHEETS: [(&str, &str, &str); 3] = [
+    ("garrison", "portraits.png", PORTRAIT_INDEX),
+    ("breakers", "portraits-breakers.png", BREAKERS_PORTRAIT_INDEX),
+    ("directorate", "portraits-directorate.png", DIRECTORATE_PORTRAIT_INDEX),
+];
 
 /// A unit's key on the page, as its anchor, `#<key>`, and in the comparison's address: the
 /// data's own key for the Garrison Corps, so links from before factions keep working, and the
@@ -704,7 +708,7 @@ kbd { font: 11px ui-monospace, monospace; color: var(--text-strong); background:
 
 /* Factions: each one's mark, the switch between them, and the link comparing a unit's. */
 .fac { font-weight: 600; }
-.f-garrison { color: #c8b27c; } .f-directorate { color: #8cc4e4; }
+.f-garrison { color: #c8b27c; } .f-breakers { color: #f49ac8; } .f-directorate { color: #8cc4e4; }
 .row .fac { display: none; }
 body.both .row .fac { display: inline; }
 body.both .row .fac::after { content: " · "; color: var(--muted); font-weight: 400; }
@@ -768,6 +772,7 @@ body.both .row .fac::after { content: " · "; color: var(--muted); font-weight: 
 .backdrop.g-deep { background: repeating-linear-gradient(#78aadc3c 0 1px, #0000 1px 28px), linear-gradient(#0e284e, #040c20); }
 .portrait { display: block; width: 72px; height: 72px; background-image: url("portraits.png"); background-repeat: no-repeat; }
 .thumb .portrait { width: 44px; height: 44px; }
+.portrait.s-breakers { background-image: url("portraits-breakers.png"); }
 .portrait.s-directorate { background-image: url("portraits-directorate.png"); }
 .portrait.none { background-image: none; }
 .name { display: flex; flex-direction: column; min-width: 0; }
@@ -1392,6 +1397,7 @@ const SCRIPT: &str = r##"
 
 /// The portrait sheets' indexes, built in beside the sheets they describe.
 const PORTRAIT_INDEX: &str = include_str!("../assets/portraits.txt");
+const BREAKERS_PORTRAIT_INDEX: &str = include_str!("../assets/portraits-breakers.txt");
 const DIRECTORATE_PORTRAIT_INDEX: &str = include_str!("../assets/portraits-directorate.txt");
 
 /// A group of filter chips, each with how many units it has.
@@ -1401,6 +1407,14 @@ fn chips(out: &mut String, filter: &str, label: &str, options: &[(String, String
         let _ = write!(out, "<button type=\"button\" data-value=\"{value}\" aria-pressed=\"false\">{name}<span class=\"n\">{count}</span></button>");
     }
     out.push_str("</div></fieldset>\n");
+}
+
+/// Names in a sentence: `A`, `A and B`, `A, B and C`.
+fn in_words(names: &[String]) -> String {
+    match names {
+        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+        _ => names.concat(),
+    }
 }
 
 /// The whole page, from the blueprints the game plays with.
@@ -1439,7 +1453,7 @@ pub fn page(db: &BlueprintDb) -> String {
         "All {} units and structures in {}, land, air and naval, for each faction ({}), with their cost, health, speed, range and damage, from the data the game plays with.",
         units.len(),
         site.name,
-        names.join(" and ")
+        in_words(&names)
     );
     out.push_str(&site.head(&crate::site::PageMeta { path: "units/", title: "Unit database", description: &description }));
     out.push_str("<link rel=\"icon\" type=\"image/png\" href=\"thumbnail.png\">\n");
@@ -1632,38 +1646,42 @@ mod tests {
     fn every_faction_has_its_own_roster() {
         let db = BlueprintDb::standard();
         let html = page(&db);
-        let directorate = db.faction(db.find_faction("directorate").expect("the Survey Directorate is in the data"));
-        let sheet = Portraits::of_faction(DIRECTORATE_PORTRAIT_INDEX, "directorate");
-        assert!(html.contains("data-faction=\"directorate\" aria-pressed=\"false\">Survey Directorate</button>"), "the Survey Directorate can be picked");
-        for unit in db.iter().filter(|unit| unit.class != UnitClass::Ammo) {
-            let key = page_key(&unit.key, directorate);
-            assert_eq!(key, format!("directorate-{}", unit.key));
-            if !unit.fielded_by(directorate.id) {
-                assert!(!html.contains(&format!("id=\"{key}\"")), "{key} is not the Survey Directorate's");
-                continue;
-            }
-            let own = db.get(db.variant(unit.id, directorate.id));
-            assert_eq!(html.matches(&format!("<li class=\"row\" data-key=\"{key}\" data-faction=\"directorate\"")).count(), 1, "{key} has one line in the roster");
-            let anchor = format!("id=\"{key}\"");
-            assert_eq!(html.matches(&anchor).count(), 1, "{key} has one card");
-            let start = html.find(&anchor).expect("listed");
-            let card = &html[start..start + html[start..].find("</article>").expect("closed")];
-            assert!(card.contains(&format!("<dt>Health</dt><dd>{}</dd>", number(fp(own.health), 0))), "{key} shows the Survey Directorate's health");
-            if sheet.index(&unit.key).is_some() {
-                assert!(card.contains("portrait s-directorate"), "{key} shows the Survey Directorate's portrait");
-            }
-            if unit.takes_tempo() && unit.fielded_by(FactionId::GARRISON) {
-                assert!(card.contains(&format!("href=\"#compare={},{key}\"", unit.key)), "{key} links to the comparison with the Garrison Corps'");
-                assert!(card.contains("at tempo 1.1"), "{key} says what the tempo does");
-            }
-            for made in db.builds_for(unit.id, directorate.id) {
-                let made = db.get(made);
-                if made.class != UnitClass::Ammo {
-                    assert!(card.contains(&format!("href=\"#directorate-{}\"", made.key)), "{key} links to the Survey Directorate's {}", made.key);
+        for (key, label, tempo, index) in [("directorate", "Survey Directorate", "1.1", DIRECTORATE_PORTRAIT_INDEX), ("breakers", "Breakers' Union", "0.9", BREAKERS_PORTRAIT_INDEX)] {
+            let faction = db.faction(db.find_faction(key).expect("the faction is in the data"));
+            let sheet = Portraits::of_faction(index, key);
+            assert!(html.contains(&format!("data-faction=\"{key}\" aria-pressed=\"false\">{}</button>", escape(label))), "the {label} can be picked");
+            for unit in db.iter().filter(|unit| unit.class != UnitClass::Ammo) {
+                let key = page_key(&unit.key, faction);
+                assert_eq!(key, format!("{}-{}", faction.key, unit.key));
+                if !unit.fielded_by(faction.id) {
+                    assert!(!html.contains(&format!("id=\"{key}\"")), "{key} is not the {label}'s");
+                    continue;
+                }
+                let own = db.get(db.variant(unit.id, faction.id));
+                assert_eq!(html.matches(&format!("<li class=\"row\" data-key=\"{key}\" data-faction=\"{}\"", faction.key)).count(), 1, "{key} has one line in the roster");
+                let anchor = format!("id=\"{key}\"");
+                assert_eq!(html.matches(&anchor).count(), 1, "{key} has one card");
+                let start = html.find(&anchor).expect("listed");
+                let card = &html[start..start + html[start..].find("</article>").expect("closed")];
+                assert!(card.contains(&format!("<dt>Health</dt><dd>{}</dd>", number(fp(own.health), 0))), "{key} shows the {label}'s health");
+                if sheet.index(&unit.key).is_some() {
+                    assert!(card.contains(&format!("portrait s-{}", faction.key)), "{key} shows the {label}'s portrait");
+                }
+                if unit.takes_tempo() && unit.fielded_by(FactionId::GARRISON) {
+                    let compared = card.split("href=\"#compare=").nth(1).and_then(|rest| rest.split('"').next()).expect("a link to the comparison");
+                    assert!(compared.split(',').any(|other| other == unit.key) && compared.split(',').any(|other| other == key), "{key} links to the comparison with the Garrison Corps'");
+                    assert!(card.contains(&format!("at tempo {tempo}")), "{key} says what the tempo does");
+                }
+                for made in db.builds_for(unit.id, faction.id) {
+                    let made = db.get(made);
+                    if made.class != UnitClass::Ammo {
+                        assert!(card.contains(&format!("href=\"#{}-{}\"", faction.key, made.key)), "{key} links to the {label}'s {}", made.key);
+                    }
                 }
             }
         }
-        // A fighting unit's numbers differ between the two; a structure's do not.
+        // A fighting unit's numbers differ between factions; a structure's do not.
+        let directorate = db.faction(db.find_faction("directorate").expect("the Survey Directorate is in the data"));
         let tank = db.id("t1_medium_tank");
         assert_ne!(db.get(tank).health, db.get(db.variant(tank, directorate.id)).health);
         let garrison_start = html.find("id=\"t1_medium_tank\"").expect("listed");
