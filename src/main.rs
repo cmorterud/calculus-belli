@@ -78,6 +78,8 @@ const ORBIT_DEGREES_PER_PIXEL: f64 = 0.08;
 const SPACE_TAP: Duration = Duration::from_millis(300);
 /// Frames ignored at the start of a test run, while shaders and buffers warm up.
 const WARMUP_FRAMES: usize = 120;
+/// The share of a test run the warm-up may take: drawing in software, 120 frames can be all of it.
+const WARMUP_SHARE: f64 = 0.125;
 /// At 60 Hz, a frame interval this long means a vsync was missed. Intervals near
 /// the nominal 16.67 ms carry timestamp jitter, so they cannot be compared directly.
 const DROPPED_FRAME_MS: f64 = 25.0;
@@ -5179,7 +5181,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
 
                         frames_seen += 1;
                         if let Some(test) = autotest.as_mut() {
-                            if frames_seen > WARMUP_FRAMES {
+                            if frames_seen > WARMUP_FRAMES || progress.is_some_and(|fraction| fraction >= WARMUP_SHARE) {
                                 test.frame_times.push(frame_time);
                                 test.work_times.push(frame_time.saturating_sub(previous_acquire));
                                 test.frames_by_altitude.push((camera.altitude(), frame_time));
