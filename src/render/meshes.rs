@@ -646,6 +646,8 @@ pub enum Shape {
     BreakersEscortCorvette,
     /// The torpedo boat, split almost from end to end.
     BreakersTorpedoBoat,
+    /// The Cutter, a raider: a knife of a hull, two swept fins and one gun too big for it.
+    BreakersCutter,
     /// The Dreadnought (T4), twin cliffs of tower round a core as tall.
     BreakersDreadnought,
     /// Its turret, of four rail guns.
@@ -776,7 +778,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 380] = [
+    pub const ALL: [Self; 381] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -1075,6 +1077,7 @@ impl Shape {
         Self::BreakersMissileSubmarine,
         Self::BreakersEscortCorvette,
         Self::BreakersTorpedoBoat,
+        Self::BreakersCutter,
         Self::BreakersDreadnought,
         Self::BreakersDreadnoughtTurret,
         Self::BreakersNavalTurret,
@@ -1417,7 +1420,7 @@ impl Shape {
             Self::Frigate | Self::Destroyer | Self::Cruiser | Self::Battleship | Self::Battlecruiser | Self::Submarine | Self::MissileSubmarine | Self::EscortCorvette | Self::TorpedoBoat
                 | Self::SurveyFrigate | Self::SurveyDestroyer | Self::SurveyCruiser | Self::SurveyBattleship | Self::SurveyBattlecruiser | Self::SurveySubmarine | Self::SurveyMissileSubmarine | Self::SurveyEscortCorvette | Self::SurveyTorpedoBoat | Self::SurveyFathom
                 | Self::Dreadnought | Self::SurveyMeridian
-                | Self::BreakersFrigate | Self::BreakersDestroyer | Self::BreakersCruiser | Self::BreakersBattleship | Self::BreakersBattlecruiser | Self::BreakersSubmarine | Self::BreakersMissileSubmarine | Self::BreakersEscortCorvette | Self::BreakersTorpedoBoat | Self::BreakersDreadnought
+                | Self::BreakersFrigate | Self::BreakersDestroyer | Self::BreakersCruiser | Self::BreakersBattleship | Self::BreakersBattlecruiser | Self::BreakersSubmarine | Self::BreakersMissileSubmarine | Self::BreakersEscortCorvette | Self::BreakersTorpedoBoat | Self::BreakersCutter | Self::BreakersDreadnought
         )
     }
 
@@ -5581,6 +5584,26 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
                 mesh.block([0.1 * side - 0.035, -0.5, -0.32], [0.1 * side + 0.035, -0.485, -0.26]);
             });
             mesh.breakers_mast(0.07, [-0.2, -0.03], 0.24, 0.012);
+        }
+        Shape::BreakersCutter => {
+            // A knife: the narrowest hull and the longest fork, its drives lit across the whole
+            // stern, and two tall fins swept back over them where other ships have a tower.
+            mesh.breakers_hull([0.085, 0.092], 0.16, 0.018, [0.062, 0.33]);
+            mesh.breakers_core([0.0, -0.12], [-0.4, -0.06], 0.034, 4);
+            mesh.paint(Material::Metal);
+            mesh.frustum([0.0, 0.1], [-0.2, -0.16], [0.062, 0.056], 10);
+            mesh.halves(|mesh, side| {
+                mesh.paint(Material::Hull);
+                let fin = |x: f32| [Vec3::new((x + 0.04) * side, -0.1, -0.2), Vec3::new((x + 0.04) * side, -0.36, -0.2), Vec3::new((x + 0.105) * side, -0.5, 0.2), Vec3::new((x + 0.105) * side, -0.4, 0.2)];
+                mesh.cuboid(fin(0.0), fin(0.022));
+                mesh.paint(Material::Trim);
+                let band = |x: f32| [Vec3::new((x + 0.0858) * side, -0.322, 0.08), Vec3::new((x + 0.0858) * side, -0.462, 0.08), Vec3::new((x + 0.1055) * side, -0.4995, 0.202), Vec3::new((x + 0.1055) * side, -0.398, 0.202)];
+                mesh.cuboid(band(-0.004), band(0.026));
+                mesh.paint(Material::Glow);
+                mesh.block([0.045 * side - 0.026, -0.5, -0.33], [0.045 * side + 0.026, -0.485, -0.23]);
+            });
+            mesh.paint(Material::Metal);
+            mesh.beam([-0.075, -0.36, 0.01], [0.075, -0.36, 0.01], 0.012, 0.014);
         }
         Shape::BreakersDreadnought => {
             // Two hulls' worth of ship on one keel: a great fork forward, twin cliffs of tower
@@ -10077,6 +10100,7 @@ const fn occlusion_ground(shape: Shape) -> Option<bool> {
         | Shape::BreakersMissileSubmarine
         | Shape::BreakersEscortCorvette
         | Shape::BreakersTorpedoBoat
+        | Shape::BreakersCutter
         | Shape::BreakersDreadnought
         | Shape::BreakersDreadnoughtTurret
         | Shape::BreakersNavalTurret

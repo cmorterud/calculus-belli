@@ -956,6 +956,22 @@ strength_per_materiel_over_boat = 0.9
 # The faction that fields it, whose tempo its health and speed in data/units.toml are before.
 faction = "directorate"
 
+[sea_raider]
+# The Breakers' Union's Cutter, a fast raider at sea (the design owner's pick, 2026-12-22, in the
+# place of the Escort Corvette it does without): a gun and nothing else. It stands to the T2 navy's
+# line ship as the T1 raider does to the T1 line unit (balance::t1_land_roles), as their Shear does
+# on land: six tenths of its cost and reach, half its time to kill, and the strength at which the
+# line ship wins at equal cost by the T1 raider's score (balance::derive_cutter). The raider's 1.8
+# times its speed would be 18.7, quicker than anything on the ground, and every gun's turret in the
+# game would have to turn a quarter faster to follow it (balance::turret_follow), so it is held to
+# the quickest ground unit's: still the quickest ship, a fifth quicker than a frigate.
+# The score is the mean over fights of these many line ships: each count with a whole number of
+# raiders for its cost, as at one size it turns on how the last ship falls.
+cutter = "t2_cutter"
+line = "t2_destroyer"
+line_ships = [3, 6, 9]
+no_quicker_than = "t1_land_scout"
+
 [strategy]
 # AI strategy variants (T2 rush, T1 spam, air-heavy, naval-heavy) each win within their timing
 # windows and lose outside them, and none wins more than this share over all.
@@ -1495,6 +1511,7 @@ t3_mobile_artillery = "the T3 line's micro cell: the most it can cost and still 
 t3_azimuth = "the Mobile Heavy Artillery's ([missiles] azimuth); its strength the least that meets [siege] seconds_max"
 t2_torpedo_bomber = "the duel it wins ([counters]): the least that needs twice the T2 fleet's cost, and the massed T3 fleet's, to break it"
 t2_torpedo_boat = "the duel it wins ([counters]): the most that keeps 0.70 against an equal cost of submarines"
+t2_cutter = "the T1 raider's share of the line ship's ([sea_raider]); its strength the duel's"
 t2_fathom = "the design owner's strength target ([submarine_hunters]): 0.9 of the Torpedo Boat's strength per materiel against submarines"
 t1_point_defense = "the design owner's cost ([point_defenses] cost_in_t1_tanks)"
 t2_point_defense = "the design owner's cost ([point_defenses] cost_in_t1_tanks)"

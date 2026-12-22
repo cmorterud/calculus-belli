@@ -99,6 +99,8 @@ pub enum Icon {
     Battleship,
     Cruiser,
     TorpedoBoat,
+    /// A ship built to run: in, sink what is left alone, and out.
+    RaiderShip,
     EscortCorvette,
     Submarine,
     MissileSubmarine,
@@ -213,7 +215,7 @@ pub enum Extra {
     Armed,
     /// A small chevron over the mark: it also fires at aircraft (the fighter-bomber).
     AlsoAntiAir,
-    /// A small chevron under the mark: it is built to run (the Shear).
+    /// A small chevron under the mark: it is built to run (the Shear and the Cutter).
     Swift,
 }
 
@@ -232,7 +234,7 @@ pub enum BarGroup {
 }
 
 impl Icon {
-    pub const ALL: [Self; 60] = [
+    pub const ALL: [Self; 61] = [
         Self::Commander,
         Self::FieldRig,
         Self::Engineer,
@@ -258,6 +260,7 @@ impl Icon {
         Self::Battleship,
         Self::Cruiser,
         Self::TorpedoBoat,
+        Self::RaiderShip,
         Self::EscortCorvette,
         Self::Submarine,
         Self::MissileSubmarine,
@@ -324,6 +327,7 @@ impl Icon {
             "t3_battleship" => Self::Battleship,
             "t2_cruiser" => Self::Cruiser,
             "t2_torpedo_boat" => Self::TorpedoBoat,
+            "t2_cutter" => Self::RaiderShip,
             "t2_escort_corvette" => Self::EscortCorvette,
             "t1_attack_sub" | "t2_fathom" => Self::Submarine,
             "t3_missile_sub" => Self::MissileSubmarine,
@@ -380,7 +384,7 @@ impl Icon {
             Self::Scout | Self::Fighter => Frame::Fighter,
             Self::Bomber | Self::FighterBomber | Self::TorpedoBomber => Frame::Bomber,
             Self::Gunship | Self::Transport => Frame::Gunship,
-            Self::Warship | Self::Battleship | Self::Cruiser | Self::TorpedoBoat | Self::EscortCorvette => Frame::Ship,
+            Self::Warship | Self::Battleship | Self::Cruiser | Self::TorpedoBoat | Self::RaiderShip | Self::EscortCorvette => Frame::Ship,
             Self::Submarine | Self::MissileSubmarine | Self::GunSubmarine => Frame::Submarine,
             Self::LandFactory | Self::LandSupportFactory | Self::AirFactory | Self::AirSupportFactory | Self::NavalFactory | Self::NavalSupportFactory | Self::RigYard => Frame::Factory,
             Self::TacticalMissile | Self::StrategicMissile | Self::StrategicInterceptor => Frame::Munition,
@@ -394,7 +398,7 @@ impl Icon {
             Self::Commander => Mark::Star,
             Self::FieldRig | Self::RigYard => Mark::HollowStar,
             Self::Engineer | Self::CombatEngineer => Mark::Build,
-            Self::Tank | Self::AssaultHovercraft | Self::Walker | Self::HeavyWalker | Self::Raider | Self::Gunship | Self::Warship | Self::GunSubmarine | Self::PointDefense => Mark::Gun,
+            Self::Tank | Self::AssaultHovercraft | Self::Walker | Self::HeavyWalker | Self::Raider | Self::Gunship | Self::Warship | Self::RaiderShip | Self::GunSubmarine | Self::PointDefense => Mark::Gun,
             Self::Artillery | Self::Battleship | Self::ArtilleryInstallation => Mark::Artillery,
             Self::MobileAntiAir | Self::Fighter | Self::AntiAirTurret => Mark::AntiAir,
             Self::TorpedoBomber | Self::TorpedoBoat | Self::Submarine | Self::TorpedoLauncher => Mark::Torpedo,
@@ -426,7 +430,7 @@ impl Icon {
         };
         let extra = match self {
             Self::HeavyWalker => Some(Extra::Dome),
-            Self::Raider => Some(Extra::Swift),
+            Self::Raider | Self::RaiderShip => Some(Extra::Swift),
             Self::AssaultHovercraft => Some(Extra::Wave),
             Self::CombatEngineer => Some(Extra::Armed),
             Self::FighterBomber => Some(Extra::AlsoAntiAir),
