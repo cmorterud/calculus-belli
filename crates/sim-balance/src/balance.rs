@@ -2361,6 +2361,68 @@ pub fn derive_azimuth(base: &BlueprintDb) -> (BlueprintDb, f64) {
     (db, share)
 }
 
+fn sea_raider_table() -> toml::Value {
+    TARGETS.parse::<toml::Table>().expect("data/balance_targets.toml is valid").remove("sea_raider").expect("[sea_raider]")
+}
+
+/// The Cutter against an equal cost of the line ship, `[sea_raider]`: the mean score over fights of
+/// so many line ships.
+pub fn cutters_against_line_ships(db: &Arc<BlueprintDb>) -> f64 {
+    let table = sea_raider_table();
+    let (cutter, line) = (one(db, table["cutter"].as_str().expect("a unit")), one(db, table["line"].as_str().expect("a unit")));
+    let sizes = table["line_ships"].as_array().expect("[sea_raider] line_ships");
+    let scores = sizes.iter().map(|ships| {
+        let ships = as_number(ships);
+        let cutters = (ships * cost_at(db.get(line.unit), 2) / cost_at(db.get(cutter.unit), 2)).round() as u32;
+        mirrored_on(db, Field::new(Ground::Water, 2), &[Side { count: cutters, ..cutter }], &[Side { count: ships as u32, ..line }], 1.0).score
+    });
+    scores.sum::<f64>() / sizes.len() as f64
+}
+
+/// The Cutter, the Breakers' Union's raider at sea (`[sea_raider]`, 2026-12-22): the T1 raider's
+/// share of the T1 line's cost, reach, speed and time to kill, over the T2 line ship's, its speed held
+/// to the quickest ground unit's, at the
+/// strength that scores against it as the T1 raider does against the T1 line. Returns the data
+/// with it, and the score there.
+pub fn derive_cutter(base: &BlueprintDb) -> (BlueprintDb, f64) {
+    let table = sea_raider_table();
+    let id = base.id(table["cutter"].as_str().expect("a unit"));
+    let line = base.get(base.id(table["line"].as_str().expect("a unit"))).clone();
+    let roles = t1_land_roles();
+    let role = |name: &str| roles.iter().find(|role| role.role == name).expect("a T1 role");
+    let (anchor, raider) = (role("line"), role("raider"));
+    let Target::Score(_, target) = raider.target else { panic!("the T1 raider is priced by a duel") };
+    let share = |of: fn(&Role) -> f64| of(raider) / of(anchor);
+    // The line ship's guns are its main weapon and its twin; its torpedo and its anti-air are not.
+    let main = line.weapon.expect("the line ship has guns");
+    let guns: f64 = line.weapon.iter().chain(&line.extra_weapons).filter(|gun| gun.range == main.range).map(damage_per_second).sum();
+    let line_seconds = line.health.to_num::<f64>() / guns;
+    let seconds = line_seconds * share(|role| role.time_to_kill);
+    // No quicker than the quickest thing on the ground: every gun's turret turns fast enough to
+    // follow that (`turret_follow`), so a quicker ship would speed up every turret in the game.
+    let quickest = base.get(base.id(table["no_quicker_than"].as_str().expect("a unit"))).speed;
+    let line_strength = (line.health.to_num::<f64>() * guns).sqrt();
+    let at = |multiplier: f64| {
+        let strength = line_strength * share(|role| role.cost) * multiplier;
+        base.with_unit(id, |unit| {
+            for (its, lines) in [(&mut unit.mass, line.mass), (&mut unit.energy, line.energy), (&mut unit.build_time, line.build_time)] {
+                *its = Res::from_num((lines.to_num::<f64>() * share(|role| role.cost)).round());
+            }
+            unit.health = Fp::from_num((strength * seconds.sqrt()).round());
+            unit.speed = Fp::from_num((line.speed.to_num::<f64>() * share(|role| role.speed) * 10.0).round() / 10.0).min(quickest);
+            unit.turn_rate = line.turn_rate.map(|rate| (f64::from(rate) * (unit.speed / line.speed).to_num::<f64>()).round() as _);
+            let gun = unit.weapon.as_mut().expect("the Cutter has a gun");
+            gun.reload_ticks = (f64::from(main.reload_ticks) * share(|role| role.time_to_kill)).round() as u32;
+            gun.range = Fp::from_num((main.range.to_num::<f64>() * share(|role| role.range)).round());
+            gun.damage = Fp::from_num((strength / seconds.sqrt() * f64::from(gun.reload_ticks) / TICKS_PER_SECOND as f64).round());
+        })
+    };
+    let strength = nearest_strength(target, true, |multiplier| cutters_against_line_ships(&Arc::new(at(multiplier))));
+    let db = Arc::new(at(strength));
+    let score = cutters_against_line_ships(&db);
+    (Arc::try_unwrap(db).unwrap_or_else(|db| (*db).clone()), score)
+}
+
 /// The `--balance-derive counters` report: the counters' costs from the duels they win.
 pub fn derive_counters_report() {
     let base = BlueprintDb::standard();
@@ -2377,6 +2439,10 @@ pub fn derive_counters_report() {
     let (derived, cost) = derive_fathom(&base);
     let unit = derived.get(derived.id("t2_fathom"));
     println!("  t2_fathom: cost {cost:.1}, from {:.1} (mass = {}, energy = {}, build_time = {}; [submarine_hunters], from the boat as it is)", cost_at(base.get(base.id("t2_fathom")), 2), unit.mass, unit.energy, unit.build_time);
+    let (derived, score) = derive_cutter(&base);
+    let unit = derived.get(derived.id("t2_cutter"));
+    let gun = unit.weapon.expect("a gun");
+    println!("  t2_cutter: mass = {}, energy = {}, build_time = {}, health = {}, speed = {}, turn_rate = {:?}, range = {}, reload_ticks = {}, damage = {} ([sea_raider]; the duel there {score:+.3}, as it is {:+.3})", unit.mass, unit.energy, unit.build_time, unit.health, unit.speed, unit.turn_rate, gun.range, gun.reload_ticks, gun.damage, cutters_against_line_ships(&db));
 }
 
 fn point_defense_target(key: &str) -> toml::Value {

@@ -765,6 +765,16 @@ timing = "anchor: its reload the design owner's ([inherited] reloads); its torpe
 sensors = "anchor: the design owner's reaches, today's ([constants.sensors] unit_reaches, 2026-12-04): its sonar, by its role; its vision is its tier's line unit's, of its domain's line ([price_list] line), the navy's for a ship or a structure on the water (balance::tier_sight)"
 special = "rule: its decoys three times as often as the destroyer's, as its torpedoes do three times its damage a second ([price_list] decoy_share)"
 
+[units.t2_cutter]
+health = "rule: half the line ship's time to kill, splitting the strength solved in [sea_raider] (balance::derive_cutter)"
+body = "rule: its tier's line unit's radius in its domain, [radii] land, navy and air (D2, the design owner's pick, 2026-12-02)"
+damage = "rule: half the line ship's time to kill, splitting the strength solved in [sea_raider] (balance::derive_cutter)"
+range = "rule: the T1 raider's share of the line's reach, over the line ship's ([sea_raider])"
+speed = "rule: the T1 raider's share of the line's speed, over the line ship's, held to the quickest ground unit's ([sea_raider] no_quicker_than)"
+turning = "rule: its tightest arc is as many of its own radii as the anchor's, [constants] hull_arc_anchor; its turn rate is its tier's line unit's circle ([constants] hull_turning)"
+timing = "rule: its gun does not splash; its reload is the line ship's by its share of its time to kill ([sea_raider]), its shell speed [constants] ship_gun_speed, and its turret's swivel balance::turret_swivel"
+sensors = "rule: its radar the line ship's; its vision is its tier's line unit's, of its domain's line ([price_list] line), the navy's for a ship or a structure on the water (balance::tier_sight)"
+
 [units.t2_fathom]
 health = "rule: [submarine_hunters] boat_health_over_it, the design owner's, as the Survey Directorate fields it"
 body = "rule: its tier's line unit's radius in its domain, [radii] land, navy and air (D2, the design owner's pick, 2026-12-02)"

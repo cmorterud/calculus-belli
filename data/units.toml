@@ -1402,7 +1402,7 @@ vision = 640
 build_power = 90
 factory_kind = "naval"
 on_water = true
-builds = ["t1_engineer", "t2_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t2_torpedo_boat", "t2_fathom"]
+builds = ["t1_engineer", "t2_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t2_torpedo_boat", "t2_fathom", "t2_cutter"]
 upgrades_to = "naval_factory_t3"
 
 [[unit]]
@@ -1420,7 +1420,7 @@ vision = 1000
 build_power = 150
 factory_kind = "naval"
 on_water = true
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t3_battleship", "t3_battlecruiser", "t3_missile_sub", "t2_torpedo_boat", "t2_fathom"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t3_battleship", "t3_battlecruiser", "t3_missile_sub", "t2_torpedo_boat", "t2_fathom", "t2_cutter"]
 
 [[unit]]
 id = "naval_factory_t2_support"
@@ -1438,7 +1438,7 @@ build_power = 90
 factory_kind = "naval"
 support = true
 on_water = true
-builds = ["t1_engineer", "t2_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t2_torpedo_boat", "t2_fathom"]
+builds = ["t1_engineer", "t2_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t2_torpedo_boat", "t2_fathom", "t2_cutter"]
 upgrades_to = "naval_factory_t3_support"
 
 [[unit]]
@@ -1457,7 +1457,7 @@ build_power = 150
 factory_kind = "naval"
 support = true
 on_water = true
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t3_battleship", "t3_battlecruiser", "t3_missile_sub", "t2_torpedo_boat", "t2_fathom"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t3_battleship", "t3_battlecruiser", "t3_missile_sub", "t2_torpedo_boat", "t2_fathom", "t2_cutter"]
 
 # Two twin gauss cannons, a twin railgun at aircraft, torpedoes, and an anti-torpedo charge.
 # Each twin fires both muzzles at once (the inspiration's MuzzleSalvoDelay of 0). Cost, build time, health,
@@ -2415,6 +2415,32 @@ weapon = { range = 814, reload_ticks = 8, projectile_speed = 30, damage = 126, t
 # destroyer's reach (2026-11-26).
 torpedo_defense = { range = 600, reload_ticks = 33 }
 
+
+# The Breakers' Union's own raider at sea (the design owner's pick, 2026-12-22, in the place of the
+# Escort Corvette it does without): a fast ship with a gun and nothing else. It stands to the
+# Destroyer as the Light Walker does to the Medium Tank ([sea_raider], balance::derive_cutter):
+# six tenths of its cost and reach, and half its time to kill. It is the quickest ship, as quick
+# as the Land Scout, which no gun's turret has to turn faster to follow. For cruisers,
+# shore extractors and ships left alone; destroyers beat it at equal cost, keeping about half, and
+# aircraft and submarines, which it cannot fire at, always do.
+[[unit]]
+id = "t2_cutter"
+name = "Cutter"
+class = "tank"
+tier = 2
+factions = ["breakers"]
+mass = 959
+energy = 6394
+build_time = 4768
+health = 3893
+speed = "14.4"
+turn_rate = 76
+turn_radius = 67
+radius = 20
+vision = 640
+radar = 800
+movement = "naval"
+weapon = { range = 753, reload_ticks = 20, projectile_speed = 60, damage = 322, turn_rate = 635 }
 
 # The Survey Directorate's submarine hunter, in the Torpedo Boat's place (the design owner,
 # 2026-12-12): a submarine whose torpedoes hit submarines only, surfaced or not, and nothing on the
