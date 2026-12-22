@@ -1042,29 +1042,13 @@ jobs:
     permissions:
       contents: write
     steps:
-      # For scripts/update_badges.sh, which puts the README's latest-release badge on the badges
-      # branch.
       - uses: actions/checkout@v7
 
       - env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.site-deploy.outputs.version }}
-        run: |
-          tag="release-$VERSION"
-          # Two publishes picking the same number is all but impossible, as they go one at a
-          # time, but if it happens the later keeps its number with this run's added.
-          if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/$tag" > /dev/null 2>&1; then
-            tag="$tag-run$GITHUB_RUN_NUMBER"
-            echo "::warning::release-$VERSION already exists; tagging $tag instead."
-          fi
-          url=$(gh api "repos/$GITHUB_REPOSITORY/releases" -f tag_name="$tag" -f target_commitish="$GITHUB_SHA" \
-            -f name="Release ${tag#release-}" -F generate_release_notes=true -f make_latest=true --jq .html_url)
-          echo "Released $tag: $url" | tee -a "$GITHUB_STEP_SUMMARY"
-
-          mkdir badges
-          jq -n --arg msg "${tag#release-}" '{schemaVersion: 1, label: "latest release", message: $msg, color: "blue"}' > badges/release.json
-          scripts/update_badges.sh badges/release.json
+        run: scripts/stamp_release.sh "$VERSION" "$GITHUB_SHA"
 
   # Splits the matches into shards of seeds. A pull request plays 14 skirmish matches, 7 on each
   # bundled map, 4 of each team match, and 2 4v4s, packed onto four runners: the account runs only
