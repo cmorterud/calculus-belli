@@ -73,12 +73,13 @@ def check_crashes(browser, url):
         }
     """)
     try:
-        page.goto(f"{url}/?map=highland&seed=7", wait_until="domcontentloaded")
+        # No opening: the match waits for it, for over a minute on a machine that draws slowly.
+        page.goto(f"{url}/?map=highland&seed=7&entrance=off", wait_until="domcontentloaded")
         page.wait_for_function("window.simEngineStats?.tick > 3", timeout=60_000)
         page.evaluate("""window.workers.at(-1).dispatchEvent(new MessageEvent("message", { data: "a test at src/x.rs:1:1" }))""")
         page.get_by_role("alert").filter(has_text="The match had to start again").wait_for(timeout=20_000)
         assert [(report["kind"], report["message"]) for report in sent] == [("worker", "a test at src/x.rs:1:1")], sent
-        assert sent[0]["options"] == ["map", "seed"] and sent[0]["commit"] == "abcdef1" and sent[0]["tick"] > 0, sent
+        assert sent[0]["options"] == ["map", "seed", "entrance"] and sent[0]["commit"] == "abcdef1" and sent[0]["tick"] > 0, sent
         page.get_by_role("button", name="OK").click()
         page.wait_for_function("window.simEngineStats.tick > 3", timeout=60_000)
 
