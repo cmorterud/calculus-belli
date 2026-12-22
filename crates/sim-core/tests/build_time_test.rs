@@ -446,14 +446,15 @@ fn everything_costs_exactly_its_materiel_and_energy() {
 }
 
 /// A factory queues only what its owner's faction fields: a Survey Directorate yard refuses the
-/// Torpedo Boat and the Escort Corvette and takes the Fathom, and a Garrison yard the other way
-/// round (2026-12-12).
+/// Torpedo Boat and the Escort Corvette and takes the Fathom, a Garrison yard the other way round
+/// (2026-12-12), and a Breakers' yard takes the boat and refuses the other two (2026-12-22).
 #[test]
 fn a_yard_queues_only_what_its_faction_fields() {
     let db = world().blueprints;
     let directorate = db.find_faction("directorate").expect("the Survey Directorate");
+    let breakers = db.find_faction("breakers").expect("the Breakers' Union");
     let (fathom, boat, corvette) = (db.id("t2_fathom"), db.id("t2_torpedo_boat"), db.id("t2_escort_corvette"));
-    for (faction, refused, taken) in [(directorate, [boat, corvette], fathom), (sim_core::sim::blueprints::FactionId::GARRISON, [fathom, fathom], boat)] {
+    for (faction, refused, taken) in [(directorate, [boat, corvette], fathom), (sim_core::sim::blueprints::FactionId::GARRISON, [fathom, fathom], boat), (breakers, [fathom, corvette], boat)] {
         let mut world = world();
         let player = world.first_player(Team::Blue);
         world.set_faction(player, faction);
