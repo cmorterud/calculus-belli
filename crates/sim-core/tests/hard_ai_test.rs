@@ -1,5 +1,6 @@
 //! The Hard AI (GAME_SPECIFICATION.md §17.1): it beats Normal by the same rules, keeps its
-//! commander out of a strategic missile's blast, and sets out with an ally's attack.
+//! commander out of a strategic missile's blast, sets out with an ally's attack, guards against
+//! enemy T4 units, and sends its own siege units with an escort.
 
 use std::sync::Arc;
 
@@ -7,7 +8,8 @@ use sim_core::ai::{advance_ai_vs_ai, AiBrain, Difficulty};
 use sim_core::ai_strategy::Strategy;
 use sim_core::math::fp::{fp_int, wide_mul, Vec2Fp};
 use sim_core::sim::commands::SimCommand;
-use sim_core::sim::components::{Launcher, PlayerId, Team};
+use sim_core::sim::blueprints::Res;
+use sim_core::sim::components::{Launcher, PlayerId, SimId, Team};
 use sim_core::sim::maps::{bundled, saddleback};
 use sim_core::sim::scenario::{self, MapSource};
 use sim_core::sim::world::{MatchResult, SimWorld};
@@ -103,4 +105,67 @@ fn hard_sets_out_with_an_allys_attack() {
     }
     assert!(sets_out(&world, Difficulty::Hard), "and go with their ally's fifteen");
     assert!(!sets_out(&world, Difficulty::Normal), "where Normal's wait for a wave of their own");
+}
+
+/// Blue's Garrison against Red's Breakers on Twin Passes, Blue with the income by which it keeps a guard.
+fn against_the_breakers() -> SimWorld {
+    let map = MapSource::Map(Arc::new(bundled("twin_passes").expect("a bundled map")));
+    let mut world = map.scenario(1).world;
+    let faction = |key: &str| world.blueprints.find_faction(key).expect("a faction");
+    let factions = [faction("garrison"), faction("breakers")];
+    world = map.scenario(1).with_team_factions(factions).world;
+    world.economies[0].mass_income = Res::from_num(30);
+    world
+}
+
+/// `count` of a kind for a player, in rows of five from `at`.
+fn squad(world: &mut SimWorld, key: &str, player: PlayerId, count: i32, at: Vec2Fp) -> Vec<SimId> {
+    let kind = world.blueprints.id(key);
+    (0..count).map(|index| world.spawn_mobile_for(kind, player, Vec2Fp::new(at.x + fp_int(index % 5 * 40), at.y + fp_int(index / 5 * 40)))).collect()
+}
+
+/// An enemy Courser near its base has every Heavy Gunship at once. With none in sight they wait at
+/// home, and Normal's go for buildings as before.
+#[test]
+fn hard_keeps_gunships_home_for_an_enemy_t4_unit() {
+    let mut world = against_the_breakers();
+    let home = world.start_of(PlayerId(0));
+    let gunships = squad(&mut world, "t3_heavy_gunship", PlayerId(0), 6, Vec2Fp::new(home.x, home.y - fp_int(1_500)));
+    let sent = |world: &SimWorld, difficulty: Difficulty| {
+        brain(world, PlayerId(0), 1, difficulty).think(world).into_iter().find(|command| matches!(command, SimCommand::Attack { units, .. } | SimCommand::AttackMove { units, .. } if units.contains(&gunships[0])))
+    };
+    assert_eq!(sent(&world, Difficulty::Hard), None, "the guard waits at home");
+    assert!(sent(&world, Difficulty::Normal).is_some(), "where Normal's attack");
+    let courser = squad(&mut world, "courser", PlayerId(1), 1, Vec2Fp::new(home.x + fp_int(500), home.y))[0];
+    for _ in 0..10 {
+        world.advance_tick(&[]);
+    }
+    world.economies[0].mass_income = Res::from_num(30);
+    match sent(&world, Difficulty::Hard) {
+        Some(SimCommand::Attack { units, target }) => assert!(target == courser && units.len() == gunships.len(), "all of them, at the Courser"),
+        other => panic!("they go for the Courser: {other:?}"),
+    }
+}
+
+/// A Rampart waits for an escort, then goes with it, and stops where it can just reach its target.
+#[test]
+fn hard_sends_a_siege_unit_with_an_escort_to_where_it_can_just_reach() {
+    let mut world = against_the_breakers();
+    let (home, target) = (world.start_of(PlayerId(0)), world.start_of(PlayerId(1)));
+    let rampart = squad(&mut world, "rampart", PlayerId(0), 1, Vec2Fp::new(home.x + fp_int(300), home.y))[0];
+    world.current_tick = 9_000;
+    let sent = |world: &SimWorld| {
+        brain(world, PlayerId(0), 1, Difficulty::Hard).think(world).into_iter().find_map(|command| match command {
+            SimCommand::AttackMove { units, goal } | SimCommand::FormationMove { units, goal, .. } if units.contains(&rampart) => Some((units.len(), goal)),
+            _ => None,
+        })
+    };
+    squad(&mut world, "t2_heavy_tank", PlayerId(0), 10, Vec2Fp::new(home.x + fp_int(200), home.y + fp_int(300)));
+    assert_eq!(sent(&world), None, "ten tanks are too few");
+    squad(&mut world, "t2_heavy_tank", PlayerId(0), 10, Vec2Fp::new(home.x + fp_int(200), home.y + fp_int(600)));
+    let (units, goal) = sent(&world).expect("twenty are enough");
+    assert_eq!(units, 21, "all of them go with it");
+    let reach = world.blueprints.get(world.blueprints.id("rampart")).weapon.expect("howitzers").range;
+    let off = goal.distance_squared(&target);
+    assert!(off < wide_mul(reach, reach) && off > wide_mul(reach / fp_int(2), reach / fp_int(2)), "it stops within reach, not on top of its target");
 }

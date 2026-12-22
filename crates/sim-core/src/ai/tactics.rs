@@ -18,6 +18,15 @@ const COMMANDER_DANGER_WORTH: i64 = 3_000;
 const STRATEGIC_DEFENSE_INCOME: i64 = 90;
 /// And only from here: no enemy has had the time and energy for one before.
 const STRATEGIC_DEFENSE_TICKS: u32 = 17_000;
+/// It keeps T3 strike aircraft home worth this many hundredths of the costliest T4 unit an enemy
+/// can raise that they can hit: nothing else beats one for its cost.
+const GUARD_PERCENT: i64 = 60;
+/// From this mass income of its own, by when an enemy could be near one, seen or not.
+const GUARD_INCOME: i64 = 150;
+/// A T4 siege unit sets out with at least this many of its army round it.
+const SIEGE_ESCORT: usize = 15;
+/// It fires from this many hundredths of its reach off its target.
+const SIEGE_REACH_PERCENT: i32 = 85;
 /// How far its commander gets from where it stood when an enemy strategic missile is launched.
 const DODGE_UNITS: i32 = 1_300;
 
@@ -141,6 +150,8 @@ pub(super) struct Foe {
     worth: i64,
     seen: u32,
     structure: bool,
+    /// A T4 unit.
+    giant: bool,
 }
 
 pub(super) fn within(a: Vec2Fp, b: Vec2Fp, units: i32) -> bool {
@@ -172,8 +183,96 @@ impl AiBrain {
                 continue;
             }
             let worth = worth(world, enemy.id) * if enemy.is_structure { DEFENSE_PERCENT } else { 100 } / 100;
-            self.foes.insert(enemy.id, Foe { at: enemy.position, worth, seen: tick, structure: enemy.is_structure });
+            self.foes.insert(enemy.id, Foe { at: enemy.position, worth, seen: tick, structure: enemy.is_structure, giant: unit.field_built });
         }
+    }
+
+    /// What its guard of strike aircraft against enemy T4 units should be worth: nothing until an
+    /// enemy could be near one, or with none that aircraft can hit.
+    fn guard_wanted(&self, world: &SimWorld) -> i64 {
+        let income = self.planned_income((world.economies[self.player.index()].mass_income * 10).to_num::<i64>());
+        if !self.skill.finer || income < GUARD_INCOME {
+            return 0;
+        }
+        let raises = |unit: &&crate::sim::blueprints::Blueprint| {
+            unit.field_built
+                && matches!(unit.move_class(), MoveClass::Land | MoveClass::Hover)
+                && world.players_of(self.team.enemy()).any(|enemy| !world.eliminated[enemy.index()] && unit.fielded_by(world.faction_of(enemy)))
+        };
+        world.blueprints.iter().filter(raises).map(|unit| unit.mass.to_num::<i64>()).max().unwrap_or(0) * GUARD_PERCENT / 100
+    }
+
+    /// Whether its guard against enemy T4 units is short of aircraft.
+    pub(super) fn guard_is_short(&self, world: &SimWorld, forces: &Forces) -> bool {
+        let wanted = self.guard_wanted(world);
+        wanted > 0 && forces.gunships.iter().map(|&id| worth(world, id)).sum::<i64>() < wanted
+    }
+
+    /// Its idle T4 siege units go for the enemy structure nearest home, with the waiting army round
+    /// them, and stop where they can just reach it: alone, one marched into the enemy's army, or
+    /// stood at home. Whether they set out.
+    pub(super) fn command_siege(&self, world: &SimWorld, forces: &Forces, escort: &[SimId], sightings: &[Sighting], commands: &mut Vec<SimCommand>) -> bool {
+        if escort.len() < SIEGE_ESCORT || !self.land_route {
+            return false;
+        }
+        let Some(&first) = forces.idle_siege.first() else { return false };
+        let (Some(at), Some(entity)) = (world.unit_position(first).map(|at| at.xy()), world.unit_entity(first)) else { return false };
+        let Ok(reach) = world.ecs.get::<&Combat>(entity).map(|combat| combat.range) else { return false };
+        let nearest = sightings.iter().filter(|enemy| enemy.is_structure && !enemy.is_submerged).min_by_key(|enemy| {
+            let seen = self.plan_position(world, enemy.position);
+            (enemy.position.distance_squared(&at), seen.x, seen.y)
+        });
+        let target = nearest.map_or(self.enemy_home, |enemy| enemy.position);
+        // One already in reach is being fired at.
+        if target.distance_squared(&at) <= wide_mul(reach, reach) {
+            return false;
+        }
+        let stand_off = reach * fp_int(SIEGE_REACH_PERCENT) / fp_int(100);
+        let goal = target + (at - target).normalized().scaled(stand_off);
+        let mut units = forces.idle_siege.clone();
+        units.extend(escort);
+        units.sort_unstable();
+        commands.push(SimCommand::FormationMove { units, goal, attack: true, queued: false });
+        true
+    }
+
+    /// The strike aircraft free to attack, after the guard: with an enemy T4 unit in sight, none, as
+    /// they all go for it at once.
+    pub(super) fn command_guard(&self, world: &SimWorld, forces: &Forces, sightings: &[Sighting], commands: &mut Vec<SimCommand>) -> Vec<SimId> {
+        let giant = sightings.iter().filter(|enemy| self.foes.get(&enemy.id).is_some_and(|foe| foe.giant)).min_by_key(|enemy| {
+            let seen = self.plan_position(world, enemy.position);
+            (enemy.position.distance_squared(&self.home), seen.x, seen.y)
+        });
+        let wanted = self.guard_wanted(world);
+        let near_home = giant.is_some_and(|giant| within(giant.position, self.home, DEFEND_RADIUS_UNITS));
+        if let Some(giant) = giant.filter(|_| wanted > 0 && !forces.idle_strike.is_empty() && (near_home || !self.guard_is_short(world, forces))) {
+            commands.push(SimCommand::Attack { units: forces.idle_strike.clone(), target: giant.id });
+            commands.push(SimCommand::QueueMove { units: forces.idle_strike.clone(), goal: self.home, attack: false });
+            return Vec::new();
+        }
+        // Waiting, it meets whatever comes near home on the ground.
+        let threat = sightings.iter().filter(|enemy| !enemy.is_air && !enemy.is_structure && !enemy.is_submerged && within(enemy.position, self.home, DEFEND_RADIUS_UNITS)).min_by_key(|enemy| {
+            let seen = self.plan_position(world, enemy.position);
+            (enemy.position.distance_squared(&self.home), seen.x, seen.y)
+        });
+        if let Some(threat) = threat.filter(|_| wanted > 0 && !forces.idle_strike.is_empty()) {
+            commands.push(SimCommand::AttackMove { units: forces.idle_strike.clone(), goal: threat.position });
+            commands.push(SimCommand::QueueMove { units: forces.idle_strike.clone(), goal: self.home, attack: false });
+            return Vec::new();
+        }
+        let mut kept = 0;
+        let guard: std::collections::BTreeSet<SimId> = forces
+            .idle_strike
+            .iter()
+            .copied()
+            .filter(|id| forces.gunships.contains(id))
+            .take_while(|&id| {
+                let short = kept < wanted;
+                kept += worth(world, id);
+                short
+            })
+            .collect();
+        forces.idle_strike.iter().copied().filter(|id| !guard.contains(id)).collect()
     }
 
     fn foes_near(&self, at: Vec2Fp, units: i32) -> i64 {

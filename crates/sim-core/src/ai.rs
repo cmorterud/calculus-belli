@@ -356,6 +356,10 @@ struct Forces {
     /// Idle fighters, and idle strike aircraft, and all aircraft.
     idle_fighters: Vec<SimId>,
     idle_strike: Vec<SimId>,
+    /// Its idle T4 siege units.
+    idle_siege: Vec<SimId>,
+    /// Its T3 strike aircraft, idle or not.
+    gunships: Vec<SimId>,
     /// Every finished fighter, on patrol or not, in order of `SimId`: escorts come from these.
     fighters: Vec<SimId>,
     aircraft: usize,
@@ -1018,7 +1022,9 @@ impl AiBrain {
                     if order.kind == OrderKind::AttackMove {
                         forces.attacking.push(id);
                     }
-                    if order.kind == OrderKind::Idle {
+                    if order.kind == OrderKind::Idle && self.skill.finer && unit.field_built && unit.class == UnitClass::Artillery {
+                        forces.idle_siege.push(id);
+                    } else if order.kind == OrderKind::Idle {
                         forces.idle_combat.push(id);
                         if crosses {
                             forces.idle_crossing.push(id);
@@ -1065,6 +1071,9 @@ impl AiBrain {
                     forces.aircraft += 1;
                     if finished && roster.is_fighter(blueprint) {
                         forces.fighters.push(id);
+                    }
+                    if finished && blueprint == roster.strike_aircraft[2] {
+                        forces.gunships.push(id);
                     }
                     if order.kind == OrderKind::Idle && finished {
                         if roster.is_fighter(blueprint) {
@@ -2268,6 +2277,7 @@ impl AiBrain {
         let mut upgrade_under_way = forces.air_factories.iter().any(|factory| factory.upgrading);
         let headquarters = forces.air_headquarters_tier;
         let air_threat = self.air_threat(world);
+        let guard_short = self.guard_is_short(world, forces);
         let mut aircraft = forces.aircraft + forces.air_factories.iter().filter(|factory| factory.finished && !factory.queue_is_empty).count();
         // One light transport at a time, for drops.
         let mut transport_wanted = self.skill.transports
@@ -2290,7 +2300,7 @@ impl AiBrain {
                 let into = world.blueprints.get(into);
                 let income = if into.tier == 2 { self.tech(AIR_T2_INCOME) } else { self.tech(AIR_T3_INCOME) };
                 // By now mass always runs short, as the AI spends all it makes, so only energy is checked.
-                world.support_allowed(self.team, into.id) && (self.rich(&economy) || energy_income >= mass_income * 20) && mass_income >= income
+                world.support_allowed(self.team, into.id) && (self.rich(&economy) || guard_short || energy_income >= mass_income * 20) && mass_income >= income
             });
             let item = match upgrade.filter(|_| !upgrade_under_way) {
                 Some(into) => {
@@ -2312,7 +2322,7 @@ impl AiBrain {
                     };
                     // A third fighters, or two thirds against enemy aircraft.
                     let fighter_turn = if air_threat { !self.air_counter.is_multiple_of(3) } else { self.air_counter.is_multiple_of(3) };
-                    if fighter_turn { fighter } else { strike }
+                    if fighter_turn && !(guard_short && tier >= 3) { fighter } else { strike }
                 }
             };
             commands.push(SimCommand::QueueUnit { factory: factory.id, blueprint: item, count: 1 });
@@ -2326,7 +2336,8 @@ impl AiBrain {
         if !forces.idle_fighters.is_empty() {
             commands.push(SimCommand::Patrol { units: forces.idle_fighters.clone(), points: vec![self.home, self.rally_point()], queued: false });
         }
-        if forces.idle_strike.len() < self.air_wave_size {
+        let strike = if self.skill.finer { self.command_guard(world, forces, sightings, commands) } else { forces.idle_strike.clone() };
+        if strike.len() < self.air_wave_size {
             return;
         }
         // Structures first, which cannot dodge, then anything else on the ground; only near home
@@ -2342,7 +2353,7 @@ impl AiBrain {
         // takes half the fighters with it to clear the way: a wave sent at the nearest structure
         // it could see only ever bombed outlying extractors, while most of a hundred aircraft
         // patrolled at home, and on a map of islands nothing broke a base before the late push.
-        let full_strength = self.skill.attacks && forces.idle_strike.len() >= self.skill.largest_air_wave;
+        let full_strength = self.skill.attacks && strike.len() >= self.skill.largest_air_wave;
         let goal = if full_strength {
             let commander = self.enemy_commander(world);
             sightings.iter().find(|enemy| Some(enemy.id) == commander).map_or(self.enemy_home, |enemy| enemy.position)
@@ -2352,7 +2363,7 @@ impl AiBrain {
             };
             goal
         };
-        let mut wave = forces.idle_strike.clone();
+        let mut wave = strike;
         if full_strength {
             wave.extend(forces.fighters.iter().take(forces.fighters.len() / 2));
         }
@@ -2661,6 +2672,10 @@ impl AiBrain {
                 self.gathered = (0, world.current_tick);
                 return;
             }
+        }
+        if self.command_siege(world, forces, movers, sightings, commands) {
+            self.gathered = (0, world.current_tick);
+            return;
         }
         if gathered < self.wave_size && !(stopped_growing && gathered >= self.skill.first_wave) {
             return;
