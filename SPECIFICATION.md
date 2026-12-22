@@ -56,8 +56,8 @@ fixed = { version = "1.28", features = ["serde"] }
 hecs = "0.10"
 
 # Graphics & Windowing
-wgpu = "0.20"
-winit = { version = "0.29", features = ["rwh_05"] }
+wgpu = "30"
+winit = "0.30.13"
 bytemuck = { version = "1.16", features = ["derive"] }
 pollster = "0.3"
 

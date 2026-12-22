@@ -583,7 +583,7 @@ fn dragging_a_formation_move_somewhere_else_keeps_it_a_formation() {
 #[test]
 fn mirror_image_moves_stay_mirror_images() {
     // A mirrored map is fair only if a unit heading one way moves exactly as its mirror image
-    // heading the other way. Rounding that favours one direction would put the side heading
+    // heading the other way. CornerRadius that favours one direction would put the side heading
     // toward lower coordinates a little ahead in every race to a deposit or into range.
     let mut world = flat_world();
     let map = 5_120;

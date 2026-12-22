@@ -86,9 +86,9 @@ impl GpuTimer {
             let state = Arc::clone(&self.state);
             self.readback.slice(..).map_async(wgpu::MapMode::Read, move |result| state.store(if result.is_ok() { READY } else { IDLE }, Ordering::Release));
         }
-        device.poll(wgpu::Maintain::Poll);
+        let _ = device.poll(wgpu::PollType::Poll);
         if self.state.load(Ordering::Acquire) == READY {
-            let stamps: Vec<u64> = self.readback.slice(..).get_mapped_range().as_chunks::<8>().0.iter().map(|bytes| u64::from_le_bytes(*bytes)).collect();
+            let stamps: Vec<u64> = self.readback.slice(..).get_mapped_range().expect("the copy is mapped").as_chunks::<8>().0.iter().map(|bytes| u64::from_le_bytes(*bytes)).collect();
             self.readback.unmap();
             self.state.store(IDLE, Ordering::Release);
             // A frame whose timestamps went backwards, as some drivers' do across a power state

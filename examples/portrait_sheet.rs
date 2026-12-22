@@ -38,7 +38,7 @@ use sim_engine::sim::terrain::{Terrain, HEIGHT_FRAC_BITS};
 use sim_engine::sim::world::SimWorld;
 use winit::dpi::LogicalSize;
 use winit::event_loop::EventLoop;
-use winit::window::WindowBuilder;
+use winit::window::WindowAttributes;
 
 const MAP: i32 = 6_400;
 /// The side of a portrait, in pixels.
@@ -280,7 +280,7 @@ fn main() {
     let looks = unit_looks(&blueprints);
 
     let event_loop = EventLoop::new().expect("event loop starts");
-    let window = Arc::new(WindowBuilder::new().with_title("portraits").with_inner_size(LogicalSize::new(900.0, 900.0)).build(&event_loop).expect("window opens"));
+    let window = sim_engine::window::open(&event_loop, WindowAttributes::default().with_title("portraits").with_inner_size(LogicalSize::new(900.0, 900.0)));
     let size = window.inner_size();
     let mut renderer = Renderer::new(Arc::clone(&window), &heights, None);
     renderer.set_water_level(0.0);
