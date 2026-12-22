@@ -52,6 +52,7 @@ cargo clippy --all-targets -- -D warnings
 cargo run --release -- --soak 20                       # AI matches, replayed and checked
 cargo run --release -- --fuzz 8 --seed 1               # the same with random orders mixed in
 scripts/tick_cost.sh                                   # what a tick costs against main
+cargo run --release -p sim-balance --example match_checksums   # before and after a refactor: must not differ
 ```
 
 The full suites take many minutes; push the branch and let CI run them. A change to a match's
