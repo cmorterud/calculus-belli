@@ -101,18 +101,16 @@ def check_crashes(browser, url):
         # Just after a publish: the page is the last build's, whose game is gone. It loads itself
         # again, and is the new build's by then.
         page.evaluate("localStorage.clear()")
-        gone = []
-        def once_missing(route):
-            if gone:
-                route.fallback()
-            else:
-                gone.append(route.request.url)
-                route.fulfill(status=404)
-        page.route("**/sim-engine-*_bg.wasm", once_missing)
-        page.goto(f"{url}/?map=highland&seed=7&entrance=off", wait_until="domcontentloaded")
-        page.get_by_text("A new version of the game is coming out").wait_for(timeout=20_000)
-        page.wait_for_function("window.simEngineStats?.tick > 3", timeout=90_000)
-        assert len(gone) == 1 and not sent, (gone, sent)
+        # The same for a download cut short, which leaves half a game.
+        half = next(Path("dist").glob("sim-engine-*_bg.wasm")).read_bytes()[:1_000_000]
+        for answer in ({"status": 404}, {"body": half, "content_type": "application/wasm"}):
+            wrong = [answer]
+            page.route("**/sim-engine-*_bg.wasm", lambda route: route.fulfill(**wrong.pop()) if wrong else route.fallback())
+            page.goto(f"{url}/?map=highland&seed=7&entrance=off", wait_until="domcontentloaded")
+            page.get_by_text("The game did not download").wait_for(timeout=20_000)
+            page.wait_for_function("window.simEngineStats?.tick > 3", timeout=90_000)
+            assert not wrong and not sent, (wrong, sent)
+            page.unroute("**/sim-engine-*_bg.wasm")
 
         # A game that stays missing is told and reported, once.
         page.route("**/sim-engine-*_bg.wasm", lambda route: route.fulfill(status=404))
