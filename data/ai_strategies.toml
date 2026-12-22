@@ -31,7 +31,7 @@ name = "Balanced"
 plays = "A bit of everything, by what it sees."
 land_t1 = ["t1_light_artillery", "t1_light_walker", "t1_medium_tank", "t1_light_walker"]
 land_t2 = ["t2_heavy_tank", "t2_grenadier_walker", "t2_heavy_tank", "t2_assault_hovercraft", "t2_mobile_shield", "t2_mobile_missile_launcher"]
-land_t3 = ["t3_heavy_walker", "t3_mobile_artillery", "t3_siege_walker", "t2_heavy_tank", "t2_mobile_shield", "t3_heavy_walker"]
+land_t3 = ["t3_heavy_walker", "t3_mobile_artillery", "t3_siege_walker", "t3_shear", "t2_heavy_tank", "t2_mobile_shield", "t3_heavy_walker"]
 
 [[strategy]]
 id = "rush"

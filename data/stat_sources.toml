@@ -744,6 +744,16 @@ turning = "rule: its tier's line unit's circle ([constants] hull_turning)"
 timing = "rule: its reload, shell flight, blast and spread are its role's in balance::t3_land_roles, and its turret's swivel is balance::turret_swivel"
 sensors = "rule: its role's sight over its reach in balance::t3_land_roles"
 
+[units.t3_shear]
+health = "rule: its role's time to kill in balance::t3_land_roles, splitting the strength its duel target solves"
+body = "rule: its role's radius in balance::t3_land_roles"
+damage = "rule: its role's time to kill in balance::t3_land_roles, splitting the strength its duel target solves"
+range = "rule: its role's reach in balance::t3_land_roles, a multiple of [anchor] range"
+speed = "rule: its role's speed in balance::t3_land_roles, a multiple of [anchor] speed"
+turning = "rule: its tier's line unit's circle ([constants] hull_turning)"
+timing = "rule: its reload, shell flight, blast and spread are its role's in balance::t3_land_roles, and its turret's swivel is balance::turret_swivel"
+sensors = "rule: its role's sight over its reach in balance::t3_land_roles"
+
 [units.t2_torpedo_boat]
 health = "rule: [model] role_time_to_kill sub_hunter, splitting its strength"
 body = "rule: its tier's line unit's radius in its domain, [radii] land, navy and air (D2, the design owner's pick, 2026-12-02)"

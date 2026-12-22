@@ -382,7 +382,7 @@ health = 16014
 footprint = 4
 vision = 580
 build_power = 90
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth", "t3_bulwark"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth", "t3_bulwark", "t3_shear"]
 factory_kind = "land"
 
 [[unit]]
@@ -1049,7 +1049,7 @@ vision = 580
 build_power = 90
 factory_kind = "land"
 support = true
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth", "t3_bulwark"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth", "t3_bulwark", "t3_shear"]
 
 [[unit]]
 id = "air_factory_t2_support"
@@ -2352,6 +2352,27 @@ turn_rate = 85
 radius = 15
 vision = 520
 weapon = { range = 578, reload_ticks = 40, projectile_speed = 96, damage = "1453.3", turn_rate = 511, splash_radius = 11 }
+
+# The Breakers' Union's own T3 raider (the design owner, 2026-12-22: a fast raider with a gun and
+# nothing else, no reclaiming or repairing): the Light Walker's job two tiers up. Its rules are the
+# Light Walker's over the T3 line unit, as the Light Walker's are over the T1 line's: six tenths of
+# its cost and reach, half its time to kill, 1.8 times its speed. For extractors, artillery and
+# launchers left alone; line units beat it, keeping about half ([roles] raider, balance::t3_land_roles).
+[[unit]]
+id = "t3_shear"
+name = "Shear"
+class = "bot"
+tier = 3
+factions = ["breakers"]
+mass = 216
+energy = 1080
+build_time = 1296
+health = 1634
+speed = 11
+turn_rate = 216
+radius = 10
+vision = 505
+weapon = { range = 315, reload_ticks = 5, projectile_speed = 63, damage = "89.8", turn_rate = 900 }
 
 [[unit]]
 id = "t2_torpedo_boat"
