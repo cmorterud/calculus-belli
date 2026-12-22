@@ -428,7 +428,7 @@ fn run_online(
 ) -> DriverResult {
     let Scenario { mut world, opening_commands } = scenario;
     let mut viewer = viewer_from_code(controls.viewer.load(Ordering::Relaxed));
-    let _ = snapshots.send(Arc::new(world.snapshot_for(viewer)));
+    let _ = snapshots.send(Arc::new(online.view(&world, viewer)));
     while !stop.load(Ordering::Relaxed) {
         online.send(commands.try_iter().collect());
         online.poll(world.current_tick);
@@ -444,7 +444,7 @@ fn run_online(
         }
         if ran || wanted != viewer {
             viewer = wanted;
-            if snapshots.send(Arc::new(world.snapshot_for(viewer))).is_err() {
+            if snapshots.send(Arc::new(online.view(&world, viewer))).is_err() {
                 break;
             }
         } else {
@@ -894,7 +894,7 @@ impl Inline {
                 }
             }
             if ran {
-                self.snapshots.push_back(Arc::new(self.world.snapshot_for(self.viewer)));
+                self.snapshots.push_back(Arc::new(online.view(&self.world, self.viewer)));
             }
             return;
         }
