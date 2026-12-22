@@ -18,7 +18,7 @@ delete_vm() {
   az disk delete -g "$RG" -n "$name-os" --yes -o none 2>/dev/null || true
 }
 
-# The T4 quota holds one VM, and Bellum Magnum shares it. GPU jobs wait up to
+# The T4 quota holds one VM, shared with Bellum Magnum and Ferrum Volans. GPU jobs wait up to
 # QUOTA_WAIT_MINUTES (default 15) for it to come free, then fail.
 CORES=4 # what $SIZE needs
 quota_deadline=$(( SECONDS + ${QUOTA_WAIT_MINUTES:-15} * 60 ))
@@ -47,7 +47,7 @@ wait_for_quota() {
 }
 
 # Creates the GPU VM $NAME with its public IP and NIC; the arguments go to
-# `az vm create`. Bellum Magnum can take the cores between the check and the
+# `az vm create`. Another repository can take the cores between the check and the
 # create, so a create refused for quota goes back to waiting, holding nothing.
 create_gpu_vm() {
   local log
