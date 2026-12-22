@@ -10,14 +10,18 @@ name: CI
 # - A push to main: the same checks, Autotest, and the website: built beside the tests and
 #   published to Cloudflare (https://calculusbelli.com, with the online relay) as soon as the
 #   checks pass, if that commit is still main's newest; the old GitHub Pages address redirects.
-# - The nights: the full soak and the order fuzzer (07:17 UTC, with a second chance at 09:43) and
-#   coverage (05:11).
+# - The nights: the full soak and the order fuzzer (07:17 UTC, with a second chance at 09:43), and
+#   coverage and the dependency audit (05:11).
+# - Whatever fails on main, by day or night, is reported to the repository's owner (Report a
+#   failure).
 # - A release tag (v*): the set pieces, rendered again into a pull request.
 # - By hand (Actions tab, or `gh workflow run ci.yml -f run=<what>`): `checks` (the default,
 #   what a pull request runs, sized as for one; the Set pieces job starts it on the pull requests
 #   it opens, which get no checks otherwise), `soak` (sized by the inputs below), `fuzz` (the
 #   order fuzzer alone, sized by `fuzz_matches`), `strategy-soak`,
-#   `coverage`, `autotest`, `set-pieces`, or `pages` (publish main again).
+#   `coverage`, `autotest`, `set-pieces`, `pages` (publish main again), `audit` (the dependency
+#   audit), `speed` (the simulation's cost against main's), or `alert` (sends a test report, to
+#   check that reports arrive).
 #
 # Code scanning is GitHub's CodeQL default setup, configured in the repository's settings rather
 # than here.
@@ -40,7 +44,7 @@ on:
         description: What to run
         type: choice
         default: checks
-        options: [checks, soak, fuzz, strategy-soak, coverage, autotest, set-pieces, pages]
+        options: [checks, soak, fuzz, strategy-soak, coverage, autotest, set-pieces, pages, audit, speed, alert]
       skirmish_matches:
         description: "soak: matches on the generated skirmish map"
         default: "200"
@@ -56,10 +60,6 @@ on:
       first_seed:
         description: "soak: the first seed, for more matches on fresh seeds"
         default: "1"
-      alert:
-        description: "soak: if it fails, report it as a failed night would, to check that the alert arrives"
-        type: boolean
-        default: false
       shard_size:
         description: "soak and strategy-soak: matches per runner"
         default: "25"
@@ -209,7 +209,7 @@ jobs:
       # another: on 2026-12-06 the release tests spent 903 s running files in turn, 350 s of it in
       # navigation_test alone. It doesn't run doctests, so `cargo test --doc` still does.
       - name: Install nextest
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-nextest
 
@@ -306,7 +306,7 @@ jobs:
 
       - name: Install wasmtime
         if: matrix.target
-        uses: bytecodealliance/actions/wasmtime/setup@v1
+        uses: bytecodealliance/actions/wasmtime/setup@9152e710e9f7182e4c29ad218e4f335a7b203613 # v1.1.3
 
       - uses: actions/cache@v6
         with:
@@ -390,7 +390,7 @@ jobs:
       - uses: actions/checkout@v7
 
       - name: Install tokei
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: tokei
 
@@ -510,6 +510,7 @@ jobs:
     outputs:
       relay: ${{ steps.diff.outputs.relay }}
       landscape: ${{ steps.diff.outputs.landscape }}
+      sim: ${{ steps.diff.outputs.sim }}
     steps:
       # Every commit, without file contents: enough to compare trees.
       - uses: actions/checkout@v7
@@ -531,6 +532,7 @@ jobs:
             echo "Nothing to compare with; everything runs."
             echo "relay=true" >> "$GITHUB_OUTPUT"
             echo "landscape=true" >> "$GITHUB_OUTPUT"
+            echo "sim=true" >> "$GITHUB_OUTPUT"
             exit 0
           fi
           echo "$changed"
@@ -538,7 +540,9 @@ jobs:
           relay='^(server/|src/net/|crates/sim-core/src/sim/(ownership|commands)\.rs$|src/driver\.rs$|tests/online_test\.rs$|\.github/workflows/ci\.yml$)'
           # How the game looks.
           landscape='^(src/render/|src/minimap\.rs$|scripts/(landscape_pairs\.py|landscape_maps\.sh|polish_pairs\.py|polish_views\.sh)$|data/polish_views\.toml$|\.github/workflows/ci\.yml$)'
-          for name in relay landscape; do
+          # What the simulation costs to run.
+          sim='^(crates/sim-core/|data/units\.toml$|Cargo\.lock$|scripts/tick_cost\.sh$)'
+          for name in relay landscape sim; do
             if echo "$changed" | grep -qE "${!name}"; then
               echo "$name=true" >> "$GITHUB_OUTPUT"
             else
@@ -986,6 +990,11 @@ jobs:
           done
           echo "::error::wrangler deploy failed five times: the site was NOT published. See deploy.txt above."
           exit 1
+
+      # Still inside this job, so that no newer publish can replace the page while it looks.
+      - name: The live site serves this build
+        if: steps.newest.outputs.publish == 'true'
+        run: scripts/check_live_site.sh https://calculusbelli.com/ "$GITHUB_SHA"
 
   # Once the new address is live, the old one (GitHub Pages) becomes a redirect to it.
   pages-redirect:
@@ -1448,26 +1457,30 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-  # A nightly soak that fails tells the repository's owner: which jobs failed, and the summary's
-  # table, so that the failing seeds are in the notification itself. With issues turned on, it
-  # opens an issue, which notifies the repository's watchers, or comments on the one still open,
-  # so that failing nights gather in one place until it is closed. With issues turned off, as they
-  # are here, it comments on the commit it soaked instead, mentioning the owner, which notifies
-  # them as an issue would: the first night that failed (2026-11-25) could only try to open an
-  # issue, and nobody heard. If neither can be posted, this job fails.
+  # Whatever fails on main tells the repository's owner: the checks, the website's publish and
+  # Autotest on a push, and the soak, the fuzzer, coverage and the dependency audit at night. The
+  # report names the jobs that failed and, for a soak, holds the summary's table, so that the
+  # failing seeds are in the notification itself. How it is posted: scripts/report_failure.sh. A
+  # night's job that ran out of time counts as failed. `-f run=alert` sends a test report.
   alert:
-    name: Report a failed nightly soak
-    needs: [plan, build, soak, summary, fuzz]
-    if: failure() && (github.event_name == 'schedule' || inputs.alert)
+    name: Report a failure
+    needs: [provenance, build-and-test, release-gate, determinism-summary, browser-build, relay, autotest, site-build, site-deploy, pages-redirect, release, plan, build, soak, summary, fuzz, changed, coverage, audit]
+    if: >-
+      ${{ !cancelled() && (inputs.run == 'alert'
+      || github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(needs.*.result, 'failure')
+      || github.event_name == 'schedule' && (contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled'))) }}
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     permissions:
       # To name the jobs that failed.
       actions: read
-      # A commit comment needs only read access to the code.
-      contents: read
+      # For a comment on the commit, where issues are turned off.
+      contents: write
       issues: write
     steps:
-      # The summary's table, if the soak got that far.
+      - uses: actions/checkout@v7
+
+      # The summary's table, if a soak got that far.
       - uses: actions/download-artifact@v8
         continue-on-error: true
         with:
@@ -1477,35 +1490,92 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
           OWNER: ${{ github.repository_owner }}
+          WHAT: >-
+            ${{ inputs.run == 'alert' && 'Test report'
+            || github.event_name == 'push' && 'Checks or publish failed on main'
+            || github.event.schedule == '11 5 * * *' && 'Nightly coverage or dependency audit failed'
+            || 'Nightly soak failed' }}
         run: |
-          title="Nightly soak failed"
-          failed=$(gh run view "$GITHUB_RUN_ID" -R "$GITHUB_REPOSITORY" --json jobs \
-            --jq '[.jobs[] | select(.conclusion == "failure") | .name] | join(", ")') || failed=""
+          failed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --paginate \
+            --jq '.jobs[] | select(.conclusion == "failure" or .conclusion == "cancelled" or .conclusion == "timed_out") | "- " + .name') || failed=""
           {
-            echo "@$OWNER The nightly soak failed on $GITHUB_SHA: $RUN_URL"
+            echo "@$OWNER $WHAT, at $GITHUB_SHA: $RUN_URL"
             echo
-            echo "Failed: ${failed:-see the run}."
-            echo
-            if [ -s summary.md ]; then
-              cat summary.md
+            if [ "$WHAT" = "Test report" ]; then
+              echo "Nothing failed. This checks that reports arrive (\`-f run=alert\`)."
             else
-              echo "The soak did not get as far as its summary; the run's failing job has the reason."
+              echo "${failed:-See the run for what failed.}"
+            fi
+            if [ -s summary.md ]; then
+              echo
+              cat summary.md
             fi
           } > body.md
-          posted=""
-          if [ "$(gh api "repos/$GITHUB_REPOSITORY" --jq .has_issues)" = true ]; then
-            number=$(gh issue list -R "$GITHUB_REPOSITORY" --state open --search "in:title \"$title\"" --json number,title \
-              --jq "[.[] | select(.title == \"$title\")][0].number // empty") || number=""
-            if [ -n "$number" ]; then
-              posted=$(gh issue comment "$number" -R "$GITHUB_REPOSITORY" --body-file body.md) || posted=""
-            else
-              posted=$(gh issue create -R "$GITHUB_REPOSITORY" --title "$title" --body-file body.md) || posted=""
-            fi
-          fi
-          if [ -z "$posted" ]; then
-            posted=$(gh api -X POST "repos/$GITHUB_REPOSITORY/commits/$GITHUB_SHA/comments" -F body=@body.md --jq .html_url)
-          fi
-          echo "Reported at $posted" | tee -a "$GITHUB_STEP_SUMMARY"
+          scripts/report_failure.sh "$WHAT" body.md
+
+  # Known flaws in the libraries the game and the relay are built from, against the advisory
+  # databases as they stand that night: a library can turn out to be flawed long after it was
+  # added, with no change here to set off a check. Libraries no longer maintained are listed
+  # but do not fail it.
+  audit:
+    name: Dependency audit
+    if: ${{ github.event.schedule == '11 5 * * *' || inputs.run == 'audit' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
+        with:
+          tool: cargo-audit
+
+      - name: The game's libraries
+        run: cargo audit
+
+      - name: The relay's libraries
+        if: ${{ !cancelled() }}
+        working-directory: server
+        run: npm audit --package-lock-only --audit-level=high
+
+  # What a tick of the simulation costs, on this branch and on main: the instructions run for the
+  # same battle (scripts/tick_cost.sh), which are the same on every runner, where times are not.
+  # A change of 10% or more fails it, so that a slowdown is a choice. It is not a required check.
+  speed:
+    name: Simulation speed
+    needs: changes
+    if: ${{ !cancelled() && (github.event_name == 'pull_request' && needs.changes.outputs.sim == 'true' || inputs.run == 'speed') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Install valgrind
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get -o Acquire::Retries=5 update && sudo apt-get -o Acquire::Retries=5 install -y valgrind && exit 0
+            sleep 20
+          done
+          exit 1
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-${{ env.RUST_VERSION }}-speed-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ env.RUST_VERSION }}-speed-
+
+      - name: Count instructions, this branch and main
+        run: scripts/tick_cost.sh origin/main | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Every AI strategy against every other (GAME_SPECIFICATION.md §17.1, data/ai_strategies.toml),
   # on every map, to check [strategy]'s balance rule in data/balance_targets.toml: a single matchup
@@ -1784,7 +1854,7 @@ jobs:
           rustup default "$RUST_VERSION"
 
       - name: Install cargo-llvm-cov
-        uses: taiki-e/install-action@v2
+        uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
           tool: cargo-llvm-cov
 
