@@ -1170,12 +1170,14 @@ cap_spreads = [100, 150, 200, 250]
 [factions.stand_ins]
 # What a faction fields in a force in place of a unit it does without, as its AI does
 # (crates/sim-core/src/ai.rs, Roster::new): the Survey Directorate hunts submarines with the Fathom,
-# and has no Escort Corvette, so a cruiser carries the anti-air (the design owner, 2026-12-12).
+# and has no Escort Corvette, so a cruiser carries the anti-air (the design owner, 2026-12-12). The
+# Breakers' Union has no Escort Corvette either (the design owner, 2026-12-22).
 directorate = { t2_torpedo_boat = "t2_fathom", t2_escort_corvette = "t2_cruiser" }
+breakers = { t2_escort_corvette = "t2_cruiser" }
 
 [factions.forces]
-# The fleets of [domains.forces] without the Escort Corvette, which the Survey Directorate does
-# without (2026-12-12): these fights check the tempos, so each side fields the same ships. With a
+# The fleets of [domains.forces] without the Escort Corvette, which only the Garrison Corps has
+# (2026-12-12, 2026-12-22): these fights check the tempos, so each side fields the same ships. With a
 # cruiser in its place, the Directorate's T2 fleet won by 0.5 to 0.54, as duels give no energy and
 # the corvette's dome is down: worth nothing for its cost. With the domes powered, the Garrison
 # Corps' came out even and the Breakers' 0.25 behind; with destroyers in its place, the

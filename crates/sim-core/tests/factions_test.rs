@@ -100,8 +100,8 @@ fn the_factions_are_part_of_the_unit_datas_hash() {
 }
 
 /// A unit kept for some factions (`factions` in data/units.toml) is on only their factories'
-/// lists (2026-12-12: the Fathom is the Survey Directorate's alone, and it has no Torpedo Boat or
-/// Escort Corvette). That a yard will not queue it is in build_time_test.rs, which has water.
+/// lists (2026-12-12: the Fathom is the Survey Directorate's alone, and it has no Torpedo Boat;
+/// 2026-12-22: the Escort Corvette is the Garrison Corps' alone). That a yard will not queue it is in build_time_test.rs, which has water.
 #[test]
 fn a_faction_builds_only_what_it_fields() {
     let db = BlueprintDb::standard();
@@ -113,7 +113,7 @@ fn a_faction_builds_only_what_it_fields() {
         let theirs = faction.id == directorate;
         assert_eq!(list.contains(&fathom), theirs, "{}", faction.key);
         assert_eq!(list.contains(&boat), !theirs, "{}", faction.key);
-        assert_eq!(list.contains(&corvette), !theirs, "{}", faction.key);
+        assert_eq!(list.contains(&corvette), faction.id == FactionId::GARRISON, "{}", faction.key);
     }
     assert!(BlueprintDb::parse(STANDARD_DATA).unwrap().with_factions("version = 1\n[[faction]]\nid = \"garrison\"\nname = \"G\"\ntempo_permille = 1000\n").is_err(), "a unit naming a faction there is not is refused");
 }

@@ -37,15 +37,13 @@ fn assert_near(what: &str, got: f64, want: f64, tolerance: f64) {
 }
 
 #[test]
-fn only_the_directorate_fields_the_fathom_and_it_fields_no_torpedo_boat_or_escort_corvette() {
+fn only_the_directorate_fields_the_fathom_and_it_fields_no_torpedo_boat() {
     let db = BlueprintDb::standard();
     let directorate = directorate(&db);
     for faction in db.factions() {
         let directorate_side = faction.id == directorate;
         assert_eq!(db.get(db.id("t2_fathom")).fielded_by(faction.id), directorate_side, "{} and the Fathom", faction.key);
-        for key in ["t2_torpedo_boat", "t2_escort_corvette"] {
-            assert_eq!(db.get(db.id(key)).fielded_by(faction.id), !directorate_side, "{} and {key}", faction.key);
-        }
+        assert_eq!(db.get(db.id("t2_torpedo_boat")).fielded_by(faction.id), !directorate_side, "{} and the Torpedo Boat", faction.key);
         // Each naval yard with T2 ships offers its faction one submarine hunter.
         for yard in db.iter().filter(|unit| unit.builds.contains(&db.id("t2_destroyer"))) {
             let hunters: Vec<String> = db.builds_for(yard.id, faction.id).filter(|&made| db.get(made).weapon.is_some_and(|weapon| weapon.targets.is_torpedo()) && db.get(made).tier == 2).map(|made| db.get(made).key.clone()).collect();
