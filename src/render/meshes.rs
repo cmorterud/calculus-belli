@@ -1308,6 +1308,17 @@ impl Shape {
         }
     }
 
+    /// Whether it is a stone lying on the ground.
+    pub const fn is_stone(self) -> bool {
+        matches!(self, Self::Rock | Self::Boulder | Self::Slab | Self::Pebble)
+    }
+
+    /// Whether it grew or lies there, rather than having been made.
+    pub const fn is_nature(self) -> bool {
+        self.is_stone()
+            || matches!(self, Self::Tree | Self::Broadleaf | Self::Palm | Self::Shrub | Self::Snag | Self::GrassTuft | Self::Flower | Self::Reed | Self::Gull | Self::Smoke | Self::Flare | Self::Fireball | Self::Dome)
+    }
+
     /// Whether its action is how far open its doors are, rather than recoil or work: the
     /// strategic missile silo's, which open for each launch.
     pub const fn has_doors(self) -> bool {
@@ -1772,6 +1783,8 @@ pub mod motion {
     /// A crane or hoist, run along its rails while the structure works and back again, through
     /// one trip out and back per phase: the pivot is the way it runs and how far.
     pub const SLIDE: u32 = 1 << 20;
+    /// Bare stone, which the shader breaks up into weathered blocks.
+    pub const STONE: u32 = 1 << 21;
     /// The bits that hold the material.
     pub const MATERIAL_MASK: u32 = 0xff;
     /// How far up the top byte holds how open the vertex is to the sky: 255 for nothing in
@@ -1811,12 +1824,46 @@ pub struct MeshVertex {
     pub material: u32,
     /// The point a moving part moves about.
     pub pivot: [f32; 3],
+    /// Where the vertex is across its flat face, either way: 0 in the middle, and all the way
+    /// out (`EDGE`) on a hard edge, which the shader rounds off to catch the light. A soft edge,
+    /// where a round part's faces run into one another, stays at 0 (`mark_edges`).
+    pub edge: [i16; 2],
+}
+
+/// `MeshVertex::edge` on a hard edge: 1 as the shader reads it.
+pub const EDGE: i16 = i16::MAX;
+
+/// How far a face's corners must reach from its middle, as a share of the shape's size, for its
+/// hard edges to be marked if it has other than four.
+const BEVEL_LEAST: f32 = 0.07;
+
+/// A flat face as it was added, for finding which of its edges are hard once the whole shape
+/// is there.
+struct Face {
+    first_vertex: usize,
+    corners: Vec<Vec3>,
+    normal: Vec3,
+    pivot: Vec3,
+    layout: FaceLayout,
+}
+
+/// How a face's corners became vertices.
+enum FaceLayout {
+    /// Four corners, cut into so many cells across and along.
+    Grid { across: usize, along: usize },
+    /// Any other number of corners: a middle, then two vertices for each edge, and a triangle for
+    /// each edge from this index on.
+    Fan { first_index: usize },
 }
 
 #[derive(Default)]
 struct MeshBuilder {
     vertices: Vec<MeshVertex>,
     indices: Vec<u32>,
+    /// The flat faces of the shape being built, for its edges.
+    faces: Vec<Face>,
+    /// Whether the faces drawn now make up a ball, whose edges are all soft.
+    round: bool,
     /// What the parts added next are made of.
     material: Material,
     /// How the parts added next move, and about where.
@@ -1916,6 +1963,7 @@ impl MeshBuilder {
             let around = 0.3 + side as f32 / sides as f32 * std::f32::consts::TAU;
             middle + Vec3::new(up.cos() * around.cos(), up.cos() * around.sin(), up.sin()) * radius
         };
+        self.round = true;
         for ring in 0..rings {
             for side in 0..sides {
                 let next = (side + 1) % sides;
@@ -1928,6 +1976,7 @@ impl MeshBuilder {
                 }
             }
         }
+        self.round = false;
     }
 
     /// A gun's muzzle, at the tip of the barrel drawn last, `half` as wide as its flash. The
@@ -1974,13 +2023,19 @@ impl MeshBuilder {
             normal: normal.to_array(),
             material: self.material as u32 | self.motion | (255 << motion::OPENNESS_SHIFT),
             pivot: self.pivot.to_array(),
+            edge: [0; 2],
         };
+        let record = |layout: FaceLayout| Face { first_vertex: base as usize, corners: points.to_vec(), normal, pivot: self.pivot, layout };
         // A large four-sided face is cut into a grid, so that the shading baked into its
         // vertices where parts meet can show across it, not only at its corners.
         if let (&[p0, p1, p2, p3], true) = (points, self.subdivide) {
             let across = ((p1 - p0).length().max((p2 - p3).length()) / SUBDIVIDE_EDGE).ceil().max(1.0) as u32;
             let along = ((p3 - p0).length().max((p2 - p1).length()) / SUBDIVIDE_EDGE).ceil().max(1.0) as u32;
             if across * along > 1 {
+                if !self.round {
+                    let face = record(FaceLayout::Grid { across: across as usize, along: along as usize });
+                    self.faces.push(face);
+                }
                 for j in 0..=along {
                     let v = j as f32 / along as f32;
                     for i in 0..=across {
@@ -2003,6 +2058,24 @@ impl MeshBuilder {
                 return;
             }
         }
+        // A face of any other shape is cut from its middle, so that each edge has a triangle to
+        // itself and the shader can tell how far a point is from it.
+        if points.len() != 4 && !self.round {
+            let face = record(FaceLayout::Fan { first_index: self.indices.len() });
+            self.faces.push(face);
+            self.vertices.push(vertex(face_center));
+            for (index, &point) in points.iter().enumerate() {
+                let corner = self.vertices.len() as u32;
+                self.vertices.push(vertex(point));
+                self.vertices.push(vertex(points[(index + 1) % points.len()]));
+                self.indices.extend_from_slice(&if flipped { [base, corner + 1, corner] } else { [base, corner, corner + 1] });
+            }
+            return;
+        }
+        if !self.round {
+            let face = record(FaceLayout::Grid { across: 1, along: 1 });
+            self.faces.push(face);
+        }
         for point in points {
             self.vertices.push(vertex(*point));
         }
@@ -2010,6 +2083,84 @@ impl MeshBuilder {
             let (second, third) = if flipped { (index + 1, index) } else { (index, index + 1) };
             self.indices.extend_from_slice(&[base, base + second, base + third]);
         }
+    }
+
+    /// Works out which edges of the faces added since the last call are hard, and tells their
+    /// vertices (`MeshVertex::edge`): those where two faces of one part meet at more than
+    /// `SMOOTH_CREASE_DEGREES`, facing away from each other. Where faces run on into one another
+    /// the surface is round, and has no edge to catch the light; nor has any of nature's, unless
+    /// `machined`.
+    fn mark_edges(&mut self, machined: bool) {
+        let faces = std::mem::take(&mut self.faces);
+        let quantize = |point: Vec3| (point * 8192.0).round().as_ivec3().to_array();
+        let key = |face: &Face, side: usize| {
+            let (a, b) = (quantize(face.corners[side]), quantize(face.corners[(side + 1) % face.corners.len()]));
+            (a.min(b), a.max(b), quantize(face.pivot))
+        };
+        let mut sides: std::collections::BTreeMap<_, Vec<usize>> = std::collections::BTreeMap::new();
+        for (index, face) in faces.iter().enumerate() {
+            for side in 0..face.corners.len() {
+                sides.entry(key(face, side)).or_default().push(index);
+            }
+        }
+        let crease = SMOOTH_CREASE_DEGREES.to_radians().cos();
+        let middle = |face: &Face| face.corners.iter().copied().sum::<Vec3>() / face.corners.len() as f32;
+        let mut plain = Vec::new();
+        for (index, face) in faces.iter().enumerate() {
+            let hard = |side: usize| {
+                let on_edge = face.corners[side];
+                machined && sides[&key(face, side)].iter().any(|&other| {
+                    let other_face = &faces[other];
+                    other != index && other_face.normal.dot(face.normal) < crease && (middle(other_face) - on_edge).dot(face.normal) < -1e-4
+                })
+            };
+            let end = |side: usize, value: f32| if hard(side) { value } else { 0.0 };
+            let store = |value: f32| (value * f32::from(EDGE)).round() as i16;
+            match face.layout {
+                // With no hard edge, or too small for one to show, as on the end of a pipe, it needs
+                // no middle: two triangles fewer.
+                FaceLayout::Fan { first_index } if face.corners.iter().all(|corner| corner.distance(middle(face)) < BEVEL_LEAST) || !(0..face.corners.len()).any(&hard) => plain.push((first_index, face.corners.len())),
+                FaceLayout::Fan { .. } => {
+                    for side in 0..face.corners.len() {
+                        let edge = [store(end(side, 1.0)), 0];
+                        self.vertices[face.first_vertex + 1 + side * 2].edge = edge;
+                        self.vertices[face.first_vertex + 2 + side * 2].edge = edge;
+                    }
+                }
+                FaceLayout::Grid { across, along } => {
+                    let (near, right, far, left) = (end(0, -1.0), end(1, 1.0), end(2, 1.0), end(3, -1.0));
+                    if across * along == 1 {
+                        for (corner, edge) in [[left, near], [right, near], [right, far], [left, far]].into_iter().enumerate() {
+                            self.vertices[face.first_vertex + corner].edge = edge.map(store);
+                        }
+                        continue;
+                    }
+                    for j in 0..=along {
+                        for i in 0..=across {
+                            let (u, v) = (i as f32 / across as f32, j as f32 / along as f32);
+                            self.vertices[face.first_vertex + j * (across + 1) + i].edge = [store(left + (right - left) * u), store(near + (far - near) * v)];
+                        }
+                    }
+                }
+            }
+        }
+        self.drop_middles(&plain);
+    }
+
+    /// Cuts faces with a middle, by where their triangles start and how many corners they have,
+    /// from their first corner instead.
+    fn drop_middles(&mut self, faces: &[(usize, usize)]) {
+        let old = std::mem::take(&mut self.indices);
+        let mut kept = 0;
+        for &(first, corners) in faces {
+            self.indices.extend_from_slice(&old[kept..first]);
+            kept = first + corners * 3;
+            // Each triangle is the middle and one edge, which way round depending on the face.
+            for triangle in old[first + 3..kept - 3].as_chunks::<3>().0 {
+                self.indices.extend_from_slice(&[old[first + 1].min(old[first + 2]), triangle[1], triangle[2]]);
+            }
+        }
+        self.indices.extend_from_slice(&old[kept..]);
     }
 
     /// Adds a six-sided solid from its bottom four corners and top four corners, in the same order.
@@ -8746,28 +8897,11 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         }
         // A white-hot core, and four tongues of flame about it, all leaning out along +Y.
         Shape::MuzzleFlash => {
-            mesh.paint(Material::Glow);
-            mesh.body(
-                0.0,
-                &[
-                    [-0.5, 0.05, 0.05, 0.0],
-                    [-0.3, 0.3, 0.3, 0.0],
-                    [0.0, 0.22, 0.22, 0.0],
-                    [0.5, 0.0, 0.0, 0.0],
-                ],
-                6,
-            );
-            for index in 0..4 {
-                let angle =
-                    std::f32::consts::FRAC_PI_4 + index as f32 * std::f32::consts::FRAC_PI_2;
-                let (x, z) = (angle.cos(), angle.sin());
-                mesh.beam(
-                    [x * 0.08, -0.4, z * 0.08],
-                    [x * 0.48, -0.12, z * 0.48],
-                    0.05,
-                    0.03,
-                );
-            }
+            // One smooth tongue of flame, fattest just past the muzzle.
+            mesh.paint(Material::Fire);
+            mesh.round = true;
+            mesh.body(0.0, &[[-0.5, 0.06, 0.06, 0.0], [-0.42, 0.26, 0.26, 0.0], [-0.24, 0.36, 0.36, 0.0], [0.0, 0.25, 0.25, 0.0], [0.26, 0.12, 0.12, 0.0], [0.5, 0.0, 0.0, 0.0]], 8);
+            mesh.round = false;
         }
         Shape::LaserTurret => {
             mesh.paint(Material::Trim);
@@ -10158,9 +10292,13 @@ impl MeshSet {
             mesh.barrel_pivot = None;
             mesh.weapon = 0;
             build_shape(shape, &mut mesh);
+            mesh.mark_edges(!shape.is_nature());
             smooth_normals(&mut mesh.vertices, first_vertex);
             for vertex in &mut mesh.vertices[first_vertex..] {
                 vertex.material |= shape.wear() << motion::WEAR_SHIFT;
+                if shape.is_stone() {
+                    vertex.material |= motion::STONE;
+                }
             }
             let end = mesh.indices.len() as u32;
             if let Some(grounded) = occlusion_ground(shape) {
@@ -10673,8 +10811,10 @@ pub(super) mod tests {
     }
 
     /// The most triangles one shape may have, so that a crowd of units stays cheap to draw. Raised
-    /// from 1,200 on 2026-11-23, when round parts were given more sides.
-    const TRIANGLE_BUDGET: u32 = 1_600;
+    /// from 1,200 on 2026-11-23, when round parts were given more sides, and from 1,600 on
+    /// 2026-12-22, when faces were cut so that their edges catch the light. The Breakers' T3
+    /// fabricator, a building of which a base has a few, is the only one over 1,800.
+    const TRIANGLE_BUDGET: u32 = 2_200;
 
     #[test]
     fn every_shape_keeps_to_its_triangle_budget() {

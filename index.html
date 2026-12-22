@@ -63,6 +63,7 @@
   <link data-trunk rel="copy-dir" href="assets/web/maps" />
   <!-- The units' portraits, for the unit database (?units), which the game writes itself. -->
   <link data-trunk rel="copy-file" href="assets/portraits.png" />
+  <link data-trunk rel="copy-file" href="assets/portraits-breakers.png" />
   <link data-trunk rel="copy-file" href="assets/portraits-directorate.png" />
   <!-- The named maps' files, to download and start a map file of one's own from. -->
   <link data-trunk rel="copy-dir" href="data/maps" data-target-path="map-files" />
@@ -588,7 +589,7 @@
       <section class="block" aria-labelledby="units-heading">
         <div class="wrap">
           <h2 id="units-heading">Know your army</h2>
-          <p class="intro">Tanks, walkers, submarines, battleships, bombers, shields and strategic missiles, for two factions. Every number the game plays with is open to read, and any two units compare side by side.</p>
+          <p class="intro">Tanks, walkers, submarines, battleships, bombers, shields and strategic missiles, for three factions. Every number the game plays with is open to read, and any two units compare side by side.</p>
           <ul class="units">
             <li><a href="units/#command_rig" data-local-href="?units#command_rig" style="--i-col: 0; --i-row: 0"><i></i>Command Rig</a></li>
             <li><a href="units/#t1_medium_tank" data-local-href="?units#t1_medium_tank" style="--i-col: 10; --i-row: 6"><i></i>Medium Tank</a></li>
@@ -923,14 +924,16 @@
 
             <!-- Each side's faction (data/factions.toml), sent as ?factions=yours,the-AI's. The
                  Survey Directorate's units are tougher, hit softer and move slower than the
-                 Garrison Corps', at the same strength and cost. -->
+                 Garrison Corps', and the Breakers' Union's frailer, harder hitting and faster, at
+                 the same strength and cost. -->
             <section class="step" aria-labelledby="factions-heading" data-ai-only>
               <h2 id="factions-heading">Factions</h2>
               <div class="fields">
                 <div class="field all" data-ai-only>
                   <label for="my-faction">Your faction</label>
                   <select id="my-faction" data-cards>
-                    <option value="garrison" data-about="Quicker fights: units that hit harder and move faster." selected>Garrison Corps</option>
+                    <option value="garrison" data-about="The middle ground: neither the quickest units nor the toughest." selected>Garrison Corps</option>
+                    <option value="breakers" data-about="Quicker fights: lighter, faster units that hit harder. Same strength, same cost.">Breakers' Union</option>
                     <option value="directorate" data-about="Longer fights: tougher, slower units that hit softer. Same strength, same cost.">Survey Directorate</option>
                   </select>
                 </div>
@@ -938,6 +941,7 @@
                   <label for="ai-faction">AI faction</label>
                   <select id="ai-faction">
                     <option value="garrison" selected>Garrison Corps</option>
+                    <option value="breakers">Breakers' Union</option>
                     <option value="directorate">Survey Directorate</option>
                   </select>
                 </div>

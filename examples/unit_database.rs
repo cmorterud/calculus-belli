@@ -10,7 +10,7 @@ fn main() {
     let out = PathBuf::from(std::env::args().nth(1).expect("output folder"));
     std::fs::create_dir_all(&out).expect("output folder can be made");
     std::fs::write(out.join("units.html"), sim_engine::unit_database::page(&BlueprintDb::standard())).expect("page saves");
-    for sheet in ["portraits.png", "portraits-directorate.png"] {
+    for sheet in ["portraits.png", "portraits-breakers.png", "portraits-directorate.png"] {
         std::fs::copy(PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets").join(sheet), out.join(sheet)).expect("portraits copy");
     }
     println!("saved {}", out.join("units.html").display());
