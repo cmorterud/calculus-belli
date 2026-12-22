@@ -1,0 +1,300 @@
+//! What is played and how, worked out from the options before any window opens: a match against
+//! the AI, a watched one, a replay, a campaign level, a lesson, a scenario or the stress test.
+
+use sim_engine::ai::Difficulty;
+use sim_engine::ai_strategy::Strategy;
+use sim_engine::driver::{CommandSource, DriverOptions};
+use sim_engine::replay::{MapRef, Replay};
+use sim_engine::sim::blueprints::{BlueprintDb, FactionId};
+use sim_engine::sim::components::Team;
+use sim_engine::sim::scenario::{MapSource, Scenario};
+use sim_engine::sim_worker::MatchRecipe;
+
+use super::headless::make_scenario;
+use super::map_info::display_name;
+use super::online::tally_server;
+use super::options::{Options, resolve_factions};
+use super::session::{RecordAs, player_team, watch_source};
+
+pub struct Plan {
+    pub options: Options,
+    pub seed: u64,
+    pub map_source: MapSource,
+    map_ref: MapRef,
+    pub map_name: String,
+    /// The replay watched, which plays with its own fog setting.
+    pub replay: Option<&'static Replay>,
+    online: bool,
+    /// Watching plays the soak's match for the seed, with no player, seen from any side.
+    pub watching: bool,
+    /// Not the stress test's scripted battle.
+    pub is_match: bool,
+    /// The campaign level played, by its position. Not for a replay of a level, which plays the
+    /// recording back as any replay does.
+    pub level: Option<usize>,
+    /// The lesson the tutorial starts with, by its position.
+    pub lesson: Option<usize>,
+    /// A playtest scenario's materiel on each side at the start, at its tier's prices, and the
+    /// tier, for its score.
+    pub scenario_start: Option<(f64, f64, u8)>,
+    pub fog: bool,
+    /// Each team's faction, where they were chosen (`--factions`, `?factions=`). Otherwise each
+    /// side is what its map makes it: a campaign level's own factions, or the Garrison Corps.
+    factions: Option<[FactionId; 2]>,
+    difficulty: Difficulty,
+    strategy: &'static Strategy,
+}
+
+impl Plan {
+    /// Works out what is played, or why it cannot be.
+    pub fn new(seed: u64, mut options: Options, map_source: MapSource, map_ref: MapRef, replay: Option<&'static Replay>, online: bool) -> Result<Self, String> {
+        // A replay is watched like an AI match, with its own fog setting.
+        if let Some(replay) = replay {
+            options.watch = true;
+            options.battle = false;
+            options.no_fog = !replay.header.fog;
+        }
+        let map_name = match &map_source {
+            MapSource::Skirmish => "Skirmish".to_string(),
+            MapSource::Map(map) => display_name(&map.name),
+            MapSource::Teams(map, per_team) => format!("{} ({per_team}v{per_team})", display_name(&map.name)),
+            MapSource::Playtest => "Playtest".to_string(),
+            MapSource::Scenario(scenario) => scenario.title.clone(),
+            MapSource::Lesson(_) => "Tutorial".to_string(),
+            MapSource::Campaign(level, _) => sim_engine::sim::campaign::all()[*level].title.clone(),
+        };
+        let level = match &map_source {
+            MapSource::Campaign(level, _) if replay.is_none() => Some(*level),
+            _ => None,
+        };
+        let lesson = match &map_source {
+            MapSource::Lesson(lesson) => Some(sim_engine::sim::lessons::all().iter().position(|other| other.id == lesson.id).unwrap_or(0)),
+            _ => None,
+        };
+        let scenario_start = match &map_source {
+            MapSource::Scenario(scenario) => {
+                let db = BlueprintDb::standard();
+                let tier = scenario.tier(&db);
+                Some((sim_engine::scenario_page::side_materiel(&db, &scenario.blue, tier), sim_engine::scenario_page::side_materiel(&db, &scenario.red, tier), tier))
+            }
+            _ => None,
+        };
+        // The playtest sandbox is played against a turtle unless asked otherwise.
+        let playtest = matches!(map_source, MapSource::Playtest);
+        let strategy = match options.strategy.as_deref() {
+            Some("random") => Strategy::random(seed, 1),
+            Some(name) => Strategy::named(name).expect("checked when read"),
+            None if playtest => Strategy::named("turtle").expect("data/ai_strategies.toml has turtle"),
+            None => Strategy::balanced(),
+        };
+        Ok(Self {
+            seed,
+            map_ref,
+            map_name,
+            replay,
+            online,
+            watching: options.watch && !options.battle,
+            is_match: !options.battle,
+            level,
+            lesson,
+            scenario_start,
+            // A lesson shows everything, as its steps talk about what is there.
+            fog: !options.no_fog && lesson.is_none(),
+            factions: options.factions.as_ref().map(|keys| resolve_factions(Some(keys))).transpose()?,
+            difficulty: options.difficulty.unwrap_or(if playtest { Difficulty::Normal } else { Difficulty::Easy }),
+            strategy,
+            map_source,
+            options,
+        })
+    }
+
+    /// The world at the start of the match, the same each time it starts again. An online
+    /// match's comes from the host's settings instead.
+    pub fn scenario(&self) -> Scenario {
+        if let Some(replay) = self.replay {
+            return replay.scenario().expect("checked when opened");
+        }
+        let scenario = make_scenario(self.seed, self.options.battle, &self.map_source, self.fog);
+        match self.factions {
+            Some(factions) if self.is_match => scenario.with_team_factions(factions),
+            _ => scenario,
+        }
+    }
+
+    /// Who commands each side.
+    pub fn source(&self) -> CommandSource {
+        let seed = self.seed;
+        if let Some(replay) = self.replay {
+            return CommandSource::Replay(replay);
+        }
+        let test_ticks = self.options.autotest_seconds.map(|seconds| self.options.fast_forward + seconds * 10);
+        match (test_ticks, self.is_match) {
+            // Playtest captures use the same opening orders as interactive play.
+            (_, true) if self.scenario_start.is_some() || self.lesson.is_some() => CommandSource::Player,
+            (_, true) if self.level.is_some() => CommandSource::Campaign(self.level.expect("just checked")),
+            (Some(ticks), false) => CommandSource::Script { seed, ticks },
+            (Some(ticks), true) => CommandSource::AiVsAi { seed, ticks },
+            (None, false) => CommandSource::Player,
+            (None, true) if self.watching => watch_source(seed, self.map_source.per_team(), self.map_source.map_units()),
+            (None, true) => CommandSource::PlayerVsAi { seed, difficulty: self.difficulty, strategy: self.strategy },
+        }
+    }
+
+    /// Whether this is a test run of a playtest scenario, which waits for its first frame.
+    pub fn testing_scenario(&self) -> bool {
+        self.options.autotest_seconds.is_some() && self.scenario_start.is_some()
+    }
+
+    /// Whether the match opens with planetfall (`render::planetfall`): not a lesson, which starts
+    /// over what it teaches, nor a scenario, nor one joined part way through, nor a test run,
+    /// unless asked.
+    pub fn has_opening(&self) -> bool {
+        let asked = self.options.entrance.unwrap_or(self.options.autotest_seconds.is_none() || self.options.entrance_capture.is_some());
+        self.is_match && self.lesson.is_none() && self.scenario_start.is_none() && self.options.fast_forward == 0 && asked
+    }
+
+    /// Whether the match waits for its opening, so that nobody loses a moment of play. Online,
+    /// the relay keeps the time, and the pods come down as the match begins.
+    pub fn waits_for_opening(&self) -> bool {
+        self.has_opening() && !self.online
+    }
+
+    /// How the match runs, seen first as `viewer` sees it.
+    pub fn driver_options(&self, viewer: Option<Team>) -> DriverOptions {
+        let tested = self.options.autotest_seconds.is_some();
+        // A campaign level waits behind its briefing.
+        let briefing = self.level.is_some() && (!tested || self.options.fast_forward == 0);
+        DriverOptions {
+            viewer,
+            fast_forward_ticks: self.options.fast_forward,
+            start_paused: self.testing_scenario() || briefing || self.waits_for_opening(),
+            linger: self.watching && !tested,
+        }
+    }
+
+    /// Whose eyes the match opens in, when `watched` is what a watcher asked to see.
+    pub fn viewer(&self, watched: Option<Team>) -> Option<Team> {
+        if self.watching { watched } else { self.is_match.then(player_team) }
+    }
+
+    /// Every match and watched AI match is recorded, for saving as a replay; a replay itself,
+    /// the battle and the playtest scenarios are not.
+    pub fn record(&self) -> Option<RecordAs> {
+        let recorded = self.is_match && self.replay.is_none() && !self.online && self.scenario_start.is_none() && self.lesson.is_none();
+        recorded.then(|| RecordAs { map: self.map_ref.clone(), seed: self.seed, per_team: self.map_source.per_team(), human: !self.watching, map_name: self.map_name.clone() })
+    }
+
+    /// What built the match, to build it again in a worker in the browser. Not for test runs,
+    /// which report the world's own checksum, nor the tutorial or a campaign level, whose
+    /// scripts run on the page, nor online play, whose ticks come from the relay, nor where the
+    /// page is asked to keep it (`?worker=off`).
+    pub fn recipe(&self) -> Option<MatchRecipe> {
+        let elsewhere = self.options.autotest_seconds.is_none() && self.lesson.is_none() && self.level.is_none() && !self.online && !self.options.no_worker;
+        elsewhere.then(|| MatchRecipe { map: self.map_ref.clone(), seed: self.seed, per_team: self.map_source.per_team(), fog: self.fog, battle: self.options.battle, factions: self.factions.unwrap_or_default() })
+    }
+
+    /// Whether the match adds to the world tally: a person's match against the AI, a campaign
+    /// level, or an online match, not a watched match, a replay, the tutorial, a playtest
+    /// scenario, the battle, or a test run.
+    pub fn counts_in_tally(&self) -> bool {
+        self.is_match && !self.watching && self.replay.is_none() && self.lesson.is_none() && self.scenario_start.is_none() && self.options.autotest_seconds.is_none() && self.options.fast_forward == 0
+    }
+
+    /// The report of a match on this machine to the world tally, where it counts.
+    pub fn local_tally(&self) -> Option<sim_engine::world_tally::Reporter> {
+        self.counts_in_tally().then(|| sim_engine::world_tally::Reporter::local(&self.options.online.clone().unwrap_or_else(tally_server)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::map_choice::map_choice;
+    use super::super::options::map_ref_of;
+    use super::*;
+
+    fn plan(options: Options) -> Plan {
+        let map = map_choice(&options).unwrap_or_else(|error| panic!("{error}"));
+        let map_ref = map_ref_of(&options);
+        Plan::new(7, options, map, map_ref, None, false).unwrap_or_else(|error| panic!("{error}"))
+    }
+
+    fn scenario_id() -> String {
+        sim_engine::sim::playtest_scenarios::all()[0].id.clone()
+    }
+
+    #[test]
+    fn a_skirmish_is_recorded_counted_and_opened() {
+        let plan = plan(Options::default());
+        assert!(matches!(plan.source(), CommandSource::PlayerVsAi { seed: 7, difficulty: Difficulty::Easy, .. }));
+        assert!(plan.fog && plan.has_opening() && plan.waits_for_opening() && plan.counts_in_tally());
+        assert!(plan.record().is_some_and(|record| record.human) && plan.recipe().is_some());
+        assert!(plan.driver_options(None).start_paused, "the match waits for its opening");
+    }
+
+    #[test]
+    fn a_watched_match_has_no_player() {
+        let plan = plan(Options { watch: true, ..Options::default() });
+        assert!(matches!(plan.source(), CommandSource::AiVsAi { seed: 7, .. }));
+        assert!(plan.watching && !plan.counts_in_tally());
+        assert!(plan.record().is_some_and(|record| !record.human));
+        assert_eq!(plan.viewer(None), None);
+        assert_eq!(plan.viewer(Some(Team::Red)), Some(Team::Red));
+        assert!(plan.driver_options(None).linger, "a watcher can look over the end");
+    }
+
+    #[test]
+    fn a_lesson_shows_everything_and_starts_at_once() {
+        let plan = plan(Options { tutorial: Some(None), ..Options::default() });
+        assert_eq!(plan.lesson, Some(0));
+        assert!(matches!(plan.source(), CommandSource::Player));
+        assert!(!plan.fog && !plan.has_opening() && plan.record().is_none() && plan.recipe().is_none());
+        assert!(!plan.driver_options(None).start_paused);
+    }
+
+    #[test]
+    fn a_campaign_level_waits_behind_its_briefing() {
+        let plan = plan(Options { campaign: Some(None), ..Options::default() });
+        assert!(matches!(plan.source(), CommandSource::Campaign(0)));
+        assert!(plan.driver_options(None).start_paused && plan.counts_in_tally());
+        assert!(plan.recipe().is_none(), "a level's script runs on the page");
+    }
+
+    #[test]
+    fn a_scenario_is_played_by_its_own_orders() {
+        let plan = plan(Options { scenario: Some(scenario_id()), ..Options::default() });
+        assert!(matches!(plan.source(), CommandSource::Player));
+        assert!(plan.scenario_start.is_some() && plan.record().is_none() && !plan.counts_in_tally());
+    }
+
+    #[test]
+    fn a_test_run_ends_by_itself_and_leaves_no_trace() {
+        let plan = plan(Options { autotest_seconds: Some(30), fast_forward: 100, ..Options::default() });
+        assert!(matches!(plan.source(), CommandSource::AiVsAi { ticks: 400, .. }));
+        assert!(!plan.has_opening() && !plan.counts_in_tally() && plan.recipe().is_none());
+    }
+
+    /// Blue's first player's faction, and Red's.
+    fn factions_of(scenario: &Scenario) -> [FactionId; 2] {
+        [Team::Blue, Team::Red].map(|team| scenario.world.faction_of(scenario.world.first_player(team)))
+    }
+
+    #[test]
+    fn a_campaign_level_keeps_its_own_factions() {
+        for level in sim_engine::sim::campaign::all() {
+            let plan = plan(Options { campaign: Some(Some(level.id.clone())), ..Options::default() });
+            let written = [&level.blue, &level.red].map(|side| side.faction.as_ref().map_or(FactionId::GARRISON, |key| BlueprintDb::standard().find_faction(key).expect("checked by the campaign's tests")));
+            assert_eq!(factions_of(&plan.scenario()), written, "{}", level.id);
+        }
+    }
+
+    #[test]
+    fn a_match_started_again_keeps_the_factions_picked() {
+        let factions = ["directorate".to_string(), "garrison".to_string()];
+        let plan = plan(Options { factions: Some(factions.clone()), ..Options::default() });
+        let wanted = resolve_factions(Some(&factions)).expect("both are factions");
+        assert_ne!(wanted[0], wanted[1]);
+        // `scenario` is what the match starts from, the first time and again.
+        assert_eq!(factions_of(&plan.scenario()), wanted);
+        assert_eq!(plan.recipe().expect("a skirmish can run in the worker").factions, wanted);
+    }
+}

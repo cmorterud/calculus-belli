@@ -19,6 +19,9 @@ use winit::event::MouseButton;
 use super::map_info::MapInfo;
 use super::session::{Session, player_team};
 
+/// Works out the orders of a click.
+pub type ClickPlan = fn(&RightClick<'_>) -> Vec<SimCommand>;
+
 /// The builders in a selection that can build a blueprint.
 fn builders_for(selected: &[SimId], snapshot: &SimSnapshot, blueprints: &BlueprintDb, blueprint: BlueprintId) -> Vec<SimId> {
     selected
@@ -95,7 +98,7 @@ pub fn issue_planned_orders(
     queued: bool,
     formation: bool,
     reason: &str,
-    plan: fn(&RightClick<'_>) -> Vec<SimCommand>,
+    plan: ClickPlan,
 ) -> bool {
     let (orders, ground) = plan_click_orders(session, selection, camera, map, attack_move, queued, formation, plan);
     send_orders(session, selection, map, feedback, orders, ground, reason)
@@ -137,7 +140,7 @@ fn plan_click_orders(
     attack_move: bool,
     queued: bool,
     formation: bool,
-    plan: fn(&RightClick<'_>) -> Vec<SimCommand>,
+    plan: ClickPlan,
 ) -> (Vec<SimCommand>, Option<[f64; 2]>) {
     let ground = camera.screen_to_ground(selection.cursor(), &map.heights);
     let orders = plan(&RightClick {
@@ -252,7 +255,7 @@ impl HeldMove {
         now: f64,
         (attack_move, queued, formation): (bool, bool, bool),
         reason: &'static str,
-        plan: fn(&RightClick<'_>) -> Vec<SimCommand>,
+        plan: ClickPlan,
     ) -> (Option<Self>, bool) {
         let (orders, ground) = plan_click_orders(session, selection, camera, map, attack_move, queued, formation, plan);
         match ground {

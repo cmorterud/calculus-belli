@@ -1,0 +1,296 @@
+//! What the interface's buttons, menus and panels do when used, and the keys that do the same.
+
+use sim_engine::ui;
+use sim_engine::driver::SimDriver;
+use sim_engine::game_menu::MenuAction;
+use sim_engine::input::feedback::MarkerKind;
+use sim_engine::input::selection::ControlGroups;
+use sim_engine::sim::commands::SimCommand;
+use sim_engine::sim::scenario::MapSource;
+use sim_engine::ui::{ArmedOrder, UiAction};
+
+use winit::event_loop::ActiveEventLoop;
+
+use super::game::{Game, STARTING_ALTITUDE};
+use super::interface::Asked;
+use super::online::open_campaign_level;
+use super::orders::{issue_minimap_order, start_load, stop_selection};
+use super::replays::{VaultSave, keep_in_vault, report_vault, vault_action};
+use super::session::{close_menu, leave_game, open_menu, player_team, toggle_pause};
+#[cfg(not(target_arch = "wasm32"))]
+use super::replays::share_from_disk;
+
+impl Game {
+    /// Carries out everything asked for this frame.
+    pub fn carry_out(&mut self, asked: Asked, target: &ActiveEventLoop) {
+        let Asked { mut actions, menu, lessons, campaign, .. } = asked;
+        for action in menu {
+            match action {
+                MenuAction::Resume => close_menu(&mut self.game_menu, &self.session),
+                MenuAction::SaveReplay => actions.push(UiAction::SaveReplay),
+                MenuAction::Restart => {
+                    close_menu(&mut self.game_menu, &self.session);
+                    actions.push(UiAction::Restart);
+                }
+                MenuAction::Leave => {
+                    report_vault(keep_in_vault(&mut self.session, VaultSave::Now));
+                    leave_game(target);
+                }
+                MenuAction::OpenReplays => {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    self.game_menu.set_vault(sim_engine::replay_vault::disk::open(&sim_engine::replay_vault::disk::folder()));
+                }
+                MenuAction::Vault(action) => vault_action(&mut self.session, &mut self.game_menu, action),
+            }
+        }
+        // A lesson to start: a match of its own, on the same ground as every lesson.
+        for sim_engine::tutorial::TutorialAction::Start(index) in lessons {
+            if let Some(tutorial) = self.tutorial.as_mut() {
+                tutorial.start(index);
+                self.plan.map_source = MapSource::Lesson(tutorial.lesson());
+                actions.push(UiAction::Restart);
+                let lesson = tutorial.lesson();
+                let start = lesson.commander.or_else(|| lesson.blue.first().and_then(|group| group.at)).unwrap_or_default();
+                let [x, y, altitude] = lesson.camera.unwrap_or([start[0], start[1], STARTING_ALTITUDE as i32]);
+                self.camera.look_at(f64::from(x), f64::from(y), f64::from(altitude));
+            }
+        }
+        for action in campaign {
+            match action {
+                // The level opens with planetfall, which starts the clock when done.
+                sim_engine::campaign_panel::CampaignAction::Begin if self.opening.wanted => self.opening.pending = true,
+                sim_engine::campaign_panel::CampaignAction::Begin => {
+                    if let Some(driver) = &self.session.driver {
+                        driver.set_paused(false);
+                    }
+                }
+                sim_engine::campaign_panel::CampaignAction::Restart => {
+                    if let Some(campaign) = self.campaign.as_mut() {
+                        campaign.reset();
+                        let [x, y, altitude] = campaign.level().camera;
+                        self.camera.look_at(f64::from(x), f64::from(y), f64::from(altitude));
+                    }
+                    actions.push(UiAction::Restart);
+                }
+                sim_engine::campaign_panel::CampaignAction::Play(level) => {
+                    report_vault(keep_in_vault(&mut self.session, VaultSave::Now));
+                    open_campaign_level(level);
+                }
+                sim_engine::campaign_panel::CampaignAction::LookAt(at) => actions.push(UiAction::CenterCamera(at)),
+            }
+        }
+        for action in actions.into_iter().flat_map(UiAction::flatten) {
+            self.act(action);
+        }
+    }
+
+    fn act(&mut self, action: UiAction) {
+        match action {
+            // A row being dragged out was for the previous structure.
+            UiAction::BeginPlacement(blueprint) => self.hands.begin_placing(blueprint),
+            UiAction::Queue { factories, blueprint, selected_count, count } => {
+                let unit = &self.map.blueprints.get(blueprint).name;
+                let name = if count > 1 { format!("{unit} x{count}") } else { unit.clone() };
+                self.hands.feedback.set_label(MarkerKind::Build, ui::queue_label(&name, factories.len(), selected_count));
+                for factory in factories {
+                    self.session.send(SimCommand::QueueUnit { factory, blueprint, count });
+                }
+            }
+            UiAction::SetRepeat { factories, repeat } => {
+                let state = if repeat { "on" } else { "off" };
+                self.hands.feedback.set_label(MarkerKind::Build, format!("Repeat {state}: {}", ui::factory_count(factories.len())));
+                for factory in factories {
+                    self.session.send(SimCommand::SetRepeat { factory, repeat });
+                }
+            }
+            UiAction::BuildMissiles { silos, count } => {
+                let word = if count == 1 { "missile".to_string() } else { format!("{count} missiles") };
+                self.hands.feedback.set_label(MarkerKind::Build, format!("Build {word}: {}", ui::silo_count(silos.len())));
+                self.session.send(SimCommand::BuildMissiles { silos, count });
+            }
+            UiAction::RemoveMissiles { silos, count } => {
+                let word = if count == u32::MAX { "Missiles cancelled".to_string() } else { "One missile fewer".to_string() };
+                self.hands.feedback.set_label(MarkerKind::Build, format!("{word}: {}", ui::silo_count(silos.len())));
+                self.session.send(SimCommand::RemoveMissiles { silos, count });
+            }
+            UiAction::SetMissileRepeat { silos, repeat } => {
+                let state = if repeat { "on" } else { "off" };
+                self.hands.feedback.set_label(MarkerKind::Build, format!("Keep stocked {state}: {}", ui::silo_count(silos.len())));
+                self.session.send(SimCommand::SetMissileRepeat { silos, repeat });
+            }
+            UiAction::ClearQueue { factories } => {
+                self.hands.feedback.set_label(MarkerKind::Build, format!("Queue cleared: {}", ui::factory_count(factories.len())));
+                for factory in factories {
+                    self.session.send(SimCommand::ClearQueue { factory });
+                }
+            }
+            UiAction::Arm(ArmedOrder::Load) => {
+                if start_load(&self.session, &self.hands.selection, &self.map, &mut self.hands.feedback) {
+                    self.hands.arm(ArmedOrder::Load);
+                }
+            }
+            UiAction::Arm(order) => {
+                self.hands.arm(order);
+            }
+            UiAction::Stop => stop_selection(&self.session, &self.hands.selection, &mut self.hands.feedback),
+            UiAction::Refuel { units } => {
+                if ui::has_airfield(&self.session.current, player_team(), &self.map.blueprints) {
+                    let order = SimCommand::Dock { units, staging: None, queued: self.hands.shift_held };
+                    self.hands.feedback.show_orders(std::slice::from_ref(&order), None, &self.map.blueprints, "");
+                    self.session.send(order);
+                } else {
+                    self.hands.feedback.show_rejected(None, "Build a finished airfield first: aircraft refuel and are repaired on its pads");
+                }
+            }
+            UiAction::SetSurfaced { units, surfaced } => {
+                let order = SimCommand::SetSurfaced { units, surfaced };
+                self.hands.feedback.show_orders(std::slice::from_ref(&order), None, &self.map.blueprints, "");
+                self.session.send(order);
+            }
+            UiAction::SetCloak { units, on } => {
+                let word = if on { "Cloaked" } else { "Uncloaked" };
+                self.hands.feedback.set_label(MarkerKind::Support, format!("{word}: {}", units.len()));
+                self.session.send(SimCommand::SetCloak { units, on });
+            }
+            UiAction::Enhance { units, enhancement } => {
+                let order = SimCommand::Enhance { units, enhancement };
+                self.hands.feedback.show_orders(std::slice::from_ref(&order), None, &self.map.blueprints, "");
+                self.session.send(order);
+            }
+            UiAction::Upgrade { units } => {
+                self.hands.feedback.set_label(MarkerKind::Build, format!("Upgrading: {}", units.len()));
+                self.session.send(SimCommand::Upgrade { units });
+            }
+            UiAction::CancelUpgrade { units } => {
+                self.hands.feedback.set_label(MarkerKind::Build, format!("Upgrade cancelled: {}", units.len()));
+                self.session.send(SimCommand::CancelUpgrade { units });
+            }
+            UiAction::TogglePause => toggle_pause(&self.session),
+            UiAction::OpenMenu => {
+                if let Some(chat) = self.session.chat.as_mut() {
+                    chat.close();
+                }
+                // Keys held when it opens would stay held: the menu takes the keys.
+                self.hands.release_keys();
+                open_menu(&mut self.game_menu, &self.session);
+            }
+            UiAction::CenterCamera([x, y]) => self.camera.look_at(f64::from(x), f64::from(y), 0.0),
+            UiAction::MinimapOrder([x, y]) if self.plan.is_match && !self.hands.selection.selected().is_empty() => {
+                issue_minimap_order(&self.session, &self.hands.selection, &self.camera, &self.map, &mut self.hands.feedback, [f64::from(x), f64::from(y)], self.hands.alt_held, self.hands.shift_held, self.hands.command_held);
+            }
+            // With nothing selected, or only watching, a right-click on the
+            // minimap moves the view there, as a left-click does.
+            UiAction::MinimapOrder([x, y]) => self.camera.look_at(f64::from(x), f64::from(y), 0.0),
+            UiAction::SetPaused { units, paused } => {
+                let word = if paused { "Paused" } else { "Resumed" };
+                self.hands.feedback.set_label(MarkerKind::Build, format!("{word}: {}", units.len()));
+                self.session.send(SimCommand::SetPaused { units, paused });
+            }
+            UiAction::QuickSelect { units, add } => {
+                if add {
+                    self.hands.selection.add(&units);
+                } else {
+                    self.hands.selection.select(units);
+                }
+                self.hands.let_go();
+            }
+            UiAction::CancelTask { units, task } => {
+                self.hands.feedback.set_label(MarkerKind::Build, format!("{} removed", ui::task_name(&task, &self.map.blueprints)));
+                self.session.send(SimCommand::CancelTask { units, task });
+            }
+            UiAction::RemoveQueued { factories, blueprint } => {
+                self.hands.feedback.set_label(MarkerKind::Build, format!("{} removed", self.map.blueprints.get(blueprint).name));
+                for factory in factories {
+                    self.session.send(SimCommand::RemoveQueued { factory, blueprint });
+                }
+            }
+            UiAction::Batch(_) => unreachable!("batches were flattened above"),
+            UiAction::WatchPlayer(player) => {
+                self.watcher.focus = player;
+                let view = player.and_then(|player| self.watcher.players.get(player).copied());
+                self.watcher.view = view;
+                self.driver_options.viewer = view;
+                if let Some(driver) = &self.session.driver {
+                    driver.set_viewer(view);
+                }
+            }
+            UiAction::SetView(view) => {
+                self.watcher.focus = None;
+                self.watcher.view = view;
+                self.driver_options.viewer = view;
+                if let Some(driver) = &self.session.driver {
+                    driver.set_viewer(view);
+                }
+            }
+            UiAction::SaveReplay => match keep_in_vault(&mut self.session, VaultSave::Star) {
+                Some(Ok(saved)) => {
+                    println!("replay saved: {saved}");
+                    let place = if cfg!(target_arch = "wasm32") { "on the front page".to_string() } else { saved };
+                    self.hands.feedback.set_label(MarkerKind::Move, format!("Replay starred in your replays: {place}"));
+                }
+                Some(Err(why)) => self.hands.feedback.set_label(MarkerKind::Move, format!("No replay saved: {why}")),
+                None => self.hands.feedback.set_label(MarkerKind::Move, "No replay saved: this match is not being recorded".to_string()),
+            },
+            UiAction::ShareReplay => {
+                let slot = self.summary_state.share.start();
+                let kept = keep_in_vault(&mut self.session, VaultSave::Star);
+                match (kept, self.session.vault.as_ref().map(|recorder| recorder.id.clone())) {
+                    (Some(Ok(_)), Some(id)) => {
+                        #[cfg(not(target_arch = "wasm32"))]
+                        share_from_disk(id, slot);
+                        #[cfg(target_arch = "wasm32")]
+                        sim_engine::replay_vault::web::share(id, slot);
+                    }
+                    (Some(Err(why)), _) => self.summary_state.share = sim_engine::match_summary::Share::Done(Err(why)),
+                    _ => self.summary_state.share = sim_engine::match_summary::Share::Done(Err("this match is not being recorded".to_string())),
+                }
+            }
+            UiAction::Seek(tick) => {
+                if let Some(driver) = &self.session.driver {
+                    driver.seek(tick);
+                }
+            }
+            UiAction::ToggleAllyColors => {
+                self.ally_colors = self.ally_colors.toggled();
+                self.hands.feedback.set_label(MarkerKind::Move, self.ally_colors.name().to_string());
+            }
+            UiAction::SetSpeed(speed) => {
+                if let Some(driver) = &self.session.driver {
+                    driver.set_speed(speed);
+                }
+            }
+            UiAction::WatchSeed(next) => {
+                report_vault(keep_in_vault(&mut self.session, VaultSave::Now));
+                self.plan.seed = next;
+                self.watcher.history.clear();
+                let speed = self.session.driver.as_ref().map_or(1, SimDriver::speed);
+                self.start_again();
+                if let Some(driver) = &self.session.driver {
+                    driver.set_speed(speed);
+                }
+            }
+            UiAction::Restart => {
+                report_vault(keep_in_vault(&mut self.session, VaultSave::Now));
+                // A replay's figures stay: it is the same match again.
+                if self.plan.replay.is_none() {
+                    self.watcher.history.clear();
+                }
+                self.hearing.again();
+                self.summary_state.hidden = false;
+                self.summary_state.share = sim_engine::match_summary::Share::NotYet;
+                self.hands.control_groups = ControlGroups::default();
+                self.hands.order_drag = None;
+                self.start_again();
+                // A campaign level starts again behind its briefing.
+                if let Some(campaign) = self.campaign.as_mut() {
+                    campaign.reset();
+                }
+                self.hands.selection.clear();
+                self.hands.placing = None;
+                self.hands.line_start = None;
+                self.hands.armed = None;
+                self.hands.patrol_points.clear();
+            }
+        }
+    }
+}
