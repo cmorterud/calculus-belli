@@ -474,6 +474,8 @@ pub struct ExtraWeapon {
     pub hits_ground: bool,
     /// Flak, which bursts where it was aimed, at aircraft.
     pub flak: bool,
+    /// Artillery that holds its fire until its unit has set up (`Setup`), as its main gun does.
+    pub sets_up: bool,
     /// Missiles that steer themselves to aircraft; otherwise its shots fly straight.
     pub homing: bool,
     /// A torpedo: ships and submarines only.

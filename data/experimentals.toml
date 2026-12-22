@@ -11,7 +11,7 @@
 # id = "my_walker"
 # name = "My Walker"
 # domain = "land"              # land or navy
-# movement = "land"            # land: land, hover or seabed; navy: naval
+# movement = "land"            # land: land, hover or seabed; navy: naval or submarine
 # role = "heavy"               # line, heavy or artillery
 # cost = 7200                  # materiel
 # speed_over_line = 0.5        # its top speed over its domain's T3 line unit's
@@ -21,9 +21,7 @@
 #     { job = "air", kind = "gun", share = 0.2 },       # gun or flak
 # ]
 # factions = ["garrison"]      # who fields it (data/factions.toml); everyone if left out
-#
-# Artillery may be `exact = true`: its shells land where aimed, with no spread, and its strength
-# is solved with that, so it carries less damage for the same siege time.
+# setup_seconds = 5            # artillery only: stands still this long before its guns fire
 
 [[experimental]]
 id = "rampart"
@@ -39,6 +37,8 @@ weapons = [
     { job = "air", kind = "flak", share = 0.2 },
 ]
 factions = ["garrison", "breakers"]
+# It braces on its jacks before its guns fire (2026-12-22, the design owner's pick).
+setup_seconds = 5
 
 # The Garrison's battleship breaker: guns that outrange the Battleship, and flak. Torpedo bombers
 # at equal cost sink it.
@@ -57,13 +57,15 @@ weapons = [
 ]
 factions = ["garrison", "breakers"]
 
-# The Directorate's line ship: lasers that never miss and gun anti-air, but nothing that reaches
-# under the water, so attack submarines at equal cost sink it.
+# The Directorate's line ship, a submarine (2026-12-22, the design owner's pick): it dives to pass
+# unseen, and must surface to fire its lasers and gun anti-air, as an attack submarine does its deck
+# gun, so diving adds nothing to its price. Nothing it has reaches under the water, so attack
+# submarines at equal cost sink it.
 [[experimental]]
 id = "meridian"
 name = "Meridian"
 domain = "navy"
-movement = "naval"
+movement = "submarine"
 role = "line"
 cost = 9000
 speed_over_line = 0.8
@@ -71,21 +73,5 @@ answer = "t1_attack_sub"
 weapons = [
     { job = "surface", kind = "laser", share = 0.8 },
     { job = "air", kind = "gun", share = 0.2 },
-]
-factions = ["directorate"]
-
-# The Directorate's siege hull: it glides, and fires a few long exact shots with no spread. It
-# has no anti-air, so heavy gunships at equal cost break it.
-[[experimental]]
-id = "plumbline"
-name = "Plumbline"
-domain = "land"
-movement = "hover"
-role = "artillery"
-cost = 8000
-speed_over_line = 0.9
-answer = "t3_heavy_gunship"
-weapons = [
-    { job = "surface", kind = "artillery", share = 1.0, exact = true },
 ]
 factions = ["directorate"]

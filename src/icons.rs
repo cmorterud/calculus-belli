@@ -100,6 +100,8 @@ pub enum Icon {
     EscortCorvette,
     Submarine,
     MissileSubmarine,
+    /// A submarine whose guns fire on the surface: the Meridian.
+    GunSubmarine,
     LandFactory,
     LandSupportFactory,
     AirFactory,
@@ -226,7 +228,7 @@ pub enum BarGroup {
 }
 
 impl Icon {
-    pub const ALL: [Self; 58] = [
+    pub const ALL: [Self; 59] = [
         Self::Commander,
         Self::FieldRig,
         Self::Engineer,
@@ -254,6 +256,7 @@ impl Icon {
         Self::EscortCorvette,
         Self::Submarine,
         Self::MissileSubmarine,
+        Self::GunSubmarine,
         Self::LandFactory,
         Self::LandSupportFactory,
         Self::AirFactory,
@@ -352,6 +355,7 @@ impl Icon {
             _ => match crate::experimentals::spec(key) {
                 Some(spec) => match (spec.domain.as_str(), spec.role.as_str()) {
                     ("navy", "artillery") => Self::for_key("t3_battleship"),
+                    ("navy", _) if spec.movement.as_deref() == Some("submarine") => Self::GunSubmarine,
                     ("navy", _) => Self::Warship,
                     (_, "artillery") => Self::Artillery,
                     _ => Self::Walker,
@@ -370,7 +374,7 @@ impl Icon {
             Self::Bomber | Self::FighterBomber | Self::TorpedoBomber => Frame::Bomber,
             Self::Gunship | Self::Transport => Frame::Gunship,
             Self::Warship | Self::Battleship | Self::Cruiser | Self::TorpedoBoat | Self::EscortCorvette => Frame::Ship,
-            Self::Submarine | Self::MissileSubmarine => Frame::Submarine,
+            Self::Submarine | Self::MissileSubmarine | Self::GunSubmarine => Frame::Submarine,
             Self::LandFactory | Self::LandSupportFactory | Self::AirFactory | Self::AirSupportFactory | Self::NavalFactory | Self::NavalSupportFactory | Self::RigYard => Frame::Factory,
             Self::TacticalMissile | Self::StrategicMissile | Self::StrategicInterceptor => Frame::Munition,
             _ => Frame::Structure,
@@ -383,7 +387,7 @@ impl Icon {
             Self::Commander => Mark::Star,
             Self::FieldRig | Self::RigYard => Mark::HollowStar,
             Self::Engineer | Self::CombatEngineer => Mark::Build,
-            Self::Tank | Self::AssaultHovercraft | Self::Walker | Self::HeavyWalker | Self::Gunship | Self::Warship | Self::PointDefense => Mark::Gun,
+            Self::Tank | Self::AssaultHovercraft | Self::Walker | Self::HeavyWalker | Self::Gunship | Self::Warship | Self::GunSubmarine | Self::PointDefense => Mark::Gun,
             Self::Artillery | Self::Battleship | Self::ArtilleryInstallation => Mark::Artillery,
             Self::MobileAntiAir | Self::Fighter | Self::AntiAirTurret => Mark::AntiAir,
             Self::TorpedoBomber | Self::TorpedoBoat | Self::Submarine | Self::TorpedoLauncher => Mark::Torpedo,
@@ -1333,8 +1337,7 @@ mod tests {
     }
 
     /// On the map, no two units or structures look the same: those sharing an icon differ by
-    /// tech level, or are fielded only by factions whose icons are drawn in different styles,
-    /// as Rampart, the Garrison's, and Plumbline, the Directorate's, are.
+    /// tech level, or are fielded only by factions whose icons are drawn in different styles.
     #[test]
     fn every_unit_can_be_told_from_every_other_on_the_map() {
         let db = BlueprintDb::standard();

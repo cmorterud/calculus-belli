@@ -279,6 +279,10 @@ impl SimWorld {
             _ => {}
         }
         self.attach_blueprint_parts(id, entity, blueprint);
+        if move_class == super::components::MoveClass::Submarine && !self.blueprints.get(blueprint).fires_under_water() {
+            // Its guns fire only on the surface: it comes out there, and dives on order.
+            self.apply_production_command(&SimCommand::SetSurfaced { units: vec![id], surfaced: true });
+        }
         if self.blueprints.get(blueprint).is_commander() {
             self.commanders[owner.index()] = Some(id);
         }
@@ -605,6 +609,7 @@ impl SimWorld {
                     hits_air: matches!(weapon.targets, Targets::Air | Targets::Both),
                     hits_ground: matches!(weapon.targets, Targets::Ground | Targets::Both),
                     flak: weapon.kind == WeaponKind::Flak,
+                    sets_up: weapon.setup_ticks > 0,
                     homing: weapon.homing,
                     torpedo: weapon.targets.is_torpedo(),
                     submarines_only: weapon.targets == Targets::Submarines,

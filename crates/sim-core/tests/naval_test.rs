@@ -1213,3 +1213,24 @@ fn naval_and_air_factories_build_engineers_as_land_factories_do() {
     assert!(ashore, "the engineer from the dock never reached its rally point ashore");
     assert!(world.terrain.is_passable(world.unit_position(from_dock).unwrap().xy()), "on dry land");
 }
+
+/// The Meridian is a submarine whose guns are lasers (2026-12-22, the design owner's pick): it
+/// comes out on the surface, where it fires, and holds its fire once ordered to dive.
+#[test]
+fn the_meridian_fires_on_the_surface_and_holds_its_fire_dived() {
+    let mut world = lake_world();
+    let meridian = spawn(&mut world, "meridian", Team::Blue, point(1_700, 4_000));
+    assert!(world.surfaced.contains(&meridian), "it comes out on the surface");
+    let target = tough_hovercraft(&mut world, point(2_400, 4_000));
+    let beams_over = |world: &mut SimWorld, ticks: u32| (0..ticks).map(|_| {
+        world.advance_tick(&[]);
+        beams_landed(world, meridian).len()
+    }).sum::<usize>();
+    assert!(beams_over(&mut world, 60) > 0, "on the surface it fires its lasers");
+    world.advance_tick(&[SimCommand::SetSurfaced { units: vec![meridian], surfaced: false }]);
+    assert!(!world.surfaced.contains(&meridian), "it dives on order");
+    assert_eq!(beams_over(&mut world, 60), 0, "under the water its lasers are quiet");
+    world.advance_tick(&[SimCommand::SetSurfaced { units: vec![meridian], surfaced: true }]);
+    assert!(beams_over(&mut world, 60) > 0, "surfaced again, it fires again");
+    assert!(world.unit_health(target).is_some());
+}

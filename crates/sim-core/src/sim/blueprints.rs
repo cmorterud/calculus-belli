@@ -636,6 +636,13 @@ impl Blueprint {
         self.radar > Fp::ZERO || self.deep_scan > Fp::ZERO || self.sonar > Fp::ZERO || self.stealth_field > Fp::ZERO || self.jammer.is_some() || self.cloak_upkeep.is_some()
     }
 
+    /// Whether any of its weapons fires from under the water: a torpedo, or a missile. A
+    /// submarine with none, as the Meridian, comes out on the surface, where its guns fire, and
+    /// dives only on order.
+    pub fn fires_under_water(&self) -> bool {
+        self.weapon.iter().chain(&self.extra_weapons).any(|weapon| weapon.targets.is_torpedo() || weapon.kind == WeaponKind::TacticalMissile || weapon.kind == WeaponKind::StrategicMissile)
+    }
+
     pub const fn is_structure(&self) -> bool {
         self.footprint > 0 && !self.field_built
     }
@@ -1452,7 +1459,7 @@ impl BlueprintDb {
                 requires_deposit: unit.requires_deposit,
                 requires_vent: unit.requires_vent,
                 // A ship raised in the field is raised on the water it will sail.
-                on_water: unit.on_water || (unit.field_built && unit.movement.as_deref() == Some("naval")),
+                on_water: unit.on_water || (unit.field_built && matches!(unit.movement.as_deref(), Some("naval" | "submarine"))),
                 movement: match unit.movement.as_deref() {
                     None | Some("land") => super::components::MoveClass::Land,
                     Some("naval") => super::components::MoveClass::Naval,

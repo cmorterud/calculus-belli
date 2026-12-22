@@ -549,17 +549,13 @@ pub enum Shape {
     SurveyMeridian,
     /// One of Meridian's two lasers.
     SurveyMeridianLaser,
-    /// The Directorate's siege T4, Plumbline's lower part: a gliding egg with a plumb bob aft.
-    SurveyPlumblineHull,
-    /// Plumbline's battery of five long rails, which turns to face its target.
-    SurveyPlumblineBattery,
     /// The plain concrete footing under a structure's foundation on a slope, down to the ground
     /// on the low side: as tall as it needs, with nothing on it to stretch.
     Footing,
 }
 
 impl Shape {
-    pub const ALL: [Self; 254] = [
+    pub const ALL: [Self; 252] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -811,8 +807,6 @@ impl Shape {
         Self::DreadnoughtTurret,
         Self::SurveyMeridian,
         Self::SurveyMeridianLaser,
-        Self::SurveyPlumblineHull,
-        Self::SurveyPlumblineBattery,
         Self::Footing,
     ];
     pub const COUNT: usize = Self::ALL.len();
@@ -3513,115 +3507,6 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
             mesh.paint(Material::Glow);
             mesh.block([-0.02, LASER_LENS[0] - 0.0125, LASER_LENS[1] - 0.02], [0.02, LASER_LENS[0] + 0.0125, LASER_LENS[1] + 0.02]);
             mesh.flash([0.0, LASER_LENS[0] + 0.0225, LASER_LENS[1]], 0.035);
-        }
-        // The Directorate's siege T4: a broad egg of a hull gliding on a ring of light, gold
-        // foil down its flanks, and aft a ceramic gantry from which its namesake hangs, a gold
-        // plumb bob on a line, true however the ground lies.
-        Shape::SurveyPlumblineHull => {
-            let outline = egg(0.44, [-0.47, 0.47], 0.3, 24);
-            mesh.paint(Material::Glow);
-            mesh.prism(&outline, [-0.5, -0.47], [0.86, 0.9]);
-            mesh.paint(Material::Metal);
-            mesh.prism(&outline, [-0.47, -0.41], [0.9, 1.0]);
-            mesh.paint(Material::Hull);
-            mesh.prism(&outline, [-0.41, -0.33], [1.0, 1.0]);
-            mesh.paint(Material::Trim);
-            mesh.prism(&outline, [-0.33, -0.3], [1.004, 1.004]);
-            mesh.paint(Material::Glow);
-            mesh.prism(&outline, [-0.3, -0.293], [0.99, 0.99]);
-            mesh.paint(Material::Hull);
-            for pair in [[-0.293_f32, 0.99_f32], [-0.26, 0.96], [-0.23, 0.88]].windows(2) {
-                mesh.prism(&outline, [pair[0][0], pair[1][0]], [pair[0][1], pair[1][1]]);
-            }
-            mesh.paint(Material::Panel);
-            for side in [-1.0_f32, 1.0] {
-                mesh.prism(&ellipse([side * 0.3, -0.08], [0.05, 0.26], 14), [-0.265, -0.245], [1.0, 0.9]);
-            }
-            mesh.paint(Material::Glass);
-            mesh.prism(&ellipse([0.0, 0.34], [0.1, 0.05], 12), [-0.25, -0.215], [1.0, 0.6]);
-            // The gantry: two ceramic pillars flowing up out of the hull, joined by a lens.
-            mesh.paint(Material::Hull);
-            for side in [-1.0_f32, 1.0] {
-                mesh.body(side * 0.3, &[[-0.4, 0.04, 0.04, -0.23], [-0.38, 0.03, 0.03, -0.23]], 8);
-                mesh.beam([side * 0.3, -0.39, -0.23], [side * 0.18, -0.39, 0.22], 0.022, 0.026);
-            }
-            mesh.beam([-0.19, -0.39, 0.23], [0.19, -0.39, 0.23], 0.024, 0.024);
-            mesh.paint(Material::Trim);
-            mesh.beam([-0.12, -0.39, 0.255], [0.12, -0.39, 0.255], 0.018, 0.006);
-            // An arm back from the gantry's crown, and from it the line and its gold bob.
-            mesh.paint(Material::Hull);
-            mesh.beam([0.0, -0.38, 0.23], [0.0, -0.46, 0.21], 0.016, 0.014);
-            mesh.paint(Material::Metal);
-            mesh.beam([0.0, -0.45, 0.2], [0.0, -0.45, 0.12], 0.004, 0.004);
-            mesh.paint(Material::Panel);
-            mesh.frustum([0.0, -0.45], [0.08, 0.12], [0.044, 0.006], 12);
-            mesh.frustum([0.0, -0.45], [-0.02, 0.08], [0.006, 0.044], 12);
-            mesh.paint(Material::Glow);
-            mesh.ball([0.0, -0.45, -0.03], 0.012, 6, 3);
-            // A ring of gold foil round the battery's foot.
-            mesh.paint(Material::Panel);
-            mesh.prism(&ellipse([0.0, -0.04], [0.27, 0.28], 24), [-0.235, -0.225], [1.0, 1.0]);
-            // Two survey pods out on arms either side, black-glass eyes forward: it ranges its
-            // targets itself.
-            for side in [-1.0_f32, 1.0] {
-                mesh.paint(Material::Hull);
-                mesh.beam([side * 0.3, -0.08, -0.28], [side * 0.43, -0.08, -0.25], 0.02, 0.016);
-                let pod = ellipse([side * 0.43, -0.06], [0.05, 0.1], 12);
-                mesh.prism(&pod, [-0.32, -0.28], [0.7, 1.0]);
-                mesh.paint(Material::Trim);
-                mesh.prism(&pod, [-0.28, -0.265], [1.0, 1.0]);
-                mesh.paint(Material::Hull);
-                mesh.prism(&pod, [-0.265, -0.21], [1.0, 0.6]);
-                mesh.paint(Material::Glass);
-                mesh.frustum([side * 0.43, 0.025], [-0.27, -0.235], [0.022, 0.016], 6);
-            }
-            // Lit sensor lenses along its flanks.
-            mesh.paint(Material::Glass);
-            for side in [-1.0_f32, 1.0] {
-                for y in [0.12_f32, 0.26] {
-                    mesh.frustum([side * 0.33 * (1.0 - y * 0.35), y], [-0.3, -0.27], [0.03, 0.022], 6);
-                }
-            }
-        }
-        // Plumbline's battery, turning to its target: a low lens turntable and a sealed cradle
-        // holding five long rails side by side, ringed with lit coils, capped in ceramic, each
-        // kicking back as it fires; gold foil on the cradle's flanks and a black-glass sight.
-        Shape::SurveyPlumblineBattery => {
-            // Its turntable carries the team's color, the band that tells whose it is.
-            mesh.paint(Material::Trim);
-            mesh.lens([0.0, -0.04], -0.22, [0.22, 0.24], 0.06);
-            mesh.paint(Material::Hull);
-            mesh.pod([0.0, -0.08], [-0.18, -0.04], [0.14, 0.15]);
-            mesh.paint(Material::Panel);
-            for side in [-1.0_f32, 1.0] {
-                mesh.prism(&ellipse([side * 0.135, -0.08], [0.012, 0.09], 10), [-0.15, -0.08], [1.0, 1.0]);
-            }
-            mesh.paint(Material::Glass);
-            mesh.lens([0.0, -0.16], -0.05, [0.045, 0.035], 0.025);
-            for (index, x) in [-0.12_f32, -0.06, 0.0, 0.06, 0.12].into_iter().enumerate() {
-                mesh.weapon = (index * 2) as u8;
-                let (from, tip) = ([x, 0.02, -0.07], [x, 0.47, 0.03]);
-                let along = |share: f32| [x, from[1] + (tip[1] - from[1]) * share, from[2] + (tip[2] - from[2]) * share];
-                mesh.moving(motion::RECOIL, from, |mesh| {
-                    mesh.paint(Material::Metal);
-                    mesh.beam(from, tip, 0.016, 0.018);
-                    for share in [0.3_f32, 0.6] {
-                        mesh.paint(Material::Glow);
-                        mesh.beam(along(share), along(share + 0.03), 0.019, 0.02);
-                    }
-                    mesh.paint(Material::Hull);
-                    mesh.beam(along(0.0), along(0.18), 0.024, 0.026);
-                    mesh.beam(along(0.93), along(1.0), 0.018, 0.02);
-                });
-                mesh.flash([x, tip[1] + 0.005, tip[2] + 0.001], 0.025);
-            }
-            mesh.weapon = 0;
-            // The breech block over the rails' roots, sealed in the team's color, with a ceramic
-            // band across it.
-            mesh.paint(Material::Trim);
-            mesh.prism(&rounded_outline(0.165, [-0.02, 0.12], 0.04), [-0.1, -0.02], [1.0, 0.92]);
-            mesh.paint(Material::Hull);
-            mesh.prism(&rounded_outline(0.167, [0.0, 0.05], 0.02), [-0.07, -0.05], [1.0, 1.0]);
         }
         Shape::Footing => {
             mesh.paint(Material::Panel);

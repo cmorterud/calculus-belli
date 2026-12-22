@@ -1656,8 +1656,8 @@ pub fn unit_look(key: &str) -> UnitLook {
                 mount(Shape::RampartGun, 6, [0.33, -0.02, -0.21], false, 1.0),
                 mount(Shape::RampartGun, 8, [-0.24, -0.3, -0.17], false, 1.0),
                 mount(Shape::RampartGun, 10, [0.24, -0.3, -0.17], false, 1.0),
-                ship_mount(Shape::ShipAntiAir, 11, [-0.1, -0.38, -0.25], 70.0),
-                ship_mount(Shape::ShipAntiAir, 11, [0.1, -0.38, -0.25], 70.0),
+                ship_mount(Shape::ShipAntiAir, 13, [-0.1, -0.38, -0.25], 70.0),
+                ship_mount(Shape::ShipAntiAir, 13, [0.1, -0.38, -0.25], 70.0),
             ]),
             ..look(Shape::RampartCitadel, Some([1.00, 0.55, 0.15]), 1.0)
         },
@@ -1688,11 +1688,6 @@ pub fn unit_look(key: &str) -> UnitLook {
                 ship_mount(Shape::ShipAntiAir, 2, [0.22, -0.34, -0.3], 120.0),
             ]),
             ..look(Shape::SurveyMeridian, Some([0.55, 0.85, 1.00]), 0.6)
-        },
-        // Plumbline: its battery of five rails turns on its gliding hull.
-        "plumbline" => UnitLook {
-            base: Some(Shape::SurveyPlumblineHull),
-            ..look(Shape::SurveyPlumblineBattery, Some([1.00, 0.82, 0.40]), 1.0)
         },
         // An experimental is drawn as a placeholder until its designer has a model made for it
         // (2026-12-05): a walker's body on heavy legs on land, a battleship's hull at sea, in a
