@@ -4,6 +4,7 @@
 
 use super::{closeness, Listener, OneShot, SoundEvent};
 use crate::render::domes::{fallen, risen, strike_weight};
+use crate::render::instances::Gunnery;
 use crate::sim::blueprints::{BlueprintDb, BlueprintId};
 use crate::sim::components::{SimId, WreckKind};
 use crate::sim::world::{DetonationKind, ProjectileKind, ShieldView, SimSnapshot, UnitView};
@@ -57,7 +58,7 @@ fn keep(mut events: Vec<SoundEvent>, most: usize, size: impl Fn(&SoundEvent) -> 
 
 fn size_of(event: &SoundEvent) -> f32 {
     match event.sound {
-        OneShot::Gun(size) | OneShot::SurveyGun(size) | OneShot::Impact(size) | OneShot::ShieldStrike(size) | OneShot::ShieldDown(size) | OneShot::ShieldUp(size) | OneShot::Destroyed(size) | OneShot::Artillery { size, .. } => size,
+        OneShot::Gun(size) | OneShot::SurveyGun(size) | OneShot::RailGun(size) | OneShot::Impact(size) | OneShot::ShieldStrike(size) | OneShot::ShieldDown(size) | OneShot::ShieldUp(size) | OneShot::Destroyed(size) | OneShot::Artillery { size, .. } => size,
         _ => 0.5,
     }
 }
@@ -118,11 +119,11 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
                     let tier = shooter.filter(|unit| unit.blueprint != u16::MAX).map_or(1, |unit| blueprints.get(BlueprintId(unit.blueprint)).tier);
                     (0.15 + 0.22 * f32::from(tier.saturating_sub(1)) + units_of(projectile.splash) / 200.0).clamp(0.0, 1.0)
                 };
-                // A Directorate gun is heard as its own.
-                if shooter.is_some_and(|unit| unit.faction == crate::render::instances::DIRECTORATE) {
-                    OneShot::SurveyGun(size)
-                } else {
-                    OneShot::Gun(size)
+                // A Directorate gun is heard as its own, and so is a Breakers' rail gun.
+                match shooter.map(|unit| Gunnery::of(unit.faction)).unwrap_or_default() {
+                    Gunnery::Powder => OneShot::Gun(size),
+                    Gunnery::Field => OneShot::SurveyGun(size),
+                    Gunnery::Rail => OneShot::RailGun(size),
                 }
             }
             ProjectileKind::TacticalMissile | ProjectileKind::Interceptor => OneShot::Missile,

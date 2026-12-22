@@ -13,6 +13,9 @@ pub enum OneShot {
     /// A Survey Directorate gun firing, by size as `Gun`: a clean electric snap, a quick falling
     /// chirp off its field, and a tight thump, with no puff of powder.
     SurveyGun(f32),
+    /// A Breakers' Union rail gun firing, by size as `Gun`: a dry crack, a zip that rises as the
+    /// slug runs up the rails, and a short thud, with no puff of powder.
+    RailGun(f32),
     /// A laser's beam striking.
     Laser,
     /// A cruise missile leaving its launcher.
@@ -94,6 +97,7 @@ impl OneShot {
         match self {
             Self::Gun(size) => 0.22 + 0.3 * size,
             Self::SurveyGun(size) => 0.25 + 0.3 * size,
+            Self::RailGun(size) => 0.3 + 0.3 * size,
             Self::Laser => 0.3,
             Self::Missile => 1.0,
             Self::Artillery { size, .. } => 1.7 + 1.1 * size,
@@ -131,7 +135,7 @@ impl OneShot {
     /// How loud it is struck: heavier guns, bigger blasts, and bigger units a little louder.
     fn gain(self) -> f32 {
         match self {
-            Self::Gun(size) | Self::SurveyGun(size) => 0.075 * (0.8 + 0.4 * size),
+            Self::Gun(size) | Self::SurveyGun(size) | Self::RailGun(size) => 0.075 * (0.8 + 0.4 * size),
             Self::Laser => 0.06,
             Self::Missile => 0.07,
             // Above a gun's, below a great explosion's; dulled with distance, struck softer.
@@ -251,6 +255,18 @@ impl Voice {
                 let ring_pitch = (130.0 - 75.0 * size) * (0.8 + 0.2 * fall);
                 let ring = (ring_pitch * age * std::f32::consts::TAU).sin() * envelope(age, 0.006, 0.03 + 0.12 * size, length);
                 0.5 * crack + 0.75 * chirp + 0.6 * ring
+            }
+            // The Directorate's the other way up: a dry crack, a zip that climbs through the middle
+            // of the range in a few hundredths of a second and is gone, so that it never whines, and
+            // a thud under it as the gun takes the kick, lower and longer for heavier guns.
+            OneShot::RailGun(size) => {
+                let crack = (rush(2_600.0) - moving(deep, 900.0, white, rate)) * 3.0 * envelope(age, 0.007, 0.012 + 0.01 * size, length);
+                let climb = 1.0 - (-age / (0.03 + 0.025 * size)).exp();
+                let zip_pitch = (250.0 - 110.0 * size) * (0.6 + 1.7 * climb) * (0.94 + 0.12 * vary);
+                let zip = sine(advance(tone, zip_pitch, rate)) * envelope(age, 0.007, 0.028 + 0.03 * size, length);
+                let thud_pitch = (118.0 - 62.0 * size) * (0.75 + 0.25 * (1.0 - climb));
+                let thud = sine(advance(other, thud_pitch, rate)) * envelope(age, 0.006, 0.04 + 0.11 * size, length);
+                1.3 * crack + 0.95 * zip + 0.5 * thud
             }
             // A soft, falling "fsss": noise whose brightness falls away at once. No tone in it.
             OneShot::Laser => {

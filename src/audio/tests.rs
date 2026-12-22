@@ -76,7 +76,7 @@ fn settled(targets: SoundTargets, seconds: f32) -> Vec<f32> {
 }
 
 /// The ambience: heard under everything, never over it.
-const AMBIENCE: [Bed; 5] = [Bed::Ocean, Bed::Sailing, Bed::Engines, Bed::Aircraft, Bed::Glide];
+const AMBIENCE: [Bed; 6] = [Bed::Ocean, Bed::Sailing, Bed::Engines, Bed::Aircraft, Bed::Glide, Bed::Drive];
 
 #[test]
 fn silence_when_nothing_is_happening_or_when_muted() {
@@ -106,7 +106,7 @@ fn every_continuous_sound_is_light_and_soft() {
         // above 6 kHz, where a fizz turns to a hiss.
         let (share, limit, above) = match bed {
             Bed::Build | Bed::Factory => (share_above(&samples, 6_000.0), 0.35, "6 kHz"),
-            Bed::Ocean | Bed::Engines | Bed::Glide => (harsh, 0.1, "1 kHz"),
+            Bed::Ocean | Bed::Engines | Bed::Glide | Bed::Drive => (harsh, 0.1, "1 kHz"),
             Bed::Sailing => (harsh, 0.3, "1 kHz"),
             Bed::Aircraft => (harsh, 0.4, "1 kHz"),
         };
@@ -626,7 +626,7 @@ fn once(sound: OneShot) -> Vec<f32> {
     render(&mut synth, sound.seconds() + 0.5, quiet())
 }
 
-const FIGHTING: [OneShot; 15] = [OneShot::ShieldStrike(0.1), OneShot::ShieldStrike(0.9), OneShot::ShieldDown(0.1), OneShot::ShieldDown(1.0), OneShot::ShieldUp(0.6), OneShot::Gun(0.1), OneShot::Gun(0.9), OneShot::SurveyGun(0.1), OneShot::SurveyGun(0.9), OneShot::Laser, OneShot::Missile, OneShot::Impact(0.1), OneShot::Impact(0.9), OneShot::Destroyed(0.2), OneShot::Destroyed(0.9)];
+const FIGHTING: [OneShot; 17] = [OneShot::ShieldStrike(0.1), OneShot::ShieldStrike(0.9), OneShot::ShieldDown(0.1), OneShot::ShieldDown(1.0), OneShot::ShieldUp(0.6), OneShot::Gun(0.1), OneShot::Gun(0.9), OneShot::SurveyGun(0.1), OneShot::SurveyGun(0.9), OneShot::RailGun(0.1), OneShot::RailGun(0.9), OneShot::Laser, OneShot::Missile, OneShot::Impact(0.1), OneShot::Impact(0.9), OneShot::Destroyed(0.2), OneShot::Destroyed(0.9)];
 
 /// Every sound that plays once is struck softly, never switched on, so that none clicks in: its
 /// first 2 ms are under half its peak. And it ends when it should, and stays ended.
@@ -652,7 +652,7 @@ fn the_fighting_is_light_and_soft() {
         let samples = once(sound);
         let (top, harsh) = (peak(&samples), harshness(&samples));
         let (most, harshest) = match sound {
-            OneShot::Gun(_) | OneShot::SurveyGun(_) | OneShot::Laser | OneShot::Missile => (SELECT_GAIN, 0.4),
+            OneShot::Gun(_) | OneShot::SurveyGun(_) | OneShot::RailGun(_) | OneShot::Laser | OneShot::Missile => (SELECT_GAIN, 0.4),
             _ => (SELECT_GAIN * 1.3, 0.15),
         };
         assert!(top < most, "{sound:?} peaks at {top}, over {most}");
@@ -664,7 +664,7 @@ fn the_fighting_is_light_and_soft() {
 /// little louder, so that a battle's weight is heard.
 #[test]
 fn heavier_guns_and_bigger_blasts_are_lower_longer_and_louder() {
-    for (light, heavy) in [(OneShot::Gun(0.1), OneShot::Gun(0.9)), (OneShot::SurveyGun(0.1), OneShot::SurveyGun(0.9)), (OneShot::Impact(0.1), OneShot::Impact(0.9)), (OneShot::ShieldStrike(0.1), OneShot::ShieldStrike(0.9)), (OneShot::Destroyed(0.2), OneShot::Destroyed(0.9))] {
+    for (light, heavy) in [(OneShot::Gun(0.1), OneShot::Gun(0.9)), (OneShot::SurveyGun(0.1), OneShot::SurveyGun(0.9)), (OneShot::RailGun(0.1), OneShot::RailGun(0.9)), (OneShot::Impact(0.1), OneShot::Impact(0.9)), (OneShot::ShieldStrike(0.1), OneShot::ShieldStrike(0.9)), (OneShot::Destroyed(0.2), OneShot::Destroyed(0.9))] {
         let (small, big) = (once(light), once(heavy));
         assert!(heavy.seconds() > light.seconds(), "{heavy:?} lasts longer than {light:?}");
         assert!(peak(&big) > peak(&small), "{heavy:?} at {}, {light:?} at {}", peak(&big), peak(&small));
@@ -937,6 +937,26 @@ fn the_directorate_is_heard_as_its_own() {
     snapshot.units[0].faction = crate::render::instances::DIRECTORATE;
     let beds = hear(&snapshot, &movement, &db, 0.0, WaterView::default(), &everywhere);
     assert!(beds[Bed::Glide as usize].level > 0.0 && beds[Bed::Engines as usize].level == 0.0, "a Directorate tank's hum");
+}
+
+/// A Breakers' rail gun is heard as its own, a zip that climbs where a Directorate chirp falls, and
+/// their vehicles as the throb of their drives.
+#[test]
+fn the_breakers_are_heard_as_their_own() {
+    let db = BlueprintDb::standard();
+    let (previous, mut current) = ticks();
+    let shooter = UnitView { faction: crate::render::instances::BREAKERS, ..view(1, db.id("t1_medium_tank").0, 0, 1000) };
+    current.units = vec![shooter];
+    current.projectiles = vec![shell(10, 1, 0, Some([0, 0, 0]), ProjectileKind::Shell)];
+    let heard = events_between(&previous, &current, 0.0, true).iter().map(|event| event.sound).collect::<Vec<_>>();
+    assert!(matches!(heard.as_slice(), [OneShot::RailGun(_)]), "{heard:?}");
+
+    let top = db.get(db.id("t1_medium_tank")).speed.to_num::<f32>();
+    let (mut snapshot, movement) = moving(&db, &["t1_medium_tank"], top.ceil() as i32);
+    snapshot.units[0].faction = crate::render::instances::BREAKERS;
+    let beds = hear(&snapshot, &movement, &db, 0.0, WaterView::default(), &everywhere);
+    let level = |bed: Bed| beds[bed as usize].level;
+    assert!(level(Bed::Drive) > 0.0 && level(Bed::Engines) == 0.0 && level(Bed::Glide) == 0.0, "a Breakers' tank's drive");
 }
 
 /// The score at full and a fight's `intensity`, settled in after its slow fade.
