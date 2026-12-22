@@ -1,0 +1,479 @@
+//! The Survey Directorate's models, and the parts of its look: sealed, rounded, banded in the
+//! team's color.
+
+use super::builder::MeshBuilder;
+use super::*;
+
+pub(super) mod aircraft;
+pub(super) mod land;
+pub(super) mod ships;
+pub(super) mod structures;
+
+/// A Survey Directorate hull's side, `half` wide, as `[half width, y]` from the stern to the
+/// bow for `MeshBuilder::survey_hull`: a rounded stern, straight sides, and from `bow_start` a
+/// blunt, round bow, a quarter ellipse to the front of the box, where the Garrison's are
+/// sharp.
+pub(super) fn survey_side(half: f32, bow_start: f32) -> Vec<[f32; 2]> {
+    let corner = half * 0.6;
+    let mut side: Vec<[f32; 2]> = (0..=2)
+        .map(|step| {
+            let angle = -std::f32::consts::FRAC_PI_2 * (1.0 - step as f32 / 2.0);
+            [half - corner + corner * angle.cos(), -0.5 + corner + corner * angle.sin()]
+        })
+        .collect();
+    for step in 0..=4 {
+        let angle = std::f32::consts::FRAC_PI_2 * step as f32 / 4.0;
+        side.push([(half * angle.cos()).max(0.012), bow_start + (0.5 - bow_start) * angle.sin()]);
+    }
+    side
+}
+
+/// How tall the one band of the team's color round a Directorate hull is, as a share of its
+/// size: tall enough that whose it is reads from the camera on a white body.
+pub(super) const SURVEY_BAND: f32 = 0.06;
+
+impl MeshBuilder {
+    /// A round-ish solid from one radius to another. A top radius of zero makes a cone.
+    /// A Survey Directorate hull: gunmetal skirts down to the ground hiding its tracks, a sealed
+    /// ceramic slab `half` either side and from `y[0]` to `y[1]` along, its corners rounded to
+    /// `corner`, from `z[0]` to `z[1]`, and one band of the team's color round its waist.
+    pub(super) fn survey_skirted_slab(&mut self, half: f32, y: [f32; 2], corner: f32, z: [f32; 2]) {
+        // Never seen to touch the ground: a soft ring of light under the skirt, which hides
+        // the tracks or wheels, and the body rounding over above it like a pebble.
+        let corner = corner.max(half.min((y[1] - y[0]) * 0.5) * 0.75);
+        let skirt = z[0] + (z[1] - z[0]) * 0.3;
+        let band = z[0] + (z[1] - z[0]) * 0.55;
+        self.paint(Material::Metal);
+        self.motion = motion::TREAD;
+        for side in [-1.0_f32, 1.0] {
+            self.block([side * half * 0.6 - half * 0.18, y[0] + 0.06, -0.5], [side * half * 0.6 + half * 0.18, y[1] - 0.08, z[0] + 0.02]);
+        }
+        self.motion = 0;
+        let outline = rounded_outline(half, y, corner);
+        self.paint(Material::Glow);
+        self.prism(&outline, [-0.5, z[0]], [0.86, 0.9]);
+        self.paint(Material::Metal);
+        self.prism(&outline, [z[0], skirt], [0.9, 1.0]);
+        self.paint(Material::Hull);
+        let inset = rounded_outline(half - 0.01, [y[0] + 0.01, y[1] - 0.01], corner);
+        self.prism(&inset, [skirt, band], [1.0, 1.0]);
+        self.paint(Material::Trim);
+        self.prism(&rounded_outline(half - 0.005, [y[0] + 0.005, y[1] - 0.005], corner), [band, band + SURVEY_BAND], [1.0, 1.0]);
+        self.paint(Material::Hull);
+        let rise = z[1] - band - SURVEY_BAND;
+        for pair in [[0.0_f32, 1.0_f32], [0.6, 0.95], [1.0, 0.8]].windows(2) {
+            self.prism(&inset, [band + SURVEY_BAND + rise * pair[0][0], band + SURVEY_BAND + rise * pair[1][0]], [pair[0][1], pair[1][1]]);
+        }
+    }
+
+    /// A Survey Directorate hull of any plan, `outline` (`half` either side, from `y[0]` to
+    /// `y[1]`, for the tracks hidden under it), as `survey_skirted_slab` draws one: a glow ring
+    /// and gunmetal skirt, a ceramic body with one band of the team's color round its waist,
+    /// rounding over on top. Each role's plan is its own, so a role reads from above: slabs
+    /// for direct fire, eggs for artillery, discs for anti-air, long ovals for missiles.
+    pub(super) fn survey_skirted(&mut self, outline: &[[f32; 2]], half: f32, y: [f32; 2], z: [f32; 2]) {
+        let skirt = z[0] + (z[1] - z[0]) * 0.3;
+        let band = z[0] + (z[1] - z[0]) * 0.55;
+        self.paint(Material::Metal);
+        self.motion = motion::TREAD;
+        for side in [-1.0_f32, 1.0] {
+            self.block([side * half * 0.5 - half * 0.15, y[0] + 0.08, -0.5], [side * half * 0.5 + half * 0.15, y[1] - 0.1, z[0] + 0.02]);
+        }
+        self.motion = 0;
+        self.paint(Material::Glow);
+        self.prism(outline, [-0.5, z[0]], [0.86, 0.9]);
+        self.paint(Material::Metal);
+        self.prism(outline, [z[0], skirt], [0.9, 1.0]);
+        self.paint(Material::Hull);
+        self.prism(outline, [skirt, band], [0.985, 0.985]);
+        self.paint(Material::Trim);
+        self.prism(outline, [band, band + SURVEY_BAND], [0.995, 0.995]);
+        self.paint(Material::Hull);
+        let rise = z[1] - band - SURVEY_BAND;
+        for pair in [[0.0_f32, 0.985_f32], [0.6, 0.94], [1.0, 0.78]].windows(2) {
+            self.prism(outline, [band + SURVEY_BAND + rise * pair[0][0], band + SURVEY_BAND + rise * pair[1][0]], [pair[0][1], pair[1][1]]);
+        }
+    }
+
+    /// A Survey Directorate gun from `at` forward to `tip` along Y: a thin gunmetal barrel in a
+    /// shroud, ringed with collars at `collars` along Y, its muzzle capped in ceramic, kicking
+    /// back as it fires.
+    pub(super) fn survey_gun(&mut self, at: [f32; 3], tip: f32, radius: f32, collars: &[f32]) {
+        let [x, y, z] = at;
+        self.paint(Material::Metal);
+        self.moving(motion::RECOIL, at, |mesh| {
+            mesh.body(x, &[[y, radius * 1.25, radius * 1.25, z], [tip - 0.06, radius, radius, z]], 8);
+            for &along in collars {
+                mesh.body(x, &[[along, radius * 1.6, radius * 1.6, z], [along + 0.025, radius * 1.6, radius * 1.6, z]], 8);
+            }
+            mesh.paint(Material::Hull);
+            mesh.body(x, &[[tip - 0.07, radius * 1.45, radius * 1.45, z], [tip, radius * 1.45, radius * 1.45, z]], 8);
+        });
+        self.flash([x, tip - 0.03, z], radius * 1.8);
+    }
+
+    /// A Survey Directorate walker's legs, `hip` either side: straight ceramic pillars `thick`
+    /// through, a gunmetal knee shield on each, and flat gunmetal feet `foot` across, swinging
+    /// as it walks. `lean` sets how far forward the knee and ankle stand.
+    pub(super) fn survey_pillar_legs(&mut self, hip: f32, thick: f32, lean: [f32; 2], foot: f32) {
+        // Three legs, where the Garrison's walkers have two: one either side forward, and one
+        // behind on the middle, which strides with the left. A round gunmetal hub joins them.
+        self.paint(Material::Metal);
+        self.lens([0.0, -0.03], -0.1, [hip * 0.8, 0.14], 0.08);
+        for [x, y] in [[-hip, 0.07], [hip, 0.07], [0.0, -0.17]] {
+            let (top, knee, ankle) = ([x, y, -0.05], [x * 1.08, y + lean[0], -0.26], [x * 1.12, y + lean[1], -0.44]);
+            self.moving(motion::SWING, top, |mesh| {
+                mesh.paint(Material::Hull);
+                mesh.beam(top, knee, thick, thick);
+                mesh.beam(knee, ankle, thick * 0.8, thick * 0.8);
+                mesh.paint(Material::Metal);
+                mesh.frustum([knee[0], knee[1]], [-0.29, -0.23], [thick * 1.15, thick * 1.15], 10);
+                mesh.frustum([ankle[0], ankle[1]], [-0.5, -0.44], [foot, foot * 0.8], 12);
+            });
+        }
+    }
+
+    /// A Survey Directorate rig's three legs, hips at -0.12 so they are as long as the shared
+    /// rigs' (`Shape::leg_length`): two forward `hip` either side and one behind, ceramic
+    /// pillars `thick` through under a gunmetal hub, with flat round feet `foot` across.
+    pub(super) fn survey_rig_legs(&mut self, hip: f32, thick: f32, foot: f32) {
+        self.paint(Material::Metal);
+        self.lens([0.0, -0.02], -0.17, [hip * 0.95, 0.11], 0.06);
+        for [x, y] in [[-hip, 0.06], [hip, 0.06], [0.0, -0.14]] {
+            let (top, knee, ankle) = ([x, y, -0.12], [x * 1.1, y + 0.04, -0.3], [x * 1.15, y, -0.45]);
+            self.moving(motion::SWING, top, |mesh| {
+                mesh.paint(Material::Hull);
+                mesh.beam(top, knee, thick, thick);
+                mesh.beam(knee, ankle, thick * 0.8, thick * 0.8);
+                mesh.paint(Material::Metal);
+                mesh.frustum([knee[0], knee[1]], [-0.33, -0.27], [thick * 1.15, thick * 1.15], 10);
+                mesh.frustum([ankle[0], ankle[1]], [-0.5, -0.45], [foot, foot * 0.8], 12);
+            });
+        }
+    }
+
+    /// A Survey Directorate ship's hull along `side` (`[half width, y]` from the stern to the
+    /// bow, mirrored, as `hull` takes it; `survey_side` makes one), sealed in ceramic: its sides
+    /// round over from a narrow keel into the deck with no hard line anywhere, and one band of
+    /// the team's color along the deck edge. The deck is at -0.2, and -0.16 forward of
+    /// `forecastle`, as on a shared hull, where the turrets stand.
+    pub(super) fn survey_hull(&mut self, side: &[[f32; 2]], forecastle: f32) {
+        let both_sides = |side: &[[f32; 2]]| side.iter().copied().chain(side.iter().rev().map(|&[x, y]| [-x, y])).collect::<Vec<_>>();
+        let outline = both_sides(side);
+        self.paint(Material::Metal);
+        self.prism(&outline, [-0.5, -0.46], [0.5, 0.6]);
+        self.paint(Material::Hull);
+        for pair in [[-0.46_f32, 0.6_f32], [-0.32, 0.92], [-0.22, 1.0], [-0.2, 0.95]].windows(2) {
+            self.prism(&outline, [pair[0][0], pair[1][0]], [pair[0][1], pair[1][1]]);
+        }
+        let crossing = side.windows(2).find(|pair| pair[0][1] <= forecastle && pair[1][1] > forecastle).map(|pair| {
+            let along = (forecastle - pair[0][1]) / (pair[1][1] - pair[0][1]);
+            [pair[0][0] + (pair[1][0] - pair[0][0]) * along, forecastle]
+        });
+        let fore: Vec<[f32; 2]> = crossing.into_iter().chain(side.iter().copied().filter(|point| point[1] > forecastle)).collect();
+        if fore.len() > 1 {
+            self.prism(&both_sides(&fore), [-0.2, -0.16], [0.95, 0.9]);
+        }
+        self.paint(Material::Trim);
+        self.prism(&outline, [-0.27, -0.205], [0.985, 1.0]);
+    }
+
+    /// A Survey Directorate gun turret: a low team-colored lens, its barrels out of its face at
+    /// half its height as a shared turret's are (`barrels`), with a ceramic crown and a
+    /// black-glass sight. Round where the Garrison's are flat-plated gun houses.
+    pub(super) fn survey_turret(&mut self, z: [f32; 2], radius: f32, barrels: usize, length: f32) {
+        self.paint(Material::Hull);
+        self.lens([0.0, -radius * 0.05], z[0], [radius, radius * 1.05], z[1] - z[0]);
+        self.paint(Material::Trim);
+        self.frustum([0.0, -radius * 0.05], [z[0] + (z[1] - z[0]) * 0.18, z[0] + (z[1] - z[0]) * 0.34], [radius * 1.004, radius * 0.99], 16);
+        self.paint(Material::Glass);
+        self.lens([0.0, radius * 0.35], z[0] + (z[1] - z[0]) * 0.72, [radius * 0.35, radius * 0.22], (z[1] - z[0]) * 0.3);
+        self.barrels([0.0, 0.0], z, radius, barrels, length, false);
+    }
+
+    /// A Survey Directorate ship's array mast at `y` from `foot` up to `top`: a thin gunmetal
+    /// mast with a black-glass array panel facing ahead and a gold bead at its head.
+    pub(super) fn survey_mast(&mut self, y: f32, foot: f32, top: f32, width: f32) {
+        self.paint(Material::Metal);
+        self.frustum([0.0, y], [foot, top], [0.014, 0.009], 6);
+        self.paint(Material::Glass);
+        let panel = foot + (top - foot) * 0.55;
+        self.block([-width, y - 0.012, panel], [width, y + 0.012, panel + width * 1.2]);
+        self.paint(Material::Panel);
+        self.ball([0.0, y, top], 0.018, 6, 3);
+    }
+
+    /// A Survey Directorate aircraft: a blended body through `body` and a wing from `wing`'s
+    /// root to its tip (`[root x, tip x]`, chords and half thicknesses as `wings` takes them),
+    /// with no tail, one band of the team's color along the wing's trailing edge, a gold visor
+    /// through `visor`, and a glowing engine slot at the tail of the body.
+    #[allow(clippy::too_many_arguments)]
+    pub(super) fn survey_wing_body(&mut self, body: &[[f32; 4]], span: [f32; 2], root_chord: [f32; 2], tip_chord: [f32; 2], thick: [f32; 2], z: f32, visor: &[[f32; 4]]) {
+        self.paint(Material::Hull);
+        self.body(0.0, body, 8);
+        self.wings(span[0], span[1], root_chord, tip_chord, thick, z);
+        self.paint(Material::Trim);
+        let band = |chord: [f32; 2]| [chord[0] + 0.02, chord[0] + 0.02 + SURVEY_BAND * 1.2];
+        self.wings(span[0] + 0.02, span[1] - 0.01, band(root_chord), band(tip_chord), [thick[0] * 1.15, thick[1] * 1.15], z);
+        self.paint(Material::Panel);
+        self.body(0.0, visor, 6);
+        let tail = body[0];
+        self.paint(Material::Glow);
+        self.block([-tail[1] * 0.8, tail[0], tail[3] - tail[2] * 0.5], [tail[1] * 0.8, tail[0] + 0.02, tail[3] + tail[2] * 0.5]);
+    }
+
+    /// A Survey Directorate ship's superstructure: one teardrop, round aft and drawn to a point
+    /// forward, `half` either side, from `y[0]` to `y[1]`, rising from the deck to `top` and
+    /// rounding over, with a black-glass bridge band across its front and gold foil along it.
+    pub(super) fn survey_teardrop(&mut self, half: f32, y: [f32; 2], top: f32) {
+        let outline = teardrop(half, y);
+        let rise = top + 0.2;
+        self.paint(Material::Hull);
+        for pair in [[0.0_f32, 1.0_f32], [0.6, 0.86], [1.0, 0.4]].windows(2) {
+            self.prism(&outline, [-0.2 + rise * pair[0][0], -0.2 + rise * pair[1][0]], [pair[0][1], pair[1][1]]);
+        }
+        self.paint(Material::Glass);
+        self.prism(&outline, [-0.2 + rise * 0.5, -0.2 + rise * 0.6], [0.93, 0.915]);
+        self.paint(Material::Panel);
+        self.prism(&outline, [-0.2 + rise * 0.2, -0.2 + rise * 0.25], [1.004, 1.0]);
+    }
+
+    /// A Survey Directorate factory's floor: a sealed ceramic disc `radius` across and along,
+    /// floating over a ring of light, never seen to touch the ground, its top at `top`, with the
+    /// team's band round its rim, a black-glass bay ringed in gold foil, and guide lights round
+    /// the bay, lit while it builds.
+    pub(super) fn survey_plinth(&mut self, radius: [f32; 2], top: f32) {
+        let outline = ellipse([0.0, 0.0], radius, 20);
+        self.paint(Material::Glow);
+        self.prism(&outline, [-0.5, -0.475], [0.86, 0.94]);
+        self.paint(Material::Hull);
+        self.prism(&outline, [-0.475, top - 0.012], [0.96, 1.0]);
+        self.prism(&outline, [top - 0.012, top], [1.0, 0.975]);
+        self.paint(Material::Trim);
+        self.prism(&outline, [top - 0.04, top - 0.016], [1.006, 1.006]);
+        self.paint(Material::Panel);
+        self.prism(&ellipse([0.0, 0.0], [radius[0] * 0.7, radius[1] * 0.7], 20), [top, top + 0.003], [1.0, 1.0]);
+        self.paint(Material::Glass);
+        self.prism(&ellipse([0.0, 0.0], [radius[0] * 0.64, radius[1] * 0.64], 20), [top + 0.003, top + 0.006], [1.0, 1.0]);
+        self.paint(Material::Glow);
+        self.moving(motion::PULSE, [0.0; 3], |mesh| {
+            for step in 0..6 {
+                let angle = (step as f32 + 0.5) / 6.0 * std::f32::consts::TAU;
+                let (x, y) = (angle.cos() * radius[0] * 0.67, angle.sin() * radius[1] * 0.67);
+                mesh.block([x - 0.012, y - 0.012, top + 0.003], [x + 0.012, y + 0.012, top + 0.012]);
+            }
+        });
+    }
+
+    /// A Survey Directorate ring gate: a ceramic arch standing across the bay at `x`, from the
+    /// floor at `z` either side `half` out to `rise` above it, `thick` through along X, with a
+    /// lip of light round its inside and a black-glass array at its crown. What the factory
+    /// makes takes shape inside its rings, which are what tells its factories from the
+    /// Garrison's sheds and cranes from any distance.
+    pub(super) fn survey_gate(&mut self, x: f32, half: f32, z: f32, rise: f32, thick: f32) {
+        const SEGMENTS: usize = 8;
+        let band = half * 0.13;
+        let at = |index: usize, inset: f32, along: f32| {
+            let angle = index as f32 / SEGMENTS as f32 * std::f32::consts::PI;
+            Vec3::new(along, angle.cos() * (half - inset), z + angle.sin() * (rise - inset))
+        };
+        for (material, from, to) in [(Material::Hull, 0.0, band * 0.75), (Material::Glow, band * 0.75, band)] {
+            self.paint(material);
+            let width = if material == Material::Glow { thick * 0.6 } else { thick };
+            for index in 0..SEGMENTS {
+                let side = |along: f32| [at(index, to, along), at(index + 1, to, along), at(index + 1, from, along), at(index, from, along)];
+                self.cuboid(side(x - width * 0.5), side(x + width * 0.5));
+            }
+        }
+        // Feet that flow down into the floor, and the array at its crown.
+        self.paint(Material::Hull);
+        for side in [-1.0_f32, 1.0] {
+            let y = side * (half - band * 0.4);
+            self.frustum([x, y], [z - 0.02, z + 0.05], [band * 0.95, band * 0.5], 6);
+        }
+        self.paint(Material::Glass);
+        self.block([x - thick * 0.55, -band * 1.6, z + rise - band * 0.2], [x + thick * 0.55, band * 1.6, z + rise + 0.012]);
+        self.paint(Material::Trim);
+        self.block([x - thick * 0.45, -band * 1.2, z + rise + 0.012], [x + thick * 0.45, band * 1.2, z + rise + 0.03]);
+    }
+
+    /// A Survey Directorate lift ring: a flat ring of ceramic `radius` about the middle,
+    /// floating at `z`, its inside lit, held up on three slender curved pylons from the floor
+    /// at `floor`, over which an aircraft is made and lifts away.
+    pub(super) fn survey_lift_ring(&mut self, radius: f32, z: f32, floor: f32, pylons: bool) {
+        const SEGMENTS: usize = 10;
+        let at = |index: usize, reach: f32, height: f32| {
+            let angle = index as f32 / SEGMENTS as f32 * std::f32::consts::TAU;
+            Vec3::new(angle.cos() * reach, angle.sin() * reach, height)
+        };
+        for (material, inner, outer) in [(Material::Hull, 0.88, 1.0), (Material::Glow, 0.85, 0.88)] {
+            self.paint(material);
+            for index in 0..SEGMENTS {
+                let next = (index + 1) % SEGMENTS;
+                let ring = |height: f32| [at(index, radius * inner, height), at(next, radius * inner, height), at(next, radius * outer, height), at(index, radius * outer, height)];
+                self.cuboid(ring(z), ring(z + 0.035));
+            }
+        }
+        if pylons {
+            self.paint(Material::Hull);
+            for step in 0..3 {
+                let angle = (step as f32 / 3.0 + 0.08) * std::f32::consts::TAU;
+                let (x, y) = (angle.cos(), angle.sin());
+                let foot = [x * radius * 1.12, y * radius * 1.12, floor];
+                let knee = [x * radius * 1.1, y * radius * 1.1, (floor + z) * 0.5];
+                let head = [x * radius * 0.97, y * radius * 0.97, z + 0.01];
+                self.beam(foot, knee, 0.022, 0.022);
+                self.beam(knee, head, 0.018, 0.018);
+                self.frustum([foot[0], foot[1]], [floor - 0.01, floor + 0.03], [0.05, 0.03], 10);
+            }
+        }
+    }
+
+    /// A Survey Directorate dock's arms: two long, low sealed ceramic hulls down the north and
+    /// south sides, rounded at both ends, each with a lit waterline and the team's band, the
+    /// open slip between them.
+    pub(super) fn survey_dock_arms(&mut self) {
+        for side in [-1.0_f32, 1.0] {
+            let middle = side * 0.405;
+            let outline: Vec<[f32; 2]> = rounded_outline(0.09, [-0.495, 0.495], 0.085).into_iter().map(|[across, along]| [along, middle + across]).collect();
+            self.paint(Material::Glow);
+            self.prism(&outline, [-0.5, -0.47], [0.9, 0.94]);
+            self.paint(Material::Hull);
+            self.prism(&outline, [-0.47, -0.32], [0.94, 0.85]);
+            self.paint(Material::Trim);
+            self.prism(&outline, [-0.4, -0.38], [0.9, 0.9]);
+            self.paint(Material::Glow);
+            self.moving(motion::PULSE, [0.0; 3], |mesh| {
+                for x in [-0.47_f32, 0.47] {
+                    mesh.block([x - 0.015, middle - 0.015, -0.33], [x + 0.015, middle + 0.015, -0.3]);
+                }
+            });
+        }
+    }
+
+    /// A Survey Directorate lens pod standing at `center` on the floor at `z`: a gold-foiled
+    /// collar under a sealed lens with a black-glass face.
+    pub(super) fn survey_station(&mut self, center: [f32; 2], z: f32, radius: f32, height: f32) {
+        let at = |share: f32| z + height * share;
+        self.paint(Material::Panel);
+        self.frustum(center, [at(0.0), at(0.25)], [radius * 0.8, radius], 8);
+        self.paint(Material::Hull);
+        self.frustum(center, [at(0.25), at(0.8)], [radius, radius * 0.7], 8);
+        self.paint(Material::Glass);
+        self.frustum(center, [at(0.8), at(1.0)], [radius * 0.7, radius * 0.2], 8);
+    }
+
+    /// A Survey Directorate flat ring: a ceramic annulus from `inner` to `outer` about `center`,
+    /// from `z[0]` to `z[1]`, in `segments`, its inner edge lit if `lit`.
+    pub(super) fn survey_ring(&mut self, center: [f32; 2], z: [f32; 2], inner: f32, outer: f32, segments: usize, lit: bool) {
+        let at = |index: usize, reach: f32, height: f32| {
+            let angle = 0.3 + index as f32 / segments as f32 * std::f32::consts::TAU;
+            Vec3::new(center[0] + angle.cos() * reach, center[1] + angle.sin() * reach, height)
+        };
+        let lip = if lit { inner + (outer - inner) * 0.2 } else { inner };
+        let parts: &[(Material, f32, f32)] = if lit { &[(Material::Hull, lip, outer), (Material::Glow, inner, lip)] } else { &[(Material::Hull, inner, outer)] };
+        for &(material, from, to) in parts {
+            self.paint(material);
+            for index in 0..segments {
+                let next = (index + 1) % segments;
+                let ring = |height: f32| [at(index, from, height), at(next, from, height), at(next, to, height), at(index, to, height)];
+                self.cuboid(ring(z[0]), ring(z[1]));
+            }
+        }
+    }
+
+    /// A Survey Directorate extractor of `tier` (0 to 2): a low collar floating over a ring of
+    /// light, open over a glowing bore, with legs curving up to a hub over it, from which a gold
+    /// spindle turns down into the deposit. Nothing about it stands tall or closed: it reads as a
+    /// drill from any distance, where the generator reads as a tower.
+    pub(super) fn survey_extractor(&mut self, tier: usize) {
+        let collar = [0.42_f32, 0.46, 0.48][tier];
+        let hub = [0.16_f32, 0.24, 0.32][tier];
+        let outline = ellipse([0.0, 0.0], [collar, collar], 16);
+        self.paint(Material::Glow);
+        self.prism(&outline, [-0.5, -0.47], [0.84, 0.92]);
+        self.survey_ring([0.0, 0.0], [-0.47, -0.32], 0.21, collar, 12, true);
+        self.paint(Material::Trim);
+        self.prism(&outline, [-0.41, -0.38], [1.01, 1.01]);
+        self.paint(Material::Glass);
+        self.frustum([0.0, 0.0], [-0.47, -0.45], [0.215, 0.215], 12);
+        self.paint(Material::Glow);
+        self.frustum([0.0, 0.0], [-0.45, -0.43], [0.15, 0.11], 12);
+        let legs = if tier == 2 { 4 } else { 3 };
+        self.paint(Material::Hull);
+        for step in 0..legs {
+            let angle = (step as f32 / legs as f32 + 1.0 / 12.0) * std::f32::consts::TAU;
+            let (x, y) = (angle.cos(), angle.sin());
+            let foot = [x * collar * 0.78, y * collar * 0.78, -0.33];
+            let knee = [x * collar * 0.66, y * collar * 0.66, hub - 0.14];
+            let head = [x * 0.08, y * 0.08, hub - 0.02];
+            self.beam(foot, knee, 0.03, 0.026);
+            self.beam(knee, head, 0.026, 0.022);
+        }
+        self.frustum([0.0, 0.0], [hub - 0.06, hub + 0.04], [0.1, 0.085], 10);
+        self.paint(Material::Trim);
+        self.frustum([0.0, 0.0], [hub + 0.04, hub + 0.075], [0.085, 0.05], 10);
+        for ring in 0..tier {
+            let z = -0.24 + (hub + 0.2) * (ring as f32 + 1.0) / (tier as f32 + 1.5);
+            self.survey_ring([0.0, 0.0], [z, z + 0.025], 0.11, 0.2 - 0.03 * ring as f32, 10, true);
+        }
+        self.moving(motion::SPIN, [0.0; 3], |mesh| {
+            mesh.paint(Material::Panel);
+            mesh.frustum([0.0, 0.0], [-0.4, hub - 0.06], [0.025, 0.055], 8);
+            for vane in 0..3 {
+                let angle = vane as f32 / 3.0 * std::f32::consts::TAU;
+                let (x, y) = (angle.cos(), angle.sin());
+                mesh.beam([x * 0.03, y * 0.03, -0.34], [x * 0.12 - y * 0.05, y * 0.12 + x * 0.05, -0.12], 0.012, 0.028);
+            }
+            mesh.paint(Material::Glow);
+            mesh.frustum([0.0, 0.0], [-0.44, -0.4], [0.004, 0.025], 8);
+        });
+    }
+
+    /// A Survey Directorate generator of `tier` (0 to 2): a sealed disc floating over a ring of
+    /// light, and on it a tall column of light caged in ceramic ribs, wrapped in a stack of
+    /// floating rings that narrow toward its glowing crown and turn slowly, each with a gold node,
+    /// the nodes set round in a spiral.
+    pub(super) fn survey_generator(&mut self, tier: usize) {
+        let base = [0.4_f32, 0.44, 0.47][tier];
+        let core = [0.1_f32, 0.12, 0.15][tier];
+        let top = [0.36_f32, 0.39, 0.41][tier];
+        let outline = ellipse([0.0, 0.0], [base, base], 16);
+        self.paint(Material::Glow);
+        self.prism(&outline, [-0.5, -0.47], [0.84, 0.92]);
+        self.paint(Material::Hull);
+        self.prism(&outline, [-0.47, -0.37], [0.96, 1.0]);
+        self.prism(&outline, [-0.37, -0.35], [1.0, 0.9]);
+        self.paint(Material::Trim);
+        self.prism(&outline, [-0.43, -0.41], [1.008, 1.008]);
+        self.paint(Material::Panel);
+        self.frustum([0.0, 0.0], [-0.35, -0.34], [core * 2.2, core * 2.0], 12);
+        self.paint(Material::Glow);
+        self.frustum([0.0, 0.0], [-0.34, top], [core * 0.8, core * 0.8], 10);
+        self.paint(Material::Hull);
+        for rib in 0..6 {
+            let angle = rib as f32 / 6.0 * std::f32::consts::TAU;
+            self.frustum([angle.cos() * core, angle.sin() * core], [-0.34, top], [0.022, 0.022], 4);
+        }
+        self.frustum([0.0, 0.0], [top, top + 0.05], [core * 1.35, core * 1.1], 10);
+        self.paint(Material::Trim);
+        self.frustum([0.0, 0.0], [top - 0.035, top], [core * 1.3, core * 1.3], 10);
+        self.paint(Material::Glow);
+        self.frustum([0.0, 0.0], [top + 0.05, top + 0.09], [core * 1.1, core * 0.45], 10);
+        let rings = [3, 4, 4][tier];
+        let widest = base * [0.86_f32, 0.78, 0.68][tier];
+        let narrowest = core * 2.1;
+        for ring in 0..rings {
+            let share = ring as f32 / (rings - 1) as f32;
+            let z = -0.24 + (top - 0.14 + 0.24) * share;
+            let outer = widest + (narrowest - widest) * share;
+            self.moving(motion::SPIN, [0.0; 3], |mesh| {
+                mesh.survey_ring([0.0, 0.0], [z, z + 0.03], outer * 0.76, outer, 8, ring == 0);
+                mesh.paint(Material::Panel);
+                let angle = ring as f32 * 1.1;
+                let (x, y) = (angle.cos() * outer, angle.sin() * outer);
+                mesh.block([x - 0.025, y - 0.025, z - 0.01], [x + 0.025, y + 0.025, z + 0.04]);
+            });
+        }
+    }
+}

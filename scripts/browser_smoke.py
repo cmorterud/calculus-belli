@@ -97,6 +97,31 @@ def check_crashes(browser, url):
         page.wait_for_timeout(500)
         assert not sent, sent
         print("Crashes are told to the player, and reported unless turned off", flush=True)
+
+        # Just after a publish: the page is the last build's, whose game is gone. It loads itself
+        # again, and is the new build's by then.
+        page.evaluate("localStorage.clear()")
+        gone = []
+        def once_missing(route):
+            if gone:
+                route.fallback()
+            else:
+                gone.append(route.request.url)
+                route.fulfill(status=404)
+        page.route("**/sim-engine-*_bg.wasm", once_missing)
+        page.goto(f"{url}/?map=highland&seed=7&entrance=off", wait_until="domcontentloaded")
+        page.get_by_text("A new version of the game is coming out").wait_for(timeout=20_000)
+        page.wait_for_function("window.simEngineStats?.tick > 3", timeout=90_000)
+        assert len(gone) == 1 and not sent, (gone, sent)
+
+        # A game that stays missing is told and reported, once.
+        page.route("**/sim-engine-*_bg.wasm", lambda route: route.fulfill(status=404))
+        page.evaluate("sessionStorage.setItem('sim-engine-missing', JSON.stringify({ tries: 6, at: Date.now() }))")
+        page.reload(wait_until="domcontentloaded")
+        page.get_by_role("alert").filter(has_text="The game did not load").wait_for(timeout=20_000)
+        page.wait_for_timeout(500)
+        assert [report["kind"] for report in sent] == ["script"], sent
+        print("A page whose game is gone after a publish loads itself again", flush=True)
     except Exception:
         print("Crash reports sent:", sent, flush=True)
         page.screenshot(path=os.environ.get("CRASH_PICTURE", "/tmp/crash.png"))

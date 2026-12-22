@@ -1638,6 +1638,15 @@ fn make_scenario(seed: u64, battle: bool, map: &MapSource, fog: bool) -> Scenari
     }
 }
 
+/// A match on a map from its start, with the factions chosen, if any were.
+fn match_scenario(seed: u64, map: &MapSource, fog: bool, factions: Option<[sim_engine::sim::blueprints::FactionId; 2]>) -> Scenario {
+    let scenario = make_scenario(seed, false, map, fog);
+    match factions {
+        Some(factions) => scenario.with_team_factions(factions),
+        None => scenario,
+    }
+}
+
 fn run_headless(seed: u64, ticks: u32, battle: bool, map: &MapSource, fog: bool, record: Option<(&std::path::Path, MapRef)>) {
     let scenario = make_scenario(seed, battle, map, fog);
     let opening = scenario.opening_commands;
@@ -3144,8 +3153,9 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
     };
     // A lesson shows everything, as its steps talk about what is there.
     let fog = !options.no_fog && tutorial.is_none();
-    // Each team's faction (`--factions`, `?factions=`): the Garrison Corps unless chosen.
-    let factions = match resolve_factions(options.factions.as_ref()) {
+    // Each team's faction, where they were chosen (`--factions`, `?factions=`). Otherwise each side
+    // is what its map makes it: a campaign level's own factions, or the Garrison Corps.
+    let factions = match options.factions.as_ref().map(|keys| resolve_factions(Some(keys))).transpose() {
         Ok(factions) => factions,
         Err(message) => return cannot_start(&message),
     };
@@ -3160,7 +3170,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
             Err(message) => return cannot_start(&message),
         },
         (None, None) if battle => make_scenario(seed, battle, &map_source, fog),
-        (None, None) => make_scenario(seed, battle, &map_source, fog).with_team_factions(factions),
+        (None, None) => match_scenario(seed, &map_source, fog, factions),
     };
     // A watcher seeing through one team's eyes starts at its base, as its player would.
     let player_start = if let Some(online) = &online { scenario.world.start_of(online.player) } else { scenario.world.starts[if watching { watch_view.unwrap_or(player_team()) } else { player_team() }.index()] };
@@ -3211,7 +3221,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
     // scripts run on the page, nor online play, whose ticks come from the relay, nor where the page is asked to keep it (`?worker=off`).
     let worker_map = (autotest_seconds.is_none() && tutorial.is_none() && campaign.is_none() && online.is_none() && !options.no_worker).then(|| map_ref.clone());
     let per_team = map_source.per_team();
-    let recipe_for = move |seed: u64, battle: bool| worker_map.clone().map(|map| MatchRecipe { map, seed, per_team, fog, battle, factions });
+    let recipe_for = move |seed: u64, battle: bool| worker_map.clone().map(|map| MatchRecipe { map, seed, per_team, fog, battle, factions: factions.unwrap_or_default() });
     // A person's match against the AI, a campaign level, or an online match adds to the world
     // tally: not a watched match, a replay, the tutorial, a playtest scenario, the battle, or a
     // test run. Each player of an online match reports it under its id, and it counts once.
@@ -5050,7 +5060,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                     observer_history.clear();
                                     let speed = session.driver.as_ref().map_or(1, SimDriver::speed);
                                     let record = record.clone().map(|record| RecordAs { seed, ..record });
-                                    session = Session::start(map_source.scenario(seed).with_fog_of_war(fog), watch_source(seed, map_source.per_team(), map_source.map_units()), driver_options, record, recipe_for(seed, false));
+                                    session = Session::start(match_scenario(seed, &map_source, fog, factions), watch_source(seed, map_source.per_team(), map_source.map_units()), driver_options, record, recipe_for(seed, false));
                                     (entrance, entrance_pending, entrance_held) = (None, entrance_wanted, entrance_holds);
                                     if let Some(driver) = &session.driver {
                                         driver.set_speed(speed);
@@ -5071,11 +5081,11 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                     order_drag = None;
                                     let (scenario, source) = match replay {
                                         Some(replay) => (replay.scenario().expect("checked when opened"), CommandSource::Replay(replay)),
-                                        None if watching => (map_source.scenario(seed).with_fog_of_war(fog), watch_source(seed, map_source.per_team(), map_source.map_units())),
-                                        None if tutorial.is_some() => (map_source.scenario(seed).with_fog_of_war(fog), CommandSource::Player),
+                                        None if watching => (match_scenario(seed, &map_source, fog, factions), watch_source(seed, map_source.per_team(), map_source.map_units())),
+                                        None if tutorial.is_some() => (match_scenario(seed, &map_source, fog, factions), CommandSource::Player),
                                         None => match &map_source {
-                                            MapSource::Campaign(level, _) => (map_source.scenario(seed).with_fog_of_war(fog), CommandSource::Campaign(*level)),
-                                            _ => (map_source.scenario(seed).with_fog_of_war(fog), CommandSource::PlayerVsAi { seed, difficulty, strategy }),
+                                            MapSource::Campaign(level, _) => (match_scenario(seed, &map_source, fog, factions), CommandSource::Campaign(*level)),
+                                            _ => (match_scenario(seed, &map_source, fog, factions), CommandSource::PlayerVsAi { seed, difficulty, strategy }),
                                         },
                                     };
                                     let record = record.clone().map(|record| RecordAs { seed, ..record });
