@@ -3009,27 +3009,36 @@ impl Tilt {
 /// How far a wreck is squashed down from the height of what it was.
 const WRECK_SQUASH: f32 = 0.55;
 
-/// A shield's dome over its generator. The last component of the color is how opaque it is,
-/// which fades as the shield wears down. Use with `Shape::Dome`, in its own see-through pass.
-pub fn dome_instance(shield: &ShieldView, eye: [f64; 3]) -> UnitInstanceRaw {
+/// A shield's dome standing at rest over `foot`, the point it is centered on, on the ground or
+/// the water. The last component of the color is how strongly it is drawn, which fades as the
+/// shield wears down, `health` from 0 to 1. Use with `Shape::Dome`, in its own see-through pass.
+///
+/// A dome never turns, so its matrix has places to spare, and `domes::DomeState::dress` fills
+/// them with what is happening to it, as `vs_dome` reads them.
+pub fn dome_instance(shield: &ShieldView, foot: [f64; 3], health: f32, eye: [f64; 3]) -> UnitInstanceRaw {
     let radius = f64::from(shield.radius) * RAW_TO_WORLD;
     let height = f64::from(shield.height) * RAW_TO_WORLD;
-    let ground = f64::from(shield.center[2]) * RAW_TO_WORLD;
-    let center = [f64::from(shield.center[0]) * RAW_TO_WORLD, f64::from(shield.center[1]) * RAW_TO_WORLD, ground + height * 0.5];
-    let team = match shield.team {
-        Team::Blue => BLUE,
-        Team::Red => RED,
+    let center = [foot[0], foot[1], foot[2] + height * 0.5];
+    let color = match shield.team {
+        Team::Blue => DOME_BLUE,
+        Team::Red => DOME_RED,
     };
-    let color: [f32; 3] = std::array::from_fn(|channel| team[channel] * 0.5 + 0.5);
-    let health = f32::from(shield.health_permille) / 1000.0;
     let mut dome = instance(center, [(radius * 2.0) as f32, (radius * 2.0) as f32, height as f32], NORTH, color, NO_ICON, eye);
-    dome.color[3] = 0.12 + 0.28 * health;
+    dome.color[3] = 0.7 + 0.3 * health;
     // For its shimmer: a seed of its own from its generator, so that domes side by side do not
-    // shimmer in step, and its health, as its glints come more often as it wears down.
+    // shimmer in step, and its health, as its plates go out as it wears down.
     let seed = shield.id.0.wrapping_mul(2_654_435_761).to_le_bytes();
     dome.hull = [seed[0], seed[1], seed[2], byte(health)];
+    dome.glow = [0; 4];
+    // Standing in full (`vs_dome`).
+    dome.model_matrix[0][3] = 1.0;
     dome
 }
+
+/// The light a side's shields are made of, in linear light: the side's color, deep enough to
+/// tell friend from foe over grass, sand and sea, and lifted so that it glows.
+const DOME_BLUE: [f32; 3] = [0.11, 0.44, 1.00];
+const DOME_RED: [f32; 3] = [1.00, 0.15, 0.07];
 
 /// A mass deposit: a flat marker that stays visible at every zoom.
 pub fn deposit_instance(center: [f64; 3], width: f64, eye: [f64; 3]) -> UnitInstanceRaw {
@@ -3734,14 +3743,14 @@ mod tests {
     fn every_dome_shimmers_to_a_seed_of_its_own() {
         let shield = |id: u32, health_permille: u16| ShieldView { id: SimId(id), team: Team::Red, center: [0, 0, 0], radius: 400 << 12, height: 400 << 12, health_permille, up: true, recharging: 0 };
         let seed = |dome: UnitInstanceRaw| [dome.hull[0], dome.hull[1], dome.hull[2]];
-        let seeds: Vec<[u8; 3]> = (1..=50).map(|id| seed(dome_instance(&shield(id, 1_000), [0.0; 3]))).collect();
+        let seeds: Vec<[u8; 3]> = (1..=50).map(|id| seed(dome_instance(&shield(id, 1_000), [0.0; 3], 1.0, [0.0; 3]))).collect();
         let mut distinct = seeds.clone();
         distinct.sort_unstable();
         distinct.dedup();
         assert_eq!(distinct.len(), seeds.len(), "no two of fifty neighbours share a seed");
-        assert_eq!(seed(dome_instance(&shield(7, 1_000), [0.0; 3])), seed(dome_instance(&shield(7, 200), [5.0; 3])), "a dome keeps its seed");
-        assert_eq!(dome_instance(&shield(7, 1_000), [0.0; 3]).hull[3], 255);
-        assert_eq!(dome_instance(&shield(7, 0), [0.0; 3]).hull[3], 0);
+        assert_eq!(seed(dome_instance(&shield(7, 1_000), [0.0; 3], 1.0, [0.0; 3])), seed(dome_instance(&shield(7, 200), [0.0; 3], 0.2, [5.0; 3])), "a dome keeps its seed");
+        assert_eq!(dome_instance(&shield(7, 1_000), [0.0; 3], 1.0, [0.0; 3]).hull[3], 255);
+        assert_eq!(dome_instance(&shield(7, 0), [0.0; 3], 0.0, [0.0; 3]).hull[3], 0);
     }
 
     /// A silo's doors open and close with the snapshots' `silo_doors`, eased between ticks, and

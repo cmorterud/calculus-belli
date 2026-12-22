@@ -24,6 +24,14 @@ pub enum OneShot {
     Artillery { size: f32, far: f32 },
     /// A shell or missile striking, by the size of its blast, from 0 to 1.
     Impact(f32),
+    /// A shell or missile stopped by a shield, by how heavy it is, from 0 to 1: a dull knock and
+    /// the dome ringing with it, wavering as it dies away. No burst of earth and metal.
+    ShieldStrike(f32),
+    /// A shield breaking, by the size of its dome, from 0 to 1: a crackle as it comes apart, and
+    /// its hum running down to nothing.
+    ShieldDown(f32),
+    /// A shield coming up, by the size of its dome, from 0 to 1: its hum rising, and settling.
+    ShieldUp(f32),
     /// A unit destroyed, by its size, from 0 to 1.
     Destroyed(f32),
     /// A commander blowing up as it dies.
@@ -90,6 +98,9 @@ impl OneShot {
             Self::Missile => 1.0,
             Self::Artillery { size, .. } => 1.7 + 1.1 * size,
             Self::Impact(size) => 0.45 + 0.9 * size,
+            Self::ShieldStrike(size) => 0.4 + 0.6 * size,
+            Self::ShieldDown(size) => 0.8 + 0.7 * size,
+            Self::ShieldUp(size) => 0.8 + 0.4 * size,
             Self::Destroyed(size) => 0.7 + 1.3 * size,
             Self::CommanderExplosion => 4.0,
             Self::Nuke => 10.0,
@@ -126,6 +137,9 @@ impl OneShot {
             // Above a gun's, below a great explosion's; dulled with distance, struck softer.
             Self::Artillery { size, far } => 0.09 * (0.75 + 0.25 * size) * (1.0 - 0.35 * far),
             Self::Impact(size) => 0.09 * (0.8 + 0.45 * size),
+            Self::ShieldStrike(size) => 0.075 * (0.8 + 0.5 * size),
+            Self::ShieldDown(size) => 0.1 * (0.8 + 0.4 * size),
+            Self::ShieldUp(size) => 0.055 * (0.8 + 0.4 * size),
             // A bigger unit's boom is darker, which carries less: it is struck harder to make up.
             Self::Destroyed(size) => 0.09 * (0.75 + 0.6 * size),
             Self::CommanderExplosion => 0.55,
@@ -285,6 +299,30 @@ impl Voice {
                 let thump = sine(advance(tone, pitch, rate));
                 let burst = rush((1_000.0 - 500.0 * size) * (0.4 + 0.6 * (-age / 0.15).exp())) * 4.0;
                 envelope(age, 0.004, 0.08 + 0.3 * size, length) * (0.7 * thump + 0.8 * burst)
+            }
+            // A knock, and two notes a little apart ringing against each other, so that the dome
+            // wavers, falling slightly: lower and longer for a heavier strike.
+            OneShot::ShieldStrike(size) => {
+                let fall = 0.85 + 0.3 * (-age / 0.05).exp();
+                let pitch = (330.0 - 190.0 * size) * fall * (0.94 + 0.12 * vary);
+                let ring = 0.6 * sine(advance(tone, pitch, rate)) + 0.4 * sine(advance(other, pitch * 1.52 + 9.0, rate));
+                let knock = rush(700.0 - 300.0 * size) * 4.0 * envelope(age, 0.004, 0.03 + 0.04 * size, length);
+                0.75 * ring * envelope(age, 0.006, 0.09 + 0.16 * size, length) + 0.6 * knock
+            }
+            // The hum running down, and a crackle over it that thins out.
+            OneShot::ShieldDown(size) => {
+                let pitch = (240.0 - 110.0 * size) * (0.3 + 0.7 * (-age / 0.28).exp());
+                let hum = sine(advance(tone, pitch, rate)) + 0.4 * sine(advance(other, pitch * 1.505, rate));
+                let crackle = rush(900.0) * 4.0 * envelope(age, 0.005, 0.12 + 0.08 * size, length);
+                0.6 * hum * envelope(age, 0.008, 0.3 + 0.2 * size, length) + 0.7 * crackle
+            }
+            // The hum coming up to pitch, swelling and then settling away.
+            OneShot::ShieldUp(size) => {
+                let risen = 1.0 - (-age / 0.25).exp();
+                let pitch = (250.0 - 110.0 * size) * (0.45 + 0.55 * risen);
+                let hum = sine(advance(tone, pitch, rate)) + 0.35 * sine(advance(other, pitch * 1.5, rate));
+                let left = ((length - age) / (length * 0.6)).clamp(0.0, 1.0);
+                0.7 * hum * (age / 0.25).min(1.0) * left * left
             }
             // A crunching boom that darkens as it dies away, deeper for a bigger unit.
             OneShot::Destroyed(size) => {

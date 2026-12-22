@@ -5,6 +5,7 @@
 pub mod camera;
 pub mod climate;
 pub mod detail;
+pub mod domes;
 pub mod effects;
 pub mod flora;
 pub mod grading;

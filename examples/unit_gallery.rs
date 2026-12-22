@@ -306,7 +306,7 @@ fn main() {
         let mut instances = InstanceBatches::default();
         build_unit_instances(&snapshot.units, &snapshot.units, 1.0, camera.eye(), &[], &looks, &[], &sim_engine::player_colors::Palette::default(), &mut motion, &mut instances);
         for dome in &domes {
-            instances.push(sim_engine::render::meshes::Shape::Dome, sim_engine::render::instances::dome_instance(dome, camera.eye()));
+            instances.push(sim_engine::render::meshes::Shape::Dome, sim_engine::render::instances::dome_instance(dome, dome.center.map(|raw| f64::from(raw) / 4096.0), 1.0, camera.eye()));
         }
         links::build_wiring_instances(&snapshot.adjacency, &snapshot.units, 0.3, camera.eye(), &mut instances);
         links::build_work_beam_instances(&links::work_beams(&snapshot, &snapshot, 1.0), 0.3, camera.eye(), &mut instances);

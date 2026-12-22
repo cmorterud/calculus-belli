@@ -102,6 +102,10 @@ patterns), `-bloom` (only with `--bloom on`). A part under about 0.5 ms, or a sm
 one, is within the clock's noise.
 
 On the software renderer, 2026-12-05, `fleet` spends most of its frame on its shield domes.
+Since 2026-12-22 a dome the camera is inside, which is faded away altogether, is folded up in
+`vs_dome` and costs nothing: `fleet` went from about 137 ms a frame to 101, its domes from 35 to
+4. A dome in sight costs what it did before (about 5 ms in `shield`), and one with four strikes
+running over it, the most there can be, about 1 ms more.
 
 Times on the software renderer, 1440x900, 2026-12-05 (ms a frame):
 

@@ -626,7 +626,7 @@ fn once(sound: OneShot) -> Vec<f32> {
     render(&mut synth, sound.seconds() + 0.5, quiet())
 }
 
-const FIGHTING: [OneShot; 10] = [OneShot::Gun(0.1), OneShot::Gun(0.9), OneShot::SurveyGun(0.1), OneShot::SurveyGun(0.9), OneShot::Laser, OneShot::Missile, OneShot::Impact(0.1), OneShot::Impact(0.9), OneShot::Destroyed(0.2), OneShot::Destroyed(0.9)];
+const FIGHTING: [OneShot; 15] = [OneShot::ShieldStrike(0.1), OneShot::ShieldStrike(0.9), OneShot::ShieldDown(0.1), OneShot::ShieldDown(1.0), OneShot::ShieldUp(0.6), OneShot::Gun(0.1), OneShot::Gun(0.9), OneShot::SurveyGun(0.1), OneShot::SurveyGun(0.9), OneShot::Laser, OneShot::Missile, OneShot::Impact(0.1), OneShot::Impact(0.9), OneShot::Destroyed(0.2), OneShot::Destroyed(0.9)];
 
 /// Every sound that plays once is struck softly, never switched on, so that none clicks in: its
 /// first 2 ms are under half its peak. And it ends when it should, and stays ended.
@@ -664,7 +664,7 @@ fn the_fighting_is_light_and_soft() {
 /// little louder, so that a battle's weight is heard.
 #[test]
 fn heavier_guns_and_bigger_blasts_are_lower_longer_and_louder() {
-    for (light, heavy) in [(OneShot::Gun(0.1), OneShot::Gun(0.9)), (OneShot::SurveyGun(0.1), OneShot::SurveyGun(0.9)), (OneShot::Impact(0.1), OneShot::Impact(0.9)), (OneShot::Destroyed(0.2), OneShot::Destroyed(0.9))] {
+    for (light, heavy) in [(OneShot::Gun(0.1), OneShot::Gun(0.9)), (OneShot::SurveyGun(0.1), OneShot::SurveyGun(0.9)), (OneShot::Impact(0.1), OneShot::Impact(0.9)), (OneShot::ShieldStrike(0.1), OneShot::ShieldStrike(0.9)), (OneShot::Destroyed(0.2), OneShot::Destroyed(0.9))] {
         let (small, big) = (once(light), once(heavy));
         assert!(heavy.seconds() > light.seconds(), "{heavy:?} lasts longer than {light:?}");
         assert!(peak(&big) > peak(&small), "{heavy:?} at {}, {light:?} at {}", peak(&big), peak(&small));
@@ -763,6 +763,21 @@ fn the_fighting_is_heard_on_screen_and_zoomed_in_once_each() {
     later.tick = 3;
     later.landed.clear();
     assert!(events_between(&current, &later, 0.0, true).is_empty(), "{:?}", events_between(&current, &later, 0.0, true));
+}
+
+/// A shell a shield stops rings the shield, and is not heard bursting as well; a shield breaking
+/// and one coming up are heard once each.
+#[test]
+fn a_shield_rings_when_struck_and_is_heard_breaking_and_coming_up() {
+    use crate::sim::world::{ShieldImpactView, ShieldView};
+    let shield = |id: u32, up: bool| ShieldView { id: SimId(id), team: Team::Blue, center: [0; 3], radius: 200 << 12, height: 200 << 12, health_permille: 500, up, recharging: 0 };
+    let (mut previous, mut current) = ticks();
+    previous.shields = vec![shield(1, true), shield(2, false), shield(3, true)];
+    current.shields = vec![shield(1, false), shield(2, true), shield(3, true)];
+    current.landed = vec![shell(13, 1, 0, None, ProjectileKind::Shell)];
+    current.shield_impacts = vec![ShieldImpactView { projectile: SimId(13), team: Team::Red, dome_team: Team::Blue, point: [0, 0, 200 << 12], center: [0; 3], splash: 0 }];
+    let heard: Vec<OneShot> = events_between(&previous, &current, 0.0, true).iter().map(|event| event.sound).collect();
+    assert!(matches!(heard.as_slice(), [OneShot::ShieldStrike(_), OneShot::ShieldDown(_), OneShot::ShieldUp(_)]), "{heard:?}");
 }
 
 /// A unit gone since the snapshot before is heard destroyed only if it left debris: one that

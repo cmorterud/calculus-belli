@@ -3,9 +3,10 @@
 //! blowing up, a strategic missile striking, or one being launched. Call once for each snapshot.
 
 use super::{closeness, Listener, OneShot, SoundEvent};
+use crate::render::domes::{fallen, risen, strike_weight};
 use crate::sim::blueprints::{BlueprintDb, BlueprintId};
 use crate::sim::components::{SimId, WreckKind};
-use crate::sim::world::{DetonationKind, ProjectileKind, SimSnapshot, UnitView};
+use crate::sim::world::{DetonationKind, ProjectileKind, ShieldView, SimSnapshot, UnitView};
 
 /// The fighting carries a little further out than work and engines: in full up to the first of
 /// these zooms, gone by the second.
@@ -21,6 +22,10 @@ const MOST_LASERS: usize = 2;
 const MOST_MISSILES: usize = 2;
 const MOST_IMPACTS: usize = 3;
 const MOST_DESTROYED: usize = 3;
+const MOST_SHIELD_STRIKES: usize = 2;
+const MOST_SHIELD_TURNS: usize = 2;
+/// The radius of the widest shield, in world units, which sounds the deepest.
+const WIDEST_SHIELD: f32 = 440.0;
 /// An artillery installation is heard further out than the rest of the fighting, and off
 /// screen: in full zoomed in to the first of these, gone by the second.
 const ARTILLERY_FULL_ZOOM: f64 = 0.2;
@@ -52,7 +57,7 @@ fn keep(mut events: Vec<SoundEvent>, most: usize, size: impl Fn(&SoundEvent) -> 
 
 fn size_of(event: &SoundEvent) -> f32 {
     match event.sound {
-        OneShot::Gun(size) | OneShot::SurveyGun(size) | OneShot::Impact(size) | OneShot::Destroyed(size) | OneShot::Artillery { size, .. } => size,
+        OneShot::Gun(size) | OneShot::SurveyGun(size) | OneShot::Impact(size) | OneShot::ShieldStrike(size) | OneShot::ShieldDown(size) | OneShot::ShieldUp(size) | OneShot::Destroyed(size) | OneShot::Artillery { size, .. } => size,
         _ => 0.5,
     }
 }
@@ -130,6 +135,7 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
     // What struck this tick. A laser's beam is fired and strikes within the tick: it is heard
     // from where it was fired.
     let detonated = |x: i32, y: i32| current.detonations.iter().any(|detonation| detonation.x == x && detonation.y == y);
+    let stopped = |id: SimId| current.shield_impacts.binary_search_by_key(&id, |hit| hit.projectile).is_ok();
     for struck in &current.landed {
         match struck.kind {
             ProjectileKind::Beam => {
@@ -138,8 +144,9 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
                     lasers.push(SoundEvent { sound: OneShot::Laser, gain: near, pan: across });
                 }
             }
-            // A strategic missile is heard everywhere, below.
+            // A strategic missile is heard everywhere, below, and what a shield stops rings it.
             ProjectileKind::StrategicMissile => {}
+            _ if stopped(struck.id) => {}
             kind => {
                 if let Some(across) = in_view(struck.x, struck.y, Some(struck.z)) {
                     let heavier = if kind == ProjectileKind::TacticalMissile { 0.3 } else { 0.0 };
@@ -149,6 +156,21 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
             }
         }
     }
+    // Shields struck, and those that broke or came up.
+    let mut shield_strikes = Vec::new();
+    for hit in &current.shield_impacts {
+        if let Some(across) = in_view(hit.point[0], hit.point[1], Some(hit.point[2])) {
+            shield_strikes.push(SoundEvent { sound: OneShot::ShieldStrike(strike_weight(hit, previous)), gain: near, pan: across });
+        }
+    }
+    let mut shield_turns = Vec::new();
+    let mut turned = |shield: &ShieldView, sound: fn(f32) -> OneShot| {
+        if let Some(across) = in_view(shield.center[0], shield.center[1], Some(shield.center[2])) {
+            shield_turns.push(SoundEvent { sound: sound((units_of(shield.radius) / WIDEST_SHIELD).min(1.0)), gain: near, pan: across });
+        }
+    };
+    fallen(previous, current).for_each(|shield| turned(shield, OneShot::ShieldDown));
+    risen(previous, current).for_each(|shield| turned(shield, OneShot::ShieldUp));
     // Units destroyed: gone since the snapshot before, leaving debris where they stood. A unit
     // that only goes out of sight leaves none, and is not heard.
     let new_debris: Vec<[i32; 3]> = current
@@ -179,6 +201,8 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
     events.extend(keep(lasers, MOST_LASERS, size_of));
     events.extend(keep(missiles, MOST_MISSILES, size_of));
     events.extend(keep(impacts, MOST_IMPACTS, size_of));
+    events.extend(keep(shield_strikes, MOST_SHIELD_STRIKES, size_of));
+    events.extend(keep(shield_turns, MOST_SHIELD_TURNS, size_of));
     events.extend(keep(destroyed, MOST_DESTROYED, size_of));
     events.extend(artillery);
 
