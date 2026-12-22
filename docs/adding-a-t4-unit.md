@@ -20,6 +20,7 @@ weapons = [
     { job = "surface", kind = "gun", share = 0.8 },   # gun, laser or artillery
     { job = "air", kind = "gun", share = 0.2 },       # at aircraft: gun or flak
 ]
+factions = ["garrison"]      # who fields it; every faction if left out
 ```
 
 What you choose, and what each choice does:
@@ -32,6 +33,8 @@ What you choose, and what each choice does:
 | `speed_over_line` | Its speed. On land its reach grows with it: a faster unit closes faster, so it reaches further. At sea its reach does not depend on speed: its guns reach the Battleship's carried one tier on (about 3,400 for a line role, 14% past the Battleship's 2,990), and its anti-air the Battleship's anti-air the same way. |
 | `weapons` | What its damage is for and how it is split. Shares add to 1. |
 | `answer` | The unit you intend to beat it. The model checks that it does. |
+| `factions` | Which factions field it, by their keys in `data/factions.toml`. Leave it out and every faction does. |
+| `exact` (on an artillery weapon) | `exact = true` lands its shells where they are aimed, with no spread. Its strength is solved with that, so it carries less damage for the same siege time: Plumbline needs 0.13 of the price list's strength where Rampart, with the usual spread, needs 0.18. |
 
 ## 2. Run the model
 
@@ -49,7 +52,7 @@ A siege T4 unit (`role = "artillery"`) is solved differently, because artillery 
 
 ## 3. Let engineers build it
 
-A T4 unit is too large for any factory, so engineers raise it where it will stand. The block the model writes says `field_built = true`; add the unit's id to the `builds` list of each builder that should raise it (Rampart is on `command_rig` and `t3_engineer`). Only T3 builders and the commander can start one. It shows on the builder bar under **T** (T4 units).
+A T4 unit is too large for any factory, so engineers raise it where it will stand, and a ship on the water it will sail (the hovering T3 engineers reach it there). The block the model writes says `field_built = true`; add the unit's id to the `builds` list of each builder that should raise it (Rampart is on `command_rig` and `t3_engineer`). Only T3 builders and the commander can start one. It shows on the builder bar under **T** (T4 units).
 
 While it is being raised it is a site: it cannot move or fire, it blocks the ground under it like a structure (a square as wide as the unit), and it can be shot. Once finished, the ground is freed and it takes orders like any unit.
 
@@ -70,4 +73,4 @@ While it is being raised it is a site: it cannot move or fire, it blocks the gro
 - Air T4 units wait for a T4 anti-air rule.
 - Weapons are guns, lasers, artillery and anti-air flak; missiles, ground blasts and shields come later.
 - The simulation holds numbers up to 524,287, so a very tough T4 unit tops out around 12,000 materiel.
-- Until it has a model of its own, it is drawn as a placeholder (a walker's body on heavy legs on land, a battleship's hull at sea, glowing red) at its own size, with its kind's map icon under four red tech bars. Its button shows a portrait of that placeholder: run `cargo run --release --example portrait_sheet` (and again with `-- --faction directorate`) after adding one, as for any change to a look.
+- Until it has a model of its own, it is drawn as a placeholder (a walker's body on heavy legs on land, a battleship's hull at sea, glowing red) at its own size, with its kind's map icon under four red tech bars. Rampart, Plumbline, Dreadnought and Meridian have their own (`src/render/meshes.rs`, their looks in `src/render/instances.rs`). Its button shows a portrait of what it is drawn as: run `cargo run --release --example portrait_sheet` (and again with `-- --faction directorate`) after adding one, as for any change to a look.

@@ -1333,17 +1333,23 @@ mod tests {
     }
 
     /// On the map, no two units or structures look the same: those sharing an icon differ by
-    /// tech level.
+    /// tech level, or are fielded only by factions whose icons are drawn in different styles,
+    /// as Rampart, the Garrison's, and Plumbline, the Directorate's, are.
     #[test]
     fn every_unit_can_be_told_from_every_other_on_the_map() {
         let db = BlueprintDb::standard();
-        let mut seen: Vec<(Icon, u8, &str)> = Vec::new();
+        // The styles each unit's icon is drawn in, by the factions that field it.
+        let styles = |unit: &crate::sim::blueprints::Blueprint| -> Vec<Style> {
+            db.factions().iter().filter(|faction| unit.fielded_by(faction.id)).map(|faction| Style::of(faction.id)).collect()
+        };
+        let mut seen: Vec<(Icon, u8, &str, Vec<Style>)> = Vec::new();
         for unit in db.iter() {
             let icon = Icon::for_key(&unit.key);
-            if let Some((_, _, other)) = seen.iter().find(|(seen_icon, tier, _)| *seen_icon == icon && *tier == unit.tier) {
+            let drawn = styles(unit);
+            if let Some((_, _, other, _)) = seen.iter().find(|(seen_icon, tier, _, seen_styles)| *seen_icon == icon && *tier == unit.tier && seen_styles.iter().any(|style| drawn.contains(style))) {
                 panic!("{} and {other} share {icon:?} at T{}", unit.key, unit.tier);
             }
-            seen.push((icon, unit.tier, &unit.key));
+            seen.push((icon, unit.tier, &unit.key, drawn));
         }
     }
 
