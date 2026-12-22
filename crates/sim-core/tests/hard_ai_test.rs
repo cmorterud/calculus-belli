@@ -17,7 +17,7 @@ fn brain(world: &SimWorld, player: PlayerId, seed: u64, difficulty: Difficulty) 
 }
 
 /// Eight matches, four seeds on each of two maps, of which Hard wins six or more. Two even sides
-/// would mostly draw; Hard won 21 of 24 over six maps when it was written (2026-12-22). It takes
+/// would mostly draw; Hard won 36 of 40 over five maps like them when it was written (2026-12-22). It takes
 /// each side in turn, though the maps are turned about and a match swapped is the same match.
 #[test]
 #[cfg_attr(debug_assertions, ignore = "release only")]

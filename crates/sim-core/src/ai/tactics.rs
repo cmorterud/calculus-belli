@@ -8,8 +8,11 @@ const GIANT_SECONDS: i64 = 40;
 pub(super) const LAST_RESORT_TICKS: u32 = 42_000;
 /// From here its commander builds only near its start.
 pub(super) const STAY_HOME_TICKS: u32 = 6_000;
-/// An enemy this near its commander threatens it.
+/// Enemies this near its commander threaten it, once they are worth more than this together. At
+/// any enemy at all it spent the match running from raiders: it won 7 of 16 on the default map, 14
+/// at 1,500 and 15 at this (2026-12-22), and no fewer on five others.
 const COMMANDER_DANGER_UNITS: i32 = 1_100;
+const COMMANDER_DANGER_WORTH: i64 = 3_000;
 
 /// Mass income at which it puts up a strategic missile defense without having seen a launcher.
 const STRATEGIC_DEFENSE_INCOME: i64 = 90;
@@ -216,12 +219,12 @@ impl AiBrain {
         }).map(|(_, goal)| goal)
     }
 
-    /// Whether an enemy army unit it knows of is close to its commander.
+    /// Whether an enemy army it knows of, and not only raiders, is close to its commander.
     pub(super) fn commander_threatened(&self, at: Vec2Fp) -> bool {
-        self.foes.values().any(|foe| !foe.structure && within(foe.at, at, COMMANDER_DANGER_UNITS))
+        self.foes.values().filter(|foe| !foe.structure && within(foe.at, at, COMMANDER_DANGER_UNITS)).map(|foe| foe.worth).sum::<i64>() > COMMANDER_DANGER_WORTH
     }
 
-    /// Its commander, the match itself, falls back to its start when an enemy comes near it, and
+    /// Its commander, the match itself, falls back to its start when an enemy army comes near it, and
     /// from there to the far side of its base.
     pub(super) fn guard_commander(&self, world: &SimWorld, forces: &Forces, commands: &mut Vec<SimCommand>) {
         let Some(id) = forces.commander else { return };
@@ -252,8 +255,7 @@ impl AiBrain {
         if !self.commander_threatened(at) || commander_enhancing(world, forces) {
             return;
         }
-        let against = self.foes_near(at, COMMANDER_DANGER_UNITS);
-        let refuge = if within(at, self.home, 500) && against > 1_000 {
+        let refuge = if within(at, self.home, 500) {
             let away = (self.home - self.enemy_home).normalized();
             self.home + away.scaled(fp_int(450))
         } else {
