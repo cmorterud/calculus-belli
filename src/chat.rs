@@ -273,14 +273,14 @@ impl Chat {
         let open = self.is_open();
         let top = minimap::below_minimap(ctx).unwrap_or(340.0);
         // No more than fit above the panels along the bottom.
-        let room = ((ctx.screen_rect().height() - top - BELOW) / LINE_HEIGHT).max(2.0) as usize;
+        let room = ((ctx.content_rect().height() - top - BELOW) / LINE_HEIGHT).max(2.0) as usize;
         let shown = if open { LINES_OPEN } else { LINES_CLOSED }.min(room);
         let first = self.lines.len().saturating_sub(shown);
         if !open && self.lines[first..].iter().all(|line| line.age >= LINE_SECONDS) {
             return;
         }
         let palette = Palette::of(ctx);
-        egui::Area::new(egui::Id::new("chat")).anchor(Align2::LEFT_TOP, Vec2::new(4.0, top)).show(ctx, |ui| {
+        egui::Area::new(egui::Id::unique("chat")).anchor(Align2::LEFT_TOP, Vec2::new(4.0, top)).show(ctx, |ui| {
             ui.set_max_width(WIDTH);
             ui.spacing_mut().item_spacing.y = 3.0;
             for (index, line) in self.lines.iter().enumerate().skip(first) {
@@ -305,10 +305,10 @@ impl Chat {
         } else {
             add(&line.text, hud::regular(hud::LEAD), hud::DIM_TEXT);
         }
-        let frame = egui::Frame::none().fill(Color32::from_black_alpha((170.0 * strength) as u8)).rounding(3.0).inner_margin(egui::Margin::symmetric(8.0, 3.0));
+        let frame = egui::Frame::NONE.fill(Color32::from_black_alpha((170.0 * strength) as u8)).corner_radius(3).inner_margin(egui::Margin::symmetric(8, 3));
         let shown = frame.show(ui, |ui| ui.add(egui::Label::new(job).wrap().selectable(false))).response;
         if let Some(at) = line.at {
-            let shown = ui.interact(shown.rect, egui::Id::new(("chat line", index)), egui::Sense::click()).on_hover_text("Click to look there ([Tab] for the latest)");
+            let shown = ui.interact(shown.rect, egui::Id::unique(("chat line", index)), egui::Sense::click()).on_hover_text("Click to look there ([Tab] for the latest)");
             if shown.clicked() {
                 actions.push(UiAction::CenterCamera([at[0].round() as i32, at[1].round() as i32]));
             }
@@ -319,7 +319,7 @@ impl Chat {
     fn draft_box(&mut self, ui: &mut egui::Ui, status: &OnlineStatus) {
         let has_allies = self.has_allies();
         let Some(draft) = self.draft.as_mut() else { return };
-        let id = egui::Id::new("chat box");
+        let id = egui::Id::unique("chat box");
         if std::mem::take(&mut draft.fresh) {
             // The key that opened it is not one typed into it.
             ui.input_mut(|input| input.events.retain(|event| !matches!(event, egui::Event::Key { key: egui::Key::Enter, .. })));
@@ -429,7 +429,7 @@ mod tests {
     /// Runs the interface for one frame with these keys and typing.
     fn frame(ctx: &egui::Context, chat: &mut Chat, events: Vec<egui::Event>) {
         let input = egui::RawInput { events, ..egui::RawInput::default() };
-        let _ = ctx.run(input, |ctx| chat.show(ctx, &status(), &mut Vec::new()));
+        ctx.run_pass(input, |ctx| chat.show(ctx, &status(), &mut Vec::new())).drop_without_applying_deltas();
     }
 
     fn key(key: egui::Key) -> egui::Event {

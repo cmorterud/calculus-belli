@@ -9,7 +9,7 @@
 //! [`controls`] turns egui's tree into the list of controls to mirror, and runs everywhere so
 //! that it is tested; `WebMirror` writes them into the page.
 
-use egui::accesskit::{Checked, NodeId, Role, TreeUpdate};
+use egui::accesskit::{NodeId, Role, Toggled, TreeUpdate};
 use egui::Rect;
 
 /// What a mirrored control is, and its state.
@@ -70,12 +70,12 @@ pub fn controls(update: &TreeUpdate, area: Rect, after: Option<egui::Id>) -> Vec
         if within.is_some_and(|area| !area.contains(center)) {
             continue;
         }
-        let name = node.name().unwrap_or("").trim().to_string();
+        // A line of text carries its words as its value, and everything else as its label.
+        let name = if node.role() == Role::Label { node.value().or(node.label()) } else { node.label() }.unwrap_or("").trim().to_string();
         let disabled = node.is_disabled();
         let kind = match node.role() {
-            Role::Button | Role::Link => Kind::Button { pressed: None },
-            Role::ToggleButton => Kind::Button { pressed: Some(node.checked() == Some(Checked::True)) },
-            Role::CheckBox | Role::RadioButton => Kind::Check { checked: node.checked() == Some(Checked::True) },
+            Role::Button | Role::Link => Kind::Button { pressed: node.toggled().map(|toggled| toggled == Toggled::True) },
+            Role::CheckBox | Role::RadioButton => Kind::Check { checked: node.toggled() == Some(Toggled::True) },
             Role::Slider => Kind::Slider {
                 value: node.numeric_value().unwrap_or(0.0),
                 min: node.min_numeric_value().unwrap_or(0.0),
@@ -100,7 +100,7 @@ pub fn controls(update: &TreeUpdate, area: Rect, after: Option<egui::Id>) -> Vec
                 }
             }
             Role::TextInput | Role::SearchInput | Role::MultilineTextInput => Kind::TextInput { value: node.value().unwrap_or("").to_string() },
-            Role::StaticText => {
+            Role::Label => {
                 if !name.is_empty() {
                     out.extend(label.take());
                     label = Some(Control { id: id.0, name, kind: Kind::Text, disabled: false });
@@ -109,7 +109,10 @@ pub fn controls(update: &TreeUpdate, area: Rect, after: Option<egui::Id>) -> Vec
             }
             _ => continue,
         };
-        let names_it = name.is_empty() && matches!(kind, Kind::Slider { .. } | Kind::TextInput { .. } | Kind::Check { .. });
+        // egui gives an unnamed control its tooltip's words for a name, so what the control
+        // says it is labelled by comes first.
+        let labelled = label.as_ref().is_some_and(|words| node.labelled_by().iter().any(|by| by.0 == words.id));
+        let names_it = labelled || (name.is_empty() && matches!(kind, Kind::Slider { .. } | Kind::TextInput { .. } | Kind::Check { .. }));
         let name = match label.take() {
             Some(words) if names_it => words.name,
             other => {
@@ -197,7 +200,7 @@ mod web {
                 Some((element.dataset().get("node")?.parse().ok()?, element))
             };
             let request = |requests: &Rc<RefCell<Vec<ActionRequest>>>, id: u64, action: Action, data: Option<ActionData>| {
-                requests.borrow_mut().push(ActionRequest { action, target: NodeId(id), data });
+                requests.borrow_mut().push(ActionRequest { action, target_tree: egui::accesskit::TreeId::ROOT, target_node: NodeId(id), data });
             };
             {
                 let requests = requests.clone();
@@ -206,7 +209,7 @@ mod web {
                         if element.tag_name() == "BUTTON" || element.get_attribute("type").as_deref() == Some("checkbox") {
                             // egui decides: the box shows its state on the next frame.
                             event.prevent_default();
-                            request(&requests, id, Action::Default, None);
+                            request(&requests, id, Action::Click, None);
                         }
                     }
                 });
@@ -433,9 +436,11 @@ mod tests {
         let mut update = None;
         // The window settles into place over a couple of frames.
         for _ in 0..3 {
-            update = ctx.run(egui::RawInput::default(), |ctx| {
+            let mut output = ctx.run_pass(egui::RawInput::default(), |ctx| {
                 menu.show(ctx, &mut settings, &options);
-            }).platform_output.accesskit_update;
+            });
+            update = output.platform_output.accesskit_update.take();
+            output.drop_without_applying_deltas();
         }
         let area = ctx.memory(|memory| memory.area_rect(GameMenu::window_id())).expect("the menu has a window");
         controls(&update.expect("egui writes its tree"), area, menu.backdrop())
@@ -470,17 +475,19 @@ mod tests {
         let mut update = None;
         let screen = egui::RawInput { screen_rect: Some(Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(1000.0, 700.0))), ..Default::default() };
         for _ in 0..3 {
-            update = ctx.run(screen.clone(), |ctx| {
+            let mut output = ctx.run_ui(screen.clone(), |root| {
                 // The interface under the menu, where the menu's window will be.
-                egui::CentralPanel::default().show(ctx, |ui| {
+                egui::CentralPanel::default().show(root, |ui| {
                     ui.vertical_centered(|ui| {
                         for _ in 0..40 {
                             ui.label("Nothing selected");
                         }
                     });
                 });
-                menu.show(ctx, &mut settings, &MenuOptions::default());
-            }).platform_output.accesskit_update;
+                menu.show(root, &mut settings, &MenuOptions::default());
+            });
+            update = output.platform_output.accesskit_update.take();
+            output.drop_without_applying_deltas();
         }
         let area = ctx.memory(|memory| memory.area_rect(GameMenu::window_id())).expect("the menu has a window");
         let update = update.expect("egui writes its tree");

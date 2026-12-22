@@ -47,9 +47,9 @@ fn main() {
     }
     ctx.set_pixels_per_point(scale);
     let input = || egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, size)), ..egui::RawInput::default() };
-    let draw = |ctx: &egui::Context| {
-        sim_engine::ui::set_art_faction(ctx, faction);
-        egui::CentralPanel::default().frame(egui::Frame::none().fill(Color32::from_gray(27)).inner_margin(6.0)).show(ctx, |ui| {
+    let draw = |root: &mut egui::Ui| {
+        sim_engine::ui::set_art_faction(root, faction);
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::from_gray(27)).inner_margin(6.0)).show(root, |ui| {
             if buttons {
                 ui.spacing_mut().item_spacing = Vec2::splat(BUTTON_GAP);
                 for row in units.chunks(BUTTON_COLUMNS) {
@@ -66,7 +66,7 @@ fn main() {
             for (index, icon) in Icon::ALL.iter().enumerate() {
                 let corner = Pos2::new((index % COLUMNS) as f32 * CELL + 8.0, (index / COLUMNS) as f32 * CELL + 8.0);
                 let rect = Rect::from_min_size(corner, Vec2::splat(BUTTON));
-                painter.rect(rect, visuals.rounding, visuals.weak_bg_fill, visuals.bg_stroke);
+                painter.rect(rect, visuals.corner_radius, visuals.weak_bg_fill, visuals.bg_stroke, egui::StrokeKind::Middle);
                 icons::draw_bar(painter, rect, *icon, style);
                 let font = FontId::new(13.0, sim_engine::hud::strong_family());
                 painter.text(rect.left_top() + Vec2::new(3.0, 1.0), Align2::LEFT_TOP, "Q", font, visuals.text_color());
@@ -83,19 +83,20 @@ fn main() {
         });
     };
     // The first frame loads the fonts; the second is the one drawn.
-    let first = ctx.run(input(), draw);
-    let output_frame = ctx.run(input(), draw);
+    let first = ctx.run_ui(input(), draw);
+    let mut output_frame = ctx.run_ui(input(), draw);
     // Pictures, such as the portraits, arrive as textures to upload with the frame that loads them.
     let mut images: Vec<(TextureId, Texture)> = Vec::new();
-    for (id, delta) in first.textures_delta.set.iter().chain(&output_frame.textures_delta.set) {
-        if let egui::ImageData::Color(image) = &delta.image {
-            let texels = image.pixels.iter().map(|color| [color.r(), color.g(), color.b(), color.a()].map(|value| f32::from(value) / 255.0)).collect();
-            images.retain(|(known, _)| known != id);
-            images.push((*id, Texture { width: image.width(), height: image.height(), texels }));
-        }
+    for (id, deltas) in first.textures_delta.set.iter().chain(&output_frame.textures_delta.set) {
+        let Some(whole) = deltas.iter().rev().find(|delta| delta.is_whole()) else { continue };
+        let egui::ImageData::Color(image) = &whole.image;
+        images.retain(|(known, _)| known != id);
+        images.push((*id, into_texture(image)));
     }
+    output_frame.textures_delta.clear();
+    first.drop_without_applying_deltas();
     // Shapes sample the font atlas too, at its white texel.
-    let font = ctx.fonts(egui::epaint::Fonts::image).into_texture();
+    let font = into_texture(&ctx.fonts(|fonts| fonts.image()));
     let primitives = ctx.tessellate(output_frame.shapes, output_frame.pixels_per_point);
     let (width, height) = ((size.x * scale) as usize, (size.y * scale) as usize);
     let mut pixels = vec![[0.0_f32; 4]; width * height];
@@ -163,15 +164,9 @@ impl Texture {
     }
 }
 
-trait IntoTexture {
-    fn into_texture(self) -> Texture;
-}
-
-impl IntoTexture for egui::FontImage {
-    fn into_texture(self) -> Texture {
-        let texels = self.srgba_pixels(None).map(|color| [color.r(), color.g(), color.b(), color.a()].map(|value| f32::from(value) / 255.0)).collect();
-        Texture { width: self.width(), height: self.height(), texels }
-    }
+fn into_texture(image: &egui::ColorImage) -> Texture {
+    let texels = image.pixels().iter().map(|color| [color.r(), color.g(), color.b(), color.a()].map(|value| f32::from(value) / 255.0)).collect();
+    Texture { width: image.width(), height: image.height(), texels }
 }
 
 fn bmp(pixels: &[[f32; 4]], width: usize, height: usize) -> Vec<u8> {

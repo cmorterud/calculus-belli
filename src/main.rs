@@ -49,11 +49,9 @@ use sim_engine::ui::{self, ArmedOrder, DraggableOrder, OrderHandle, QuickSelectS
 use winit::dpi::LogicalSize;
 use winit::dpi::PhysicalPosition;
 use winit::event::{ElementState, Event, MouseButton, MouseScrollDelta, WindowEvent};
-#[cfg(not(target_arch = "wasm32"))]
-use winit::event_loop::EventLoop;
-use winit::event_loop::{ControlFlow, EventLoopBuilder, EventLoopWindowTarget};
+use winit::event_loop::{ActiveEventLoop, ControlFlow, EventLoop};
 use winit::keyboard::{KeyCode, PhysicalKey};
-use winit::window::WindowBuilder;
+use winit::window::WindowAttributes;
 
 const DEFAULT_SEED: u64 = 0x5EED_2026;
 /// The team the person at this machine plays: Blue, unless an online match seats them on Red.
@@ -843,7 +841,7 @@ fn show_why_it_cannot_start(message: &str) {
 /// What the game's event loop carries beyond winit's own events: on desktop, a screen reader's
 /// requests (AccessKit) for the menus, which egui answers.
 #[cfg(not(target_arch = "wasm32"))]
-type UserEvent = egui_winit::accesskit_winit::ActionRequestEvent;
+type UserEvent = egui_winit::accesskit_winit::Event;
 #[cfg(target_arch = "wasm32")]
 type UserEvent = ();
 
@@ -1327,7 +1325,7 @@ fn online_match_end_window(ctx: &egui::Context, result: sim_engine::sim::world::
         }
     }
     let others: Vec<&str> = asked.iter().filter(|&&slot| slot != end.slot).filter_map(|&slot| status.players.iter().find(|player| player.slot == slot)).map(|player| player.name.as_str()).collect();
-    egui::Window::new(title).anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO).collapsible(false).resizable(false).show(ctx, |ui| {
+    sim_engine::hud::window(title).anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO).collapsible(false).resizable(false).show(ctx, |ui| {
         ui.label(match title {
             "Victory" => "The enemy commander has been destroyed.",
             "Defeat" => "Your commander has been destroyed.",
@@ -1446,7 +1444,7 @@ fn online_banner(ctx: &egui::Context, status: &OnlineStatus) {
     if lines.is_empty() {
         return;
     }
-    egui::Area::new(egui::Id::new("online-banner")).anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 48.0)).interactable(false).show(ctx, |ui| {
+    egui::Area::new(egui::Id::unique("online-banner")).anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 48.0)).interactable(false).show(ctx, |ui| {
         egui::Frame::popup(ui.style()).show(ui, |ui| {
             for (text, color) in lines {
                 ui.colored_label(color, text);
@@ -2074,7 +2072,7 @@ fn close_menu(menu: &mut GameMenu, session: &Session) {
 }
 
 /// Leaves the game: in the browser, back to the site's front page; on the desktop, it quits.
-fn leave_game(target: &EventLoopWindowTarget<UserEvent>) {
+fn leave_game(target: &ActiveEventLoop) {
     #[cfg(target_arch = "wasm32")]
     {
         let _ = target;
@@ -2631,7 +2629,7 @@ fn run_landscape(seed: u64, options: &Options, map_source: &MapSource, directory
         return cannot_start(&format!("cannot make {}: {error}", directory.display()));
     }
     let event_loop = EventLoop::new().expect("event loop starts");
-    let window = Arc::new(WindowBuilder::new().with_title(format!("{} landscape", sim_engine::site::site().name)).with_inner_size(LogicalSize::new(1440.0, 900.0)).build(&event_loop).expect("window opens"));
+    let window = sim_engine::window::open(&event_loop, WindowAttributes::default().with_title(format!("{} landscape", sim_engine::site::site().name)).with_inner_size(LogicalSize::new(1440.0, 900.0)));
     let size = window.inner_size();
     let mut renderer = Renderer::new(Arc::clone(&window), &map.heights, None);
     renderer.set_water_level(map.water_level);
@@ -2725,8 +2723,8 @@ fn run_polish(options: &Options, directory: &std::path::Path) {
     // Opened only if one is wanted: a machine with no screen cannot even start an event loop.
     let window = options.no_window.is_none().then(|| {
         let event_loop = EventLoop::new().expect("event loop starts");
-        let window = WindowBuilder::new().with_title(format!("{} polish", sim_engine::site::site().name)).with_inner_size(LogicalSize::new(1440.0, 900.0)).build(&event_loop).expect("window opens");
-        (event_loop, Arc::new(window))
+        let window = sim_engine::window::open(&event_loop, WindowAttributes::default().with_title(format!("{} polish", sim_engine::site::site().name)).with_inner_size(LogicalSize::new(1440.0, 900.0)));
+        (event_loop, window)
     });
     let size = match (&window, options.no_window) {
         (Some((_, window)), _) => window.inner_size(),
@@ -2925,7 +2923,7 @@ fn run_set_pieces(options: &Options, directory: &std::path::Path) {
     let fps = options.set_pieces_fps.unwrap_or(20.0);
     let event_loop = EventLoop::new().expect("event loop starts");
     let [width, height] = options.set_pieces_size.unwrap_or([1440, 900]);
-    let window = Arc::new(WindowBuilder::new().with_title(format!("{} set pieces", sim_engine::site::site().name)).with_inner_size(winit::dpi::PhysicalSize::new(width, height)).build(&event_loop).expect("window opens"));
+    let window = sim_engine::window::open(&event_loop, WindowAttributes::default().with_title(format!("{} set pieces", sim_engine::site::site().name)).with_inner_size(winit::dpi::PhysicalSize::new(width, height)));
     let size = window.inner_size();
     for piece in pieces.iter().filter(|piece| wanted(&piece.name)) {
         // A map's own looks (climate, trees, rocks) go with it, on a map.
@@ -3252,18 +3250,18 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
     #[cfg(not(target_arch = "wasm32"))]
     let replay_figures = replay.map(sim_engine::observer::backfill);
 
-    let event_loop = EventLoopBuilder::<UserEvent>::with_user_event().build().expect("event loop starts");
-    let builder = WindowBuilder::new().with_title(sim_engine::site::site().name.as_str());
+    let event_loop = EventLoop::<UserEvent>::with_user_event().build().expect("event loop starts");
+    let attributes = WindowAttributes::default().with_title(sim_engine::site::site().name.as_str());
     // Hidden until the screen reader bridge is set up, which AccessKit needs.
     #[cfg(not(target_arch = "wasm32"))]
-    let builder = builder.with_inner_size(LogicalSize::new(1440.0, 900.0)).with_visible(false);
+    let attributes = attributes.with_inner_size(LogicalSize::new(1440.0, 900.0)).with_visible(false);
     // In the browser, a canvas the page sizes, which keeps the keys and right-clicks it is given.
     #[cfg(target_arch = "wasm32")]
-    let builder = {
-        use winit::platform::web::WindowBuilderExtWebSys;
-        builder.with_append(true).with_prevent_default(true).with_focusable(true)
+    let attributes = {
+        use winit::platform::web::WindowAttributesExtWebSys;
+        attributes.with_append(true).with_prevent_default(true).with_focusable(true)
     };
-    let window = Arc::new(builder.build(&event_loop).expect("window opens"));
+    let window = sim_engine::window::open(&event_loop, attributes);
     let size = window.inner_size();
     let mut renderer = Renderer::new_async(Arc::clone(&window), &map.heights, map.fog_side).await;
     renderer.set_water_level(map.water_level);
@@ -3329,6 +3327,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
         &window,
         Some(window.scale_factor() as f32),
         None,
+        None,
     );
     // In the browser, the open menu mirrored into the page for screen readers (src/menu_access.rs).
     #[cfg(target_arch = "wasm32")]
@@ -3337,17 +3336,10 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
         use winit::platform::web::WindowExtWebSys;
         window.canvas().and_then(|canvas| sim_engine::menu_access::WebMirror::new(canvas.unchecked_into()))
     };
-    // Screen readers see the menus' buttons, sliders and labels (WCAG 4.1.2).
+    // Screen readers see the menus' buttons, sliders and labels (WCAG 4.1.2), through this, once
+    // the event loop has started.
     #[cfg(not(target_arch = "wasm32"))]
-    {
-        let context = egui_context.clone();
-        egui_state.init_accesskit(&window, event_loop.create_proxy(), move || {
-            context.enable_accesskit();
-            context.request_repaint();
-            context.accesskit_placeholder_tree_update()
-        });
-        window.set_visible(true);
-    }
+    let screen_reader_proxy = event_loop.create_proxy();
 
     let mut selection = Selection::default();
     selection.set_armed(sim_engine::input::selection::army_table(&map.blueprints));
@@ -3461,11 +3453,21 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
     event_loop.set_control_flow(ControlFlow::Poll);
     #[cfg(target_arch = "wasm32")]
     event_loop.set_control_flow(ControlFlow::Wait);
-    let handle_event = move |event: Event<UserEvent>, target: &EventLoopWindowTarget<UserEvent>| match event {
+    let handle_event = move |event: Event<UserEvent>, target: &ActiveEventLoop| match event {
             #[cfg(not(target_arch = "wasm32"))]
-            Event::UserEvent(egui_winit::accesskit_winit::ActionRequestEvent { request, .. }) => {
-                egui_state.on_accesskit_action_request(request);
+            Event::UserEvent(egui_winit::accesskit_winit::Event { window_event, .. }) => {
+                use egui_winit::accesskit_winit::WindowEvent;
+                match window_event {
+                    WindowEvent::InitialTreeRequested => egui_context.enable_accesskit(),
+                    WindowEvent::ActionRequested(request) => egui_state.on_accesskit_action_request(request),
+                    WindowEvent::AccessibilityDeactivated => egui_context.disable_accesskit(),
+                }
                 window.request_redraw();
+            }
+            #[cfg(not(target_arch = "wasm32"))]
+            Event::NewEvents(winit::event::StartCause::Init) => {
+                egui_state.init_accesskit(target, &window, screen_reader_proxy.clone());
+                window.set_visible(true);
             }
             #[cfg(target_arch = "wasm32")]
             Event::NewEvents(winit::event::StartCause::Init) => window.request_redraw(),
@@ -4570,7 +4572,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                             has_vault: cfg!(not(target_arch = "wasm32")),
                         };
                         let mut menu_actions = Vec::new();
-                        let output = egui_context.run(raw_input, |ctx| {
+                        let output = egui_context.run_pass(raw_input, |ctx| {
                             player_palette.clone().store(ctx);
                             if session.chat.as_ref().is_none_or(|chat| !chat.is_open()) {
                                 ui::release_keyboard_focus(ctx);
@@ -4636,16 +4638,16 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                             if (armed.is_some() || placing.is_some()) && order_drag.is_none() {
                                 ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
                             }
-                            if armed == Some(ArmedOrder::Repair) && order_drag.is_none() && !ctx.is_pointer_over_area() {
+                            if armed == Some(ArmedOrder::Repair) && order_drag.is_none() && !ctx.is_pointer_over_egui() {
                                 ui::draw_armed_pointer(ctx, ArmedOrder::Repair);
                             }
                             // A red target for the pointer, wherever a click fires: armed to launch or
                             // attack the ground, or a right-click that attacks or launches, below.
-                            let mut target_pointer = matches!(armed, Some(ArmedOrder::Launch | ArmedOrder::AttackGround)) && order_drag.is_none() && !ctx.is_pointer_over_area();
+                            let mut target_pointer = matches!(armed, Some(ArmedOrder::Launch | ArmedOrder::AttackGround)) && order_drag.is_none() && !ctx.is_pointer_over_egui();
                             // Over an enemy, in sight or on radar, the pointer says what a right-click
                             // does: an attack or a launch, if it gives one, or not allowed, if nothing
                             // selected can reach it or hit it.
-                            if armed.is_none() && placing.is_none() && order_drag.is_none() && hovered_handle.is_none() && !selected.is_empty() && !watching && !ctx.is_pointer_over_area() {
+                            if armed.is_none() && placing.is_none() && order_drag.is_none() && hovered_handle.is_none() && !selected.is_empty() && !watching && !ctx.is_pointer_over_egui() {
                                 let click = RightClick {
                                     selected: &selected,
                                     units: &snapshot.units,
@@ -5205,7 +5207,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                         // so they include the drawable wait from the frame before.
                         let previous_acquire = renderer.last_acquire();
                         renderer.render(&scene, Some(&ui_frame));
-                        renderer.end_ui(&ui_frame);
+                        renderer.end_ui(ui_frame);
 
                         frames_seen += 1;
                         if let Some(test) = autotest.as_mut() {
@@ -5261,12 +5263,5 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
             }
             _ => {}
     };
-    #[cfg(not(target_arch = "wasm32"))]
-    event_loop.run(handle_event).expect("event loop runs");
-    // The browser's event loop runs on after this returns, driven by the page.
-    #[cfg(target_arch = "wasm32")]
-    {
-        use winit::platform::web::EventLoopExtWebSys;
-        event_loop.spawn(handle_event);
-    }
+    sim_engine::window::run(event_loop, handle_event);
 }

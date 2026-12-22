@@ -230,7 +230,7 @@ impl Tutorial {
         let lesson = Arc::clone(&self.lessons[self.lesson]);
         let mut next = false;
         // On the right, under the score panel and left of the quick select column.
-        let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("tutorial"), Align2::RIGHT_TOP, Vec2::new(-QUICK_SELECT_CLEARANCE, 92.0));
+        let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("tutorial"), Align2::RIGHT_TOP, Vec2::new(-QUICK_SELECT_CLEARANCE, 92.0));
         area.show(ctx, |ui| {
             arrival.fade(ui);
             egui::Frame::popup(ui.style()).inner_margin(12.0).show(ui, |ui| {
@@ -242,7 +242,7 @@ impl Tutorial {
                             for (index, other) in self.lessons.iter().enumerate() {
                                 if ui.selectable_label(index == self.lesson, format!("{}. {}", index + 1, other.title)).clicked() {
                                     actions.push(TutorialAction::Start(index));
-                                    ui.close_menu();
+                                    ui.close();
                                 }
                             }
                         });

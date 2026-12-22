@@ -128,9 +128,9 @@ impl CampaignPanel {
             edge_arrow(&painter, camera, heights, area.at, ALERT, pixels_per_point);
             minimap_marks.push((area.at, area.radius, ALERT, true));
         }
-        if let Some(rect) = ctx.data(|data| data.get_temp::<Rect>(egui::Id::new(MINIMAP_RECT))) {
+        if let Some(rect) = ctx.data(|data| data.get_temp::<Rect>(egui::Id::unique(MINIMAP_RECT))) {
             let map_size = (heights.samples() - 1) as f64 * heights.cell_units();
-            let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("campaign minimap marks"))).with_clip_rect(rect);
+            let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("campaign minimap marks"))).with_clip_rect(rect);
             for (at, radius, color, alert) in minimap_marks {
                 let center = Pos2::new(rect.left() + (f64::from(at[0]) / map_size) as f32 * rect.width(), rect.bottom() - (f64::from(at[1]) / map_size) as f32 * rect.height());
                 let radius = ((f64::from(radius) / map_size) as f32 * rect.width()).max(4.0);
@@ -148,7 +148,7 @@ impl CampaignPanel {
 
     fn show_briefing(&mut self, ctx: &egui::Context, actions: &mut Vec<CampaignAction>) {
         let level = self.level;
-        let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("campaign briefing"), Align2::CENTER_CENTER, Vec2::ZERO);
+        let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("campaign briefing"), Align2::CENTER_CENTER, Vec2::ZERO);
         area.order(egui::Order::Foreground).show(ctx, |ui| {
             arrival.fade(ui);
             hud::framed(ui, Vec2::new(22.0, 18.0), |ui| {
@@ -263,8 +263,8 @@ impl CampaignPanel {
         let level = self.level;
         let won = outcome == Outcome::Won;
         // A veil over the battlefield, so that the result reads as the end.
-        ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::new("campaign veil"))).rect_filled(ctx.screen_rect(), 0.0, Color32::from_black_alpha(110));
-        let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("campaign debriefing"), Align2::CENTER_CENTER, Vec2::ZERO);
+        ctx.layer_painter(egui::LayerId::new(egui::Order::Middle, egui::Id::unique("campaign veil"))).rect_filled(ctx.content_rect(), 0.0, Color32::from_black_alpha(110));
+        let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("campaign debriefing"), Align2::CENTER_CENTER, Vec2::ZERO);
         area.order(egui::Order::Foreground).show(ctx, |ui| {
             arrival.fade(ui);
             hud::framed(ui, Vec2::new(22.0, 18.0), |ui| {
@@ -311,7 +311,7 @@ fn show_radio(ctx: &egui::Context, level: &Level, status: &CampaignStatus, tick:
     if recent.is_empty() {
         return;
     }
-    let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("campaign radio"), Align2::CENTER_TOP, Vec2::new(0.0, 132.0));
+    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("campaign radio"), Align2::CENTER_TOP, Vec2::new(0.0, 132.0));
     area.interactable(false).show(ctx, |ui| {
         arrival.fade(ui);
         ui.set_max_width(560.0);
@@ -320,7 +320,7 @@ fn show_radio(ctx: &egui::Context, level: &Level, status: &CampaignStatus, tick:
             let fade = (left as f32 / RADIO_FADE_TICKS as f32).min(1.0);
             let speaker = &level.speaker[*who];
             let [r, g, b] = speaker.color;
-            egui::Frame::none().fill(Color32::from_black_alpha((170.0 * fade) as u8)).inner_margin(egui::Margin::symmetric(10.0, 5.0)).rounding(3.0).show(ui, |ui| {
+            egui::Frame::NONE.fill(Color32::from_black_alpha((170.0 * fade) as u8)).inner_margin(egui::Margin::symmetric(10, 5)).corner_radius(3).show(ui, |ui| {
                 ui.label(RichText::new(&speaker.name).size(hud::BODY).strong().family(hud::strong_family()).color(Color32::from_rgb(r, g, b).gamma_multiply(fade)));
                 ui.label(RichText::new(text).size(hud::LEAD).color(hud::TEXT.gamma_multiply(fade)));
             });
@@ -359,7 +359,7 @@ fn ground_ring(painter: &egui::Painter, camera: &Camera, heights: &HeightField, 
         let galley = painter.layout_no_wrap(label.to_string(), font, color);
         let rect = Rect::from_center_size(center - Vec2::new(0.0, 18.0), galley.size() + Vec2::new(14.0, 6.0));
         painter.rect_filled(rect, 3.0, Color32::from_black_alpha(160));
-        painter.rect_stroke(rect, 3.0, Stroke::new(1.0_f32, color.gamma_multiply(0.7)));
+        painter.rect_stroke(rect, 3.0, Stroke::new(1.0_f32, color.gamma_multiply(0.7)), egui::StrokeKind::Middle);
         painter.galley(rect.center() - galley.size() / 2.0, galley, color);
         painter.circle_filled(center, 4.0, color.gamma_multiply(strength));
     }

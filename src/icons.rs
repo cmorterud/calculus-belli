@@ -609,22 +609,22 @@ pub fn ground_shapes(rect: Rect, ground: Ground) -> Vec<Shape> {
                 let tuft = [(-0.04, 0.0), (0.0, -0.07), (0.04, 0.0)];
                 out.push(line(tuft.iter().map(|(dx, dy)| at(x + dx, y + dy)).collect(), Color32::from_rgb(60, 92, 44)));
             }
-            out.push(line(vec![at(0.0, 0.92), at(0.4, 0.8), at(0.7, 0.9), at(1.0, 0.78)], Color32::from_rgba_unmultiplied(190, 170, 120, 90)));
+            out.push(line(vec![at(0.0, 0.92), at(0.4, 0.8), at(0.7, 0.9), at(1.0, 0.78)], crate::hud::see_through(190, 170, 120, 90)));
         }
         Ground::Coast => {
             // Sand above, water below, split on a diagonal with a line of foam.
             out.push(Shape::convex_polygon(vec![rect.left_top(), rect.right_top(), at(1.0, 0.35), at(0.0, 0.75)], Color32::from_rgb(176, 160, 106), Stroke::NONE));
             out.push(Shape::convex_polygon(vec![at(0.0, 0.75), at(1.0, 0.35), rect.right_bottom(), rect.left_bottom()], Color32::from_rgb(40, 104, 148), Stroke::NONE));
             out.push(Shape::convex_polygon(vec![at(0.0, 0.7), at(1.0, 0.3), at(1.0, 0.38), at(0.0, 0.78)], Color32::from_rgb(70, 140, 170), Stroke::NONE));
-            out.push(line(vec![at(0.0, 0.7), at(0.25, 0.6), at(0.5, 0.5), at(0.75, 0.4), at(1.0, 0.3)], Color32::from_rgba_unmultiplied(240, 248, 250, 200)));
-            out.push(line(vec![at(0.0, 0.92), at(0.3, 0.84), at(0.6, 0.92), at(1.0, 0.8)], Color32::from_rgba_unmultiplied(160, 210, 235, 110)));
+            out.push(line(vec![at(0.0, 0.7), at(0.25, 0.6), at(0.5, 0.5), at(0.75, 0.4), at(1.0, 0.3)], crate::hud::see_through(240, 248, 250, 200)));
+            out.push(line(vec![at(0.0, 0.92), at(0.3, 0.84), at(0.6, 0.92), at(1.0, 0.8)], crate::hud::see_through(160, 210, 235, 110)));
             for (x, y) in [(0.2, 0.2), (0.7, 0.08), (0.45, 0.32)] {
                 out.push(Shape::circle_filled(at(x, y), rect.height() * 0.018, Color32::from_rgb(140, 124, 80)));
             }
         }
         Ground::Air => {
             out.push(gradient(rect, Color32::from_rgb(70, 130, 200), Color32::from_rgb(168, 208, 236)));
-            let cloud = Color32::from_rgba_unmultiplied(255, 255, 255, 190);
+            let cloud = crate::hud::see_through(255, 255, 255, 190);
             for (x, y, r) in [(0.22, 0.78, 0.1), (0.31, 0.8, 0.13), (0.42, 0.78, 0.09), (0.74, 0.28, 0.08), (0.82, 0.3, 0.1), (0.9, 0.28, 0.07)] {
                 out.push(Shape::circle_filled(at(x, y), rect.height() * r, cloud));
             }
@@ -632,16 +632,16 @@ pub fn ground_shapes(rect: Rect, ground: Ground) -> Vec<Shape> {
         Ground::Ocean => {
             out.push(gradient(rect, Color32::from_rgb(38, 108, 160), Color32::from_rgb(18, 58, 104)));
             for (y, phase) in [(0.22, 0.0), (0.5, 1.7), (0.78, 3.1)] {
-                out.push(line(wave(rect, y, phase, rect.height() * 0.04), Color32::from_rgba_unmultiplied(190, 228, 245, 120)));
+                out.push(line(wave(rect, y, phase, rect.height() * 0.04), crate::hud::see_through(190, 228, 245, 120)));
             }
         }
         Ground::Deep => {
             out.push(gradient(rect, Color32::from_rgb(14, 40, 78), Color32::from_rgb(4, 12, 32)));
             for (y, phase) in [(0.12, 0.6), (0.4, 2.2)] {
-                out.push(line(wave(rect, y, phase, rect.height() * 0.03), Color32::from_rgba_unmultiplied(120, 170, 220, 60)));
+                out.push(line(wave(rect, y, phase, rect.height() * 0.03), crate::hud::see_through(120, 170, 220, 60)));
             }
             for (x, y, r) in [(0.18, 0.62, 0.03), (0.24, 0.5, 0.02), (0.8, 0.72, 0.03), (0.86, 0.55, 0.02), (0.72, 0.4, 0.015)] {
-                out.push(Shape::circle_stroke(at(x, y), rect.height() * r, Stroke::new(1.0_f32, Color32::from_rgba_unmultiplied(150, 200, 240, 120))));
+                out.push(Shape::circle_stroke(at(x, y), rect.height() * r, Stroke::new(1.0_f32, crate::hud::see_through(150, 200, 240, 120))));
             }
         }
     }
@@ -707,7 +707,7 @@ pub fn role_header_shapes(rect: Rect, icon: Icon, symbol: bool) -> Vec<Shape> {
             (mark, bounds) = measured(half * fits);
         }
         let tab = Rect::from_min_size(rect.min + Vec2::new(0.0, strip), bounds.size() + Vec2::splat(ROLE_TAB_PAD * 2.0));
-        out.push(Shape::rect_filled(tab, egui::Rounding { se: 4.0, ..egui::Rounding::ZERO }, Color32::from_black_alpha(200)));
+        out.push(Shape::rect_filled(tab, egui::CornerRadius { se: 4, ..egui::CornerRadius::ZERO }, Color32::from_black_alpha(200)));
         let offset = tab.min + Vec2::splat(ROLE_TAB_PAD) - bounds.min;
         for shape in &mut mark {
             shape.translate(offset);
@@ -1079,7 +1079,7 @@ pub fn shapes_in(center: Pos2, half: f32, icon: Icon, tier: u8, color: Color32, 
     let stroke = Stroke::new((half / 4.5).clamp(1.2, 3.0), color);
     // A dark shade of the team's color, so the outline stands out and the frame reads as the
     // team's from a distance.
-    let fill = Color32::from_rgba_unmultiplied(color.r() / 5, color.g() / 5, color.b() / 5, 225);
+    let fill = crate::hud::see_through(color.r() / 5, color.g() / 5, color.b() / 5, 225);
     let mut out = Vec::new();
     let frame = icon.frame();
     let at = |x: f32, y: f32| center + Vec2::new(x * half, y * half);
@@ -1123,7 +1123,7 @@ pub fn map_shapes_in(center: Pos2, half: f32, icon: Icon, tier: u8, color: Color
         MapLook::Plain | MapLook::Remembered => (KEYLINE_PT, INK),
     };
     let (fill, edge, ink) = match look {
-        MapLook::Remembered => (Color32::from_rgba_unmultiplied(color.r() / 6, color.g() / 6, color.b() / 6, 235), Stroke::new(width, color), color),
+        MapLook::Remembered => (crate::hud::see_through(color.r() / 6, color.g() / 6, color.b() / 6, 235), Stroke::new(width, color), color),
         MapLook::Plain | MapLook::Selected => (color, Stroke::NONE, INK),
     };
     let frame = icon.frame();
@@ -1163,7 +1163,7 @@ fn rank_tab(out: &mut Vec<Shape>, top: Pos2, half: f32, tier: u8, color: Color32
     let bars = f32::from(tier);
     let tab = Rect::from_min_size(Pos2::new(top.x - (bars * width + (bars - 1.0) * gap) * 0.5 - margin, top.y), Vec2::new(bars * width + (bars - 1.0) * gap + margin * 2.0, height + margin * 2.0));
     out.push(Shape::rect_filled(tab, half * 0.18, Color32::from_black_alpha(230)));
-    out.push(Shape::rect_stroke(tab, half * 0.18, Stroke::new((half / 9.0).clamp(0.8, 1.4), color)));
+    out.push(Shape::rect_stroke(tab, half * 0.18, Stroke::new((half / 9.0).clamp(0.8, 1.4), color), egui::StrokeKind::Middle));
     let level = TIER_COLORS[usize::from(tier - 1)];
     for index in 0..tier {
         let left = tab.left() + margin + f32::from(index) * (width + gap);

@@ -188,7 +188,7 @@ fn draw_grid_labels(painter: &egui::Painter, map: Rect) {
 /// Faint lines between the grid's squares, over the land and under the units.
 fn draw_grid_lines(painter: &egui::Painter, map: Rect) {
     let step = map.width() / GRID_SQUARES as f32;
-    let stroke = Stroke::new(1.0_f32, Color32::from_white_alpha(28));
+    let stroke = Stroke::new(1.0_f32, hud::see_through(255, 255, 255, 28));
     for index in 1..GRID_SQUARES {
         let offset = index as f32 * step;
         painter.line_segment([Pos2::new(map.left() + offset, map.top()), Pos2::new(map.left() + offset, map.bottom())], stroke);
@@ -215,7 +215,7 @@ impl Minimap {
         let map_size = (heights.samples() - 1) as f64 * heights.cell_units();
         let land = self.land.get_or_insert_with(|| {
             let side = (heights.samples() - 1).clamp(16, MOST_PIXELS);
-            let image = egui::ColorImage { size: [side, side], pixels: land_colors(heights, water_level, climate, side) };
+            let image = egui::ColorImage::new([side, side], land_colors(heights, water_level, climate, side));
             ctx.load_texture("minimap land", image, egui::TextureOptions::LINEAR)
         });
         let land_id = land.id();
@@ -224,7 +224,7 @@ impl Minimap {
             if self.fog_tick != Some(snapshot.tick) {
                 self.fog_tick = Some(snapshot.tick);
                 let pixels = fog.iter().map(|&seen| if seen == u8::MAX { Color32::TRANSPARENT } else { Color32::from_black_alpha(130) }).collect();
-                let image = egui::ColorImage { size: [side, side], pixels };
+                let image = egui::ColorImage::new([side, side], pixels);
                 match &mut self.fog {
                     Some(texture) => texture.set(image, egui::TextureOptions::LINEAR),
                     None => self.fog = Some(ctx.load_texture("minimap fog", image, egui::TextureOptions::LINEAR)),
@@ -234,13 +234,13 @@ impl Minimap {
             self.fog = None;
         }
         let fog = self.fog.as_ref().zip(fog_side).map(|(texture, side)| (texture.id(), side));
-        let top = ctx.data(|data| data.get_temp::<f32>(egui::Id::new(BELOW_ECONOMY))).unwrap_or(96.0);
-        let area = egui::Area::new(egui::Id::new("minimap")).anchor(Align2::LEFT_TOP, Vec2::new(4.0, top)).show(ctx, |ui| {
+        let top = ctx.data(|data| data.get_temp::<f32>(egui::Id::unique(BELOW_ECONOMY))).unwrap_or(96.0);
+        let area = egui::Area::new(egui::Id::unique("minimap")).anchor(Align2::LEFT_TOP, Vec2::new(4.0, top)).show(ctx, |ui| {
             hud::framed(ui, Vec2::new(8.0, 8.0), |ui| {
                 let (outer, _) = ui.allocate_exact_size(Vec2::splat(MINIMAP_SIZE + GRID_LABEL), Sense::hover());
                 let rect = Rect::from_min_size(outer.min + Vec2::splat(GRID_LABEL), Vec2::splat(MINIMAP_SIZE));
-                let response = ui.interact(rect, egui::Id::new("minimap map"), Sense::click_and_drag());
-                ui.ctx().data_mut(|data| data.insert_temp(egui::Id::new(MAP_RECT), rect));
+                let response = ui.interact(rect, egui::Id::unique("minimap map"), Sense::click_and_drag());
+                ui.ctx().data_mut(|data| data.insert_temp(egui::Id::unique(MAP_RECT), rect));
                 draw_grid_labels(ui.painter(), rect);
                 let painter = ui.painter_at(rect);
                 painter.image(land_id, rect, Rect::from_min_max(Pos2::ZERO, Pos2::new(1.0, 1.0)), Color32::WHITE);
@@ -287,7 +287,7 @@ impl Minimap {
                 if corners.len() >= 3 {
                     painter.add(egui::Shape::closed_line(corners, Stroke::new(1.4_f32, Color32::WHITE)));
                 }
-                painter.rect_stroke(rect, 0.0, Stroke::new(1.0_f32, hud::RIM.gamma_multiply(0.7)));
+                painter.rect_stroke(rect, 0.0, Stroke::new(1.0_f32, hud::RIM.gamma_multiply(0.7)), egui::StrokeKind::Middle);
                 // Only the left button moves the view: the right gives orders.
                 if response.is_pointer_button_down_on() && ui.input(|input| input.pointer.primary_down()) {
                     if let Some(spot) = response.interact_pointer_pos() {
@@ -304,7 +304,7 @@ impl Minimap {
                 response.on_hover_text("Click or drag to move the view. Right-click to send the selection there (or, with nothing selected, to move the view): Shift queues, Alt attack-moves, Ctrl keeps formation.");
             });
         });
-        ctx.data_mut(|data| data.insert_temp(egui::Id::new(BELOW_MINIMAP), area.response.rect.bottom() + 6.0));
+        ctx.data_mut(|data| data.insert_temp(egui::Id::unique(BELOW_MINIMAP), area.response.rect.bottom() + 6.0));
     }
 }
 
@@ -315,7 +315,7 @@ pub const fn alert_ping_color(urgent: bool) -> Color32 {
 
 /// The world point under the pointer, if it is on the minimap.
 pub fn pointed_at(ctx: &egui::Context, heights: &HeightField) -> Option<[f64; 2]> {
-    let rect = ctx.data(|data| data.get_temp::<Rect>(egui::Id::new(MAP_RECT)))?;
+    let rect = ctx.data(|data| data.get_temp::<Rect>(egui::Id::unique(MAP_RECT)))?;
     let spot = ctx.pointer_latest_pos().filter(|spot| rect.contains(*spot))?;
     Some(from_minimap(rect, (heights.samples() - 1) as f64 * heights.cell_units(), spot))
 }
@@ -335,11 +335,11 @@ pub struct Ping {
 /// (`crate::chat`): a ring that grows out from each place and fades, in the color given, drawn
 /// over the minimap as it last drew.
 pub fn draw_pings(ctx: &egui::Context, heights: &HeightField, pings: impl Iterator<Item = Ping>) {
-    let Some(rect) = ctx.data(|data| data.get_temp::<Rect>(egui::Id::new(MAP_RECT))) else {
+    let Some(rect) = ctx.data(|data| data.get_temp::<Rect>(egui::Id::unique(MAP_RECT))) else {
         return;
     };
     let map_size = (heights.samples() - 1) as f64 * heights.cell_units();
-    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("alert pings"))).with_clip_rect(rect);
+    let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("alert pings"))).with_clip_rect(rect);
     let mut any = false;
     for Ping { at, progress, color, steady } in pings {
         any = true;
@@ -367,12 +367,12 @@ pub fn draw_pings(ctx: &egui::Context, heights: &HeightField, pings: impl Iterat
 
 /// Remembers where the economy panel ends, so that the minimap sits under it.
 pub fn note_economy_bottom(ctx: &egui::Context, bottom: f32) {
-    ctx.data_mut(|data| data.insert_temp(egui::Id::new(BELOW_ECONOMY), bottom + 6.0));
+    ctx.data_mut(|data| data.insert_temp(egui::Id::unique(BELOW_ECONOMY), bottom + 6.0));
 }
 
 /// Where the panels under the minimap start, or under the economy if there is no minimap.
 pub fn below_minimap(ctx: &egui::Context) -> Option<f32> {
-    ctx.data(|data| data.get_temp::<f32>(egui::Id::new(BELOW_MINIMAP)))
+    ctx.data(|data| data.get_temp::<f32>(egui::Id::unique(BELOW_MINIMAP)))
 }
 
 #[cfg(test)]
@@ -442,7 +442,7 @@ mod tests {
         let mut actions = Vec::new();
         for events in [vec![], vec![egui::Event::PointerMoved(at)], vec![press(true)], vec![press(false)], vec![]] {
             let input = egui::RawInput { screen_rect: Some(screen), events, ..egui::RawInput::default() };
-            let _ = ctx.run(input, |ctx| minimap.show(ctx, &camera, &heights, 0.0, &Climate::default(), &snapshot, None, &mut actions));
+            ctx.run_pass(input, |ctx| minimap.show(ctx, &camera, &heights, 0.0, &Climate::default(), &snapshot, None, &mut actions)).drop_without_applying_deltas();
         }
         actions
     }

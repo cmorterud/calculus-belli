@@ -172,7 +172,7 @@ impl Palette {
     }
 
     fn id() -> egui::Id {
-        egui::Id::new("player palette")
+        egui::Id::unique("player palette")
     }
 
     /// Hands the palette to the interface for this frame.

@@ -280,9 +280,10 @@ impl Texture {
 }
 
 /// Rasterize egui primitives onto the Image buffer using standard premultiplied alpha over blending.
-fn rasterize_egui(image: &mut Image, primitives: Vec<ClippedPrimitive>, font_img: &egui::FontImage, scale: f32) {
+fn rasterize_egui(image: &mut Image, primitives: Vec<ClippedPrimitive>, font_img: &egui::ColorImage, scale: f32) {
     let font_texels: Vec<[f32; 4]> = font_img
-        .srgba_pixels(None)
+        .pixels()
+        .iter()
         .map(|c| [c.r(), c.g(), c.b(), c.a()].map(|v| f32::from(v) / 255.0))
         .collect();
     let texture = Texture {
@@ -596,8 +597,8 @@ fn generate_social_preview(assets_dir: &Path, atlas: &UnitAtlas, output_path: &P
         ..egui::RawInput::default()
     };
 
-    let draw_ui = |ctx: &egui::Context| {
-        egui::CentralPanel::default().frame(egui::Frame::none().fill(Color32::TRANSPARENT)).show(ctx, |ui| {
+    let draw_ui = |root: &mut egui::Ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::TRANSPARENT)).show(root, |ui| {
             let painter = ui.painter();
             let font_bold = |size: f32| FontId::new(size, sim_engine::hud::strong_family());
 
@@ -661,6 +662,7 @@ fn generate_social_preview(assets_dir: &Path, atlas: &UnitAtlas, output_path: &P
                         6.0_f32,
                         Color32::from_rgba_premultiplied(16, 24, 42, 230),
                         Stroke::new(1.4_f32, *accent),
+                        egui::StrokeKind::Middle,
                     );
                     painter.text(
                         rect.center(),
@@ -697,6 +699,7 @@ fn generate_social_preview(assets_dir: &Path, atlas: &UnitAtlas, output_path: &P
                 8.0_f32,
                 Color32::from_rgba_premultiplied(14, 22, 38, 240),
                 Stroke::new(1.6_f32, Color32::from_rgb(70, 140, 255)),
+                egui::StrokeKind::Middle,
             );
 
             painter.text(
@@ -733,9 +736,10 @@ fn generate_social_preview(assets_dir: &Path, atlas: &UnitAtlas, output_path: &P
         });
     };
 
-    let _ = ctx.run(raw_input.clone(), draw_ui);
-    let output = ctx.run(raw_input, draw_ui);
-    let font_image = ctx.fonts(egui::epaint::Fonts::image);
+    ctx.run_ui(raw_input.clone(), draw_ui).drop_without_applying_deltas();
+    let mut output = ctx.run_ui(raw_input, draw_ui);
+    output.textures_delta.clear();
+    let font_image = ctx.fonts(|fonts| fonts.image());
     let primitives = ctx.tessellate(output.shapes, output.pixels_per_point);
     rasterize_egui(&mut img, primitives, &font_image, output.pixels_per_point);
 
@@ -829,8 +833,8 @@ fn generate_thumbnail(atlas: &UnitAtlas, output_path: &Path) -> Result<(), Box<d
         ..egui::RawInput::default()
     };
 
-    let draw_ui = |ctx: &egui::Context| {
-        egui::CentralPanel::default().frame(egui::Frame::none().fill(Color32::TRANSPARENT)).show(ctx, |ui| {
+    let draw_ui = |root: &mut egui::Ui| {
+        egui::CentralPanel::default().frame(egui::Frame::NONE.fill(Color32::TRANSPARENT)).show(root, |ui| {
             let painter = ui.painter();
             let font_bold = |size: f32| FontId::new(size, sim_engine::hud::strong_family());
 
@@ -840,6 +844,7 @@ fn generate_thumbnail(atlas: &UnitAtlas, output_path: &Path) -> Result<(), Box<d
                 8.0_f32,
                 Color32::from_rgba_premultiplied(14, 20, 36, 250),
                 Stroke::new(2.0_f32, Color32::from_rgb(70, 150, 255)),
+                egui::StrokeKind::Middle,
             );
 
             // Title: the game's name (data/site.toml), in capitals
@@ -862,9 +867,10 @@ fn generate_thumbnail(atlas: &UnitAtlas, output_path: &Path) -> Result<(), Box<d
         });
     };
 
-    let _ = ctx.run(raw_input.clone(), draw_ui);
-    let output = ctx.run(raw_input, draw_ui);
-    let font_image = ctx.fonts(egui::epaint::Fonts::image);
+    ctx.run_ui(raw_input.clone(), draw_ui).drop_without_applying_deltas();
+    let mut output = ctx.run_ui(raw_input, draw_ui);
+    output.textures_delta.clear();
+    let font_image = ctx.fonts(|fonts| fonts.image());
     let primitives = ctx.tessellate(output.shapes, output.pixels_per_point);
     rasterize_egui(&mut img, primitives, &font_image, output.pixels_per_point);
 

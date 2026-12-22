@@ -649,7 +649,7 @@ impl Browser {
             // Its name for screen readers: the hint shows only while it is empty.
             let text = self.filter.text.clone();
             search.widget_info(|| {
-                let mut info = egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, "Search replays");
+                let mut info = egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Search replays");
                 info.current_text_value = Some(text.clone());
                 info
             });
@@ -674,7 +674,7 @@ impl Browser {
         ui.horizontal(|ui| {
             ui.label("Keep");
             let mut keep = vault.keep;
-            egui::ComboBox::from_id_source("vault keep").selected_text(keep.to_string()).width(64.0).show_ui(ui, |ui| {
+            egui::ComboBox::from_id_salt("vault keep").selected_text(keep.to_string()).width(64.0).show_ui(ui, |ui| {
                 for choice in KEEP_CHOICES {
                     ui.selectable_value(&mut keep, choice, choice.to_string());
                 }
@@ -737,7 +737,7 @@ impl Browser {
                         ui.add_enabled(false, egui::Button::new("Sharing…"));
                     } else if let Some(link) = &entry.shared {
                         if ui.small_button("Copy link").on_hover_text(link.as_str()).clicked() {
-                            ui.ctx().output_mut(|output| output.copied_text = link.clone());
+                            ui.ctx().copy_text(link.clone());
                             self.share_note = Some((entry.id.clone(), Ok(link.clone())));
                         }
                     } else if ui.small_button("Share").on_hover_text("Upload it to the site and copy a link that plays it in any browser.").clicked() {
@@ -904,12 +904,12 @@ mod tests {
         let mut old = entry("b", 2, true);
         old.units = "1".into();
         vault.put(old);
-        let _ = ctx.run(egui::RawInput::default(), |ctx| {
-            egui::CentralPanel::default().show(ctx, |ui| {
+        ctx.run_ui(egui::RawInput::default(), |root| {
+            egui::CentralPanel::default().show(root, |ui| {
                 assert!(browser.show(ui, &vault, current_units(), 100).is_empty());
                 assert!(browser.show(ui, &Vault::default(), current_units(), 100).is_empty());
             });
-        });
+        }).drop_without_applying_deltas();
     }
 
     #[cfg(not(target_arch = "wasm32"))]

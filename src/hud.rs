@@ -7,7 +7,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use egui::epaint::{Mesh, PathShape};
-use egui::{Align2, Color32, FontId, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, Vec2};
+use egui::{Align2, Color32, FontId, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, Vec2};
 
 /// The dark fill behind every panel.
 pub const PANEL_FILL: Color32 = Color32::from_rgba_premultiplied(19, 22, 20, 238);
@@ -36,6 +36,15 @@ const FACE_EDGE: Color32 = Color32::from_rgb(60, 66, 59);
 // matter. Plex's figures are all one width, so numbers that tick over (stores, incomes, the clock)
 // hold still. Sizes come from one short scale, so the same kind of text is the same size on every
 // panel.
+
+/// A color with `alpha` of 255 of it over what is behind. The interface is laid over the picture
+/// in linear light, so its color is thinned in linear light too: `Color32::from_rgba_unmultiplied`
+/// thins the encoded color, and a pale line of that all but vanishes.
+pub fn see_through(red: u8, green: u8, blue: u8, alpha: u8) -> Color32 {
+    let share = f32::from(alpha) / 255.0;
+    let thinned = |color: u8| egui::ecolor::gamma_u8_from_linear_f32(egui::ecolor::linear_f32_from_gamma_u8(color) * share);
+    Color32::from_rgba_premultiplied(thinned(red), thinned(green), thinned(blue), alpha)
+}
 
 /// The font family of the SemiBold weight.
 pub const STRONG_FAMILY: &str = "strong";
@@ -77,15 +86,15 @@ pub fn install_fonts(context: &egui::Context) {
     const REGULAR: &str = "IBM Plex Sans Regular";
     const SEMIBOLD: &str = "IBM Plex Sans SemiBold";
     let mut fonts = egui::FontDefinitions::default();
-    fonts.font_data.insert(REGULAR.to_owned(), egui::FontData::from_static(include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf")));
-    fonts.font_data.insert(SEMIBOLD.to_owned(), egui::FontData::from_static(include_bytes!("../assets/fonts/IBMPlexSans-SemiBold.ttf")));
+    fonts.font_data.insert(REGULAR.to_owned(), egui::FontData::from_static(include_bytes!("../assets/fonts/IBMPlexSans-Regular.ttf")).into());
+    fonts.font_data.insert(SEMIBOLD.to_owned(), egui::FontData::from_static(include_bytes!("../assets/fonts/IBMPlexSans-SemiBold.ttf")).into());
     // egui's own fonts stay behind ours, for arrows, shapes and emoji.
     let fallbacks = fonts.families.get(&egui::FontFamily::Proportional).cloned().unwrap_or_default();
     let family = |first: &str| std::iter::once(first.to_owned()).chain(fallbacks.iter().cloned()).collect::<Vec<_>>();
     fonts.families.insert(egui::FontFamily::Proportional, family(REGULAR));
     fonts.families.insert(egui::FontFamily::Name(STRONG_FAMILY.into()), family(SEMIBOLD));
     context.set_fonts(fonts);
-    context.style_mut(|style| {
+    context.all_styles_mut(|style| {
         use egui::TextStyle;
         style.text_styles = [
             (TextStyle::Small, regular(SMALL)),
@@ -152,7 +161,7 @@ impl Arrival {
 /// arrives afresh whenever it was not shown the frame before.
 pub fn arrival(ctx: &egui::Context, id: egui::Id) -> Arrival {
     let key = id.with("arrival");
-    let (now, frame) = (ctx.input(|input| input.time), ctx.frame_nr());
+    let (now, frame) = (ctx.input(|input| input.time), ctx.cumulative_frame_nr());
     let showing = ctx.data_mut(|data| {
         let fresh = Showing { since: now, frame };
         let showing = data.get_temp::<Showing>(key).filter(|showing| showing.frame + 1 >= frame).map_or(fresh, |showing| Showing { frame, ..showing });
@@ -228,15 +237,15 @@ pub fn panel_shapes(rect: Rect) -> Vec<Shape> {
         // A soft shadow, so that panels lift off busy terrain.
         Shape::rect_filled(rect.expand(1.0).translate(Vec2::new(0.0, 2.0)), 3.0, Color32::from_black_alpha(80)),
         Shape::rect_filled(rect, 2.0, PANEL_FILL),
-        Shape::rect_stroke(rect, 2.0, Stroke::new(1.0_f32, RIM)),
-        Shape::rect_filled(top, egui::Rounding { nw: 2.0, ne: 2.0, sw: 0.0, se: 0.0 }, GLOW),
+        Shape::rect_stroke(rect, 2.0, Stroke::new(1.0_f32, RIM), StrokeKind::Middle),
+        Shape::rect_filled(top, egui::CornerRadius { nw: 2, ne: 2, sw: 0, se: 0 }, GLOW),
     ]
 }
 
 /// Paints a panel's frame behind whatever `add` lays out, with room around it.
 pub fn framed<R>(ui: &mut Ui, margin: Vec2, add: impl FnOnce(&mut Ui) -> R) -> R {
     let slot = ui.painter().add(Shape::Noop);
-    let inner = egui::Frame::none().inner_margin(egui::Margin::symmetric(margin.x, margin.y)).show(ui, add);
+    let inner = egui::Frame::NONE.inner_margin(egui::Margin::from(margin)).show(ui, add);
     ui.painter().set(slot, Shape::Vec(panel_shapes(inner.response.rect)));
     inner.inner
 }
@@ -248,7 +257,7 @@ pub fn panel<R>(ctx: &egui::Context, id: &str, anchor: Align2, offset: Vec2, add
 
 /// A framed panel, as `panel`, also returning where on the screen it is.
 pub fn panel_rect<R>(ctx: &egui::Context, id: &str, anchor: Align2, offset: Vec2, add: impl FnOnce(&mut Ui) -> R) -> (R, Rect) {
-    let (area, arrival) = arriving_area(ctx, egui::Id::new(id), anchor, offset);
+    let (area, arrival) = arriving_area(ctx, egui::Id::unique(id), anchor, offset);
     let shown = area.constrain(true).show(ctx, |ui| {
         arrival.fade(ui);
         framed(ui, Vec2::new(11.0, 8.0), add)
@@ -273,7 +282,7 @@ pub fn face_shapes(rect: Rect, hovered: bool, chosen: bool, enabled: bool) -> Ve
     } else {
         FACE_EDGE
     };
-    let mut shapes = vec![Shape::rect_filled(rect, 2.0, fill), Shape::rect_stroke(rect, 2.0, Stroke::new(if chosen { 1.6_f32 } else { 1.0 }, edge))];
+    let mut shapes = vec![Shape::rect_filled(rect, 2.0, fill), Shape::rect_stroke(rect, 2.0, Stroke::new(if chosen { 1.6_f32 } else { 1.0 }, edge), StrokeKind::Middle)];
     if !enabled {
         shapes.push(Shape::rect_filled(rect, 2.0, Color32::from_black_alpha(120)));
     }
@@ -287,7 +296,7 @@ pub fn square_button(ui: &mut Ui, size: Vec2, chosen: bool, enabled: bool, paint
     let (rect, response) = ui.allocate_exact_size(size, sense);
     // Reported as a button, so that a press is heard as one (the interface tick) and screen
     // readers know what it is.
-    response.widget_info(|| egui::WidgetInfo::new(egui::WidgetType::Button));
+    response.widget_info(|| egui::WidgetInfo::new(egui::Role::Button));
     if ui.is_rect_visible(rect) {
         let painter = ui.painter();
         for shape in face_shapes(rect, response.hovered(), chosen, enabled) {
@@ -324,11 +333,13 @@ pub fn hatched(painter: &egui::Painter, rect: Rect, fill: Color32, stripe: Color
 /// A thin bar that fills from the left, with a dark track.
 pub fn meter(painter: &egui::Painter, rect: Rect, share: f32, color: Color32) {
     painter.rect_filled(rect, 1.5, Color32::from_rgb(9, 11, 9));
-    let filled = Rect::from_min_size(rect.min, Vec2::new(rect.width() * share.clamp(0.0, 1.0), rect.height()));
+    // Within the rim's line, whose rounded corners would otherwise let it show.
+    let inside = rect.shrink(0.5);
+    let filled = Rect::from_min_size(inside.min, Vec2::new(inside.width() * share.clamp(0.0, 1.0), inside.height()));
     if filled.width() > 0.5 {
         painter.add(gradient_polygon(&[filled.left_top(), filled.right_top(), filled.right_bottom(), filled.left_bottom()], lerp_color(color, Color32::WHITE, 0.35), color.gamma_multiply(0.75)));
     }
-    painter.rect_stroke(rect, 1.5, Stroke::new(1.0_f32, Color32::from_rgb(52, 58, 51)));
+    painter.rect_stroke(rect, 1.5, Stroke::new(1.0_f32, Color32::from_rgb(52, 58, 51)), StrokeKind::Middle);
 }
 
 /// What an order or toggle button shows.
@@ -611,24 +622,32 @@ pub fn compact(value: i64) -> String {
 /// The interface's colors for egui's own widgets: tooltips, windows, sliders and checkboxes, so
 /// that they match the panels.
 pub fn apply_visuals(style: &mut egui::Style) {
+    // The panels are laid out to these. egui's own have grown from version to version.
+    style.spacing.item_spacing = Vec2::new(8.0, 3.0);
+    style.spacing.button_padding = Vec2::new(4.0, 1.0);
+    style.spacing.interact_size = Vec2::new(40.0, 18.0);
     let visuals = &mut style.visuals;
     *visuals = egui::Visuals::dark();
+    visuals.handle_shape = egui::style::HandleShape::Circle;
+    visuals.window_highlight_topmost = false;
+    // What is switched off, a slider's rail above all, still shows against the dark panels.
+    visuals.disabled_alpha = 0.65;
     visuals.override_text_color = None;
     visuals.window_fill = Color32::from_rgba_premultiplied(19, 22, 20, 244);
     visuals.panel_fill = Color32::from_rgba_premultiplied(19, 22, 20, 236);
     visuals.window_stroke = Stroke::new(1.5_f32, RIM);
-    visuals.window_rounding = egui::Rounding::same(3.0);
-    visuals.menu_rounding = egui::Rounding::same(3.0);
+    visuals.window_corner_radius = egui::CornerRadius::same(3);
+    visuals.menu_corner_radius = egui::CornerRadius::same(3);
     visuals.extreme_bg_color = Color32::from_rgb(9, 11, 9);
     visuals.selection.bg_fill = Color32::from_rgb(86, 70, 36);
     visuals.selection.stroke = Stroke::new(1.0_f32, GLOW);
     visuals.hyperlink_color = CLOCK;
+    // Hint and weak text, at 5.7:1 on the panels (WCAG 1.4.3). egui's own is see-through text,
+    // which is fainter over a bright panel.
+    visuals.weak_text_color = Some(Color32::from_rgb(142, 145, 138));
     let widgets = &mut visuals.widgets;
     widgets.noninteractive.fg_stroke = Stroke::new(1.0_f32, TEXT);
     widgets.noninteractive.bg_stroke = Stroke::new(1.0_f32, Color32::from_rgb(46, 52, 45));
-    // egui greys hint and weak text halfway towards this: it keeps them at 5.7:1 on the panels
-    // (WCAG 1.4.3), where egui's own was 4.3:1.
-    widgets.noninteractive.weak_bg_fill = Color32::from_rgb(64, 68, 62);
     widgets.inactive.weak_bg_fill = Color32::from_rgb(34, 39, 34);
     widgets.inactive.bg_fill = Color32::from_rgb(34, 39, 34);
     // Checkbox and button edges at 3.5:1 on the panels, so an empty checkbox shows (WCAG 1.4.11).
@@ -641,8 +660,17 @@ pub fn apply_visuals(style: &mut egui::Style) {
     widgets.active.bg_fill = Color32::from_rgb(64, 54, 32);
     widgets.active.bg_stroke = Stroke::new(1.5_f32, GLOW);
     for state in [&mut widgets.noninteractive, &mut widgets.inactive, &mut widgets.hovered, &mut widgets.active, &mut widgets.open] {
-        state.rounding = egui::Rounding::same(2.0);
+        state.corner_radius = egui::CornerRadius::same(2);
     }
+    widgets.hovered.expansion = 1.0;
+    widgets.active.expansion = 1.0;
+}
+
+/// A window with its title over its contents, with no bar or border of the title's own.
+pub fn window(title: impl Into<egui::WidgetText>) -> egui::Window<'static> {
+    // egui centers the title over the contents' width from the window's own edge, so the whole of
+    // the margin goes on the left to center it in the window.
+    egui::Window::new(title.into()).title_frame(egui::Frame::NONE.inner_margin(egui::Margin { left: 12, right: 0, top: 6, bottom: 6 }))
 }
 
 /// Every unit's portrait, rendered by `examples/portrait_sheet.rs`, and which tile is whose.
@@ -693,7 +721,7 @@ pub fn install_portraits(ctx: &egui::Context) {
     };
     let directorate = load_portraits(ctx, DIRECTORATE_PORTRAIT_SHEET, DIRECTORATE_PORTRAIT_INDEX, "directorate unit portraits");
     let breakers = load_portraits(ctx, BREAKERS_PORTRAIT_SHEET, BREAKERS_PORTRAIT_INDEX, "breakers unit portraits");
-    ctx.data_mut(|data| data.insert_temp(egui::Id::new(PORTRAITS), Arc::new(PortraitSheets { garrison, directorate, breakers })));
+    ctx.data_mut(|data| data.insert_temp(egui::Id::unique(PORTRAITS), Arc::new(PortraitSheets { garrison, directorate, breakers })));
 }
 
 /// One sheet of portraits, as a texture, with where each unit's tile is on it.
@@ -718,7 +746,7 @@ fn load_portraits(ctx: &egui::Context, sheet: &[u8], index: &'static str, name: 
 /// whether it did.
 /// In `faction`'s look: its own portrait if it has one, else the Garrison Corps'.
 pub fn draw_portrait(painter: &egui::Painter, rect: Rect, key: &str, faction: crate::sim::blueprints::FactionId) -> bool {
-    let sheets = painter.ctx().data(|data| data.get_temp::<Arc<PortraitSheets>>(egui::Id::new(PORTRAITS)));
+    let sheets = painter.ctx().data(|data| data.get_temp::<Arc<PortraitSheets>>(egui::Id::unique(PORTRAITS)));
     let Some(sheets) = sheets else {
         return false;
     };
@@ -859,6 +887,27 @@ pub fn most_alike_portraits(db: &crate::sim::blueprints::BlueprintDb, by: Likene
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn every_symbol_the_interface_writes_is_in_its_fonts() {
+        let context = egui::Context::default();
+        install_fonts(&context);
+        context.run_pass(egui::RawInput::default(), |_| {}).drop_without_applying_deltas();
+        for font in [regular(BODY), strong(BODY)] {
+            for symbol in "★☆🗑…–—’“”·×÷°".chars() {
+                assert!(context.fonts_mut(|fonts| fonts.has_glyph(&font, symbol)), "{symbol} in {font:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_pale_line_shows_through_as_much_light_as_its_alpha() {
+        assert_eq!(see_through(200, 100, 50, 255), Color32::from_rgb(200, 100, 50));
+        let line = see_through(255, 255, 255, 28);
+        let light = egui::ecolor::linear_f32_from_gamma_u8(line.r());
+        assert!((light - 28.0 / 255.0).abs() < 0.005, "{light}");
+        assert_eq!(line.a(), 28);
+    }
 
     #[test]
     fn figures_are_signed_and_shortened_like_a_score_board() {
