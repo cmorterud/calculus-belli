@@ -26,7 +26,7 @@ stills() {
   still lessons coastal_assault 4 960x540
   still campaign battle_at_the_pass 2 960x540
   still online fleet_against_air 16 960x540
-  still strike strategic_strike 14.5 640x400
+  still strike strategic_strike 14.1 640x400
 }
 
 maps() {
