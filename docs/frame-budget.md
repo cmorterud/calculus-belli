@@ -140,17 +140,21 @@ Times on the software renderer, 1440x900, 2026-12-05 (ms a frame):
 | coast | 111 | 42 | 17 | 225 |
 | forest | 66 | 0.3 | 0.2 | 79 |
 
-The richer ground, water, metal and smoke of 2026-12-22 cost this much more of a whole frame than
-the look before it, on the software renderer at 1440x900. It overstates texture reads, which a
-graphics card does in hardware:
+The richer ground, water, metal and smoke of 2026-12-22 cost a T4 1.41 ms a frame on average over
+the polish views at 1920x1080 and high quality, against 1.40 before, with 0.02 ms between two
+runs. The ground got cheaper and nearly everything else dearer:
 
-| View | High quality | Low quality |
-| --- | --- | --- |
-| cliffs, woods | 0 to 5% | 4 to 14% |
-| whole_map | 13% | 4 to 14% |
-| fleet | 15% | 4 to 14% |
-| horizon_sea | 18% | 4 to 14% |
-| coast | up to 25% | 4 to 14% |
+| View | Before | After | Mostly |
+| --- | --- | --- | --- |
+| cliffs, rocks, woods | 0.8 to 0.9 | 0.7 | the ground, 0.1 to 0.2 less |
+| army, base, whole_map | 1.4 to 1.7 | the same | |
+| fleet | 0.86 | 1.04 | water and ship shadows |
+| horizon_sea | 2.76 | 2.88 | water |
+| base_close | 2.20 | 2.42 | metal up close |
+| directorate_fight | 3.10 | 3.38 | metal up close |
+
+The software renderer said 0 to 25% dearer, because it does texture reads on the processor that a
+graphics card does in hardware: do not judge a change that swaps arithmetic for texture reads by it.
 
 What keeps it there: the ground's patterns are baked once at the start into small repeating
 textures (`src/render/ground.rs`, about 0.2 s), the shader reads each at a level it works out for
