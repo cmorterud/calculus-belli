@@ -27,9 +27,10 @@ const SIDE: usize = 512;
 const FINER: usize = 2;
 /// The seed the game starts a skirmish with, which makes its map.
 const SKIRMISH_SEED: u64 = 0x5EED_2026;
-/// How high the camera stands, as a share of the map's side: the whole map in view, less the
-/// dark at its edge.
-const HEIGHT: f64 = 1.14;
+/// How high the camera stands, as a share of the map's side: where its 45 degrees just take in the
+/// whole map, so that a place on the map is at the same place in the picture. Shared replays' plans
+/// are drawn over these pictures and count on it.
+const HEIGHT: f64 = 1.207_106_8;
 
 const DEPOSIT: [u8; 3] = [90, 235, 215];
 const VENT: [u8; 3] = [255, 160, 50];
@@ -108,8 +109,11 @@ fn draw(scenario: &Scenario, climate: Climate, flora: Flora, starts: &[[f64; 2]]
     renderer.set_climate(&climate);
     let map_units = f64::from(world.terrain.map_units());
     let mut camera = Camera::new(map_units, [f64::from(side), f64::from(side)]);
-    camera.look_at(map_units * 0.5, map_units * 0.5, map_units * HEIGHT);
-    // The camera eases onto the ground's height under it.
+    // The camera eases onto the ground's height under it, which may be a hill's top, while the map is
+    // measured across the plain that armies start on.
+    let middle = map_units * 0.5;
+    let hill = heights.height_at(middle, middle) - starts.first().map_or(0.0, |[x, y]| heights.height_at(*x, *y));
+    camera.look_at(middle, middle, map_units * HEIGHT - hill);
     for _ in 0..100 {
         camera.update(0.1, &heights);
     }
