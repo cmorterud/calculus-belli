@@ -11,7 +11,7 @@ name: CI
 #   published to Cloudflare (https://calculusbelli.com, with the online relay) as soon as the
 #   checks pass, if that commit is still main's newest; the old GitHub Pages address redirects.
 # - The nights: the full soak and the order fuzzer (07:17 UTC, with a second chance at 09:43), and
-#   coverage and the dependency audit (05:11).
+#   coverage, the dependency audit and new crash reports (05:11).
 # - Whatever fails on main, by day or night, is reported to the repository's owner (Report a
 #   failure).
 # - A release tag (v*): the set pieces, rendered again into a pull request.
@@ -20,8 +20,8 @@ name: CI
 #   it opens, which get no checks otherwise), `soak` (sized by the inputs below), `fuzz` (the
 #   order fuzzer alone, sized by `fuzz_matches`), `strategy-soak`,
 #   `coverage`, `autotest`, `set-pieces`, `pages` (publish main again), `audit` (the dependency
-#   audit), `speed` (the simulation's cost against main's), or `alert` (sends a test report, to
-#   check that reports arrive).
+#   audit), `crashes` (new crash reports from browsers), `speed` (the simulation's cost against
+#   main's), or `alert` (sends a test report, to check that reports arrive).
 #
 # Code scanning is GitHub's CodeQL default setup, configured in the repository's settings rather
 # than here.
@@ -44,7 +44,7 @@ on:
         description: What to run
         type: choice
         default: checks
-        options: [checks, soak, fuzz, strategy-soak, coverage, autotest, set-pieces, pages, audit, speed, alert]
+        options: [checks, soak, fuzz, strategy-soak, coverage, autotest, set-pieces, pages, audit, crashes, speed, alert]
       skirmish_matches:
         description: "soak: matches on the generated skirmish map"
         default: "200"
@@ -1464,7 +1464,7 @@ jobs:
   # night's job that ran out of time counts as failed. `-f run=alert` sends a test report.
   alert:
     name: Report a failure
-    needs: [provenance, build-and-test, release-gate, determinism-summary, browser-build, relay, autotest, site-build, site-deploy, pages-redirect, release, plan, build, soak, summary, fuzz, changed, coverage, audit]
+    needs: [provenance, build-and-test, release-gate, determinism-summary, browser-build, relay, autotest, site-build, site-deploy, pages-redirect, release, plan, build, soak, summary, fuzz, changed, coverage, audit, crashes]
     if: >-
       ${{ !cancelled() && (inputs.run == 'alert'
       || github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(needs.*.result, 'failure')
@@ -1493,7 +1493,7 @@ jobs:
           WHAT: >-
             ${{ inputs.run == 'alert' && 'Test report'
             || github.event_name == 'push' && 'Checks or publish failed on main'
-            || github.event.schedule == '11 5 * * *' && 'Nightly coverage or dependency audit failed'
+            || github.event.schedule == '11 5 * * *' && 'Nightly coverage, dependency audit or crash reports failed'
             || 'Nightly soak failed' }}
         run: |
           failed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --paginate \
@@ -1536,6 +1536,24 @@ jobs:
         if: ${{ !cancelled() }}
         working-directory: server
         run: npm audit --package-lock-only --audit-level=high
+
+  # Crashes that players' browsers reported and no issue mentions yet (scripts/report_crashes.sh).
+  crashes:
+    name: New crash reports
+    if: ${{ github.event.schedule == '11 5 * * *' || inputs.run == 'crashes' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      # For a comment on the commit, where issues are turned off.
+      contents: write
+      issues: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          OWNER: ${{ github.repository_owner }}
+        run: scripts/report_crashes.sh "$(sed -n 's/^url = "\(.*\)"$/\1/p' data/site.toml)"
 
   # What a tick of the simulation costs, on this branch and on main: the instructions run for the
   # same battle (scripts/tick_cost.sh), which are the same on every runner, where times are not.

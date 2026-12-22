@@ -223,7 +223,8 @@ mod web {
             let on_error = Closure::<dyn FnMut(web_sys::Event)>::new(move |event: web_sys::Event| {
                 event.prevent_default();
                 let message = js_sys::Reflect::get(&event, &"message".into()).ok().and_then(|message| message.as_string()).unwrap_or_else(|| "the worker failed".into());
-                erred.borrow_mut().failed = Some(message);
+                // A panic has already said why (`crate::crash`); this says only "unreachable".
+                erred.borrow_mut().failed.get_or_insert(message);
             });
             worker.set_onerror(Some(on_error.as_ref().unchecked_ref()));
             let remote = Self {
@@ -296,6 +297,11 @@ mod web {
 
         pub fn speed(&self) -> u32 {
             self.speed.get()
+        }
+
+        /// The last tick the page has seen.
+        pub fn last_tick(&self) -> u32 {
+            self.inbox.borrow().last_tick
         }
 
         pub fn last_tick_micros(&self) -> u32 {

@@ -47,6 +47,10 @@ class_name = "WorldTally"
 name = "PRESS"
 class_name = "ReplayPress"
 
+[[durable_objects.bindings]]
+name = "CRASHES"
+class_name = "CrashLog"
+
 # SQLite-backed Durable Objects, which the free Workers plan includes. Never rename or delete a
 # class here: add a new migration instead.
 [[migrations]]
@@ -60,6 +64,10 @@ new_sqlite_classes = ["WorldTally"]
 [[migrations]]
 tag = "v3"
 new_sqlite_classes = ["ReplayPress"]
+
+[[migrations]]
+tag = "v4"
+new_sqlite_classes = ["CrashLog"]
 
 # The pictures' lettering, bundled with the code.
 [[rules]]

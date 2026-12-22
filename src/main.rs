@@ -834,7 +834,7 @@ type UserEvent = ();
 fn main() {
     #[cfg(target_arch = "wasm32")]
     {
-        console_error_panic_hook::set_once();
+        sim_engine::crash::install();
         let _ = console_log::init_with_level(log::Level::Warn);
         if show_unit_database() || show_scenario_page() {
             return;

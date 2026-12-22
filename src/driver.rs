@@ -660,11 +660,18 @@ impl SimDriver {
             return;
         };
         log::warn!("the simulation's worker failed ({why}): it runs on the page");
-        let (source, paced, options, header) = (remote.source, remote.paced, remote.options, remote.record_header.clone());
+        crate::crash::tell("worker", &why, "", remote.worker.last_tick());
+        // As the player has it now: a match held only for its opening would otherwise stay held.
+        let options = DriverOptions { start_paused: remote.worker.is_paused(), viewer: remote.worker.viewer(), ..remote.options };
+        let (source, paced, speed, header) = (remote.source, remote.paced, remote.worker.speed(), remote.record_header.clone());
         let built = remote.recipe.scenario();
         drop(mode);
         match built {
-            Ok(scenario) => *self.mode.borrow_mut() = Mode::Inline(Box::new(Inline::new(scenario, source, paced, options, header, false))),
+            Ok(scenario) => {
+                let mut state = Inline::new(scenario, source, paced, options, header, false);
+                state.speed = speed;
+                *self.mode.borrow_mut() = Mode::Inline(Box::new(state));
+            }
             Err(why) => log::error!("the match cannot be built again: {why}"),
         }
     }
