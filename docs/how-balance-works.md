@@ -35,7 +35,7 @@ Each unit's time to kill comes from its tier, its domain and its role:
 
 | | Factor |
 | --- | --- |
-| Tier | T1 1.0, T2 1.15, T3 1.3, and T4 1.45 for experimentals to come |
+| Tier | T1 1.0, T2 1.15, T3 1.3, and T4 1.45 |
 | Domain | land 1.0, navy 3.0, aircraft against aircraft 0.65 |
 | Role | line 1.0, artillery 1.15, sub hunter 0.4, and so on |
 
@@ -87,6 +87,6 @@ Aircraft keep their speed, since a faster aircraft of the same strength won figh
 
 ## Where it stands
 
-Every unit's cost comes from the price list today, land, sea and air, structures included. The other stats are being derived family by family (health, damage, range, speed, turning, timing and so on): [`data/stat_sources.toml`](../data/stat_sources.toml) records what sets each one, a rule, a target or a named anchor, and says why when a number is not derived yet. About half are so far. [`PROVENANCE.md`](../PROVENANCE.md) records which numbers are still starting values. The goal is that every stat of every unit, including new experimental ones, comes from the model alone.
+Every unit's cost comes from the price list today, land, sea and air, structures included. The other stats are being derived family by family (health, damage, range, speed, turning, timing and so on): [`data/stat_sources.toml`](../data/stat_sources.toml) records what sets each one, a rule, a target or a named anchor, and says why when a number is not derived yet. About half are so far. [`PROVENANCE.md`](../PROVENANCE.md) records which numbers are still starting values. The goal is that every stat of every unit, including new T4 units, comes from the model alone.
 
-Experimentals (T4) are designed in a few lines and derived the same way: see [Adding an experimental](adding-an-experimental.md).
+T4 units are designed in a few lines and derived the same way: see [Adding a T4 unit](adding-a-t4-unit.md).
