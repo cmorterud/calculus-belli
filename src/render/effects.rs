@@ -200,7 +200,7 @@ fn noise(seed: u64) -> f64 {
 /// instant, so that several guns firing together at one target went off as one stacked
 /// explosion. Each is drawn at its own moment within the tick instead. Drawing only: the
 /// damage, and so the balance, is the simulation's, as it was.
-fn strike_offset(id: SimId) -> f64 {
+pub(super) fn strike_offset(id: SimId) -> f64 {
     noise(u64::from(id.0) ^ 0x5717_ce0f) / crate::sim::blueprints::TICKS_PER_SECOND as f64
 }
 

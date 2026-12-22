@@ -1260,53 +1260,58 @@ fn fs_flare(input: SmokeOutput) -> @location(0) vec4<f32> {
 
 // ---- Shield domes ----
 
-// How many hexagons fit across a dome, and the share of its strength each part shows: almost
-// clear where it is seen face on, faint hexagon lines, and a thin bright rim.
-const HEX_ACROSS: f32 = 16.0;
-const DOME_FACE: f32 = 0.04;
-const DOME_HEX: f32 = 0.10;
-const DOME_RIM: f32 = 1.5;
-const DOME_RIM_SHARPNESS: f32 = 6.0;
+// A dome is a shell of light in its side's color, made of hexagonal plates: a bright rim, a
+// bright line where it meets the ground or the water, and faint plates over its face, some
+// glimmering, with a slow band of light climbing it. A strike sends a ring running out through
+// the plates from where it hit, and a dome under heavy fire glows all over. As it wears down its
+// plates go out. It rises plate by plate from the ground, and breaks up in a flash when it falls.
+//
+// What is happening to each comes with its instance (domes.rs). One that is not being struck,
+// rising or falling skips the work for it, and one whose plates are too small on screen to see
+// skips the plates, which is most of what a dome's pixels cost.
+
+// How many plates fit from a dome's middle to its foot: more on a bigger one, so that size reads.
+const DOME_PLATES_LEAST: f32 = 3.5;
+const DOME_PLATES_MOST: f32 = 13.0;
+const DOME_PLATES_PER_UNIT: f32 = 0.022;
+const DOME_PLATES_BASE: f32 = 3.0;
+// How brightly each part glows: the face, the wide soft edge and the thin hard rim, the plates'
+// edges at rest, and the line along its foot.
+const DOME_FACE: f32 = 0.055;
+const DOME_EDGE: f32 = 0.34;
+const DOME_RIM: f32 = 1.1;
+const DOME_LINES: f32 = 0.17;
+const DOME_FOOT: f32 = 0.7;
 // A dome fades out as the camera comes close, from this many radii from its center to this many.
 const DOME_FADE_FAR: f32 = 1.5;
 const DOME_FADE_NEAR: f32 = 1.05;
-// Its shimmer (2026-11-25): soft glints of light that fade in and out at spots over it, each on
-// a cycle of its own, then come up somewhere else, and a slow drift in the hexagons' brightness,
-// so that no dome is ever one even texture. How many glints, on high quality and low; how long
-// a glint's cycle may be, in seconds; how tight a spot each is (higher is smaller); how bright
-// on the face, and how much more on the hexagon lines; and how much more often they come on a
-// dome worn to nothing than on a full one.
-const DOME_GLINTS_HIGH: u32 = 6u;
-const DOME_GLINTS_LOW: u32 = 3u;
-const DOME_GLINT_SHORTEST: f32 = 2.0;
-const DOME_GLINT_LONGEST: f32 = 4.0;
-const DOME_GLINT_TIGHTNESS: f32 = 40.0;
-const DOME_GLINT: f32 = 0.18;
-const DOME_GLINT_HEX: f32 = 1.5;
-const DOME_GLINT_WORN: f32 = 1.8;
-const DOME_DRIFT: f32 = 0.25;
+// How far a dome's foot reaches down a slope to meet the ground, as a share of its radius.
+const DOME_SKIRT: f32 = 0.35;
+// How far a strike's ring runs, in world units, for the lightest and the heaviest.
+const DOME_RING_LIGHT: f32 = 90.0;
+const DOME_RING_HEAVY: f32 = 340.0;
 
 struct DomeOutput {
     @builtin(position) clip: vec4<f32>,
-    @location(0) color: vec4<f32>,
-    @location(1) @interpolate(flat) sphere_center: vec3<f32>,
+    @location(0) @interpolate(flat) color: vec4<f32>,
+    // Where on the dome, as if it were a ball one unit in radius; it may be flattened.
+    @location(1) ball: vec3<f32>,
     @location(2) relative: vec3<f32>,
-    // Across the dome from above, from -0.5 to 0.5.
-    @location(3) across: vec2<f32>,
-    @location(4) @interpolate(flat) fade: f32,
-    // A number of its own, so that domes side by side do not shimmer in step, and how much of
-    // its strength is left, from 0 to 1.
-    @location(5) @interpolate(flat) seed: u32,
-    @location(6) @interpolate(flat) health: f32,
-    // Its glints at this moment (`dome_glint`): where each is on the sphere, and how bright.
-    // They depend only on the dome and the time, so they are worked out once a vertex rather
-    // than once a pixel, which on a screen full of domes saved most of their cost.
-    @location(7) @interpolate(flat) glint0: vec4<f32>,
-    @location(8) @interpolate(flat) glint1: vec4<f32>,
-    @location(9) @interpolate(flat) glint2: vec4<f32>,
-    @location(10) @interpolate(flat) glint3: vec4<f32>,
-    @location(11) @interpolate(flat) glint4: vec4<f32>,
-    @location(12) @interpolate(flat) glint5: vec4<f32>,
+    // The same, spread out flat with every part keeping its area, in plates.
+    @location(3) plates: vec2<f32>,
+    // How far it has faded as the camera comes close; its health, from 0 to 1; how far it has
+    // risen, from 0 to 1, then fallen, from 1 to 2; and how hard it has been hit of late.
+    @location(4) @interpolate(flat) state: vec4<f32>,
+    // Its radius over its height, its radius, and whether any strike is running over it.
+    @location(5) @interpolate(flat) size: vec3<f32>,
+    // A number of its own, so that domes side by side do not shimmer in step.
+    @location(6) @interpolate(flat) seed: u32,
+    // Its latest strikes: where on the ball, and how hard; and how long ago, from 0 to 1.
+    @location(7) @interpolate(flat) strike0: vec4<f32>,
+    @location(8) @interpolate(flat) strike1: vec4<f32>,
+    @location(9) @interpolate(flat) strike2: vec4<f32>,
+    @location(10) @interpolate(flat) strike3: vec4<f32>,
+    @location(11) @interpolate(flat) ages: vec4<f32>,
 };
 
 // A well-mixed number from another (the PCG hash).
@@ -1316,73 +1321,65 @@ fn hash_u32(value: u32) -> u32 {
     return (word >> 22u) ^ word;
 }
 
-// A number from 0 to 1 from three others.
-fn hash01(a: u32, b: u32, c: u32) -> f32 {
-    return f32(hash_u32(a ^ hash_u32(b ^ hash_u32(c))) >> 8u) / 16777216.0;
+// A strike's place on the upper half of the ball, from its x and y, and how hard it is.
+fn dome_strike(across: vec2<f32>, strength: f32) -> vec4<f32> {
+    return vec4<f32>(across, sqrt(max(1.0 - dot(across, across), 0.0)), strength);
 }
 
-// One of a dome's glints at `time` seconds: the spot on the sphere it is centered on, picked
-// anew each cycle from the dome's seed, and how bright it is, fading in and out over its cycle.
-// Glints past `count` are dark.
-fn dome_glint(seed: u32, health: f32, time: f32, glint: u32, count: u32) -> vec4<f32> {
-    if (glint >= count) {
-        return vec4<f32>(0.0, 0.0, 1.0, 0.0);
-    }
-    let hurry = mix(DOME_GLINT_WORN, 1.0, health);
-    let period = mix(DOME_GLINT_SHORTEST, DOME_GLINT_LONGEST, hash01(seed, glint, 0x51u)) / hurry;
-    let along = time / period + hash01(seed, glint, 0x52u);
-    let cycle = u32(i32(floor(along)) & 0x7fffffff);
-    let phase = fract(along);
-    // Anywhere on the dome above its lowest tenth.
-    let up = mix(0.1, 0.95, hash01(seed, glint * 97u + 1u, cycle));
-    let around = TAU * hash01(seed, glint * 97u + 2u, cycle);
-    let side = sqrt(1.0 - up * up);
-    let swell = sin(phase * 3.1415927);
-    return vec4<f32>(side * cos(around), side * sin(around), up, swell * swell);
-}
-
-// How bright the glints are where the dome's surface faces `normal`.
-fn glint_at(normal: vec3<f32>, glint: vec4<f32>) -> f32 {
-    return glint.w * exp((dot(normal, glint.xyz) - 1.0) * DOME_GLINT_TIGHTNESS);
-}
-
-// Domes never shrink to dots, and their color's last component is how opaque they are.
+// Domes never shrink to dots, and their color's last component is how strongly they glow. A dome
+// never turns, so the matrix's other places carry its strikes and its state instead (domes.rs,
+// `dress`).
 @vertex
 fn vs_dome(
     @location(0) position: vec3<f32>,
     @location(1) normal: vec3<f32>,
     instance: InstanceInput,
 ) -> DomeOutput {
-    let model = mat4x4<f32>(instance.m0, instance.m1, instance.m2, instance.m3);
-    let relative = (model * vec4<f32>(position, 1.0)).xyz;
-    // The sphere's center is on the ground, at the bottom of the shape's box.
-    let radius = length(instance.m0.xyz) * 0.5;
-    let sphere_center = instance.m3.xyz - instance.m2.xyz * 0.5;
+    let radius = instance.m0.x * 0.5;
+    let height = instance.m2.z;
+    let standing = instance.m0.w;
+    // The ball's center is on the ground, at the bottom of the shape's box.
+    let center = instance.m3.xyz - vec3<f32>(0.0, 0.0, height * 0.5);
+    let ball = vec3<f32>(position.xy * 2.0, position.z + 0.5);
+    // It swells a little as it breaks.
+    let swell = 1.0 + 0.05 * max(standing - 1.0, 0.0);
+    var relative = center + ball * vec3<f32>(radius, radius, height) * swell;
+    // Its lowest edge follows the ground down, so that no gap shows under it on a slope.
+    if (ball.z < 0.001) {
+        relative.z = clamp(ground_at(relative.xy) - 0.5, relative.z - radius * DOME_SKIRT, relative.z);
+    }
     var out: DomeOutput;
     out.clip = globals.view_proj * vec4<f32>(relative, 1.0);
+    // Faded away altogether, as every dome is that the camera is inside: folded up out of view, so
+    // that its pixels, often the whole screen, cost nothing.
+    let fade = smoothstep(DOME_FADE_NEAR, DOME_FADE_FAR, length(center) / max(radius, 0.001));
+    if (fade <= 0.0) {
+        out.clip = vec4<f32>(2.0, 2.0, 2.0, 1.0);
+    }
     out.color = instance.color;
-    out.sphere_center = sphere_center;
+    out.ball = ball;
     out.relative = relative;
-    out.across = position.xy;
-    out.fade = smoothstep(DOME_FADE_NEAR, DOME_FADE_FAR, length(sphere_center) / max(radius, 0.001));
+    // Lambert's equal-area map of the ball, so that plates are as big at the foot as on top.
+    let count = clamp(DOME_PLATES_BASE + radius * DOME_PLATES_PER_UNIT, DOME_PLATES_LEAST, DOME_PLATES_MOST);
+    out.plates = ball.xy / sqrt(1.0 + ball.z) * count;
     // The hull color carries the dome's seed in its first three bytes and its health in its last.
+    out.state = vec4<f32>(fade, instance.hull.a, standing, instance.m2.w);
     let bytes = vec3<u32>(round(instance.hull.rgb * 255.0));
     out.seed = bytes.x | (bytes.y << 8u) | (bytes.z << 16u);
-    out.health = instance.hull.a;
-    let count = select(DOME_GLINTS_LOW, DOME_GLINTS_HIGH, globals.water.w > 0.5);
-    let time = globals.water.x;
-    out.glint0 = dome_glint(out.seed, out.health, time, 0u, count);
-    out.glint1 = dome_glint(out.seed, out.health, time, 1u, count);
-    out.glint2 = dome_glint(out.seed, out.health, time, 2u, count);
-    out.glint3 = dome_glint(out.seed, out.health, time, 3u, count);
-    out.glint4 = dome_glint(out.seed, out.health, time, 4u, count);
-    out.glint5 = dome_glint(out.seed, out.health, time, 5u, count);
+    // (By hand: WebGL2 has no `unpack4x8unorm` in a vertex shader.)
+    let strengths = vec4<f32>((vec4<u32>(instance.marks) >> vec4<u32>(0u, 8u, 16u, 24u)) & vec4<u32>(255u)) / 255.0;
+    out.size = vec3<f32>(radius / max(height, 0.001), radius, f32(instance.marks != 0u));
+    out.strike0 = dome_strike(instance.m1.xy, strengths.x);
+    out.strike1 = dome_strike(instance.m1.zw, strengths.y);
+    out.strike2 = dome_strike(instance.m0.yz, strengths.z);
+    out.strike3 = dome_strike(instance.m2.xy, strengths.w);
+    out.ages = instance.glow;
     return out;
 }
 
-// How far a point is from the nearest edge of a grid of hexagons one unit across: 0 on an
-// edge, up to 0.5 in the middle.
-fn hex_edge_distance(point: vec2<f32>) -> f32 {
+// The hexagon a point is in, on a grid of them one unit across: how far the point is from its
+// nearest edge, 0 on the edge and 0.5 in the middle, then the hexagon's middle.
+fn hexagon_at(point: vec2<f32>) -> vec3<f32> {
     let repeat = vec2<f32>(1.0, 1.7320508);
     let half_repeat = repeat * 0.5;
     let first = point - repeat * floor(point / repeat) - half_repeat;
@@ -1390,37 +1387,110 @@ fn hex_edge_distance(point: vec2<f32>) -> f32 {
     let second = shifted - repeat * floor(shifted / repeat) - half_repeat;
     let nearest = select(second, first, dot(first, first) < dot(second, second));
     let folded = abs(nearest);
-    return 0.5 - max(dot(folded, vec2<f32>(0.5, 0.8660254)), folded.x);
+    return vec3<f32>(0.5 - max(dot(folded, vec2<f32>(0.5, 0.8660254)), folded.x), point - nearest);
+}
+
+// How brightly one strike lights the dome at a point on the ball, `ragged` (from -0.5 to 0.5, by
+// plate) breaking its ring up into plates: a ring running out and slowing, and a glow left
+// behind it that dies away.
+fn strike_light(ball: vec3<f32>, strike: vec4<f32>, age: f32, radius: f32, ragged: f32) -> f32 {
+    let left = 1.0 - age;
+    let reach = min(mix(DOME_RING_LIGHT, DOME_RING_HEAVY, strike.w) / radius, 1.8);
+    let front = reach * (1.0 - left * left);
+    let away = distance(ball, strike.xyz) + ragged * reach * 0.22;
+    let ring = max(1.0 - abs(away - front) / (reach * 0.22), 0.0);
+    let glow = max(1.0 - away / (reach * 0.55), 0.0);
+    return (0.9 + 0.9 * strike.w) * left * (ring + 1.6 * glow * glow * left * left);
 }
 
 @fragment
 fn fs_dome(input: DomeOutput) -> @location(0) vec4<f32> {
-    // Clear where it is seen face on, and bright at the rim, as a bubble looks. The normal is
-    // the true sphere's, so that the rim is smooth across the mesh's flat faces.
-    let normal = normalize(input.relative - input.sphere_center);
-    let facing = abs(dot(normal, normalize(-input.relative)));
-    let rim = pow(1.0 - facing, DOME_RIM_SHARPNESS);
-    let point = input.across * HEX_ACROSS;
-    let blur = length(fwidth(point));
-    var hex = 1.0 - smoothstep(0.0, max(blur * 1.2, 0.02), hex_edge_distance(point));
-    // Lines closer together than a few pixels would shimmer, so they fade out first.
-    hex = hex * (1.0 - smoothstep(0.15, 0.35, blur));
-    // The shimmer: glints, and on high quality a slow drift of brightness across the lines.
+    let spread = fwidth(input.plates);
+    let ball = normalize(input.ball);
+    // The true surface's normal, flattened or not, so that the rim is smooth across the mesh's
+    // flat faces.
+    let normal = normalize(vec3<f32>(ball.xy, ball.z * input.size.x));
+    let edge = 1.0 - abs(dot(normal, normalize(input.relative)));
+    let edge2 = edge * edge;
+    let health = input.state.y;
+    let strain = input.state.w;
     let time = globals.water.x;
-    let high = globals.water.w > 0.5;
-    let glints = glint_at(normal, input.glint0) + glint_at(normal, input.glint1) + glint_at(normal, input.glint2)
-        + glint_at(normal, input.glint3) + glint_at(normal, input.glint4) + glint_at(normal, input.glint5);
-    let glint = min(glints, 1.5);
-    var drift = 0.0;
-    if (high) {
-        let drifting = 0.5 * sin(dot(normal, vec3<f32>(4.1, 2.3, 1.7)) + time * 0.45) + 0.5 * sin(dot(normal, vec3<f32>(-1.9, 3.7, 2.9)) - time * 0.31);
-        drift = DOME_DRIFT * drifting;
+
+    // The plates, until they are only a few pixels across. `lines` is how much of a plate's edge
+    // is here, `chance` a number from 0 to 1 of the plate's own, and `lit` whether it is working.
+    let blur = length(spread);
+    let near = 1.0 - smoothstep(0.12, 0.35, blur);
+    var lines = 0.0;
+    var chance = 0.5;
+    var lit = 1.0;
+    var glimmer = 0.0;
+    if (near > 0.0) {
+        let hexagon = hexagon_at(input.plates);
+        let cell = vec2<i32>(round(hexagon.yz * vec2<f32>(2.0, 1.1547005)));
+        chance = f32(hash_u32(input.seed ^ (u32(cell.x) * 73856093u) ^ (u32(cell.y) * 19349663u)) >> 8u) / 16777216.0;
+        let line = 1.0 - smoothstep(0.0, max(blur * 1.3, 0.03), hexagon.x);
+        let soft = max(1.0 - hexagon.x * 4.5, 0.0);
+        lines = (line + 0.35 * soft * soft) * near;
+        // Each plate glimmers now and then, on a cycle of its own.
+        let wave = 0.5 + 0.5 * sin(time * (0.5 + chance) + chance * 97.0);
+        glimmer = wave * wave * wave * wave * wave * near;
+        // Worn down, more and more of them go out, the last ones flickering.
+        let worn = (1.0 - health) * 0.75;
+        lit = mix(1.0, smoothstep(worn - 0.04, worn + 0.04, fract(chance * 7.13) + 0.05 * sin(time * 9.0 + chance * 61.0)), near * step(0.01, worn));
     }
-    hex = hex * (1.0 + drift) * (1.0 + DOME_GLINT_HEX * glint);
-    let alpha = input.color.a * (DOME_FACE + DOME_HEX * hex + DOME_RIM * rim + DOME_GLINT * glint) * input.fade;
-    // Where light runs over it, it is whiter.
-    let color = mix(input.color.rgb, vec3<f32>(1.0), 0.45 * min(glint, 1.0));
-    return vec4<f32>(color, clamp(alpha, 0.0, 0.8));
+    let climb = max(sin(ball.z * 5.0 - time * 0.7 + f32(input.seed & 255u)), 0.0);
+    let band = climb * climb * climb * climb;
+
+    // What light runs over it: strikes, and the strain of being under fire.
+    var struck = 0.0;
+    if (input.size.z > 0.5) {
+        let ragged = (chance - 0.5) * near;
+        if (input.strike0.w > 0.0) { struck += strike_light(ball, input.strike0, input.ages.x, input.size.y, ragged); }
+        if (input.strike1.w > 0.0) { struck += strike_light(ball, input.strike1, input.ages.y, input.size.y, ragged); }
+        if (input.strike2.w > 0.0) { struck += strike_light(ball, input.strike2, input.ages.z, input.size.y, ragged); }
+        if (input.strike3.w > 0.0) { struck += strike_light(ball, input.strike3, input.ages.w, input.size.y, ragged); }
+    }
+
+    // The line where it stands on the ground or the water, thick enough to see from afar.
+    var foot = 0.0;
+    if (ball.z < 0.3) {
+        let ground = max(relief_at(world_from_relative(input.relative.xy), 0.0).w, globals.terrain_scale.w) - globals.terrain_origin.z;
+        let above = max(input.relative.z - ground, 0.0);
+        let thick = max(2.0 + input.size.y * 0.012, length(input.relative) * 0.004);
+        let close = max(1.0 - above / thick, 0.0);
+        let haze = max(1.0 - above / (thick * 6.0), 0.0);
+        foot = close + 0.25 * haze * haze;
+    }
+
+    let rim = edge2 * edge2 * edge2;
+    let plate = lines * (DOME_LINES + 0.10 * band + 0.30 * edge2 + 0.22 * glimmer + 0.35 * strain) + 0.07 * glimmer + 0.03 * chance * near;
+    var glow = DOME_FACE + 0.02 * band + DOME_EDGE * edge2 + plate + 0.07 * strain;
+    glow = glow * mix(0.35, 1.0, lit) + DOME_RIM * rim + DOME_FOOT * foot;
+    glow = glow * input.color.a;
+    // A strike lights the plates' edges most, and shows on plates that have gone out too.
+    var hot = struck * (0.28 + 0.9 * lines);
+
+    // Rising: plates come alight from the ground up, the newest brightest. Falling: a flash, and
+    // then they go out one by one, all over.
+    let standing = input.state.z;
+    if (standing < 1.0) {
+        let past = standing * 1.3 - ball.z - 0.2 * chance;
+        glow = glow * step(0.0, past);
+        hot = hot + 0.6 * step(0.0, past) * max(1.0 - past * 6.0, 0.0) * (0.3 + lines);
+    } else if (standing > 1.0) {
+        let gone = standing - 1.0;
+        let left = step(gone * 1.1, chance + 0.1) * (1.0 - gone);
+        glow = glow * left;
+        hot = hot * left + left * (1.0 - gone) * (0.18 + 0.9 * lines);
+    }
+
+    // The hotter, the whiter. Mostly light added to what is behind it, hiding only a little.
+    let fade = input.state.x;
+    let light = (glow + hot) * fade;
+    let white = min(0.06 + 0.7 * hot + 0.3 * rim, 0.72);
+    let gain = select(1.0, 1.0 + 0.5 * min(hot + rim, 1.5), globals.post.x > 0.5);
+    let color = mix(input.color.rgb, vec3<f32>(1.0), white) * light * gain;
+    return vec4<f32>(color, min(light * 0.55, 0.6));
 }
 
 // ---- Terrain ----
