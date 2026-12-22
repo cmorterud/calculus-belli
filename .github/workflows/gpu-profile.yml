@@ -67,7 +67,8 @@ jobs:
     name: Build ${{ matrix.which }}
     needs: guard
     if: ${{ needs.guard.outputs.allowed == 'true' }}
-    runs-on: ubuntu-latest
+    # The GPU machine's Ubuntu: a program linked on a newer one will not start there.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
     strategy:
       matrix:
@@ -97,9 +98,9 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-${{ env.RUST_VERSION }}-release-${{ hashFiles('Cargo.lock') }}
+          key: ubuntu-24.04-${{ env.RUST_VERSION }}-release-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
-            ${{ runner.os }}-${{ env.RUST_VERSION }}-release-
+            ubuntu-24.04-${{ env.RUST_VERSION }}-release-
       - name: Build
         run: cargo build --locked --release --bin sim-engine
       - uses: actions/upload-artifact@v7
