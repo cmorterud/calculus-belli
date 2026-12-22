@@ -736,12 +736,17 @@ pub enum Style {
     /// The Survey Directorate's: a halo, a thin arc in the player's color floating over the top of
     /// the frame, clear of it, as the faction's units carry halos and rise through rings of light.
     Survey,
+    /// The Breakers' Union's: a rail in the player's color standing off either side of the frame,
+    /// as their guns fire between two rails and their hulls are two halves held apart.
+    Rails,
 }
 
 impl Style {
     pub fn of(faction: crate::sim::blueprints::FactionId) -> Self {
         if faction == crate::render::instances::DIRECTORATE {
             Self::Survey
+        } else if faction == crate::render::instances::BREAKERS {
+            Self::Rails
         } else {
             Self::Garrison
         }
@@ -856,6 +861,36 @@ fn halo(out: &mut Vec<Shape>, center: Pos2, half: f32, frame: Frame, edge: f32, 
             out.push(Shape::line(line.clone(), keyline));
             out.push(Shape::line(line, stroke));
         }
+    }
+}
+
+/// How far short of the frame's top and bottom the Breakers' rails stop, as a share of `half`.
+const RAIL_INSET: f32 = 0.12;
+
+/// The rails either side of a frame drawn at `center` with `half`, its edge `edge` points out from
+/// the outline, as wide as the halo's line, as clear of the frame, and edged in near black like it.
+fn rails(out: &mut Vec<Shape>, center: Pos2, half: f32, frame: Frame, edge: f32, color: Color32) {
+    let (mut wide, mut top, mut bottom) = (0.0_f32, f32::MAX, f32::MIN);
+    for (x, y) in parts(frame).into_iter().flatten() {
+        (wide, top, bottom) = (wide.max(x.abs()), top.min(y), bottom.max(y));
+    }
+    let out_to = wide * half + edge + HALO_GAP_PT + HALO_KEYLINE_PT + HALO_WIDTH_PT * 0.5;
+    let (top, bottom) = ((top + RAIL_INSET) * half, (bottom - RAIL_INSET) * half);
+    for x in [-out_to, out_to] {
+        for (width, longer, color) in [(HALO_WIDTH_PT + HALO_KEYLINE_PT * 2.0, HALO_KEYLINE_PT, INK), (HALO_WIDTH_PT, 0.0, color)] {
+            let rail = Rect::from_min_max(center + Vec2::new(x - width * 0.5, top - longer), center + Vec2::new(x + width * 0.5, bottom + longer));
+            out.push(Shape::rect_filled(rail, 0.0, color));
+        }
+    }
+}
+
+/// What a faction draws round a frame, if anything, its edge `edge` points out from the outline.
+fn surround(out: &mut Vec<Shape>, center: Pos2, half: f32, frame: Frame, edge: f32, color: Color32, style: Style) {
+    match style {
+        _ if frame == Frame::Munition => {}
+        Style::Garrison => {}
+        Style::Survey => halo(out, center, half, frame, edge, color),
+        Style::Rails => rails(out, center, half, frame, edge, color),
     }
 }
 
@@ -1037,9 +1072,7 @@ pub fn shapes_in(center: Pos2, half: f32, icon: Icon, tier: u8, color: Color32, 
     let mut out = Vec::new();
     let frame = icon.frame();
     let at = |x: f32, y: f32| center + Vec2::new(x * half, y * half);
-    if style == Style::Survey && frame != Frame::Munition {
-        halo(&mut out, center, half, frame, stroke.width * 0.5, color);
-    }
+    surround(&mut out, center, half, frame, stroke.width * 0.5, color, style);
     for part in parts(frame) {
         out.push(Shape::convex_polygon(part.into_iter().map(|(x, y)| at(x, y)).collect(), fill, stroke));
     }
@@ -1088,9 +1121,7 @@ pub fn map_shapes_in(center: Pos2, half: f32, icon: Icon, tier: u8, color: Color
     // The keyline: a stroke along the outline, twice as wide as it shows, half of it then covered
     // by the frame drawn over it. Outside an outlined frame, it starts at the outline's edge.
     let keyline = Stroke::new(edge.width + key * 2.0, key_color);
-    if style == Style::Survey && frame != Frame::Munition {
-        halo(&mut out, center, half, frame, edge.width * 0.5 + key, color);
-    }
+    surround(&mut out, center, half, frame, edge.width * 0.5 + key, color, style);
     for part in parts(frame) {
         out.push(Shape::convex_polygon(part.into_iter().map(|(x, y)| at(x, y)).collect(), Color32::TRANSPARENT, keyline));
     }
@@ -1443,7 +1474,7 @@ mod tests {
     /// for every icon at every tier.
     #[test]
     fn every_icon_lies_within_its_click_area() {
-        for (icon, style) in Icon::ALL.into_iter().flat_map(|icon| [(icon, Style::Garrison), (icon, Style::Survey)]) {
+        for (icon, style) in Icon::ALL.into_iter().flat_map(|icon| [(icon, Style::Garrison), (icon, Style::Survey), (icon, Style::Rails)]) {
             for tier in 0..=4 {
                 let mut bounds = Rect::NOTHING;
                 for shape in [MapLook::Plain, MapLook::Selected, MapLook::Remembered].into_iter().flat_map(|look| map_shapes_in(Pos2::ZERO, map_half(icon), icon, tier, Color32::WHITE, look, style)) {
@@ -1487,6 +1518,37 @@ mod tests {
         }
         assert_eq!(Style::of(crate::sim::blueprints::FactionId::GARRISON), Style::Garrison);
         assert_eq!(Style::of(crate::render::instances::DIRECTORATE), Style::Survey);
+    }
+
+    /// The Breakers' Union's icons are the same frames and marks again, with a rail standing off
+    /// either side: beside the frame, clear of it, and never over its top, where the Survey
+    /// Directorate's halo is, nor down by the tech tab.
+    #[test]
+    fn the_breakers_icons_keep_the_frame_and_mark_and_add_a_rail_either_side() {
+        for icon in Icon::ALL {
+            let half = map_half(icon);
+            for look in [MapLook::Plain, MapLook::Selected, MapLook::Remembered] {
+                let garrison = map_shapes_in(Pos2::ZERO, half, icon, 2, Color32::WHITE, look, Style::Garrison);
+                let breakers = map_shapes_in(Pos2::ZERO, half, icon, 2, Color32::WHITE, look, Style::Rails);
+                let (rails, rest) = breakers.split_at(breakers.len() - garrison.len());
+                assert_eq!(format!("{rest:?}"), format!("{garrison:?}"), "{icon:?}: the frame, mark and tab are the Garrison's");
+                if icon.frame() == Frame::Munition {
+                    assert!(rails.is_empty(), "{icon:?} has no frame to stand beside");
+                    continue;
+                }
+                assert_eq!(rails.len(), 4, "{icon:?}: two rails, each with its keyline");
+                let wide = parts(icon.frame()).into_iter().flatten().fold(0.0_f32, |wide, (x, _)| wide.max(x.abs())) * half;
+                let (above, below) = frame_reach(icon.frame());
+                for rail in rails {
+                    let bounds = rail.visual_bounding_rect();
+                    assert!(bounds.min.x > wide + KEYLINE_PT || bounds.max.x < -wide - KEYLINE_PT, "{icon:?}: a rail stands clear of the frame");
+                    assert!(bounds.min.y > -above * half && bounds.max.y < below * half, "{icon:?}: a rail keeps beside the frame");
+                }
+                let sides: f32 = rails.iter().map(|rail| rail.visual_bounding_rect().center().x).sum();
+                assert!(sides.abs() < 1e-3, "{icon:?}: one rail to each side");
+            }
+        }
+        assert_eq!(Style::of(crate::render::instances::BREAKERS), Style::Rails);
     }
 
     /// Every unit's frame says how it moves, by its outline alone, whatever its mark.

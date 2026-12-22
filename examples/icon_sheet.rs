@@ -68,7 +68,7 @@ fn main() {
                 let rect = Rect::from_min_size(corner, Vec2::splat(BUTTON));
                 painter.rect(rect, visuals.rounding, visuals.weak_bg_fill, visuals.bg_stroke);
                 icons::draw_bar(painter, rect, *icon, style);
-                let font = FontId::new(13.0, egui::FontFamily::Name("bold".into()));
+                let font = FontId::new(13.0, sim_engine::hud::strong_family());
                 painter.text(rect.left_top() + Vec2::new(3.0, 1.0), Align2::LEFT_TOP, "Q", font, visuals.text_color());
                 let map_center = corner + Vec2::new(BUTTON * 0.5, rows as f32 * CELL + 30.0 + BUTTON * 0.25);
                 icons::draw_map(painter, map_center, icons::map_half(*icon), *icon, (index % 3) as u8 + 1, sim_engine::player_colors::BLUE_SIDE[0].ui, icons::MapLook::Plain, style);
