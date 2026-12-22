@@ -75,7 +75,7 @@ You need [Rust](https://rustup.rs). Then:
 
 
 ```bash
-cargo run --release              # A skirmish against the AI, which plays easy (--ai normal for the full AI)
+cargo run --release              # A skirmish against the AI, which plays easy (--ai normal or --ai hard for more)
 cargo run --release -- --fog off # The same with no fog of war: everyone, the AI included, sees the whole map
 cargo run --release -- --battle  # The 5,000-unit stress test
 cargo run --release -- --map scattered_isles  # A map that comes with the game: highland, twin_passes, saddleback, stillwater, scattered_isles, or the hand-shaped caldera, sunken_road, or lantern_atoll

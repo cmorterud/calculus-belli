@@ -161,6 +161,9 @@ Usage: sim-engine [options]
                        and rule, and saves a replay that plays the match to there
   --fuzz-ticks <n>     With --fuzz, the longest a match runs (default 18000, 30 minutes)
   --fuzz-out <dir>     With --fuzz, where failures' replays go (default fuzz-failures)
+  --difficulties <blue>,<red>
+                       With --soak, how well Blue and Red play (default
+                       normal,normal)
   --strategies <blue>,<red>
                        With --soak, the strategies Blue and Red play (default
                        balanced,balanced)
@@ -211,7 +214,8 @@ Usage: sim-engine [options]
                          --terrain <flat|hilly|rugged>
                          --water <some|lots>          not for passes, which has none
                          --map-seed <number>          (default 1)
-  --ai <easy|normal>   How well the AI opponent plays (default easy; normal in the
+  --ai <easy|normal|hard>
+                       How well the AI opponent plays (default easy; normal in the
                        playtest). --ai turtle is normal with --strategy turtle
   --strategy <name>    What the AI opponent plays (data/ai_strategies.toml): balanced
                        (the default; turtle in the playtest), rush, tech, air, naval,
@@ -398,6 +402,8 @@ struct Options {
     difficulty: Option<Difficulty>,
     /// What it plays, by its id in data/ai_strategies.toml, or "random": balanced unless asked.
     strategy: Option<String>,
+    /// How well Blue and Red play in a soak.
+    soak_difficulties: Option<[Difficulty; 2]>,
     /// What Blue and Red play in a soak.
     soak_strategies: Option<[&'static Strategy; 2]>,
     /// Blue's and Red's factions (`--factions`, `?factions=`), by their keys in
@@ -647,12 +653,20 @@ fn parse_options() -> Result<Option<Options>, String> {
             "--terrain" => options.generate.get_or_insert_default().terrain = Some(value("--terrain")?),
             "--water" => options.generate.get_or_insert_default().water = Some(value("--water")?),
             "--ai" => {
-                let (difficulty, strategy) = parse_opponent(&value("--ai")?).ok_or("--ai needs easy or normal, or turtle")?;
+                let (difficulty, strategy) = parse_opponent(&value("--ai")?).ok_or("--ai needs easy, normal or hard, or turtle")?;
                 options.difficulty = Some(difficulty);
                 options.strategy = strategy.or(options.strategy.take());
             }
             "--teams" => {
                 options.per_team = parse_teams(&value("--teams")?).ok_or("--teams needs 1v1, 2v2, 3v3, or 4v4")?;
+            }
+            "--difficulties" => {
+                let names = value("--difficulties")?;
+                let pair: Vec<Option<Difficulty>> = names.split(',').map(Difficulty::from_name).collect();
+                match pair.as_slice() {
+                    [Some(blue), Some(red)] => options.soak_difficulties = Some([*blue, *red]),
+                    _ => return Err("--difficulties needs two of easy, normal and hard, with a comma between".to_string()),
+                }
             }
             "--strategies" => {
                 let names = value("--strategies")?;
@@ -995,6 +1009,10 @@ fn main() {
     }
     if let Some(matches) = options.soak {
         let strategies = options.soak_strategies.unwrap_or([Strategy::balanced(); 2]);
+        let difficulties = options.soak_difficulties.unwrap_or([Difficulty::Normal; 2]);
+        if options.soak_difficulties.is_some() {
+            println!("difficulties: blue {:?}, red {:?}", difficulties[0], difficulties[1]);
+        }
         println!("strategies: blue {}, red {}", strategies[0].id, strategies[1].id);
         if map_source.per_team() > 1 {
             println!("teams: {0}v{0}", map_source.per_team());
@@ -1010,7 +1028,7 @@ fn main() {
             let db = BlueprintDb::standard();
             println!("factions: blue {}, red {}", db.faction(factions[0]).key, db.faction(factions[1]).key);
         }
-        let mut report = run_soak_as(options.seed.unwrap_or(1), matches, options.threads.unwrap_or(6), &map_source, strategies, factions);
+        let mut report = run_soak_as(options.seed.unwrap_or(1), matches, options.threads.unwrap_or(6), &map_source, difficulties, strategies, factions);
         if !report.print(!options.no_tick_gate) {
             std::process::exit(1);
         }

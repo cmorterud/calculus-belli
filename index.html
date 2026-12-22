@@ -901,10 +901,12 @@
                 </div>
                 <div class="field" data-ai-only>
                   <label for="ai">Difficulty</label>
-                  <select id="ai" name="ai">
+                  <select id="ai" name="ai" aria-describedby="ai-hint">
                     <option value="easy" selected>Easy</option>
                     <option value="normal">Normal</option>
+                    <option value="hard">Hard</option>
                   </select>
+                  <span class="hint" id="ai-hint">Hard plays by the same rules as you: no extra income, and the same fog of war.</span>
                 </div>
                 <div class="field" data-ai-only>
                   <label for="strategy">AI strategy</label>

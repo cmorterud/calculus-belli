@@ -1,0 +1,295 @@
+//! What a Hard AI does that Easy and Normal do not (GAME_SPECIFICATION.md §17.1).
+
+use super::*;
+
+/// It starts a T4 unit once its income would pay for one in this many seconds.
+const GIANT_SECONDS: i64 = 40;
+/// Its commander goes for the enemy's only from here, late in a match nothing else has ended.
+pub(super) const LAST_RESORT_TICKS: u32 = 42_000;
+/// From here its commander builds only near its start.
+pub(super) const STAY_HOME_TICKS: u32 = 6_000;
+/// An enemy this near its commander threatens it.
+const COMMANDER_DANGER_UNITS: i32 = 1_100;
+
+/// Mass income at which it puts up a strategic missile defense without having seen a launcher.
+const STRATEGIC_DEFENSE_INCOME: i64 = 90;
+/// And only from here: no enemy has had the time and energy for one before.
+const STRATEGIC_DEFENSE_TICKS: u32 = 17_000;
+/// How far its commander gets from where it stood when an enemy strategic missile is launched.
+const DODGE_UNITS: i32 = 1_300;
+
+/// Whether an enemy strategic missile is in the air: every player is told of a launch, seen or
+/// not, though not where it is going.
+pub(super) fn launch_heard(world: &SimWorld, team: Team) -> bool {
+    world.ecs.query::<(&crate::sim::components::Projectile, &crate::sim::components::Missile)>().iter().any(|(_, (projectile, missile))| missile.strategic && projectile.source_team != team)
+}
+
+/// Adds to each tier's list the land units that only some factions field and the list leaves
+/// out, so that a faction's own units are built as they are added to the data, with none named here.
+pub(super) fn add_own_units(world: &SimWorld, faction: FactionId, land_mix: &mut [Vec<BlueprintId>; 3]) {
+    let Some(factory) = world.blueprints.iter().filter(|unit| unit.factory_kind == Some(FactoryKind::Land)).max_by_key(|unit| (unit.tier, unit.builds.len())) else {
+        return;
+    };
+    for made in world.blueprints.builds_for(factory.id, faction) {
+        let unit = world.blueprints.get(made);
+        let fights = matches!(unit.class, UnitClass::Bot | UnitClass::Artillery | UnitClass::Tank);
+        if fights && !unit.roster.is_empty() && (1..=3).contains(&unit.tier) {
+            let mix = &mut land_mix[usize::from(unit.tier) - 1];
+            if !mix.contains(&made) {
+                mix.push(made);
+            }
+        }
+    }
+}
+
+impl AiBrain {
+    /// Before more factories: a strategic missile defense, storage round its T3 extractors, and T4
+    /// units.
+    pub(super) fn economy_choice(
+        &self,
+        world: &SimWorld,
+        forces: &Forces,
+        builder: hecs::Entity,
+        planned: &[(u32, u32)],
+        planned_blueprints: &[BlueprintId],
+    ) -> Option<(BlueprintId, (u32, u32))> {
+        let roster = self.roster();
+        let economy = &world.economies[self.player.index()];
+        let coming = |blueprint: BlueprintId| planned_blueprints.iter().filter(|&&item| item == blueprint).count();
+        // A strategic missile ends the match, whoever fires it first: a defense goes up once the
+        // enemy could be near one, by its own income, seen or not.
+        if world.current_tick >= STRATEGIC_DEFENSE_TICKS
+            && self.planned_income((economy.mass_income * 10).to_num::<i64>()) >= STRATEGIC_DEFENSE_INCOME
+            && forces.strategic_defenses.len() + coming(roster.strategic_defense) == 0
+            && world.can_build(builder, roster.strategic_defense)
+        {
+            if let Some(cell) = self.site_near_home(world, roster.strategic_defense, 1, planned) {
+                return Some((roster.strategic_defense, cell));
+            }
+        }
+        if world.can_build(builder, roster.storage) && coming(roster.storage) < 2 {
+            if let Some(cell) = self.ring_site(world, forces, planned) {
+                return Some((roster.storage, cell));
+            }
+        }
+        self.giant_choice(world, forces, builder, planned, planned_blueprints)
+    }
+
+    /// A T4 unit, once the income would pay for it in `GIANT_SECONDS`, or the store holds half of
+    /// it: one at a time, whichever it has fewest of, the cheapest first.
+    fn giant_choice(&self, world: &SimWorld, forces: &Forces, builder: hecs::Entity, planned: &[(u32, u32)], planned_blueprints: &[BlueprintId]) -> Option<(BlueprintId, (u32, u32))> {
+        let roster = self.roster();
+        if forces.giants_building > 0 || planned_blueprints.iter().any(|item| roster.giants.contains(item)) {
+            return None;
+        }
+        let economy = &world.economies[self.player.index()];
+        let income = self.planned_income((economy.mass_income * 10).to_num::<i64>());
+        let mut giants: Vec<(usize, i64, BlueprintId)> = roster
+            .giants
+            .iter()
+            .filter(|&&giant| world.can_build(builder, giant))
+            .map(|&giant| (forces.giants.get(&giant).copied().unwrap_or(0), world.blueprints.get(giant).mass.to_num::<i64>(), giant))
+            .filter(|&(_, mass, _)| income * GIANT_SECONDS >= mass || economy.mass.to_num::<i64>() * 2 >= mass)
+            .collect();
+        giants.sort_unstable();
+        giants.into_iter().find_map(|(_, _, giant)| {
+            let site = match world.blueprints.get(giant).move_class() {
+                MoveClass::Naval | MoveClass::Submarine => self.naval_plan.as_ref().and_then(|plan| plan.sites.iter().copied().find(|&(x, y)| !planned.contains(&(x, y)) && world.can_place(giant, x, y))),
+                MoveClass::Land if !self.land_route => None,
+                _ => self.site_near_home(world, giant, 1, planned),
+            };
+            site.map(|cell| (giant, cell))
+        })
+    }
+
+    /// A free edge of a T3 extractor, the nearest home first: storage there pays for itself in a
+    /// minute and a half, against four beside a T2 one.
+    fn ring_site(&self, world: &SimWorld, forces: &Forces, planned: &[(u32, u32)]) -> Option<(u32, u32)> {
+        let storage = self.roster().storage;
+        let size = footprint(world, storage);
+        let mut extractors: Vec<&ExtractorInfo> = forces.extractor_sites.iter().filter(|extractor| extractor.tier >= 3).collect();
+        extractors.sort_by_key(|extractor| (extractor.position.distance_squared(&self.home), extractor.id));
+        extractors.into_iter().find_map(|extractor| {
+            let (x, y) = self.flip_site(world, cell_i32(cell_of(extractor.position)), 1);
+            [(x - 1, y), (x + 1, y), (x, y - 1), (x, y + 1)]
+                .into_iter()
+                .filter_map(|site| self.world_site(world, site, size))
+                .find(|cell| world.can_place(storage, cell.0, cell.1) && !planned.contains(cell))
+        })
+    }
+}
+
+/// How long an enemy army unit out of sight is still counted where it was last seen.
+const FOE_MEMORY_TICKS: u32 = 900;
+/// How far round an ally's attack its units are counted together.
+const GROUP_UNITS: i32 = 900;
+/// Enemies within this of it fight it.
+const FIGHT_UNITS: i32 = 1_400;
+/// It joins an ally's attack with at least this share of what is known to be there: the ally makes
+/// up the rest.
+const JOIN_PERCENT: i64 = 40;
+/// A defense is worth this many hundredths of what a mobile unit of its cost is.
+const DEFENSE_PERCENT: i64 = 150;
+
+/// An enemy that can fight the land army, as last seen.
+#[derive(Copy, Clone, Debug)]
+pub(super) struct Foe {
+    at: Vec2Fp,
+    worth: i64,
+    seen: u32,
+    structure: bool,
+}
+
+pub(super) fn within(a: Vec2Fp, b: Vec2Fp, units: i32) -> bool {
+    a.distance_squared(&b) <= wide_mul(fp_int(units), fp_int(units))
+}
+
+/// What a unit is worth in a fight: its mass, by the share of its health it has left.
+fn worth(world: &SimWorld, id: SimId) -> i64 {
+    let Some(entity) = world.unit_entity(id) else { return 0 };
+    let mass = world.ecs.get::<&Blueprinted>(entity).map_or(0, |unit| world.blueprints.get(unit.0).mass.to_num::<i64>());
+    let health = world.ecs.get::<&crate::sim::components::Health>(entity).map_or(100, |health| (wide_mul(health.current, fp_int(100)) / wide_mul(health.max, fp_int(1)).max(FpWide::DELTA)).to_num::<i64>());
+    mass * health.clamp(0, 100) / 100
+}
+
+impl AiBrain {
+    /// Keeps what it has seen of the enemy's army and defenses, so that it can weigh a fight. Only
+    /// from its team's own sight: an enemy that leaves it is counted where it was for a while, and
+    /// dropped once that spot is seen to be empty.
+    pub(super) fn remember(&mut self, world: &SimWorld, sightings: &[Sighting]) {
+        let tick = world.current_tick;
+        let in_sight: std::collections::BTreeSet<SimId> = sightings.iter().map(|enemy| enemy.id).collect();
+        let team = self.team;
+        self.foes.retain(|id, foe| in_sight.contains(id) || (!foe.structure && tick - foe.seen <= FOE_MEMORY_TICKS && !world.visibility.is_visible(team, foe.at.x.to_bits(), foe.at.y.to_bits())));
+        for enemy in sightings.iter().filter(|enemy| !enemy.is_air && !enemy.is_submerged) {
+            let Some(entity) = world.unit_entity(enemy.id) else { continue };
+            let Ok(unit) = world.ecs.get::<&Blueprinted>(entity).map(|unit| world.blueprints.get(unit.0)) else { continue };
+            let armed = unit.weapon.iter().chain(&unit.extra_weapons).any(|weapon| matches!(weapon.targets, Targets::Ground | Targets::Both));
+            if !armed || unit.class == UnitClass::Silo || world.ecs.get::<&Construction>(entity).is_ok() {
+                continue;
+            }
+            let worth = worth(world, enemy.id) * if enemy.is_structure { DEFENSE_PERCENT } else { 100 } / 100;
+            self.foes.insert(enemy.id, Foe { at: enemy.position, worth, seen: tick, structure: enemy.is_structure });
+        }
+    }
+
+    fn foes_near(&self, at: Vec2Fp, units: i32) -> i64 {
+        self.foes.values().filter(|foe| within(foe.at, at, units)).map(|foe| foe.worth).sum()
+    }
+
+    /// Where to go with an ally's attack that is under way: nowhere, with too few to be worth
+    /// sending or too few for what is known to be there.
+    pub(super) fn joined_attack(&self, world: &SimWorld, movers: &[SimId]) -> Option<Vec2Fp> {
+        if movers.len() < self.skill.first_wave / 2 {
+            return None;
+        }
+        let goal = self.ally_attack(world)?;
+        let strength: i64 = movers.iter().map(|&id| worth(world, id)).sum();
+        (strength * 100 >= self.foes_near(goal, FIGHT_UNITS) * JOIN_PERCENT).then_some(goal)
+    }
+
+    /// Where an ally's attack is headed, if one is under way with at least a wave's worth of units.
+    fn ally_attack(&self, world: &SimWorld) -> Option<Vec2Fp> {
+        if self.allies.is_empty() {
+            return None;
+        }
+        let mut going: Vec<Vec2Fp> = Vec::new();
+        for &(_, entity) in &world.units {
+            let Ok(stats) = world.ecs.get::<&UnitStats>(entity) else { continue };
+            if stats.team != self.team || stats.owner == self.player || stats.is_structure || matches!(stats.move_class, MoveClass::Air | MoveClass::Naval | MoveClass::Submarine) {
+                continue;
+            }
+            let Ok(order) = world.ecs.get::<&Order>(entity) else { continue };
+            if let Some(goal) = order.slot.filter(|_| order.kind == OrderKind::AttackMove) {
+                if goal.distance_squared(&self.enemy_home) < goal.distance_squared(&self.home) {
+                    going.push(goal);
+                }
+            }
+        }
+        if going.len() < self.skill.first_wave {
+            return None;
+        }
+        // The goal most of the others are near.
+        going.iter().copied().map(|goal| (going.iter().filter(|other| within(**other, goal, GROUP_UNITS)).count(), goal)).filter(|&(count, _)| count >= self.skill.first_wave).max_by_key(|&(count, goal)| {
+            let seen = self.plan_position(world, goal);
+            (count, seen.x, seen.y)
+        }).map(|(_, goal)| goal)
+    }
+
+    /// Whether an enemy army unit it knows of is close to its commander.
+    pub(super) fn commander_threatened(&self, at: Vec2Fp) -> bool {
+        self.foes.values().any(|foe| !foe.structure && within(foe.at, at, COMMANDER_DANGER_UNITS))
+    }
+
+    /// Its commander, the match itself, falls back to its start when an enemy comes near it, and
+    /// from there to the far side of its base.
+    pub(super) fn guard_commander(&self, world: &SimWorld, forces: &Forces, commands: &mut Vec<SimCommand>) {
+        let Some(id) = forces.commander else { return };
+        let Some(at) = world.unit_position(id).map(|at| at.xy()) else { return };
+        if launch_heard(world, self.team) {
+            // Away from where it stands and from its base, one of which the missile is going for,
+            // to the clearest ground in reach. Already on its way, it keeps going.
+            let under_way = world.unit_entity(id).is_some_and(|entity| world.ecs.get::<&Order>(entity).is_ok_and(|order| order.kind == OrderKind::Move));
+            if !under_way {
+                let diagonal = fp_int(DODGE_UNITS * 7 / 10);
+                let straight = fp_int(DODGE_UNITS);
+                let zero = Fp::ZERO;
+                let map = fp_int(world.terrain.map_units());
+                let spot = [(straight, zero), (diagonal, diagonal), (zero, straight), (-diagonal, diagonal), (-straight, zero), (-diagonal, -diagonal), (zero, -straight), (diagonal, -diagonal)]
+                    .into_iter()
+                    .map(|(x, y)| Vec2Fp::new(at.x + x, at.y + y))
+                    .filter(|spot| spot.x > zero && spot.y > zero && spot.x < map && spot.y < map && world.terrain.passable_for(MoveClass::Seabed, *spot))
+                    .min_by_key(|spot| {
+                        let seen = self.plan_position(world, *spot);
+                        (self.foes_near(*spot, COMMANDER_DANGER_UNITS), std::cmp::Reverse(spot.distance_squared(&self.home)), seen.x, seen.y)
+                    });
+                if let Some(goal) = spot {
+                    commands.push(SimCommand::Move { units: vec![id], goal });
+                }
+            }
+            return;
+        }
+        if !self.commander_threatened(at) || commander_enhancing(world, forces) {
+            return;
+        }
+        let against = self.foes_near(at, COMMANDER_DANGER_UNITS);
+        let refuge = if within(at, self.home, 500) && against > 1_000 {
+            let away = (self.home - self.enemy_home).normalized();
+            self.home + away.scaled(fp_int(450))
+        } else {
+            self.home
+        };
+        if !within(at, refuge, 120) {
+            commands.push(SimCommand::Move { units: vec![id], goal: refuge });
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::scenario;
+
+    /// Read from the data, so that a unit added for one faction is built without a change here:
+    /// every land unit that fights and only some factions field, and every T4 unit.
+    #[test]
+    fn hard_builds_every_unit_its_faction_has_alone() {
+        let world = scenario::skirmish(1).world;
+        let own = |unit: &&crate::sim::blueprints::Blueprint| matches!(unit.class, UnitClass::Bot | UnitClass::Artillery | UnitClass::Tank) && !unit.roster.is_empty() && unit.tier <= 3 && unit.move_class() != MoveClass::Naval && unit.move_class() != MoveClass::Submarine;
+        let mut found = 0;
+        for faction in ["garrison", "breakers", "directorate"] {
+            let faction = world.blueprints.find_faction(faction).expect("a faction");
+            let roster = Roster::new(&world, Strategy::balanced(), faction, true);
+            for unit in world.blueprints.iter().filter(own).filter(|unit| unit.fielded_by(faction)) {
+                assert!(roster.land_mix.iter().flatten().any(|&made| made == unit.id), "{} is never built", unit.key);
+                found += 1;
+            }
+            for unit in world.blueprints.iter().filter(|unit| unit.tier == 4 && unit.fielded_by(faction)) {
+                assert!(roster.giants.contains(&unit.id), "{} is never raised", unit.key);
+                found += 1;
+            }
+            assert!(roster.land_mix.iter().flatten().all(|&made| world.blueprints.get(made).fielded_by(faction)), "nothing its faction does without");
+        }
+        assert!(found >= 6, "only {found} units to check");
+    }
+}
