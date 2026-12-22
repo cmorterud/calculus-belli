@@ -2756,10 +2756,10 @@ fn paused_banner(ctx: &egui::Context) {
 
 /// The panels along the top of the screen: the economy at the top left, game controls in the
 /// middle, and the clock, the players, and the map at the top right.
-/// `you` is the team the person plays. `names` are what an online match's players are called, by
+/// `you` is the team the person plays, and online, `seat` which player. `names` are what an online match's players are called, by
 /// player, and empty against the AI.
 #[allow(clippy::too_many_arguments)]
-pub fn resource_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, map: &str, sound: Option<&str>, paused: bool, you: Team, names: &[String], ranges: &mut RangeToggles, actions: &mut Vec<UiAction>) {
+pub fn resource_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, map: &str, sound: Option<&str>, paused: bool, you: Team, seat: Option<PlayerId>, names: &[String], ranges: &mut RangeToggles, actions: &mut Vec<UiAction>) {
     if paused {
         paused_banner(ctx);
     }
@@ -2787,7 +2787,7 @@ pub fn resource_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintD
     let ((), score) = hud::panel_rect(ctx, "score", Align2::RIGHT_TOP, Vec2::new(-4.0, 4.0), |ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
         // The person's own units: in a team match, not their allies'.
-        let mine = snapshot.players.iter().find(|player| player.team == you).map_or_else(|| snapshot.units.iter().filter(|unit| unit.team == you && unit.blueprint != u16::MAX).count(), |player| player.units as usize);
+        let mine = seat.map_or_else(|| snapshot.players.iter().find(|player| player.team == you), |seat| snapshot.players.get(seat.index())).map_or_else(|| snapshot.units.iter().filter(|unit| unit.team == you && unit.blueprint != u16::MAX).count(), |player| player.units as usize);
         score_header(ui, SLIM_WIDTH, snapshot.tick, &format!("{} · {mine} units", short_map_name(map)));
         panel_rule(ui, SLIM_WIDTH);
         let lines = if snapshot.players.len() > 2 {

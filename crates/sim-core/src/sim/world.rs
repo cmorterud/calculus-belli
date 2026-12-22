@@ -275,8 +275,8 @@ pub struct UnitView {
     /// An enemy structure out of sight, as the viewer last saw it (`KnownStructure`): drawn
     /// faded, with the health it had then. It may be gone.
     pub remembered: bool,
-    /// Whether it belongs to an ally: a player of its team other than the team's first, the
-    /// one a person plays. Theirs to command, not the person's, so it cannot be selected.
+    /// Whether it belongs to an ally: a player of its team other than the one looking, or on a
+    /// team that is not the viewer's, other than its first. Theirs to command, not the person's, so it cannot be selected.
     pub ally: bool,
     /// Whose it is, where the viewer knows: not for an enemy structure remembered out of sight.
     /// The interface shows it in that player's color.
@@ -5879,8 +5879,19 @@ impl SimWorld {
     }
 
     /// Copies the state the renderer needs, limited to what `viewer` can see.
-    /// Rendering never touches `SimWorld` directly.
+    /// Rendering never touches `SimWorld` directly. A team's view is its first player's, the one
+    /// a person plays against the AI.
     pub fn snapshot_for(&self, viewer: Option<Team>) -> SimSnapshot {
+        self.snapshot_seen_by(viewer, viewer.map(|team| self.first_player(team)))
+    }
+
+    /// What one player sees, wherever they sit on their team, as online: their team's sight,
+    /// their own economy and idle units, and their team mates' units as allies'.
+    pub fn snapshot_for_player(&self, player: PlayerId) -> SimSnapshot {
+        self.snapshot_seen_by(Some(self.players[player.index()]), Some(player))
+    }
+
+    fn snapshot_seen_by(&self, viewer: Option<Team>, player: Option<PlayerId>) -> SimSnapshot {
         let seen = |team: Team, x: i32, y: i32| match viewer {
             Some(viewer) if self.config.fog_of_war && team != viewer => self.visibility.is_visible(viewer, x, y),
             _ => true,
@@ -5916,7 +5927,7 @@ impl SimWorld {
                 shown.then(|| UnitView {
                     id,
                     team: stats.team,
-                    ally: stats.owner != self.first_player(stats.team),
+                    ally: stats.owner != player.filter(|_| viewer == Some(stats.team)).unwrap_or_else(|| self.first_player(stats.team)),
                     owner: Some(stats.owner),
                     x,
                     y,
@@ -6255,10 +6266,9 @@ impl SimWorld {
         let order_stops = viewer.map_or_else(Vec::new, |viewer| self.order_stops_for(viewer));
         let rates = viewer.map_or_else(Vec::new, |viewer| self.rates_for(viewer));
         let spending = viewer.map_or_else(Vec::new, |viewer| self.spending_for(viewer));
-        let idle_factories = viewer.map_or_else(Vec::new, |viewer| self.idle_factories(viewer));
-        let idle_engineers = viewer.map_or_else(Vec::new, |viewer| self.idle_engineers(viewer));
-        // The viewer's own economy: its team's first player's, the one a person plays.
-        let economy = viewer.map_or_else(EconomyView::default, |viewer| self.economies[self.first_player(viewer).index()].view());
+        let idle_factories = player.map_or_else(Vec::new, |player| self.idle_factories(player));
+        let idle_engineers = player.map_or_else(Vec::new, |player| self.idle_engineers(player));
+        let economy = player.map_or_else(EconomyView::default, |player| self.economies[player.index()].view());
         let team_economies = viewer.is_none().then(|| {
             [Team::Blue, Team::Red].map(|team| EconomyView::team(&self.players_of(team).map(|player| self.economies[player.index()].view()).collect::<Vec<_>>()))
         });
