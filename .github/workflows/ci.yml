@@ -9,7 +9,8 @@ name: CI
 #   Nothing is ever deployed from a pull request.
 # - A push to main: the same checks, Autotest, and the website: built beside the tests and
 #   published to Cloudflare (https://calculusbelli.com, with the online relay) as soon as the
-#   checks pass, if that commit is still main's newest; the old GitHub Pages address redirects.
+#   checks pass, if that commit is newer than what the site serves; the old GitHub Pages address
+#   redirects.
 # - The nights: the full soak and the order fuzzer (07:17 UTC, with a second chance at 09:43), and
 #   coverage, the dependency audit and new crash reports (05:11).
 # - Whatever fails on main, by day or night, is reported to the repository's owner (Report a
@@ -790,21 +791,8 @@ jobs:
     if: ${{ github.ref == 'refs/heads/main' && (github.event_name == 'push' || inputs.run == 'pages') }}
     runs-on: ubuntu-latest
     timeout-minutes: 45
-    outputs:
-      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v7
-
-      # Each publish is a release, numbered by its day: YYYY.MM.DD.N, the Nth that day (UTC),
-      # tagged release-YYYY.MM.DD.N once it is live (the Stamp the release job). The number is
-      # picked here so that the page can show it: the next after the day's tags so far.
-      - id: version
-        run: |
-          today=$(date -u +%Y.%m.%d)
-          last=$(git ls-remote --tags origin "refs/tags/release-$today.*" | sed 's|.*/release-||' | awk -F. '{print $4}' | sort -n | tail -1)
-          version="$today.$(( ${last:-0} + 1 ))"
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "Release $version" | tee -a "$GITHUB_STEP_SUMMARY"
 
       - name: Install Rust
         run: |
@@ -833,16 +821,13 @@ jobs:
         run: trunk build --release --locked --public-url /
 
       # The landing page names the commit it was built from, and links to it: the one checked
-      # out above, so what it names is what was built.
-      - name: Stamp the commit and release
-        env:
-          VERSION: ${{ steps.version.outputs.version }}
+      # out above, so what it names is what was built. Its release number waits for the publish.
+      - name: Stamp the commit
         run: |
           commit=$(git rev-parse HEAD)
           date=$(git log -1 --format=%cI HEAD)
-          sed -i "s|__DEPLOYED_COMMIT__|$commit|; s|__DEPLOYED_COMMIT_DATE__|$date|; s|__DEPLOYED_VERSION__|$VERSION|" dist/index.html
+          sed -i "s|__DEPLOYED_COMMIT__|$commit|; s|__DEPLOYED_COMMIT_DATE__|$date|" dist/index.html
           grep -q "content=\"$commit\"" dist/index.html
-          grep -q "content=\"$VERSION\"" dist/index.html
 
       # For search engines and link previews (examples/site.rs): the landing page's site
       # placeholders filled from data/site.toml (the game's name and address, in one place), the
@@ -899,8 +884,10 @@ jobs:
         with:
           path: redirect
 
-  # Published only once every check main requires has passed on this commit, and only if it is
-  # still main's newest, so that a broken build or an older one never replaces what is there.
+  # Published only once every check main requires has passed on this commit, and only if it comes
+  # after the one the site serves (scripts/plan_publish.sh), so that a broken build or an older one
+  # never replaces what is there. It need not be main's newest: on a busy day another merge always
+  # lands before the checks finish, and nothing would go out.
   # The soak does not hold it back: each pull request played its smaller soak before it merged,
   # and the full soak runs nightly. A publish run by hand (`-f run=pages`) skips the checks.
   # It deploys the site and the relay as one Cloudflare Worker (server/wrangler.toml), with the
@@ -917,46 +904,57 @@ jobs:
              && (needs.relay.result == 'success' || needs.relay.result == 'skipped')) }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    # One publish at a time, never cut off partway; a newer one waits in place of an older.
+    # One publish at a time, never cut off partway. All of them wait their turn (GitHub otherwise
+    # keeps only the last to arrive, which can be an older commit whose checks took longer).
     concurrency:
       group: site
       cancel-in-progress: false
+      queue: max
     permissions:
       contents: read
     environment:
       name: cloudflare
       url: https://calculusbelli.com/
     outputs:
-      published: ${{ steps.newest.outputs.publish == 'true' && steps.deploy.outcome == 'success' }}
+      published: ${{ steps.plan.outputs.publish == 'true' && steps.deploy.outcome == 'success' }}
+      version: ${{ steps.plan.outputs.version }}
     steps:
-      - id: newest
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          newest=$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)
-          if [ "$newest" = "$GITHUB_SHA" ]; then
-            echo "publish=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "$GITHUB_SHA is no longer main's newest commit ($newest); not publishing." | tee -a "$GITHUB_STEP_SUMMARY"
-            echo "publish=false" >> "$GITHUB_OUTPUT"
-          fi
-
+      # All of main's history, to tell which commit is newer, but not its files' (the videos).
       - uses: actions/checkout@v7
-        if: steps.newest.outputs.publish == 'true'
+        with:
+          fetch-depth: 0
+          filter: blob:none
+
+      - id: plan
+        shell: bash # with pipefail: a plan that fails must fail the job, not skip the publish
+        run: |
+          scripts/plan_publish.sh https://calculusbelli.com/ "$GITHUB_SHA" \
+            2> >(tee -a "$GITHUB_STEP_SUMMARY" >&2) | tee -a "$GITHUB_OUTPUT"
 
       - uses: actions/download-artifact@v8
-        if: steps.newest.outputs.publish == 'true'
+        if: steps.plan.outputs.publish == 'true'
         with:
           name: site
           path: dist
 
+      # Each publish is a release, numbered by its day: YYYY.MM.DD.N, the Nth that day (UTC),
+      # tagged release-YYYY.MM.DD.N once it is live (the Stamp the release job). The number is
+      # picked here, one publish at a time, so that no two pick the same.
+      - name: Stamp the release number
+        if: steps.plan.outputs.publish == 'true'
+        env:
+          VERSION: ${{ steps.plan.outputs.version }}
+        run: |
+          sed -i "s|__DEPLOYED_VERSION__|$VERSION|" dist/index.html
+          grep -q "content=\"$VERSION\"" dist/index.html
+
       - uses: actions/setup-node@v5
-        if: steps.newest.outputs.publish == 'true'
+        if: steps.plan.outputs.publish == 'true'
         with:
           node-version: 22
 
       - id: deploy
-        if: steps.newest.outputs.publish == 'true'
+        if: steps.plan.outputs.publish == 'true'
         working-directory: server
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -993,7 +991,7 @@ jobs:
 
       # Still inside this job, so that no newer publish can replace the page while it looks.
       - name: The live site serves this build
-        if: steps.newest.outputs.publish == 'true'
+        if: steps.plan.outputs.publish == 'true'
         run: scripts/check_live_site.sh https://calculusbelli.com/ "$GITHUB_SHA"
 
   # Once the new address is live, the old one (GitHub Pages) becomes a redirect to it.
@@ -1023,7 +1021,7 @@ jobs:
   # workflow, so a release never sets off another run.
   release:
     name: Stamp the release
-    needs: [site-build, site-deploy]
+    needs: [site-deploy]
     if: ${{ !cancelled() && needs.site-deploy.outputs.published == 'true' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -1037,7 +1035,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           GITHUB_TOKEN: ${{ github.token }}
-          VERSION: ${{ needs.site-build.outputs.version }}
+          VERSION: ${{ needs.site-deploy.outputs.version }}
         run: |
           tag="release-$VERSION"
           # Two publishes picking the same number is all but impossible, as they go one at a

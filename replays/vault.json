@@ -1,0 +1,31 @@
+{
+  "entries": [
+    {
+      "id": "2026-12-22_154307_skirmish_1v1",
+      "file": "2026-12-22_154307_skirmish_1v1.simreplay",
+      "saved_at": 1797954187,
+      "map": "Skirmish",
+      "per_team": 1,
+      "seed": 1592598566,
+      "players": [
+        {
+          "name": "Player",
+          "team": "Blue"
+        },
+        {
+          "name": "Red (AI)",
+          "team": "Red"
+        }
+      ],
+      "you": "Blue",
+      "ticks": 10324,
+      "result": null,
+      "game_version": "0.1.0+8609abe1",
+      "units": "953d003b6763b351",
+      "format": 1,
+      "starred": false,
+      "size": 5397
+    }
+  ],
+  "keep": 100
+}
