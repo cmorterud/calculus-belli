@@ -22,14 +22,14 @@ pub struct DetailLevel {
 
 /// Value noise on a lattice of `across` by `cells` that wraps around, at a point from 0 to 1 each
 /// way.
-struct Wrapping {
+pub(super) struct Wrapping {
     across: usize,
     cells: usize,
     values: Vec<f32>,
 }
 
 impl Wrapping {
-    fn new(cells: usize, seed: u32) -> Self {
+    pub(super) fn new(cells: usize, seed: u32) -> Self {
         Self::stretched(cells, cells, seed)
     }
 
@@ -47,7 +47,7 @@ impl Wrapping {
         Self { across, cells, values }
     }
 
-    fn at(&self, u: f32, v: f32) -> f32 {
+    pub(super) fn at(&self, u: f32, v: f32) -> f32 {
         let (x, y) = (u.rem_euclid(1.0) * self.across as f32, v.rem_euclid(1.0) * self.cells as f32);
         let (cx, cy) = (x.floor() as usize % self.across, y.floor() as usize % self.cells);
         let (nx, ny) = ((cx + 1) % self.across, (cy + 1) % self.cells);
@@ -57,6 +57,32 @@ impl Wrapping {
         let near = value(cx, cy) + (value(nx, cy) - value(cx, cy)) * tx;
         let far = value(cx, ny) + (value(nx, ny) - value(cx, ny)) * tx;
         near + (far - near) * ty
+    }
+
+    /// Adds `weight` of this at each texel of a picture `side` texels a side, as `at` gives it.
+    pub(super) fn add_to(&self, picture: &mut [f32], side: usize, weight: f32) {
+        // Which cells each texel lies between, and how far from the first to the next.
+        let steps = |cells: usize| -> Vec<(usize, usize, f32)> {
+            (0..side)
+                .map(|texel| {
+                    let place = texel as f32 / side as f32 * cells as f32;
+                    let cell = place as usize;
+                    let t = place - cell as f32;
+                    (cell % cells, (cell + 1) % cells, t * t * (3.0 - 2.0 * t))
+                })
+                .collect()
+        };
+        let (columns, rows) = (steps(self.across), steps(self.cells));
+        let mut line = vec![0.0; self.across];
+        for (texels, &(near, far, along)) in picture.chunks_exact_mut(side).zip(&rows) {
+            for (column, value) in line.iter_mut().enumerate() {
+                let start = self.values[near * self.across + column];
+                *value = (start + (self.values[far * self.across + column] - start) * along) * weight;
+            }
+            for (texel, &(left, right, along)) in texels.iter_mut().zip(&columns) {
+                *texel += line[left] + (line[right] - line[left]) * along;
+            }
+        }
     }
 }
 
@@ -96,6 +122,12 @@ pub fn detail_levels() -> Vec<DetailLevel> {
         }
     }
 
+    smaller_levels(channels, side)
+}
+
+/// Four values a texel, from -1 to 1, as bytes centred on 128, and its smaller copies, each half
+/// the side of the last and the mean of its texels, down to one texel.
+pub(super) fn smaller_levels(channels: Vec<[f32; 4]>, side: usize) -> Vec<DetailLevel> {
     let mut levels = Vec::new();
     let mut current = channels;
     let mut current_side = side;

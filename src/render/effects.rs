@@ -1977,7 +1977,7 @@ impl Effects {
                 0.0,
                 eye,
             );
-            instance.hull[3] = (opacity * 255.0).round().clamp(0.0, 255.0) as u8;
+            instance.hull = [(noise(seed ^ 1) * 255.0) as u8, (noise(seed ^ 2) * 255.0) as u8, 0, (opacity * 255.0).round().clamp(0.0, 255.0) as u8];
             out.push(Shape::Smoke, instance);
         }
         for beam in &self.beams {
@@ -2031,6 +2031,11 @@ impl Effects {
             let shade = 0.88 + 0.24 * vary(5);
             let color = color.map(|channel| (channel * shade).min(1.0));
             let mut instance = painted(at, [size * stretch[0], size * stretch[1], size * puff.height_share * stretch[2]], [angle.cos(), angle.sin()], color, color, color, 0.0, eye);
+            // Where the shader looks up the billows of smoke and fire, from the hull color.
+            if puff.shape != Shape::Flare {
+                instance.hull[0] = (vary(6) * 255.0) as u8;
+                instance.hull[1] = (vary(7) * 255.0) as u8;
+            }
             // Smoke is see-through, and thins as it ages. The shader reads how opaque it is from
             // the hull color's last byte.
             // Light is brightest as it starts, and dies away.
