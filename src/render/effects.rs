@@ -551,7 +551,6 @@ impl Effects {
                                     [at[0], at[1], water],
                                     bore.max(2.0) * 3.0,
                                     1.2,
-                                    true,
                                     time,
                                 );
                             }
@@ -944,9 +943,9 @@ impl Effects {
     }
 
     /// A ring of dust, or of foam, running out over the ground from a big blast.
-    pub(super) fn ring(&mut self, at: [f64; 3], size: f32, life: f64, on_water: bool, time: f64) {
-        let (color, fade_to) = if on_water { (FOAM, FOAM_OLD) } else { (DUST, DUST) };
-        self.add(Puff { shape: Shape::Wake, at: [at[0], at[1], at[2] + 0.3], rise: 0.0, born: time, life, size: size * 0.6, growth: 1.8, height_share: 0.05, color, fade_to, dense: false });
+    pub(super) fn ring(&mut self, at: [f64; 3], size: f32, life: f64, time: f64) {
+        // Laid on the ground or the water, bending over the hills. The shader colors it.
+        self.add(Puff { shape: Shape::Scar, at, rise: 0.0, born: time, life, size: size * 0.6, growth: 1.8, height_share: 0.0, color: DUST, fade_to: DUST, dense: false });
     }
 
     /// Where a shell lands, by what fired it: `size` across, as wide as its blast. A round with
@@ -990,7 +989,7 @@ impl Effects {
                 let heavy = style.look == ShotLook::Bomb || style.scale >= 1.3;
                 self.fountain(at, size, if heavy { 4 } else { 3 }, on_water, time, seed);
                 if heavy {
-                    self.ring(at, size, 0.8, on_water, time);
+                    self.ring(at, size, 0.8, time);
                 }
             }
             ShotLook::HeavyGun => {
@@ -1019,7 +1018,7 @@ impl Effects {
                 if on_water {
                     self.add(Puff { shape: Shape::Smoke, at, rise: f64::from(size) * 1.5, born: time, life: 1.3, size: size * 0.5, growth: 0.6, height_share: 3.0, color: FOAM, fade_to: FOAM_OLD, dense: false });
                 }
-                self.ring(at, size, 1.2, on_water, time);
+                self.ring(at, size, 1.2, time);
             }
         }
     }
@@ -1052,10 +1051,10 @@ impl Effects {
     }
 
     /// A tactical missile's blast: its fireball and smoke, and a ring of dust or foam.
-    fn missile_burst(&mut self, at: [f64; 3], size: f32, on_water: bool, time: f64, seed: u64) {
+    fn missile_burst(&mut self, at: [f64; 3], size: f32, time: f64, seed: u64) {
         let life = self.fireball(at, size, time, seed);
         self.smoke(at, size, life, 3, time, seed);
-        self.ring(at, size, 0.9, on_water, time);
+        self.ring(at, size, 0.9, time);
     }
 
     /// A nuclear blast, `size` across: a white flash and fire as wide as the blast, a shock ring
@@ -1067,7 +1066,7 @@ impl Effects {
         let dense = |shape, at, rise, born, life, size, growth, height_share, color, fade_to| Puff { shape, at, rise, born, life, size, growth, height_share, color, fade_to, dense: true };
         self.fireball(at, size, time, seed);
         self.add(Puff { shape: Shape::Fireball, at, rise: 0.0, born: time, life: 0.4, size: size * 0.6, growth: 0.5, height_share: 1.0, color: FLASH_WHITE, fade_to: FIRE_HOT, dense: false });
-        self.add(Puff { shape: Shape::Wake, at: [at[0], at[1], at[2] + 0.5], rise: 0.0, born: time, life: 2.0, size: size * 0.5, growth: 3.0, height_share: 0.02, color: [0.85, 0.82, 0.75], fade_to: DUST, dense: false });
+        self.add(Puff { shape: Shape::Scar, at, rise: 0.0, born: time, life: 2.0, size: size * 0.5, growth: 3.0, height_share: 0.0, color: DUST, fade_to: DUST, dense: false });
         // The skirt: dust rolling out low round the foot of the column.
         for index in 0..6 {
             let angle = (f64::from(index) + 0.5) / 6.0 * std::f64::consts::TAU;
@@ -1248,7 +1247,7 @@ impl Effects {
             }
             match projectile.kind {
                 ProjectileKind::Shell => self.burst(at, style, size, on_water, time, seed),
-                ProjectileKind::TacticalMissile | ProjectileKind::Interceptor => self.missile_burst(at, size, on_water, time, seed),
+                ProjectileKind::TacticalMissile | ProjectileKind::Interceptor => self.missile_burst(at, size, time, seed),
                 ProjectileKind::StrategicMissile => self.mushroom(at, size, time, seed),
                 ProjectileKind::Discharge | ProjectileKind::Beam => self.explode(at, size, time, seed),
             }
@@ -1381,7 +1380,7 @@ impl Effects {
                         self.fountain(surface, size * 1.3, 5, true, time, seed);
                         self.add(Puff { shape: Shape::Smoke, at: surface, rise: f64::from(size) * 1.4, born: time, life: 1.1, size: size * 0.45, growth: 0.6, height_share: 2.5, color: FOAM, fade_to: FOAM_OLD, dense: false });
                     }
-                    self.ring(surface, size * 1.2, if fell { 1.2 } else { 1.8 }, true, time);
+                    self.ring(surface, size * 1.2, if fell { 1.2 } else { 1.8 }, time);
                 }
                 _ if fell => {
                     let spot = [at[0], at[1], ground(at[0], at[1])];
@@ -2029,6 +2028,15 @@ impl Effects {
             let angle = vary(1) * std::f32::consts::TAU;
             let stretch = [0.75 + 0.5 * vary(2), 0.75 + 0.5 * vary(3), 0.65 + 0.45 * vary(4)];
             let shade = 0.88 + 0.24 * vary(5);
+            if puff.shape == Shape::Scar {
+                // A blast's ring, the shader's sixth kind of scar: how strongly it shows, and a
+                // number that varies it. It runs out until it is gone.
+                let age = ((time - puff.born) / puff.life) as f32;
+                let width = puff.size * (1.0 + puff.growth * age);
+                let look = [5.0, 1.0 - age * age, vary(6)];
+                out.push(Shape::Scar, painted(at, [width, width, 1.0], [angle.cos(), angle.sin()], look, look, look, 0.0, eye));
+                continue;
+            }
             let color = color.map(|channel| (channel * shade).min(1.0));
             let mut instance = painted(at, [size * stretch[0], size * stretch[1], size * puff.height_share * stretch[2]], [angle.cos(), angle.sin()], color, color, color, 0.0, eye);
             // Where the shader looks up the billows of smoke and fire, from the hull color.
@@ -2581,8 +2589,13 @@ mod tests {
         let (battleship_width, artillery_width) = (widest_fireball(&mut battleship), widest_fireball(&mut artillery));
         assert!((battleship_width - 30.0).abs() < 30.0 * 0.3, "a battleship's blast reaches 15: {battleship_width} across");
         assert!(artillery_width > battleship_width, "T2 artillery's blast reaches 30: {artillery_width} across");
-        assert_eq!(count(&mut battleship, 0.15, Shape::Wake), 0, "no ring");
-        assert_eq!(count(&mut land("t3_artillery", None), 0.15, Shape::Wake), 1, "T3 artillery's ring of dust");
+        let rings = |effects: &mut Effects| {
+            let mut out = InstanceBatches::default();
+            effects.build(0.15, [0.0; 3], &mut out);
+            out.shape(Shape::Scar).iter().filter(|instance| instance.color[0] > 4.5).count()
+        };
+        assert_eq!(rings(&mut battleship), 0, "no ring");
+        assert_eq!(rings(&mut land("t3_artillery", None)), 1, "T3 artillery's ring of dust");
     }
 
     /// Flak bursts in the air into black smoke, and leaves no crater; a torpedo throws up a column

@@ -1171,7 +1171,8 @@ struct ScarOutput {
     @builtin(position) clip: vec4<f32>,
     // Across the scar, from -1 to 1 either way.
     @location(0) across: vec2<f32>,
-    // Mark kind (factory yard -1, scorch 0, crater 1, tracks 2, wake 3, slick 4), strength and variation.
+    // Mark kind (factory yard -1, scorch 0, crater 1, tracks 2, wake 3, slick 4, shock ring 5),
+    // strength and variation.
     @location(1) @interpolate(flat) look: vec3<f32>,
     @location(2) fog_coordinates: vec2<f32>,
     // Where it is on the map.
@@ -1186,6 +1187,10 @@ const SCORCH: vec3<f32> = vec3<f32>(0.035, 0.03, 0.025);
 const CRATER_BOWL: vec3<f32> = vec3<f32>(0.05, 0.04, 0.03);
 const THROWN_EARTH: vec3<f32> = vec3<f32>(0.19, 0.15, 0.10);
 const SCAR_LIFT: f32 = 0.25;
+// How far towards the eye a scorch mark, crater or shock ring is judged to lie, as a share of its
+// size: hills finer than its squares, under a strategic missile's most of all, would stand
+// through it.
+const SCAR_PULL: f32 = 0.06;
 
 // A flat square laid over the ground, bending with it, a little above it.
 @vertex
@@ -1197,14 +1202,40 @@ fn vs_scar(
     let model = mat4x4<f32>(instance.m0, instance.m1, instance.m2, instance.m3);
     let flat = (model * vec4<f32>(position, 1.0)).xy;
     var out: ScarOutput;
-    out.clip = globals.view_proj * vec4<f32>(flat, drawn_ground_at(flat) + SCAR_LIFT, 1.0);
+    let height = drawn_ground_at(flat);
+    let place = vec3<f32>(flat, height + SCAR_LIFT);
+    out.clip = globals.view_proj * vec4<f32>(place, 1.0);
     out.across = position.xy * 2.0;
     out.look = instance.color.rgb;
+    let kind = instance.color.r;
+    let on_land = height + globals.terrain_origin.z > globals.terrain_scale.w + 0.01;
+    if (on_land && ((kind > -0.5 && kind < 1.5) || kind > 4.5)) {
+        // Only its depth moves, which with reversed Z and no far plane is this over the distance.
+        let nearer = SCAR_PULL * length(instance.m0.xy) / max(length(place), 1.0);
+        out.clip.z = out.clip.z / (1.0 - min(nearer, 0.5));
+    }
     let sample = (flat - globals.terrain_origin.xy) / globals.terrain_origin.w + vec2<f32>(globals.terrain_grid.xy);
     out.fog_coordinates = sample * globals.terrain_scale.z;
     out.world = world_from_relative(flat);
     out.size = vec2<f32>(length(instance.m0.xy), length(instance.m1.xy));
     return out;
+}
+
+// Dust, and how opaque the thickest of it is, in a ring running out from a big blast.
+const RING_DUST: vec3<f32> = vec3<f32>(0.42, 0.35, 0.26);
+const RING_OPACITY: f32 = 0.75;
+
+// How opaque the ring of dust, or on the water of foam, round a big blast is: a sharp front with
+// billows thinning out behind it. It widens as the effects draw it wider.
+fn shock_ring(input: ScarOutput) -> f32 {
+    let seed = input.look.z * 37.0;
+    let reach = length(input.across);
+    let direction = input.across / max(reach, 0.001);
+    // Nearly round, with tongues of dust reaching a little ahead.
+    let front = reach + (value_noise(direction * 5.0 + vec2<f32>(seed, -seed)) - 0.5) * 0.1;
+    let billows = value_noise(input.across * 7.0 + vec2<f32>(-seed, seed));
+    let trail = smoothstep(0.35 + 0.3 * billows, 0.86, front);
+    return trail * (1.0 - smoothstep(0.88, 0.95, front)) * (0.6 + 0.4 * billows) * RING_OPACITY * input.look.y;
 }
 
 @fragment
@@ -1224,6 +1255,10 @@ fn fs_scar(input: ScarOutput) -> @location(0) vec4<f32> {
         let weight = max(shoulder * 0.66, lane * 0.78) * input.look.y;
         let dry = 1.0 - smoothstep(-4.0, 0.0, shore_distance(input.world));
         return vec4<f32>(soil * (0.86 + 0.18 * grain - 0.37 * contact - 0.30 * wheel) * sight, weight * dry);
+    }
+    if (input.look.x > 4.5) {
+        let dry = 1.0 - smoothstep(-4.0, 0.0, shore_distance(input.world));
+        return vec4<f32>(RING_DUST * sight, shock_ring(input) * dry);
     }
     // Wakes and slicks, the fourth and fifth kinds, are drawn over the water instead, by fs_wake.
     if (input.look.x > 2.5) {
@@ -1275,6 +1310,11 @@ fn fs_wake(input: ScarOutput) -> @location(0) vec4<f32> {
     let fog = textureSample(fog_texture, fog_sampler, input.fog_coordinates).r;
     if (input.look.x < 2.5) {
         discard;
+    }
+    if (input.look.x > 4.5) {
+        let wet = smoothstep(-4.0, 0.0, shore_distance(input.world));
+        let foam = FOAM_COLOR * mix(1.0, cloud_light(input.world), 0.5) * (0.18 + 0.82 * fog);
+        return vec4<f32>(tone(strategic_sight(foam, fog, input.fog_coordinates)), shock_ring(input) * wet);
     }
     if (input.look.x > 3.5) {
         return oil_slick(input, fog);

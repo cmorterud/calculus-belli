@@ -1,8 +1,12 @@
 //! Generates the social preview banner (1200x630) and the thumbnail icon (512x512)
-//! for sim-engine's GitHub Pages web deployment and social sharing cards.
+//! for the website and social sharing cards.
 //!
 //! Run with:
-//! `cargo run --release --example generate_social_assets`
+//! `cargo run --release --example generate_social_assets [-- <portraits.png>]`
+//!
+//! It draws the units from `assets/portraits.png`, or from a sheet of the same units drawn larger
+//! (`--example portrait_sheet -- --tile 384 --only <units> --out <portraits.png>`), which is
+//! sharp at the size they are here. `scripts/site_media.sh card` does both.
 
 use std::collections::BTreeMap;
 use std::fs::File;
@@ -35,7 +39,9 @@ impl Image {
 
     fn from_png(path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
         let file = File::open(path)?;
-        let decoder = png::Decoder::new(file);
+        let mut decoder = png::Decoder::new(file);
+        // The map pictures are 256 colors.
+        decoder.set_transformations(png::Transformations::EXPAND);
         let mut reader = decoder.read_info()?;
         let mut buf = vec![0; reader.output_buffer_size()];
         let info = reader.next_frame(&mut buf)?;
@@ -344,9 +350,10 @@ struct UnitAtlas {
 }
 
 impl UnitAtlas {
-    fn load(assets_dir: &Path) -> Result<Self, Box<dyn std::error::Error>> {
-        let sheet = Image::from_png(&assets_dir.join("portraits.png"))?;
-        let text = std::fs::read_to_string(assets_dir.join("portraits.txt"))?;
+    /// A sheet of portraits, with its index beside it (`examples/portrait_sheet.rs`).
+    fn load(path: &Path) -> Result<Self, Box<dyn std::error::Error>> {
+        let sheet = Image::from_png(path)?;
+        let text = std::fs::read_to_string(path.with_extension("txt"))?;
         let mut lines = text.lines();
         let header = lines.next().ok_or("missing header")?;
         let mut parts = header.split_whitespace();
@@ -444,11 +451,10 @@ fn draw_tactical_hud(img: &mut Image, w: usize, h: usize) {
 }
 
 /// Generate the 1200x630 social preview image.
-fn generate_social_preview(assets_dir: &Path, output_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+fn generate_social_preview(assets_dir: &Path, atlas: &UnitAtlas, output_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let mut img = Image::new(PREVIEW_WIDTH, PREVIEW_HEIGHT, [5, 6, 10, 255]);
     draw_tactical_hud(&mut img, PREVIEW_WIDTH, PREVIEW_HEIGHT);
 
-    let atlas = UnitAtlas::load(assets_dir)?;
     let map = Image::from_png(&assets_dir.join("web/maps/skirmish.png"))?;
 
     // --- Right Section: Holographic Combat Theater ---
@@ -720,7 +726,7 @@ fn generate_social_preview(assets_dir: &Path, output_path: &Path) -> Result<(), 
             painter.text(
                 Pos2::new(PREVIEW_WIDTH as f32 - 76.0, PREVIEW_HEIGHT as f32 - 38.0),
                 Align2::RIGHT_BOTTOM,
-                "SYS: SIMULATION CORE ONLINE  //  VER 2026.11",
+                "SYS: SIMULATION CORE ONLINE  //  VER 2026.12",
                 font_bold(12.0),
                 Color32::from_rgb(80, 150, 240),
             );
@@ -739,7 +745,7 @@ fn generate_social_preview(assets_dir: &Path, output_path: &Path) -> Result<(), 
 }
 
 /// Generate the 512x512 thumbnail app icon.
-fn generate_thumbnail(assets_dir: &Path, output_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
+fn generate_thumbnail(atlas: &UnitAtlas, output_path: &Path) -> Result<(), Box<dyn std::error::Error>> {
     let mut img = Image::new(THUMB_SIZE, THUMB_SIZE, [8, 10, 16, 255]);
     let w = THUMB_SIZE;
     let h = THUMB_SIZE;
@@ -775,7 +781,6 @@ fn generate_thumbnail(assets_dir: &Path, output_path: &Path) -> Result<(), Box<d
     img.draw_line((cx + diag, cy + diag), (cx + diag - 16.0, cy + diag - 16.0), 2.0, [60, 140, 255, 160]);
 
     // 3. Prominent Heroic Command Rig Mech
-    let atlas = UnitAtlas::load(assets_dir)?;
     if let Some(commander) = atlas.sprite("command_rig") {
         let cmd_size = 320;
         let cmd_x = (cx - (cmd_size as f32) * 0.5) as isize;
@@ -877,8 +882,9 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let thumb_out = web_assets_dir.join("thumbnail.png");
 
     println!("Generating sim-engine social preview and thumbnail...");
-    generate_social_preview(&assets_dir, &preview_out)?;
-    generate_thumbnail(&assets_dir, &thumb_out)?;
+    let atlas = UnitAtlas::load(&std::env::args().nth(1).map_or_else(|| assets_dir.join("portraits.png"), PathBuf::from))?;
+    generate_social_preview(&assets_dir, &atlas, &preview_out)?;
+    generate_thumbnail(&atlas, &thumb_out)?;
 
     println!("All assets successfully generated!");
     Ok(())
