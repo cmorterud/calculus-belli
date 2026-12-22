@@ -11,7 +11,7 @@ use web_time::Instant;
 /// Frames ignored at the start of a test run, while shaders and buffers warm up. A machine too
 /// slow to draw that many warms up for this share of the run instead, so that it still measures.
 const WARMUP_FRAMES: usize = 120;
-const WARMUP_SHARE: f64 = 0.2;
+const WARMUP_SHARE: f64 = 0.125;
 
 /// At 60 Hz, a frame interval this long means a vsync was missed. Intervals near
 /// the nominal 16.67 ms carry timestamp jitter, so they cannot be compared directly.
@@ -133,7 +133,7 @@ mod tests {
     fn a_slow_machine_still_measures_frames() {
         assert!(!Autotest::is_warm(120, Some(0.03)));
         assert!(Autotest::is_warm(121, Some(0.03)));
-        assert!(Autotest::is_warm(20, Some(0.2)), "20 frames in a fifth of the run is all there will be");
+        assert!(Autotest::is_warm(20, Some(0.125)), "20 frames in an eighth of the run is all there will be");
     }
 
     #[test]
