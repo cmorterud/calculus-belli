@@ -45,7 +45,7 @@ fn t3_engineers_raise_a_t4_ship_on_the_water_and_it_sails_off_finished() {
 }
 
 fn raise_and_move_off(mut world: SimWorld, key: &str, open: impl Fn(&SimWorld, u32, u32) -> bool) {
-    let blueprint = world.blueprints.id(&key);
+    let blueprint = world.blueprints.id(key);
     let def = world.blueprints.get(blueprint).clone();
     assert!(def.field_built, "{key} is raised in the field");
     assert!(!def.is_structure() && def.is_placed() && def.speed > Fp::ZERO, "{key} is a mobile unit placed in the field");
