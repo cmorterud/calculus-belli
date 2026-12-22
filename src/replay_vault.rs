@@ -519,6 +519,21 @@ pub mod disk {
         }
     }
 
+    /// Shares the replay kept in `dir` as `id`, and notes its link there. Waits for the upload.
+    pub fn share_kept(dir: &Path, id: &str, server: &str) -> Result<String, String> {
+        let entry = open(dir).get(id).cloned().ok_or("that replay is no longer in your replays")?;
+        if let Some(link) = entry.shared {
+            return Ok(link);
+        }
+        let bytes = std::fs::read(dir.join(&entry.file)).map_err(|error| error.to_string())?;
+        let link = share(server, &bytes)?;
+        update(dir, |vault| {
+            vault.set_shared(id, &link);
+            Vec::new()
+        })?;
+        Ok(link)
+    }
+
     /// Changes the vault in `dir` with `change`, deleting the files of the entries it returns.
     pub fn update(dir: &Path, change: impl FnOnce(&mut Vault) -> Vec<Entry>) -> Result<Vault, String> {
         let mut vault = open(dir);
@@ -544,12 +559,36 @@ pub mod web {
         fn sim_vault_put(entry: &str, bytes: &[u8]) -> Result<(), JsValue>;
         #[wasm_bindgen(js_namespace = window, js_name = simVaultThen, catch)]
         fn sim_vault_then(href: &str) -> Result<(), JsValue>;
+        #[wasm_bindgen(js_namespace = window, js_name = simVaultShare, catch)]
+        fn sim_vault_share(id: &str) -> Result<wasm_bindgen_futures::js_sys::Promise, JsValue>;
+        #[wasm_bindgen(js_namespace = window, js_name = simCopyLink, catch)]
+        fn sim_copy_link(link: &str) -> Result<(), JsValue>;
     }
 
     /// Keeps a replay in the page's store, which prunes the oldest unstarred past its limit.
     pub fn save(entry: &Entry, bytes: &[u8]) -> Result<(), String> {
         let json = serde_json::to_string(entry).map_err(|error| error.to_string())?;
         sim_vault_put(&json, bytes).map_err(|error| error.as_string().unwrap_or_else(|| "this page cannot keep replays".to_string()))
+    }
+
+    /// Uploads a kept replay once the page has finished keeping it, and copies its link. What
+    /// comes of it goes in `slot`.
+    pub fn share(id: String, slot: super::ShareSlot) {
+        wasm_bindgen_futures::spawn_local(async move {
+            let why = |error: JsValue| error.as_string().unwrap_or_else(|| "this page cannot share replays".to_string());
+            let result = match sim_vault_share(&id) {
+                Ok(promise) => wasm_bindgen_futures::JsFuture::from(promise).await.map_err(why).and_then(|link| link.as_string().ok_or_else(|| "the site gave no link".to_string())),
+                Err(error) => Err(why(error)),
+            };
+            if let Ok(mut slot) = slot.lock() {
+                *slot = Some((id, result));
+            }
+        });
+    }
+
+    /// Copies a link: the page does, as the game has no clipboard of its own there.
+    pub fn copy(link: &str) {
+        let _ = sim_copy_link(link);
     }
 
     /// Goes to `href` once the page has finished keeping what it was given. False if the page

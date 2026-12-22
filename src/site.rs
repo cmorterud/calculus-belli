@@ -236,6 +236,20 @@ pub fn into_folder(html: &str) -> String {
 mod tests {
     use super::*;
 
+    /// The site's Worker draws shared replays' pictures over its own copy of the maps' sizes and
+    /// the factions' names.
+    #[test]
+    fn shared_replays_pages_know_the_maps_and_factions() {
+        let worker = include_str!("../server/src/replays.ts");
+        let skirmish = ("skirmish", crate::sim::scenario::SKIRMISH_MAP_UNITS);
+        for (name, units) in crate::sim::maps::BUNDLED.into_iter().map(|name| (name, crate::sim::maps::bundled(name).unwrap().map_units)).chain([skirmish]) {
+            assert!(worker.contains(&format!("[\"{name}\", {units}],")), "MAPS in server/src/replays.ts needs [\"{name}\", {units}]");
+            assert!(std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join(format!("assets/web/maps/{name}.png")).is_file(), "assets/web/maps needs {name}.png (examples/map_thumbnails.rs)");
+        }
+        let names: Vec<String> = crate::sim::blueprints::BlueprintDb::standard().factions().iter().map(|faction| format!("\"{}\"", faction.name)).collect();
+        assert!(worker.contains(&format!("const FACTIONS = [{}];", names.join(", "))), "FACTIONS in server/src/replays.ts needs {names:?}");
+    }
+
     #[test]
     fn the_site_settings_read_and_the_address_ends_in_a_slash() {
         let site = site();

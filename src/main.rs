@@ -1472,6 +1472,18 @@ fn report_vault(saved: Option<Result<String, String>>) {
     }
 }
 
+/// Uploads a replay kept on this machine, on a thread of its own. What comes of it goes in `slot`.
+#[cfg(not(target_arch = "wasm32"))]
+fn share_from_disk(id: String, slot: sim_engine::replay_vault::ShareSlot) {
+    use sim_engine::replay_vault::disk;
+    std::thread::spawn(move || {
+        let result = disk::share_kept(&disk::folder(), &id, &sim_engine::site::site().url);
+        if let Ok(mut slot) = slot.lock() {
+            *slot = Some((id, result));
+        }
+    });
+}
+
 /// Carries out what the person did in the replays list (the desktop's game menu).
 fn vault_action(session: &mut Session, menu: &mut GameMenu, action: sim_engine::replay_vault::BrowserAction) {
     #[cfg(target_arch = "wasm32")]
@@ -1507,21 +1519,7 @@ fn vault_action(session: &mut Session, menu: &mut GameMenu, action: sim_engine::
             }
             BrowserAction::DeleteUnplayable => disk::update(&dir, |vault| vault.remove_unplayable(current_units())),
             BrowserAction::Share(id) => {
-                let Some(entry) = disk::open(&dir).get(&id).cloned() else { return };
-                let slot = menu.start_share(&id);
-                let server = sim_engine::site::site().url.clone();
-                std::thread::spawn(move || {
-                    let result = std::fs::read(dir.join(&entry.file)).map_err(|error| error.to_string()).and_then(|bytes| disk::share(&server, &bytes));
-                    if let Ok(link) = &result {
-                        let _ = disk::update(&dir, |vault| {
-                            vault.set_shared(&id, link);
-                            Vec::new()
-                        });
-                    }
-                    if let Ok(mut slot) = slot.lock() {
-                        *slot = Some((id, result));
-                    }
-                });
+                share_from_disk(id.clone(), menu.start_share(&id));
                 return;
             }
             BrowserAction::Keep(keep) => disk::update(&dir, |vault| {
@@ -4687,6 +4685,9 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                                 can_restart: session.online.is_none(),
                                                 world: session.tally.as_ref().filter(|_| settings.world_tally).and_then(|tally| tally.line.lock().ok().map(|line| line.clone())),
                                             };
+                                            if let Some(link) = summary_state.share.poll() {
+                                                sim_engine::match_summary::copy_link(ctx, &link);
+                                            }
                                             summary_title = sim_engine::match_summary::window(ctx, &summary, &mut summary_state, &mut actions);
                                         }
                                     }
@@ -4958,6 +4959,20 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                     Some(Err(why)) => feedback.set_label(MarkerKind::Move, format!("No replay saved: {why}")),
                                     None => feedback.set_label(MarkerKind::Move, "No replay saved: this match is not being recorded".to_string()),
                                 },
+                                UiAction::ShareReplay => {
+                                    let slot = summary_state.share.start();
+                                    let kept = keep_in_vault(&mut session, VaultSave::Star);
+                                    match (kept, session.vault.as_ref().map(|recorder| recorder.id.clone())) {
+                                        (Some(Ok(_)), Some(id)) => {
+                                            #[cfg(not(target_arch = "wasm32"))]
+                                            share_from_disk(id, slot);
+                                            #[cfg(target_arch = "wasm32")]
+                                            sim_engine::replay_vault::web::share(id, slot);
+                                        }
+                                        (Some(Err(why)), _) => summary_state.share = sim_engine::match_summary::Share::Done(Err(why)),
+                                        _ => summary_state.share = sim_engine::match_summary::Share::Done(Err("this match is not being recorded".to_string())),
+                                    }
+                                }
                                 UiAction::Seek(tick) => {
                                     if let Some(driver) = &session.driver {
                                         driver.seek(tick);
@@ -4994,6 +5009,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                     fight_heat = audio::FightHeat::default();
                                     alerts = sim_engine::alerts::Alerts::default();
                                     summary_state.hidden = false;
+                                    summary_state.share = sim_engine::match_summary::Share::NotYet;
                                     control_groups = ControlGroups::default();
                                     order_drag = None;
                                     let (scenario, source) = match replay {

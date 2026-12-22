@@ -43,21 +43,27 @@ npx wrangler deploy    # serves https://calculusbelli.com, and https://calculus-
 
 ### Shared replays: the R2 bucket (once, by hand)
 
-Shared replays (`src/replays.ts`) are kept in an R2 bucket called `calculus-belli-replays`,
-bound as `REPLAYS` in `wrangler.toml`. Until it exists, CI publishes without that binding and
-the Share button says sharing is off. To turn it on:
+Shared replays (`src/replays.ts`) are kept in an R2 bucket called `calculus-belli-replays`, bound
+as `REPLAYS` in `wrangler.toml`. It was made on 2026-12-22, private: the Worker serves the files.
+Where it does not exist, CI publishes without that binding and the Share button says sharing is
+off; the Publish log then has a warning. In another account:
 
-1. In the Cloudflare dashboard, open **R2 Object Storage**. The first time, R2 asks you to
-   accept its terms and add a payment method, even on the free tier (10 GB stored, 1 million
-   uploads and 10 million reads a month free; a replay is about 50 KB).
-2. **Create bucket**, named exactly `calculus-belli-replays`, location Automatic, storage class
-   Standard. Leave public access off: the Worker serves the files.
-3. Give the deploy token R2 access: **My Profile > API Tokens**, edit the token in the
-   `CLOUDFLARE_API_TOKEN` secret, and add the permission **Account > Workers R2 Storage > Edit**.
-4. Re-run the latest Publish job (or push to `main`). Its log no longer warns about the bucket.
+1. In the Cloudflare dashboard, open **R2 Object Storage** and **Create bucket**, named exactly
+   `calculus-belli-replays`, location Automatic, storage class Standard, public access off. The
+   free tier holds 10 GB; a replay and its picture are about 0.5 MB.
+2. The deploy token needs the permission **Account > Workers R2 Storage > Edit**, which the "Edit
+   Cloudflare Workers" template includes.
 
-Or from this folder: `npx wrangler login`, then `npx wrangler r2 bucket create calculus-belli-replays`
-(step 3 is still needed for CI).
+Or from this folder: `npx wrangler login`, then `npx wrangler r2 bucket create calculus-belli-replays`.
+
+When a replay is shared, `src/press.ts` checks it and draws its link preview, a battle plan of the
+match (`src/plan.ts`), from the orders in it. It runs in a Durable Object because the free Workers
+plan gives a Worker 10 ms of processor time a request, and drawing takes about 100. Players never
+upload a picture, so nobody can put one of their own on the site's address.
+
+A replay plays only with the unit data it was recorded with. Its page compares that with
+`units-hash.txt`, which `examples/site.rs` writes for the site's game, and says so when they
+differ. Changes to the game's code alone are not caught there.
 
 Then play with `--online https://calculusbelli.com` (below). The relay itself needs no secrets,
 keys or environment variables.
@@ -115,7 +121,8 @@ RELAY_URL=http://127.0.0.1:8787 cargo test --release --test online_test
 | `GET /api/world/report` | The same, as the one message of a WebSocket (the desktop game) |
 | `POST /api/replays` | Share a replay: the file's bytes, at most 2 MB, in; `{ id, url }` out. The same replay always gets the same link; 30 new shares an hour per address |
 | `GET /api/replays/upload` | The same, as one binary message on a WebSocket (the desktop game) |
-| `GET /r/:id` | A shared replay's page: link preview (title, map picture), the sides and result, Watch and Download |
+| `GET /r/:id/preview.png` | Its picture, 1200 x 630, for the link preview |
+| `GET /r/:id` | A shared replay's page: link preview (title, picture), the sides and result, Watch and Download |
 | `GET /r/:id/replay.simreplay` | A shared replay's file, which Watch plays (`/?replay=/r/:id/replay.simreplay`) |
 
 ## The world tally

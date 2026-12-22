@@ -10,6 +10,8 @@ compatibility_date = "2025-11-01"
 [assets]
 # Built by CI before it deploys; an empty folder is enough for `wrangler dev` and the relay tests.
 directory = "../dist"
+# For the shared replays' code to read: map pictures, and which unit data the site plays.
+binding = "ASSETS"
 # Only the relay's routes and shared replays' pages run the Worker. Everything else is a file of
 # the site, or a 404.
 run_worker_first = ["/api/*", "/r/*"]
@@ -40,6 +42,11 @@ class_name = "Lobby"
 name = "WORLD"
 class_name = "WorldTally"
 
+# Draws shared replays' pictures (src/press.ts).
+[[durable_objects.bindings]]
+name = "PRESS"
+class_name = "ReplayPress"
+
 # SQLite-backed Durable Objects, which the free Workers plan includes. Never rename or delete a
 # class here: add a new migration instead.
 [[migrations]]
@@ -49,3 +56,13 @@ new_sqlite_classes = ["Match", "Lobby"]
 [[migrations]]
 tag = "v2"
 new_sqlite_classes = ["WorldTally"]
+
+[[migrations]]
+tag = "v3"
+new_sqlite_classes = ["ReplayPress"]
+
+# The pictures' lettering, bundled with the code.
+[[rules]]
+type = "Data"
+globs = ["**/*.ttf"]
+fallthrough = true

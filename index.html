@@ -1455,6 +1455,33 @@
     window.simVaultThen = (href) => {
       Promise.allSettled([...vaultPending]).then(() => { location.href = href; });
     };
+    // Uploads a kept replay (server/src/replays.ts) and notes its link with it. The link.
+    const shareFromVault = async (id) => {
+      const store = await replayStore();
+      const bytes = await request(store.transaction('vault-files').objectStore('vault-files').get(id));
+      if (!bytes) throw 'that replay is no longer in your replays';
+      let response;
+      try {
+        response = await fetch('/api/replays', { method: 'POST', body: bytes });
+      } catch {
+        throw 'the site cannot be reached';
+      }
+      const answer = await response.json().catch(() => ({ error: `the site answered ${response.status}` }));
+      if (!answer.url) throw answer.error ?? `the site answered ${response.status}`;
+      const tx = store.transaction('vault-index', 'readwrite');
+      const index = tx.objectStore('vault-index');
+      const kept = await request(index.get(id));
+      if (kept) index.put({ ...kept, shared: answer.url }, id);
+      await finished(tx);
+      return answer.url;
+    };
+    const copyLink = (link) => navigator.clipboard.writeText(link).then(() => true, () => false);
+    // The game's own Share button, on the match summary (replay_vault::web).
+    window.simVaultShare = async (id) => {
+      await Promise.allSettled([...vaultPending]);
+      return shareFromVault(id);
+    };
+    window.simCopyLink = (link) => { copyLink(link); };
     window.simLoadReplay = async (which) => {
       if (which === 'upload' || which.startsWith('vault:')) {
         const store = await replayStore();
@@ -1565,30 +1592,16 @@
         const share = element('button', { type: 'button', className: 'button ghost', textContent: entry.shared ? 'Copy link' : 'Share', title: entry.shared ? entry.shared : 'Upload it to the site and copy a link that plays it in any browser' });
         share.addEventListener('click', async () => {
           const copy = async (link) => {
-            try {
-              await navigator.clipboard.writeText(link);
-              note.replaceChildren('Link copied: ', element('a', { href: link, textContent: link, target: '_blank', rel: 'noopener' }));
-            } catch {
-              note.replaceChildren('Link: ', element('a', { href: link, textContent: link, target: '_blank', rel: 'noopener' }));
-            }
+            const copied = await copyLink(link);
+            note.replaceChildren(copied ? 'Link copied: ' : 'Link: ', element('a', { href: link, textContent: link, target: '_blank', rel: 'noopener' }));
           };
           if (entry.shared) return copy(entry.shared);
           share.disabled = true;
           share.textContent = 'Sharing\u2026';
           try {
-            const store = await replayStore();
-            const bytes = await request(store.transaction('vault-files').objectStore('vault-files').get(entry.id));
-            const response = await fetch('/api/replays', { method: 'POST', body: bytes });
-            const answer = await response.json().catch(() => ({ error: `the site answered ${response.status}` }));
-            if (!answer.url) throw answer.error ?? `the site answered ${response.status}`;
-            entry.shared = answer.url;
-            const tx = (await replayStore()).transaction('vault-index', 'readwrite');
-            const index = tx.objectStore('vault-index');
-            const kept = await request(index.get(entry.id));
-            if (kept) index.put({ ...kept, shared: answer.url }, entry.id);
-            await finished(tx);
+            entry.shared = await shareFromVault(entry.id);
             share.textContent = 'Copy link';
-            await copy(answer.url);
+            await copy(entry.shared);
           } catch (error) {
             share.textContent = 'Share';
             note.replaceChildren(`Not shared: ${error}`);
