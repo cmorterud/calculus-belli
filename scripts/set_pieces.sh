@@ -14,7 +14,9 @@
 #
 #   SET_PIECES_SIZE   the frames' size in pixels (2560x1600: the website's full-width hero
 #                     stays sharp on high-DPI screens; everything else is scaled down from it)
-#   SET_PIECES_FPS    frames a second of animation (15)
+#   SET_PIECES_FPS    the videos' frames a second (60: motion as smooth as the game's)
+#   SET_PIECES_WEBP_FPS  the README's animations' (15: a WebP keeps every frame whole, so its size
+#                     grows with them)
 #   SET_PIECES_WIDTH  the first animation's width in pixels, the README's big one (720)
 #   SET_PIECES_GALLERY_WIDTH  the others', side by side in the README (480)
 #   SET_PIECES_QUALITY its lossy quality, 0 to 100 (60)
@@ -34,7 +36,8 @@ shift 2
 if [ "$#" -eq 0 ]; then
   set -- $(sed -n 's/^name = "\(.*\)"$/\1/p' "$(dirname "$0")/../data/set_pieces.toml")
 fi
-fps="${SET_PIECES_FPS:-15}"
+fps="${SET_PIECES_FPS:-60}"
+webp_fps="${SET_PIECES_WEBP_FPS:-15}"
 width="${SET_PIECES_WIDTH:-720}"
 quality="${SET_PIECES_QUALITY:-60}"
 gallery_width="${SET_PIECES_GALLERY_WIDTH:-480}"
@@ -66,7 +69,7 @@ for piece in "$@"; do
   [ "$piece" = "$first" ] && size="$width" && video_size="$video_width" && crf="$hero_crf"
   frames="$out/frames/$piece/frame_%05d.bmp"
   ffmpeg -loglevel error -y -framerate "$fps" -i "$frames" \
-    -vf "scale=${size}:-1:flags=lanczos" -c:v libwebp_anim -lossless 0 -q:v "$quality" -compression_level 4 \
+    -vf "fps=${webp_fps},scale=${size}:-1:flags=lanczos" -c:v libwebp_anim -lossless 0 -q:v "$quality" -compression_level 4 \
     -loop 0 "$out/$piece.webp" || failed+=("$piece")
   # H.264 in yuv420p plays everywhere; even sizes for the chroma, the index up front so that it
   # starts while it downloads, no sound. A key frame every 4 seconds.
