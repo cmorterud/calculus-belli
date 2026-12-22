@@ -449,7 +449,8 @@ impl SimWorld {
             }
         }
         let mut health = self.ecs.get::<&mut Health>(entity).expect("units have health");
-        health.current = (health.max * SITE_STARTING_HEALTH_PERMILLE / 1000).max(Fp::ONE);
+        // Divided first: a T4 unit's health times the permille would overflow Fp.
+        health.current = (health.max / 1000 * SITE_STARTING_HEALTH_PERMILLE).max(Fp::ONE);
         drop(health);
         self.ecs.get::<&mut Combat>(entity).expect("units have combat").enabled = false;
         self.ecs.insert_one(entity, Construction { progress: Res::ZERO }).expect("entity was just spawned");
