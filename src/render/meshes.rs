@@ -613,6 +613,11 @@ pub enum Shape {
     BreakersHeavyWalkerLegs,
     /// The heavy walker: a gun on each shoulder, the core hung between.
     BreakersHeavyWalker,
+    /// The Shear's legs, longer and further bent than the other walkers', for its speed.
+    BreakersShearLegs,
+    /// The Shear: two long blades held out like an open pair of shears, with its gun's rails
+    /// down the inside of them.
+    BreakersShear,
     /// The Command Rig, its chest split over its core.
     BreakersCommander,
     /// Its legs.
@@ -771,7 +776,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 378] = [
+    pub const ALL: [Self; 380] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -1054,6 +1059,8 @@ impl Shape {
         Self::BreakersSiegeWalker,
         Self::BreakersHeavyWalkerLegs,
         Self::BreakersHeavyWalker,
+        Self::BreakersShearLegs,
+        Self::BreakersShear,
         Self::BreakersCommander,
         Self::BreakersCommanderLegs,
         Self::BreakersFieldRig,
@@ -1423,7 +1430,7 @@ impl Shape {
     /// Whether the shape is a pair of legs, which swing as the unit walks.
     pub const fn walks(self) -> bool {
         matches!(self, Self::CommanderLegs | Self::BotLegs | Self::HeavyWalkerLegs | Self::FieldRigLegs | Self::SurveyBotLegs | Self::SurveyHeavyWalkerLegs | Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs
-            | Self::BreakersBotLegs | Self::BreakersHeavyWalkerLegs | Self::BreakersCommanderLegs | Self::BreakersFieldRigLegs)
+            | Self::BreakersBotLegs | Self::BreakersHeavyWalkerLegs | Self::BreakersShearLegs | Self::BreakersCommanderLegs | Self::BreakersFieldRigLegs)
     }
 
     /// How long a walker's legs are, from hip to sole, as a share of its size: its stride is
@@ -5241,6 +5248,32 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
                 mesh.half(side, &[[0.24, -0.18], [0.35, -0.22], [0.42, -0.1], [0.36, 0.05], [0.24, 0.13]], [0.29, 0.32], [1.0, 0.92]);
                 mesh.breakers_rails([0.31 * side, 0.02, 0.1], [0.31 * side, 0.5, 0.1], 0.05, 0.024);
             });
+        }
+        Shape::BreakersShearLegs => mesh.breakers_legs(0.2, 0.04, 0.24, -0.03),
+        Shape::BreakersShear => {
+            // The whole body is the gun: two blades that run out to a point each, with the charge
+            // lit between them, on a waist narrow enough to see the core through from the side.
+            mesh.breakers_core([0.0, 0.12], [-0.3, 0.02], 0.075, 3);
+            mesh.paint(Material::Metal);
+            mesh.beam([-0.18, -0.02, 0.0], [0.18, -0.02, 0.0], 0.04, 0.03);
+            mesh.beam([-0.16, -0.22, 0.1], [0.16, -0.22, 0.1], 0.03, 0.03);
+            mesh.beam([-0.13, 0.12, 0.12], [0.13, 0.12, 0.12], 0.025, 0.03);
+            mesh.halves(|mesh, side| {
+                // A blade, its back edge straight and its outer edge curving in to the point.
+                mesh.paint(Material::Hull);
+                mesh.half(side, &[[0.09, -0.28], [0.17, -0.3], [0.27, -0.06], [0.24, 0.16], [0.1, 0.5], [0.09, 0.5]], [0.05, 0.19], [0.92, 0.86]);
+                mesh.paint(Material::Trim);
+                mesh.half(side, &[[0.115, -0.16], [0.17, -0.18], [0.235, -0.04], [0.21, 0.13], [0.115, 0.34]], [0.18, 0.205], [1.0, 0.92]);
+                // A fin swept up and back off each hip, with its drive burning behind it.
+                mesh.paint(Material::Hull);
+                let fin = |x: f32| [Vec3::new((x + 0.15) * side, -0.12, 0.17), Vec3::new((x + 0.17) * side, -0.3, 0.13), Vec3::new((x + 0.28) * side, -0.5, 0.38), Vec3::new((x + 0.26) * side, -0.38, 0.38)];
+                mesh.cuboid(fin(0.0), fin(0.03));
+                mesh.paint(Material::Metal);
+                mesh.beam([0.13 * side, -0.4, 0.1], [0.13 * side, -0.24, 0.12], 0.05, 0.05);
+                mesh.paint(Material::Glow);
+                mesh.beam([0.13 * side, -0.415, 0.098], [0.13 * side, -0.39, 0.1], 0.034, 0.034);
+            });
+            mesh.breakers_rails([0.0, -0.02, 0.21], [0.0, 0.495, 0.17], 0.055, 0.022);
         }
         Shape::BreakersCommander => {
             // The one unit that must never be missed: a broad chest in the team's color, split

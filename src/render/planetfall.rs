@@ -445,8 +445,8 @@ impl Planetfall {
         effects.ground_flash(at, width * 0.9, time);
         effects.fireball([at[0], at[1], at[2] + 3.0], width * 0.6, time, seed);
         effects.fountain(at, width * 0.9, 6, false, time, seed);
-        effects.ring(at, width * 3.4, 1.8, false, time);
-        effects.ring(at, width * 1.7, 1.1, false, time + 0.05);
+        effects.ring(at, width * 3.4, 1.8, time);
+        effects.ring(at, width * 1.7, 1.1, time + 0.05);
         effects.smoke(at, width * 0.7, 0.5, 2, time, seed);
         for index in 0..12_u32 {
             let angle = (f64::from(index) + noise(seed ^ u64::from(index))) / 12.0 * std::f64::consts::TAU;

@@ -921,6 +921,28 @@ pub fn t2_land_roles() -> Vec<Role> {
 /// tanks, 10 grenadiers, 6 hovercraft, 8 missile launchers.
 const T2_PRICING_MATERIEL: f64 = 1_440.0;
 
+/// The T1 raider's role with everything it has over the T1 line unit had over `line` instead.
+fn t3_raider(line: &Role) -> Role {
+    let t1 = t1_land_roles();
+    let of = |role: &str| t1.iter().find(|other| other.role == role).unwrap_or_else(|| panic!("a T1 {role} role"));
+    let (anchor, raider) = (of("line"), of("raider"));
+    let Target::Score(_, score) = raider.target else { panic!("the T1 raider is priced by a duel") };
+    Role {
+        unit: "t3_shear",
+        role: "raider",
+        cost: line.cost * raider.cost / anchor.cost,
+        time_to_kill: line.time_to_kill * raider.time_to_kill,
+        range: line.range * raider.range,
+        speed: line.speed * raider.speed,
+        sight_over_range: raider.sight_over_range,
+        flight_seconds: raider.flight_seconds,
+        reload_seconds: raider.reload_seconds,
+        radius: (line.radius * raider.radius / anchor.radius).round(),
+        target: Target::Score("t3_heavy_walker", score),
+        ..line.clone()
+    }
+}
+
 /// T3 land, against T1 and T2 land frozen (BALANCE.md, step 3). As at T2, the tier's line unit
 /// costs three of the last tier's and is priced to the tier efficiency against it; the heavy unit
 /// and the artillery are priced against the line unit, as at T1.
@@ -963,6 +985,9 @@ pub fn t3_land_roles() -> Vec<Role> {
             target: Target::Score("t3_heavy_walker", 0.0),
             ..line.clone()
         },
+        // The Breakers' Union's raider (the design owner, 2026-12-22): the T1 raider's job, by the
+        // T1 raider's rules over its own tier's line unit, as it stands over the anchor.
+        t3_raider(&line),
         // No artillery role: since its blast went wide (2026-11-21), Mobile Heavy Artillery is set
         // by the hits it takes and deals ([kills] in data/balance_targets.toml), a glass cannon,
         // as the strategic bomber is. Priced by the walk-in duel, with a wide blast, it wiped out

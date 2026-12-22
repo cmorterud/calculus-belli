@@ -2085,6 +2085,12 @@ jobs:
           mkdir -p docs/media
           cp set-pieces/*.webp set-pieces/*.mp4 set-pieces/*.jpg docs/media/
 
+      - name: Take the website's stills from them
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends ffmpeg
+          scripts/site_media.sh stills
+
       - name: Open a pull request with the new animations
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2092,7 +2098,7 @@ jobs:
           BASE: ${{ github.ref_type == 'tag' && github.event.repository.default_branch || github.ref_name }}
           WHY: ${{ github.ref_type == 'tag' && format('release {0}', github.ref_name) || 'a run by hand' }}
         run: |
-          if [ -z "$(git status --porcelain -- docs/media)" ]; then
+          if [ -z "$(git status --porcelain -- docs/media assets/web/art)" ]; then
             echo "The animations are unchanged; no pull request." | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
@@ -2100,7 +2106,7 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
-          git add docs/media
+          git add docs/media assets/web/art
           git commit -m "Refresh the README's set-piece animations (${WHY})"
           git push origin "$branch"
           sizes=$(cd set-pieces && for f in *.webp *.mp4 *.jpg; do printf -- '- `%s` %s\n' "$f" "$(du -h "$f" | cut -f1)"; done)
