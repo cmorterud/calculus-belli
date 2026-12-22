@@ -6,7 +6,7 @@ The file's header lists every field. This page walks through writing a level fro
 
 ## 1. Pick a map and lay out the bases
 
-A level is fought on a map that comes with the game (`highland`, `twin_passes`, `saddleback`, `stillwater`, `scattered_isles`). Coordinates are in world units, with +x east and +y north; one terrain cell is 20 units. To see a map from above with its deposits:
+A level is fought on a map that comes with the game (`highland`, `twin_passes`, `saddleback`, `stillwater`, `scattered_isles`, `caldera`, `sunken_road`, `lantern_atoll`). Coordinates are in world units, with +x east and +y north; one terrain cell is 20 units. To see a map from above with its deposits:
 
 ```sh
 cargo run --release --example map_picture -- twin_passes twin_passes.ppm
@@ -28,6 +28,8 @@ units = [
 ]
 ```
 
+A side fights as the Garrison Corps unless it has a `faction` (`breakers` or `directorate`, from [`data/factions.toml`](../data/factions.toml)). Storage counts: what a side starts with is capped by what its commander and storage structures hold.
+
 A `tag` names units for the objectives and the script. The enemy's commander is always tagged `commander`.
 
 ## 2. Name the places
@@ -44,7 +46,16 @@ radius = 750
 
 ## 3. Write the objectives
 
-Primary objectives win the level once all are done; secondary ones are optional. An objective is given at the start, or `after` another objective or beat is done. Its goal is `destroy` (every unit with a tag), `have` (finished units of some kinds, anywhere or `in_area`), `reach` (units standing in an area) or `event` (a beat completes it).
+Primary objectives win the level once all are done; secondary ones are optional. An objective is given at the start, or `after` another objective or beat is done. Its goal is `destroy` (every unit with a tag), `have` (finished units of some kinds, anywhere or `in_area`), `reach` (units standing in an area) `hold` (`seconds` go by, with a countdown in the panel) or `event` (a beat completes it).
+
+A beat can also `fail` an objective, which loses the level if it is a primary one. *The Tap* fails its `hold` when the plant is `lost`, and *The Haul* fails a convoy's objective when a hauler gets to the far ford:
+
+```toml
+[[level.beat]]
+id = "haul_1_through"
+when = { enter = "yard_ford", tag = "haul_1", until = "first_haul" }
+fail = ["first_haul"]
+```
 
 ```toml
 [[level.objective]]
@@ -58,7 +69,7 @@ area = "north_outpost"
 after = "hold_south"
 ```
 
-The player loses if their commander is destroyed.
+The player also loses if their commander is destroyed.
 
 ## 4. Script the enemy
 
@@ -88,11 +99,13 @@ The enemy's factories build with its own economy, so a player who raids its extr
 
 `cargo test --release --test campaign_test` checks every level: that every unit, tag, area, speaker and id it names exists, that every structure fits, that each tag names the units it should, and that the script plays through commands alone. Then play it: `--campaign --level <id>` on the desktop, `?campaign=<id>` in the browser.
 
-To tune the pace without playing, run the level headless with the enemy's script against an idle player, or against the Easy skirmish AI playing your side, and watch the waves and objectives go by:
+To tune the pace without playing, run the level headless with the enemy's script against an idle player, against the Easy skirmish AI playing your side, or against that AI with its army `guided` to each primary objective as it is given, and watch the waves and objectives go by:
 
 ```sh
 cargo run --release --example campaign_pace -- the_narrows idle 20
 cargo run --release --example campaign_pace -- the_narrows ai 30
+cargo run --release --example campaign_pace -- the_haul guided 40 normal
+cargo run --release --example campaign_pace -- the_lantern guided 40 normal naval
 ```
 
-An idle player should lose (*The Narrows*: at about 11 minutes), and the Easy AI should be able to win (about 20).
+An idle player should lose (*The Narrows*: at about 11 minutes; a test checks every level), and the guided Easy AI should be able to win (*The Narrows* about 17, *The Tap* about 20, *The Haul* about 30). *The Lantern* is won with ships and torpedo bombers, which the AI builds too few of, so its runs there say less.

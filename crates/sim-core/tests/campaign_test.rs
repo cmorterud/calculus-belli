@@ -117,3 +117,76 @@ fn the_first_level_opens_and_an_idle_player_loses() {
     assert!(matches!(status.outcome, Some((Outcome::Lost, _))), "an idle player held out: {:?}", status.outcome);
     assert!(status.radio.iter().any(|(_, _, text)| text.contains("Another wave")), "no wave came");
 }
+
+fn position(id: &str) -> usize {
+    campaign::position(id).unwrap_or_else(|| panic!("no level {id}"))
+}
+
+/// Every level is lost by doing nothing, and each side fights as its own faction.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "plays every level: release only")]
+fn an_idle_player_loses_every_level() {
+    std::thread::scope(|scope| {
+        for (index, level) in campaign::all().iter().enumerate() {
+            scope.spawn(move || {
+                let mut world = MapSource::campaign(index).scenario(SEED).world;
+                for (team, side) in [(Team::Blue, &level.blue), (Team::Red, &level.red)] {
+                    let faction = world.faction_of(world.first_player(team));
+                    let faction = &world.blueprints.factions().iter().find(|other| other.id == faction).expect("faction").key;
+                    assert_eq!(faction, side.faction.as_deref().unwrap_or("garrison"), "{}: {team:?}", level.id);
+                }
+                let mut director = Director::new(index, &world);
+                while world.current_tick < 25 * 600 && director.status().outcome.is_none() {
+                    let commands = director.think(&world);
+                    world.advance_tick(&commands);
+                    director.update(&world);
+                }
+                assert!(matches!(director.status().outcome, Some((Outcome::Lost, _))), "{}: an idle player held out: {:?}", level.id, director.status());
+            });
+        }
+    });
+}
+
+/// A `hold` objective counts down to done, and a beat that `fail`s a primary one loses the
+/// level, with its commander still standing.
+#[test]
+fn a_hold_counts_down_and_losing_what_it_holds_loses_the_level() {
+    let index = position("the_tap");
+    let level = &campaign::all()[index];
+    let hold = level.objective.iter().position(|objective| objective.id == "hold_tap").expect("objective");
+    let mut world = MapSource::campaign(index).scenario(SEED).world;
+    let mut director = Director::new(index, &world);
+    assert_eq!(director.status().objectives[hold], (ObjectiveState::Active, Some("7:00 to go".to_string())));
+    play(&mut world, &mut director, 600);
+    assert_eq!(director.status().objectives[hold], (ObjectiveState::Active, Some("6:00 to go".to_string())));
+
+    let tap = director.tagged_units("tap").to_vec();
+    world.advance_tick(&[SimCommand::SelfDestruct { units: tap }]);
+    play(&mut world, &mut director, 1_200);
+    let status = director.status();
+    assert_eq!(director.tagged("tap"), 0, "the plant still stands");
+    assert!(matches!(status.objectives[hold].0, ObjectiveState::Failed(_)), "{:?}", status.objectives[hold]);
+    assert!(matches!(status.outcome, Some((Outcome::Lost, _))), "{:?}", status.outcome);
+    assert!(world.match_result.is_none(), "the match itself is not over");
+}
+
+/// The first convoy sets off down the road, and one hauler through the yard's ford loses the
+/// level: a beat can wait for the enemy's own units to enter an area.
+#[test]
+fn a_convoy_that_gets_through_loses_the_level() {
+    let index = position("the_haul");
+    let level = &campaign::all()[index];
+    let haul = level.objective.iter().position(|objective| objective.id == "first_haul").expect("objective");
+    let mut world = MapSource::campaign(index).scenario(SEED).world;
+    let mut director = Director::new(index, &world);
+    play(&mut world, &mut director, 5 * 600);
+    assert_eq!(director.status().objectives[haul].0, ObjectiveState::Active);
+    while world.current_tick < 15 * 600 && director.status().outcome.is_none() {
+        let next = world.current_tick + 5;
+        play(&mut world, &mut director, next);
+    }
+    let status = director.status();
+    assert!(matches!(status.objectives[haul].0, ObjectiveState::Failed(_)), "{:?}", status.objectives[haul]);
+    assert!(matches!(status.outcome, Some((Outcome::Lost, _))));
+    assert!(director.tagged("haul_1") > 0);
+}

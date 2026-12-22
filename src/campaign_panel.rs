@@ -38,6 +38,8 @@ pub enum CampaignAction {
     Begin,
     /// Start the level again from the beginning.
     Restart,
+    /// Leave this level for the one at this position in `sim::campaign::all()`.
+    Play(usize),
     /// Move the camera over this point.
     LookAt([i32; 2]),
 }
@@ -151,7 +153,16 @@ impl CampaignPanel {
             arrival.fade(ui);
             hud::framed(ui, Vec2::new(22.0, 18.0), |ui| {
                 ui.set_width(560.0);
-                ui.label(RichText::new(format!("MISSION {}", self.level_number)).size(hud::SMALL).color(hud::GLOW).strong().family(hud::strong_family()));
+                ui.horizontal_wrapped(|ui| {
+                    ui.label(RichText::new(format!("MISSION {}", self.level_number)).size(hud::SMALL).color(hud::GLOW).strong().family(hud::strong_family()));
+                    ui.label(RichText::new("\u{00b7}  other missions:").size(hud::SMALL).color(hud::DIM_TEXT));
+                    for (index, other) in crate::sim::campaign::all().iter().enumerate().filter(|(index, _)| *index != self.index) {
+                        if ui.add(egui::Button::new(RichText::new(format!("{}  {}", index + 1, other.title)).size(hud::SMALL))).on_hover_text(&other.summary).clicked() {
+                            actions.push(CampaignAction::Play(index));
+                        }
+                    }
+                });
+                ui.add_space(4.0);
                 ui.label(RichText::new(&level.title).size(hud::TITLE).strong().family(hud::strong_family()).color(hud::TEXT));
                 ui.add_space(8.0);
                 for paragraph in &level.briefing {
@@ -161,7 +172,7 @@ impl CampaignPanel {
                 ui.add_space(4.0);
                 ui.label(RichText::new("OBJECTIVES").size(hud::SMALL).color(hud::GLOW).strong().family(hud::strong_family()));
                 for objective in level.objective.iter().filter(|objective| objective.after.is_none()) {
-                    ui.label(RichText::new(format!("\u{25c7}  {}", objective.title)).size(hud::LEAD).color(if objective.kind == Kind::Primary { PRIMARY } else { SECONDARY }));
+                    ui.label(RichText::new(format!("\u{25ca}  {}", objective.title)).size(hud::LEAD).color(if objective.kind == Kind::Primary { PRIMARY } else { SECONDARY }));
                 }
                 ui.label(RichText::new("More will come as the mission goes on. Don't lose your command rig.").size(hud::BODY).color(hud::DIM_TEXT));
                 ui.add_space(12.0);
@@ -205,26 +216,33 @@ impl CampaignPanel {
                     let objective = &level.objective[index];
                     let (state, note) = &status.objectives[index];
                     let done = matches!(state, ObjectiveState::Done(_));
+                    let failed = matches!(state, ObjectiveState::Failed(_));
                     let color = if done {
                         DONE.gamma_multiply(0.8)
+                    } else if failed {
+                        ALERT
                     } else if kind == Kind::Primary {
                         PRIMARY
                     } else {
                         SECONDARY
                     };
-                    let mark = if done { "\u{2714}" } else { "\u{25c7}" };
+                    let mark = match state {
+                        ObjectiveState::Done(_) => "\u{2714}",
+                        ObjectiveState::Failed(_) => "\u{2716}",
+                        _ => "\u{25ca}",
+                    };
                     let mut title = RichText::new(format!("{mark}  {}", objective.title)).size(hud::LEAD).color(color);
-                    if done {
+                    if done || failed {
                         title = title.strikethrough();
                     }
                     let response = ui.add(egui::Label::new(title).sense(egui::Sense::click()));
-                    if response.clicked() && !done {
+                    if response.clicked() && !done && !failed {
                         self.focused = Some(index);
                         if let Some(area) = objective.area.as_deref().and_then(|id| level.area(id)) {
                             actions.push(CampaignAction::LookAt(area.at));
                         }
                     }
-                    if objective.area.is_some() && !done {
+                    if objective.area.is_some() && !done && !failed {
                         response.on_hover_text("Click to look there");
                     }
                     if let Some(note) = note {
@@ -268,6 +286,11 @@ impl CampaignPanel {
                 });
                 ui.add_space(14.0);
                 ui.horizontal(|ui| {
+                    if let Some(next) = crate::sim::campaign::all().get(self.index + 1).filter(|_| won) {
+                        if ui.add(egui::Button::new(RichText::new(format!("Next: {}", next.title)).size(hud::LEAD).strong().family(hud::strong_family())).min_size(Vec2::new(140.0, 30.0))).clicked() {
+                            actions.push(CampaignAction::Play(self.index + 1));
+                        }
+                    }
                     let again = if won { "Play it again" } else { "Try again" };
                     if ui.add(egui::Button::new(RichText::new(again).size(hud::LEAD).strong().family(hud::strong_family())).min_size(Vec2::new(140.0, 30.0))).clicked() {
                         actions.push(CampaignAction::Restart);
