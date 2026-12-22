@@ -55,14 +55,15 @@ pub struct File {
 pub struct Spec {
     pub id: String,
     pub name: String,
-    /// "land" or "navy". Air waits for a T4 anti-air rule (the plan, decision 3).
+    /// "land", "navy" or "air". In the air, a bomber: role "bomber", its weapon bombs.
     pub domain: String,
     /// On land: "land" (the default), "hover" or "seabed". At sea: "naval", or "submarine": it dives,
     /// and comes up to fire any gun that is not a torpedo or a missile.
     pub movement: Option<String>,
-    /// "line", "heavy" or "artillery".
+    /// "line", "heavy" or "artillery"; in the air, "bomber".
     pub role: String,
-    /// Materiel.
+    /// Materiel. In the air, what a land T4 of that materiel costs at T4's prices, split between
+    /// materiel and energy as the T3 Strategic Bomber's is.
     pub cost: f64,
     /// Its top speed over its domain's T3 line unit's.
     pub speed_over_line: f64,
@@ -83,7 +84,7 @@ pub struct Spec {
 pub struct WeaponSpec {
     /// "surface" or "air".
     pub job: String,
-    /// "gun", "artillery" or "laser". At aircraft, a gun.
+    /// "gun", "artillery" or "laser"; from a bomber, "bomb". At aircraft, a gun.
     pub kind: String,
     /// Its share of the unit's damage a second.
     pub share: f64,
@@ -177,6 +178,9 @@ struct Shape {
     mass: f64,
     energy: f64,
     build_time: f64,
+    /// An aircraft's: its `flight` table and its radar, the T3 Strategic Bomber's.
+    flight: Option<String>,
+    radar: Option<f64>,
 }
 
 #[derive(Copy, Clone)]
@@ -221,7 +225,8 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
         ("land", Some("seabed")) => ("land", Some("seabed")),
         ("navy", None | Some("naval")) => ("navy", Some("naval")),
         ("navy", Some("submarine")) => ("navy", Some("submarine")),
-        (domain, movement) => return Err(format!("domain {domain:?} with movement {movement:?}: land (land, hover, seabed) or navy (naval, submarine)")),
+        ("air", None) => return air_shape(db, spec),
+        (domain, movement) => return Err(format!("domain {domain:?} with movement {movement:?}: land (land, hover, seabed), navy (naval, submarine) or air")),
     };
     if spec.setup_seconds.is_some() && spec.role != "artillery" {
         return Err("only artillery sets up before it fires".into());
@@ -388,7 +393,90 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
     let mass = spec.cost.round();
     let energy = (spec.cost * anchor.energy / anchor.materiel).round();
     let build_time = (spec.cost * anchor.build_seconds / anchor.materiel * factory_power).round();
-    Ok(Shape { domain, movement, line_key, time_to_kill, speed, radius, turn_rate, turn_radius, health_unit, weapons, sight, mass, energy, build_time })
+    Ok(Shape { domain, movement, line_key, time_to_kill, speed, radius, turn_rate, turn_radius, health_unit, weapons, sight, mass, energy, build_time, flight: None, radar: None })
+}
+
+/// The T3 bomber a T4 bomber is measured from, as a land or sea T4 unit is from its T3 line.
+pub const T3_BOMBER: &str = "t3_strategic_bomber";
+
+/// A T4 bomber (2026-12-22, the design owner's ask): the T3 Strategic Bomber carried a tier on.
+/// Its speed is the entry's multiple of the Strategic Bomber's; its size the bomber's grown with
+/// its cost; it flies, sees, and is built as the bomber does, by cost. Its time to kill is the
+/// [model]'s at T4 on land, what it bombs. Its bombs are the bomber's, on its run and reload, as
+/// many as its strength needs, dropped one a tick in a stick (`salvo`) from where the first
+/// lands on its target.
+fn air_shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
+    let targets = targets();
+    let anchor = Anchor::from_targets();
+    if spec.role != "bomber" {
+        return Err(format!("role {:?} in the air: a T4 aircraft is a bomber", spec.role));
+    }
+    if spec.setup_seconds.is_some() {
+        return Err("only artillery sets up before it fires".into());
+    }
+    if spec.cost <= 0.0 || spec.speed_over_line <= 0.0 {
+        return Err("cost and speed_over_line must be above zero".into());
+    }
+    if spec.weapons.len() != 1 || spec.weapons[0].kind != "bomb" || spec.weapons[0].job != "surface" || (spec.weapons[0].share - 1.0).abs() > 1e-6 {
+        return Err("a T4 bomber carries bombs alone: one weapon, job surface, kind bomb, share 1".into());
+    }
+    let bomber = db.get(db.find(T3_BOMBER).ok_or("no T3 Strategic Bomber")?);
+    let bomb = bomber.weapon.ok_or("the Strategic Bomber has a bomb")?;
+    let flight = bomber.flight.ok_or("the Strategic Bomber flies")?;
+    let bomber_cost = cost_at(bomber, 4);
+    let share = spec.cost / bomber_cost;
+    let time_to_kill = model_time_to_kill(4, "land");
+    let bomber_speed = bomber.speed.to_num::<f64>();
+    let speed = (bomber_speed * spec.speed_over_line * 10.0).round() / 10.0;
+    let radius = (bomber.radius.to_num::<f64>() * share.sqrt()).round();
+    // Strength by the price list's, as a land or sea T4 unit's, at the T3 air base.
+    let price_list = &targets["price_list"];
+    let efficiency = number(&price_list["tier_efficiency"].as_array().expect("by tier")[3]);
+    let base = number(&price_list["domain_base"]["air_t3"]);
+    let strength = spec.cost * anchor.efficiency() * efficiency * base;
+    let health_unit = strength * time_to_kill.sqrt();
+    let damage_unit = strength / time_to_kill.sqrt();
+    let weapons = vec![WeaponShape {
+        targets: "ground",
+        kind: "bomb",
+        range: bomb.range.to_num::<f64>(),
+        reload_ticks: bomb.reload_ticks,
+        projectile_speed: Some(bomb.projectile_speed.to_num::<f64>()),
+        damage_per_second_unit: damage_unit,
+        min_range: 0.0,
+        // Each bomb the Strategic Bomber's.
+        shot_cap: bomb.damage.to_num::<f64>(),
+        splash: bomb.splash_radius.to_num::<f64>(),
+        spread: 0.0,
+    }];
+    let scale = |value: f64| (value * share).round();
+    // Its slowest the bomber's share of its top speed.
+    let min_speed = (speed * flight.min_speed.to_num::<f64>() / bomber_speed).round();
+    let flight = format!(
+        "{{ elevation = {}, turn_rate = {}, break_off = {}, fuel = {}, min_speed = {min_speed} }}",
+        flight.elevation.to_num::<i32>(),
+        flight.turn_rate,
+        flight.break_off.to_num::<i32>(),
+        flight.fuel_ticks / sim_core::sim::blueprints::TICKS_PER_SECOND as u32,
+    );
+    Ok(Shape {
+        domain: "air",
+        movement: None,
+        line_key: T3_BOMBER.into(),
+        time_to_kill,
+        speed,
+        radius,
+        turn_rate: 0,
+        turn_radius: 0.0,
+        health_unit,
+        weapons,
+        sight: Some(bomber.vision.to_num::<f64>()),
+        mass: scale(bomber.mass.to_num::<f64>()),
+        energy: scale(bomber.energy.to_num::<f64>()),
+        build_time: scale(bomber.build_time.to_num::<f64>()),
+        flight: Some(flight),
+        radar: Some(bomber.radar.to_num::<f64>()),
+    })
 }
 
 fn decimal(value: f64) -> String {
@@ -408,7 +496,12 @@ fn block(spec: &Spec, shape: &Shape, strength: f64, turrets: &[u32]) -> String {
     let _ = writeln!(text, "[[unit]]");
     let _ = writeln!(text, "id = \"{}\"", spec.id);
     let _ = writeln!(text, "name = \"{}\"", spec.name);
-    let _ = writeln!(text, "class = \"{}\"", if spec.role == "artillery" { "artillery" } else { "bot" });
+    let class = match spec.role.as_str() {
+        "artillery" => "artillery",
+        "bomber" => "air",
+        _ => "bot",
+    };
+    let _ = writeln!(text, "class = \"{class}\"");
     let _ = writeln!(text, "tier = 4");
     if !spec.factions.is_empty() {
         let names: Vec<String> = spec.factions.iter().map(|faction| format!("\"{faction}\"")).collect();
@@ -419,20 +512,38 @@ fn block(spec: &Spec, shape: &Shape, strength: f64, turrets: &[u32]) -> String {
     let _ = writeln!(text, "build_time = {}", shape.build_time);
     let _ = writeln!(text, "health = {}", (shape.health_unit * strength).round());
     let _ = writeln!(text, "speed = {}", decimal(shape.speed));
-    let _ = writeln!(text, "turn_rate = {}", shape.turn_rate);
-    let _ = writeln!(text, "turn_radius = {}", shape.turn_radius);
+    if shape.flight.is_none() {
+        let _ = writeln!(text, "turn_rate = {}", shape.turn_rate);
+        let _ = writeln!(text, "turn_radius = {}", shape.turn_radius);
+    }
     let _ = writeln!(text, "radius = {}", shape.radius);
     // Too big for a factory: builders raise it in the field (2026-12-22, the design owner's pick).
     let _ = writeln!(text, "field_built = true");
     if let Some(sight) = shape.sight {
         let _ = writeln!(text, "vision = {sight}");
     }
+    if let Some(radar) = shape.radar {
+        let _ = writeln!(text, "radar = {radar}");
+    }
     if let Some(movement) = shape.movement {
         let _ = writeln!(text, "movement = \"{movement}\"");
+    }
+    if let Some(flight) = &shape.flight {
+        let _ = writeln!(text, "flight = {flight}");
     }
     let weapon = |weapon: &WeaponShape, turret: u32| {
         let reload_seconds = f64::from(weapon.reload_ticks) / sim_core::sim::blueprints::TICKS_PER_SECOND as f64;
         let damage = weapon.damage_per_second_unit * strength * reload_seconds;
+        if weapon.kind == "bomb" {
+            // One bomb bay: its bombs, each the Strategic Bomber's at most, fall in a stick, one
+            // a tick.
+            let bombs = weapon.turrets(strength) as u32;
+            let mut fields = format!("kind = \"bomb\", range = {}, reload_ticks = {}, projectile_speed = {}, damage = {}, splash_radius = {}", weapon.range, weapon.reload_ticks, decimal(weapon.projectile_speed.unwrap_or(0.0)), decimal(damage / bombs as f64), decimal(weapon.splash));
+            if bombs > 1 {
+                let _ = write!(fields, ", salvo = {{ shots = {bombs}, ticks = {bombs} }}");
+            }
+            return format!("{{ {fields} }}");
+        }
         let mut fields = format!("range = {}, reload_ticks = {}", weapon.range, weapon.reload_ticks);
         if let Some(speed) = weapon.projectile_speed {
             let _ = write!(fields, ", projectile_speed = {}", decimal(speed));
@@ -459,7 +570,7 @@ fn block(spec: &Spec, shape: &Shape, strength: f64, turrets: &[u32]) -> String {
     // Each weapon split over its turrets, each with its share of the damage.
     let mut entries = Vec::new();
     for (job, shape_weapon) in shape.weapons.iter().enumerate() {
-        let count = shape_weapon.turrets(strength);
+        let count = if shape_weapon.kind == "bomb" { 1 } else { shape_weapon.turrets(strength) };
         let mut one = WeaponShape { damage_per_second_unit: shape_weapon.damage_per_second_unit / count as f64, ..*shape_weapon };
         one.shot_cap = shape_weapon.shot_cap;
         for _ in 0..count {
@@ -523,13 +634,19 @@ fn setup_premium(spec: &Spec, shape: &Shape) -> f64 {
 /// within the limit and more of it hits as much harder; None if it does not break. The seconds
 /// count from its first hit, and `setup` more: the time it stood setting up in reach before
 /// it could fire (2026-12-22, the design owner's pick), which its guns make up for.
+///
+/// A T4 bomber breaks the T3 position with SAMs beside its point defenses
+/// (`balance::T3_AIR_POSITION`), both sides priced at T4's prices, as its duels are: at T1's an
+/// aircraft's energy would make one cost five land T4 units.
 fn siege_on_t3(db: &Arc<BlueprintDb>, key: &str, setup: f64) -> Option<(f64, f64)> {
     let id = db.id(key);
-    let position = balance::position_materiel(db, balance::T3_POSITION);
-    let one = balance::cost(db.get(id));
-    let count = (position / one).round().max(1.0);
-    let result = balance::siege(db, id, count as u32, balance::T3_POSITION);
-    result.broken.then_some((result.seconds + setup, position / (count * one)))
+    let air = db.get(id).flight.is_some();
+    let (position, cost): (balance::Position, fn(&sim_core::sim::blueprints::Blueprint) -> f64) = if air { (balance::T3_AIR_POSITION, |unit| cost_at(unit, 4)) } else { (balance::T3_POSITION, balance::cost) };
+    let materiel: f64 = position.iter().map(|&(key, _, _)| cost(db.get(db.id(key)))).sum();
+    let one = cost(db.get(id));
+    let count = (materiel / one).round().max(1.0);
+    let result = balance::siege(db, id, count as u32, position);
+    result.broken.then_some((result.seconds + setup, materiel / (count * one)))
 }
 
 /// Works an experimental out against the unit data `units` (data/units.toml's text).
@@ -539,7 +656,7 @@ pub fn derive(units: &str, spec: &Spec) -> Result<Derivation, String> {
     let shape = shape(&base, spec)?;
     let ground = if shape.domain == "navy" { Ground::Water } else { Ground::Land };
     let first = database(units, &spec.id, &block(spec, &shape, 1.0, &[]))?;
-    let all = turret_rates(&first, first.id(&spec.id));
+    let all = if shape.flight.is_some() { vec![0; shape.weapons.len()] } else { turret_rates(&first, first.id(&spec.id)) };
     let mut turrets = Vec::new();
     let mut at_entry = 0;
     for weapon in &shape.weapons {
@@ -550,7 +667,8 @@ pub fn derive(units: &str, spec: &Spec) -> Result<Derivation, String> {
     // counts as winning outright, so the search comes back down, and is refused at the end.
     let at = |strength: f64| -> Option<Arc<BlueprintDb>> { database(units, &spec.id, &block(spec, &shape, strength, &turrets)).ok().map(Arc::new) };
     let keeps = number(&targets()["counters"]["winner_survivors"].as_array().expect("a band")[0]);
-    let siege = spec.role == "artillery";
+    // A bomber is solved as siege artillery is, against the T3 position with its SAMs.
+    let siege = spec.role == "artillery" || spec.role == "bomber";
     let strength = if siege {
         // A siege experimental (2026-12-20, the design owner's pick): the least strength at which
         // its cost breaks the T3 position as fast as an equal cost of artillery must
@@ -571,11 +689,16 @@ pub fn derive(units: &str, spec: &Spec) -> Result<Derivation, String> {
         nearest_strength(keeps, true, |strength| at(strength).map_or(1.0, |db| score_against(&db, ground, &spec.id, &shape.line_key)))
     };
     let db = at(strength).ok_or_else(|| format!("at the strength its target needs ({strength:.2} of the price list's) its numbers pass the most the simulation holds (524,287)"))?;
-    let score_against_line = score_against(&db, ground, &spec.id, &shape.line_key);
+    // A bomber and the T3 bomber cannot fight each other: none for it.
+    let score_against_line = if shape.flight.is_some() { 0.0 } else { score_against(&db, ground, &spec.id, &shape.line_key) };
     let answer_score = -score_against(&db, ground, &spec.id, &spec.answer);
     let unit = db.get(db.id(&spec.id));
     let mut card = vec![
-        ("cost".into(), format!("{}", shape.mass), "the designer's".into()),
+        if shape.flight.is_some() {
+            ("cost".into(), format!("{} ({} materiel)", spec.cost, shape.mass), format!("the designer's, at T4's prices; materiel and energy split as {}'s", shape.line_key))
+        } else {
+            ("cost".into(), format!("{}", shape.mass), "the designer's".into())
+        },
         (
             "strength".into(),
             format!("{strength:.3} of the price list's"),
@@ -583,19 +706,33 @@ pub fn derive(units: &str, spec: &Spec) -> Result<Derivation, String> {
                 let premium = setup_premium(spec, &shape);
                 let premium = if premium > 1.0 { format!("; x {premium:.3} for its setup, sqrt(1 / (1 - setup / time to kill))") } else { String::new() };
                 let (seconds, share) = siege_on_t3(&db, &spec.id, spec.setup_seconds.unwrap_or(0.0)).unwrap_or((f64::INFINITY, 1.0));
-                format!("breaks the T3 position in {seconds:.0} s{}, its cost's share of [siege] seconds_max at T3 ({:.0} s)", spec.setup_seconds.map_or(String::new(), |setup| format!(" with its {setup} s setup")), share * number(&targets()["siege"]["seconds_max"].as_array().expect("by tier")[2])) + &premium
+                format!("breaks the T3 position{} in {seconds:.0} s{}, its cost's share of [siege] seconds_max at T3 ({:.0} s)", if shape.flight.is_some() { " and its SAMs" } else { "" }, spec.setup_seconds.map_or(String::new(), |setup| format!(" with its {setup} s setup")), share * number(&targets()["siege"]["seconds_max"].as_array().expect("by tier")[2])) + &premium
             } else {
                 format!("beats an equal cost of {} keeping {keeps} ([counters] winner_survivors)", shape.line_key)
             },
         ),
-        ("health".into(), format!("{}", unit.health), format!("strength x sqrt(time to kill), time to kill {:.1} s ([model] T4 x role {})", shape.time_to_kill, spec.role)),
+        ("health".into(), format!("{}", unit.health), format!("strength x sqrt(time to kill), time to kill {:.1} s ([model] T4 {})", shape.time_to_kill, if shape.flight.is_some() { "on land, what it bombs".to_string() } else { format!("x role {}", spec.role) })),
         ("speed".into(), format!("{}", unit.speed), format!("{} x {}'s", spec.speed_over_line, shape.line_key)),
         ("radius".into(), format!("{}", unit.radius), format!("{}'s x sqrt(cost / its cost)", shape.line_key)),
-        ("turning".into(), format!("{} deg/s, arc {}", shape.turn_rate, shape.turn_radius), "the T3 line's circle ([constants] hull_turning), arc in its radii (hull_arc_anchor)".into()),
-        ("sight".into(), format!("{}", unit.vision), "past its gun (balance::gun_sight) or its T3 line's (balance::tier_sight)".into()),
-        ("energy, build time".into(), format!("{}, {}", shape.energy, shape.build_time), "the anchor's per materiel".into()),
     ];
+    if let Some(flight) = &shape.flight {
+        card.push(("flight".into(), flight.clone(), format!("{}'s; its slowest the same share of its top speed", shape.line_key)));
+        card.push(("sight, radar".into(), format!("{}, {}", unit.vision, unit.radar), format!("{}'s", shape.line_key)));
+        card.push(("energy, build time".into(), format!("{}, {}", shape.energy, shape.build_time), format!("{}'s per cost", shape.line_key)));
+    } else {
+        card.push(("turning".into(), format!("{} deg/s, arc {}", shape.turn_rate, shape.turn_radius), "the T3 line's circle ([constants] hull_turning), arc in its radii (hull_arc_anchor)".into()));
+        card.push(("sight".into(), format!("{}", unit.vision), "past its gun (balance::gun_sight) or its T3 line's (balance::tier_sight)".into()));
+        card.push(("energy, build time".into(), format!("{}, {}", shape.energy, shape.build_time), "the anchor's per materiel".into()));
+    }
     for (index, weapon) in shape.weapons.iter().enumerate() {
+        if weapon.kind == "bomb" {
+            card.push((
+                format!("weapon {} (bombs)", index + 1),
+                format!("{} bombs a pass, reach {}, reload {} ticks", weapon.turrets(strength), weapon.range, weapon.reload_ticks),
+                format!("{}'s bomb, run and reload; as many as keep each bomb to its, dropped one a tick", shape.line_key),
+            ));
+            continue;
+        }
         card.push((
             format!("weapon {} ({} {})", index + 1, weapon.kind, weapon.targets),
             format!("{} turrets, reach {}, reload {} ticks, swivel {}", weapon.turrets(strength), weapon.range, weapon.reload_ticks, turrets.get(index).copied().unwrap_or(0)),
@@ -648,6 +785,17 @@ pub fn stat_source(key: &str, family: crate::stat_sources::Family) -> Option<Opt
     let spec = specs().iter().find(|spec| spec.id == key)?;
     let gun_sight = spec.domain == "land" && spec.weapons.iter().all(|weapon| weapon.job == "surface" && weapon.kind == "gun");
     let rule = |text: &str| Some(format!("rule: {text} (experimentals::derive, from data/experimentals.toml)"));
+    if spec.domain == "air" {
+        return Some(match family {
+            Family::Health | Family::Damage => rule("the strength at which its cost, at T4's prices, breaks the T3 position with a SAM beside each point defense (balance::siege) within its share of [siege] seconds_max at T3, split by [model] time_to_kill_tier at T4 on land"),
+            Family::Body => rule("the T3 Strategic Bomber's radius grown with the square root of its cost's share"),
+            Family::Range | Family::Timing => rule("the T3 Strategic Bomber's bomb, run and reload, as many bombs as keep each to its, dropped one a tick in a stick"),
+            Family::Speed => rule("the designer's multiple of the T3 Strategic Bomber's speed"),
+            Family::Turning => rule("the T3 Strategic Bomber's flight, its slowest the same share of its top speed"),
+            Family::Sensors => rule("the T3 Strategic Bomber's sight and radar"),
+            Family::Economy | Family::Special => None,
+        });
+    }
     Some(match family {
         Family::Health | Family::Damage if spec.role == "artillery" => rule("the strength at which its cost breaks the T3 position within its share of [siege] seconds_max at T3, split by [model] time_to_kill_tier at T4 and its role"),
         Family::Health | Family::Damage => rule("the strength that beats an equal cost of its domain's T3 line keeping [counters] winner_survivors, split by [model] time_to_kill_tier at T4 and its role"),
@@ -682,6 +830,8 @@ pub fn is_experimental(key: &str) -> bool {
 pub fn weapon_blast(weapon: &sim_core::sim::blueprints::WeaponDef) -> f64 {
     if weapon.kind == sim_core::sim::blueprints::WeaponKind::Flak {
         balance::anti_air_splash("t2_mobile_flak")
+    } else if weapon.kind == sim_core::sim::blueprints::WeaponKind::Bomb {
+        balance::splash_size(T3_BOMBER)
     } else if weapon.artillery {
         balance::splash_size(T3_ARTILLERY)
     } else {

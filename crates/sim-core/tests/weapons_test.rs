@@ -232,8 +232,11 @@ fn every_bomber_makes_repeated_accurate_drops() {
             if longest_empty_streak > 1 {
                 failures.push(format!("{key} made {longest_empty_streak} consecutive passes without dropping over {what}"));
             }
-            // A bomb that lands within its blast of the target does all its damage.
-            if landed < f64::from(bombs) * 0.75 {
+            // A bomb that lands within its blast of the target does all its damage. A stick
+            // (`salvo`) starts on its target and walks on along the bomber's course, so its first
+            // bomb is the one that must land.
+            let stick = bomb.salvo.map_or(1, |salvo| salvo.shots);
+            if landed < f64::from(bombs / stick) * 0.75 {
                 failures.push(format!("{key} landed {landed:.1} of {bombs} bombs on {what}"));
             }
         }

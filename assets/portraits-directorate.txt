@@ -99,3 +99,4 @@ t3_heavy_transport
 rampart
 dreadnought
 meridian
+ecliptic

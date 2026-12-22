@@ -394,6 +394,17 @@ pub const T1_DEFENSES: Position = &[("t1_point_defense", 124, 128), ("t1_point_d
 pub const T2_DEFENSES: Position = &[("t2_point_defense", 124, 128), ("t2_point_defense", 132, 128), ("t2_point_defense", 128, 124)];
 pub const T3_DEFENSES: Position = &[("t3_heavy_point_defense", 124, 128), ("t3_heavy_point_defense", 132, 128), ("t3_heavy_point_defense", 128, 124)];
 pub const T3_POSITION: Position = &[("t3_heavy_shield", 127, 127), ("t3_heavy_point_defense", 124, 128), ("t3_heavy_point_defense", 132, 128), ("t3_heavy_point_defense", 128, 124)];
+/// The T3 position with a T3 SAM beside each point defense: what a T4 bomber must break
+/// (2026-12-22, the design owner's pick), flying through its anti-air.
+pub const T3_AIR_POSITION: Position = &[
+    ("t3_heavy_shield", 127, 127),
+    ("t3_heavy_point_defense", 124, 128),
+    ("t3_heavy_point_defense", 132, 128),
+    ("t3_heavy_point_defense", 128, 124),
+    ("t3_sam", 124, 124),
+    ("t3_sam", 132, 124),
+    ("t3_sam", 128, 132),
+];
 
 /// The materiel a position costs.
 pub fn position_materiel(db: &BlueprintDb, position: Position) -> f64 {

@@ -1689,6 +1689,8 @@ pub fn unit_look(key: &str) -> UnitLook {
             ]),
             ..look(Shape::SurveyMeridian, Some([0.55, 0.85, 1.00]), 0.6)
         },
+        // Ecliptic: the Strategic Bomber's length grown with the square root of its cost.
+        "ecliptic" => UnitLook { length: 98.0, ..look(Shape::SurveyEcliptic, Some([0.85, 0.80, 0.60]), 0.5) },
         // An experimental is drawn as a placeholder until its designer has a model made for it
         // (2026-12-05): a walker's body on heavy legs on land, a battleship's hull at sea, in a
         // warning red, at its own size.
@@ -3362,7 +3364,8 @@ mod tests {
             (span * look.size, (ends[1] - ends[0]) * look.size)
         };
         let bomber = extent(&looks[usize::from(db.id("t3_strategic_bomber").0)]);
-        for unit in db.iter().filter(|unit| unit.is_air() && unit.key != "t3_strategic_bomber" && unit.transport.is_none()) {
+        // Short of the T4 bomber, as large again as what it carries on from.
+        for unit in db.iter().filter(|unit| unit.is_air() && unit.tier < 4 && unit.key != "t3_strategic_bomber" && unit.transport.is_none()) {
             let other = extent(&looks[usize::from(unit.id.0)]);
             assert!(bomber.0 > other.0 && bomber.1 > other.1, "{} is {other:?} across and long, the strategic bomber only {bomber:?}", unit.key);
         }

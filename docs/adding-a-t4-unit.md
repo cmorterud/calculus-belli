@@ -10,9 +10,9 @@ Add it to [`data/experimentals.toml`](../data/experimentals.toml):
 [[experimental]]
 id = "my_walker"             # its key in the unit data
 name = "My Walker"
-domain = "land"              # land or navy
+domain = "land"              # land, navy or air
 movement = "land"            # land: land, hover or seabed; navy: naval or submarine
-role = "heavy"               # line, heavy or artillery
+role = "heavy"               # line, heavy or artillery; in the air, bomber
 cost = 7200                  # materiel
 speed_over_line = 0.5        # its top speed over its domain's T3 line unit's
 answer = "t3_strategic_bomber" # the unit that should beat it at equal cost
@@ -29,11 +29,12 @@ What you choose, and what each choice does:
 | --- | --- |
 | `domain`, `movement` | Who its line is (the Heavy Walker on land, the Battleship at sea), and where it can go. |
 | `role` | How its strength splits between health and damage: `heavy` is tougher for its damage than `line`, `artillery` outranges by the artillery multiple. |
-| `cost` | Its materiel. Energy and build time follow from it. |
+| `cost` | Its materiel. Energy and build time follow from it. A bomber's is what a land T4 unit of that materiel costs at T4's prices, split between materiel and energy as the Strategic Bomber's is (aircraft are mostly energy). |
 | `speed_over_line` | Its speed. On land its reach grows with it: a faster unit closes faster, so it reaches further. At sea its reach does not depend on speed: its guns reach the Battleship's carried one tier on (about 3,400 for a line role, 14% past the Battleship's 2,990), and its anti-air the Battleship's anti-air the same way. |
 | `weapons` | What its damage is for and how it is split. Shares add to 1. |
 | `answer` | The unit you intend to beat it. The model checks that it does. |
 | `factions` | Which factions field it, by their keys in `data/factions.toml`. Leave it out and every faction does. |
+| A bomber (`domain = "air"`, `role = "bomber"`, one weapon `{ job = "surface", kind = "bomb", share = 1.0 }`) | The Strategic Bomber carried a tier on: its speed is `speed_over_line` times the bomber's, its size grows with the square root of its cost, and it flies, sees and builds as the bomber does. Its strength is the least with which its cost breaks the T3 position with a T3 SAM beside each point defense within the siege time, flying through their fire. Its bombs are the bomber's, as many as its strength needs, dropped one a tick in a stick from where the first lands on its target. Ecliptic carries 5. |
 | `setup_seconds` (artillery only) | The seconds it must stand still setting up before its guns fire. Its siege counts them, and its strength gains sqrt(1 / (1 - setup / time to kill)) for the share of each fight it holds its fire: Rampart's 5 s adds 12.8%. |
 
 ## 2. Run the model
@@ -70,7 +71,7 @@ While it is being raised it is a site: it cannot move or fire, it blocks the gro
 
 ## Limits for now
 
-- Air T4 units wait for a T4 anti-air rule.
+- In the air, only bombers, with bombs alone.
 - Weapons are guns, lasers, artillery and anti-air flak; missiles, ground blasts and shields come later.
 - The simulation holds numbers up to 524,287, so a very tough T4 unit tops out around 12,000 materiel.
-- Until it has a model of its own, it is drawn as a placeholder (a walker's body on heavy legs on land, a battleship's hull at sea, glowing red) at its own size, with its kind's map icon under four red tech bars. Rampart, Dreadnought and Meridian have their own (`src/render/meshes.rs`, their looks in `src/render/instances.rs`). Its button shows a portrait of what it is drawn as: run `cargo run --release --example portrait_sheet` (and again with `-- --faction directorate`) after adding one, as for any change to a look.
+- Until it has a model of its own, it is drawn as a placeholder (a walker's body on heavy legs on land, a battleship's hull at sea, glowing red) at its own size, with its kind's map icon under four red tech bars. Rampart, Dreadnought, Meridian and Ecliptic have their own (`src/render/meshes.rs`, their looks in `src/render/instances.rs`). Its button shows a portrait of what it is drawn as: run `cargo run --release --example portrait_sheet` (and again with `-- --faction directorate`) after adding one, as for any change to a look.
