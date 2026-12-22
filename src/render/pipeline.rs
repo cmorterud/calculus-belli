@@ -161,7 +161,8 @@ pub enum Quality {
 /// Whether to draw with WebGL2 without trying WebGPU, from what `?gpu=` asks for and the
 /// browser's `navigator.vendor`. Safari, and every browser on an iPhone or iPad, runs on Apple's
 /// engine, where the game stutters with WebGPU and is much smoother with WebGL2 (Safari on a Mac,
-/// 2026-12-21). `?gpu=webgpu` tries WebGPU there anyway, and `?gpu=webgl` asks for WebGL2
+/// 2026-12-21): Safari 27's WebGPU seems to shade every sample instead of every pixel. Drop this
+/// once Apple has fixed it (docs/frame-budget.md says how to tell). `?gpu=webgpu` tries WebGPU there anyway, and `?gpu=webgl` asks for WebGL2
 /// anywhere, to compare the two or to get round a browser's faulty WebGPU.
 #[cfg(any(target_arch = "wasm32", test))]
 fn prefers_webgl2(asked: Option<&str>, vendor: &str) -> bool {
