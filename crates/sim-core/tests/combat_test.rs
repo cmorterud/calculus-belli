@@ -5,7 +5,7 @@ use sim_core::math::rect::RectFp;
 use sim_core::sim::blueprints::Res;
 use sim_core::sim::commands::SimCommand;
 use sim_core::sim::combat::firing_solution;
-use sim_core::sim::components::{Combat, Health, DischargeOrder, Position, Projectile, SimId, Team, Turning, Turret, Veterancy};
+use sim_core::sim::components::{Blocked, Combat, DischargeOrder, ExtraWeapon, ExtraWeapons, Health, Position, Projectile, SimId, Team, Turning, Turret, Veterancy};
 use sim_core::sim::config::{SimConfig, TerrainStyle};
 use sim_core::sim::scenario::{self, standard_unit};
 use sim_core::sim::world::SimWorld;
@@ -187,6 +187,63 @@ fn many_targets_behind_a_wall_do_not_hide_one_in_the_open() {
         hidden.push(passive_unit(&mut world, Team::Red, point(141, y)));
     }
     // Farther than any of them, at the edge of its reach.
+    let open = passive_unit(&mut world, Team::Red, point(112, 131));
+    for _ in 0..300 {
+        world.advance_tick(&[]);
+    }
+    assert!(world.unit_health(open).is_none_or(|health| health < fp_int(100)), "it fires at the one it can hit");
+    for unit in hidden {
+        assert_eq!(world.unit_health(unit), Some(fp_int(100)));
+    }
+}
+
+/// The same for a unit's other guns, which look for their own targets (issue 302, the nightly soak,
+/// 2026-12-22: a destroyer's second gun went round five walkers behind a bank for 20 seconds, with
+/// a sixth in the open).
+#[test]
+fn many_targets_behind_a_wall_do_not_hide_one_in_the_open_from_a_second_gun() {
+    let (mut world, shooter, behind) = enemy_behind_a_wall();
+    let entity = world.unit_entity(shooter).unwrap();
+    // Its own gun can no longer reach anything, and it is given a second one just like it.
+    let gun = {
+        let mut main = world.ecs.get::<&mut Combat>(entity).unwrap();
+        let gun = ExtraWeapon {
+            range: main.range,
+            reload_ticks: main.reload_ticks,
+            ticks_until_ready: 0,
+            projectile_speed: main.projectile_speed,
+            damage: main.projectile_damage,
+            splash: Fp::ZERO,
+            hits_air: false,
+            hits_ground: true,
+            flak: false,
+            sets_up: false,
+            homing: false,
+            torpedo: false,
+            submarines_only: false,
+            missile_height: None,
+            target: None,
+            turret: None,
+            arc: None,
+            spread: Fp::ZERO,
+            min_range: Fp::ZERO,
+            stun_ticks: 0,
+            salvo: None,
+            broadside: false,
+            aimed: false,
+            due: false,
+            lobbed: false,
+            spreads: false,
+            blocked: Blocked::NONE,
+        };
+        main.range = fp_int(1);
+        gun
+    };
+    world.ecs.insert_one(entity, ExtraWeapons(vec![gun])).unwrap();
+    let mut hidden = vec![behind];
+    for y in [94, 97, 103, 106] {
+        hidden.push(passive_unit(&mut world, Team::Red, point(141, y)));
+    }
     let open = passive_unit(&mut world, Team::Red, point(112, 131));
     for _ in 0..300 {
         world.advance_tick(&[]);

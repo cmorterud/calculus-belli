@@ -1097,13 +1097,22 @@ fn pick_extra_target(shooter: &Shooter, weapon: &mut ExtraWeapon, spot: Option<V
     if !((weapon.arc.is_some() || weapon.spreads) && weapon.ticks_until_ready == 0 && shooter.aloft) && !shooter.searches {
         return;
     }
-    let mut best: Option<(bool, bool, i64, SimId)> = None;
+    // As the main gun's search, it passes over what the ground hides before picking it: with more
+    // such targets nearer than it can pass over at once, it went round them for good and never
+    // fired at the one it could hit (issue 302: a destroyer below a bank, five walkers behind it).
+    let direct = weapon.missile_height.is_none() && !weapon.torpedo && !weapon.lobbed;
+    let from = shooter.leaves_from(shooter.gun_position(weapon.turret.as_ref()), weapon.torpedo);
+    // Each with where it is, if the ground could stop a shot at it.
+    let mut picks: Vec<((u8, i64, SimId), Option<Vec3Fp>)> = Vec::new();
     shooter.for_each_enemy(Hits::of(weapon), weapon.range.to_bits(), |other| {
         if extra_can_use(shooter, weapon, other) {
-            keep_least(&mut best, (weapon.spreads && taken.contains(&other.id), other.is_structure, shooter.squared_distance(other.x, other.y), other.id));
+            let rank = 2 * u8::from(weapon.spreads && taken.contains(&other.id)) + u8::from(other.is_structure);
+            picks.push(((rank, shooter.squared_distance(other.x, other.y), other.id), (direct && !other.is_air).then(|| raw_point(other.x, other.y, other.z))));
         }
     });
-    weapon.target = best.map(|(_, _, _, found)| found);
+    picks.sort_unstable_by_key(|pick| pick.0);
+    let found = picks.iter().find(|(_, to)| to.is_none_or(|to| shot_is_clear(field.terrain, from, to, weapon.projectile_speed)));
+    weapon.target = found.map(|&((_, _, found), _)| found);
     taken.extend(weapon.target);
 }
 
