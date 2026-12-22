@@ -419,8 +419,7 @@ pub fn parse_options() -> Result<Option<Options>, String> {
 #[cfg(any(target_arch = "wasm32", test))]
 fn options_from(get: impl Fn(&str) -> Option<String>) -> Options {
     let has = |name: &str| get(name).is_some();
-    let mut options = Options::default();
-    options.map = get("map").filter(|name| name != "skirmish").map(PathBuf::from);
+    let mut options = Options { map: get("map").filter(|name| name != "skirmish").map(PathBuf::from), ..Options::default() };
     if get("map").as_deref() == Some("generate") {
         options.map = None;
         options.generate = Some(sim_engine::sim::maps::Choices {

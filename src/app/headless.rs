@@ -1,10 +1,8 @@
-//! Runs with no window: a match for its checksum, a replay checked, and every sound in turn.
+//! Runs with no window: a match for its checksum, and a replay checked.
 
 use sim_engine::ai::{AiBrain, Difficulty, advance_ai_vs_ai};
 use sim_engine::ai_strategy::Strategy;
-use sim_engine::audio::{self, SoundEngine};
 use sim_engine::replay::{MapRef, Replay};
-use sim_engine::settings::Settings;
 use sim_engine::sim::scenario::{self, MapSource, Scenario, advance_scripted};
 
 use web_time::Instant;
@@ -76,100 +74,4 @@ pub fn check_replay(path: &str) {
             std::process::exit(1);
         }
     }
-}
-
-/// Plays each sound in turn, to hear them without playing a match.
-pub fn sound_check() {
-    let engine = match SoundEngine::start() {
-        Ok(engine) => engine,
-        Err(error) => {
-            eprintln!("sound could not start: {error}");
-            std::process::exit(1);
-        }
-    };
-    engine.set_volume(Settings::default().master_gain());
-    let wait = |seconds: u64| std::thread::sleep(std::time::Duration::from_secs(seconds));
-    let quiet = [audio::BedLevel::default(); audio::BEDS];
-    // Each continuous sound in turn, zoomed all the way in: a few, then a crowd, and the sea
-    // from the left, then the right.
-    let sounds = [
-        ("one builder", audio::Bed::Build, audio::BedLevel::new(1.0, 0.0, 0.33)),
-        ("ten builders", audio::Bed::Build, audio::BedLevel::new(1.0, 0.0, 0.83)),
-        ("one factory", audio::Bed::Factory, audio::BedLevel::new(1.0, 0.0, 0.33)),
-        ("ten factories", audio::Bed::Factory, audio::BedLevel::new(1.0, 0.0, 0.83)),
-        ("the sea, from the left", audio::Bed::Ocean, audio::BedLevel::new(1.0, -1.0, 0.0)),
-        ("the sea, from the right", audio::Bed::Ocean, audio::BedLevel::new(1.0, 1.0, 0.0)),
-        ("one ship under way", audio::Bed::Sailing, audio::BedLevel::new(0.5, 0.0, 0.0)),
-        ("a fleet under way", audio::Bed::Sailing, audio::BedLevel::new(0.85, 0.0, 0.0)),
-        ("tanks moving", audio::Bed::Engines, audio::BedLevel::new(0.75, 0.0, 0.0)),
-        ("aircraft passing", audio::Bed::Aircraft, audio::BedLevel::new(0.75, 0.0, 0.0)),
-        ("Directorate vehicles gliding", audio::Bed::Glide, audio::BedLevel::new(0.75, 0.0, 0.0)),
-        ("Breakers' vehicles driving", audio::Bed::Drive, audio::BedLevel::new(0.75, 0.0, 0.0)),
-    ];
-    for (name, bed, level) in sounds {
-        println!("{name}");
-        let mut beds = quiet;
-        beds[bed as usize] = level;
-        engine.set_beds(&beds);
-        wait(4);
-    }
-    engine.set_beds(&quiet);
-    wait(1);
-    // Then each sound that plays once, the fighting first and the great explosions last.
-    let once = |sound: audio::OneShot| audio::SoundEvent { sound, gain: 1.0, pan: 0.0 };
-    let shots = [
-        ("a light gun", audio::OneShot::Gun(0.1)),
-        ("a heavy gun", audio::OneShot::Gun(0.9)),
-        ("a laser", audio::OneShot::Laser),
-        ("a cruise missile launched", audio::OneShot::Missile),
-        ("a T2 artillery installation firing", audio::OneShot::Artillery { size: 0.55, far: 0.0 }),
-        ("a T3 artillery installation firing", audio::OneShot::Artillery { size: 1.0, far: 0.0 }),
-        ("a T3 artillery installation firing, far off", audio::OneShot::Artillery { size: 1.0, far: 0.6 }),
-        ("a Directorate light gun", audio::OneShot::SurveyGun(0.1)),
-        ("a Directorate heavy gun", audio::OneShot::SurveyGun(0.9)),
-        ("a Breakers' light rail gun", audio::OneShot::RailGun(0.1)),
-        ("a Breakers' heavy rail gun", audio::OneShot::RailGun(0.9)),
-        ("a shell striking", audio::OneShot::Impact(0.2)),
-        ("a heavy blast", audio::OneShot::Impact(0.9)),
-        ("a shell striking a shield", audio::OneShot::ShieldStrike(0.2)),
-        ("a missile striking a shield", audio::OneShot::ShieldStrike(0.9)),
-        ("a shield breaking", audio::OneShot::ShieldDown(0.6)),
-        ("a shield coming up", audio::OneShot::ShieldUp(0.6)),
-        ("a tank destroyed", audio::OneShot::Destroyed(0.3)),
-        ("a large unit destroyed", audio::OneShot::Destroyed(0.9)),
-        ("a strategic missile launched", audio::OneShot::LaunchWarning),
-        ("ordered to move", audio::OneShot::Order(audio::Cue::Move)),
-        ("ordered to attack", audio::OneShot::Order(audio::Cue::Attack)),
-        ("ordered to assist", audio::OneShot::Order(audio::Cue::Support)),
-        ("ordered to build", audio::OneShot::Order(audio::Cue::Build)),
-        ("an order refused", audio::OneShot::Order(audio::Cue::Refused)),
-        ("a button pressed", audio::OneShot::Click),
-    ];
-    for (name, sound) in shots {
-        println!("{name}");
-        engine.play(once(sound));
-        wait(2);
-    }
-    println!("a commander blowing up");
-    engine.play(once(audio::OneShot::CommanderExplosion));
-    wait(5);
-    println!("a strategic missile striking");
-    engine.play(once(audio::OneShot::Nuke));
-    wait(11);
-    println!("selecting a unit");
-    engine.play_select();
-    wait(1);
-    println!("Commander under attack");
-    engine.play_alarm();
-    wait(2);
-    // The score, calm, then building as a fight would, then settling.
-    let music = Settings::default().music_gain();
-    for (name, intensity, seconds) in [("the score, calm", 0.0, 15), ("the score in a skirmish", 0.35, 10), ("the score in a battle", 1.0, 15), ("the score settling", 0.0, 10)] {
-        println!("{name}");
-        engine.set_music(music, intensity);
-        wait(seconds);
-    }
-    engine.set_music(0.0, 0.0);
-    wait(4);
-    println!("{} frames played", engine.frames_played());
 }

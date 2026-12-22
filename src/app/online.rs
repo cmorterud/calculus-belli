@@ -14,7 +14,7 @@ use super::options::{Options, map_ref_of};
 use super::page::cannot_start;
 
 /// Which online match to play: a new one on the chosen map, or the one with the id given.
-pub fn online_join(seed: u64, options: &Options, per_team: usize) -> Result<Join, String> {
+pub fn online_join(seed: u64, options: &Options) -> Result<Join, String> {
     if options.watch || options.battle || options.autotest_seconds.is_some() {
         return Err("an online match is played, not watched, scripted or tested".into());
     }
@@ -25,7 +25,7 @@ pub fn online_join(seed: u64, options: &Options, per_team: usize) -> Result<Join
                 return Err("an online match's seed must be at most 2^53".into());
             }
             let units_hash = BlueprintDb::standard().content_hash();
-            Ok(Join::Host(MatchSettings { seed, map: map_ref_of(options), per_team, fog: !options.no_fog, version: build_version(units_hash) }))
+            Ok(Join::Host(MatchSettings { seed, map: map_ref_of(options), per_team: options.per_team.max(1), fog: !options.no_fog, version: build_version(units_hash) }))
         }
         _ => Err("--online needs either --host, to make a match, or --join <id>, to join one".into()),
     }
