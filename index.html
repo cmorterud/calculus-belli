@@ -25,6 +25,10 @@
   <meta name="deployed-commit-date" content="__DEPLOYED_COMMIT_DATE__">
   <!-- This build's unit data hash (examples/site.rs), so the replay vault can mark replays it no longer plays. -->
   <meta name="units-hash" content="__UNITS_HASH__">
+  <!-- Tells the player when the game crashes, and sends a report of it. Before the game, to hear
+       of everything (assets/web/crash-reports.js). -->
+  <script src="crash-reports.js"></script>
+  <link data-trunk rel="copy-file" href="assets/web/crash-reports.js" />
   <!-- The game's graphics library asks WebGPU for every limit it knows, among them
        maxInterStageShaderComponents, which the WebGPU standard has since dropped; browsers
        refuse a device asked for a limit they do not know. So limits the adapter does not have
@@ -106,6 +110,14 @@
 
     /* The online waiting room (simOnlineLobby), over the loading page while a match fills.
        Its own layer: the game rewrites #status's text while it connects. */
+    /* A crash, over whatever was on the page (assets/web/crash-reports.js). */
+    .crash-notice { position: fixed; z-index: 30; left: 50%; bottom: 24px; transform: translateX(-50%); box-sizing: border-box; width: min(520px, calc(100% - 32px)); padding: 18px 22px; color: var(--text); background: var(--panel); border: 1px solid var(--brass); border-radius: 9px; font: 16px/1.45 var(--font); }
+    .crash-notice.lasting { bottom: auto; top: 50%; transform: translate(-50%, -50%); }
+    .crash-notice p { margin: 0 0 10px; }
+    .crash-notice .heading { color: var(--text-strong); font-size: 21px; font-weight: 600; }
+    .crash-notice p:last-child { display: flex; flex-wrap: wrap; gap: 10px; margin: 16px 0 0; }
+    .crash-notice button { min-height: 44px; padding: 0 20px; border: 1px solid var(--brass); border-radius: 9px; background: none; color: var(--text-strong); font: 600 16px var(--font); cursor: pointer; }
+    .crash-notice button:first-child { background: var(--brass); color: var(--brass-ink); }
     #lobby-layer { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: rgb(11 13 12 / 0.9); }
     .lobby { width: min(540px, 100%); text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px; box-sizing: border-box; box-shadow: 0 30px 80px rgb(0 0 0 / 0.6); }
     .lobby h1 { margin: 0 0 4px; font-size: 24px; }

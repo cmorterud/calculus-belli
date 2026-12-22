@@ -324,7 +324,7 @@ fn run(
         }
     }
     let mut viewer = viewer_from_code(controls.viewer.load(Ordering::Relaxed));
-    let _ = snapshots.send(snapshot_of(&world, viewer, director.as_ref()));
+    let _ = snapshots.send(snapshot_of(&world, viewer, director.as_ref(), timeline.as_ref()));
     let mut next_tick = Instant::now();
     // The tick a seek is playing to, and when it last showed where it had got to.
     let mut seek_to: Option<u32> = None;
@@ -343,7 +343,7 @@ fn run(
                 let arrived = timeline.advance_towards(&mut world, target, SEEK_CHUNK);
                 if arrived || seek_shown.elapsed() >= SEEK_VIEW_INTERVAL {
                     viewer = wanted;
-                    if snapshots.send(snapshot_of(&world, viewer, director.as_ref())).is_err() {
+                    if snapshots.send(snapshot_of(&world, viewer, director.as_ref(), Some(timeline))).is_err() {
                         break;
                     }
                     seek_shown = Instant::now();
@@ -363,7 +363,7 @@ fn run(
             // the watcher asks for another side's view of it.
             if wanted != viewer {
                 viewer = wanted;
-                if snapshots.send(snapshot_of(&world, viewer, director.as_ref())).is_err() {
+                if snapshots.send(snapshot_of(&world, viewer, director.as_ref(), timeline.as_ref())).is_err() {
                     break;
                 }
             }
@@ -385,7 +385,7 @@ fn run(
             }
         }
         tick_micros.store(started.elapsed().as_micros() as u32, Ordering::Relaxed);
-        if snapshots.send(snapshot_of(&world, viewer, director.as_ref())).is_err() {
+        if snapshots.send(snapshot_of(&world, viewer, director.as_ref(), timeline.as_ref())).is_err() {
             break;
         }
         if paced {
@@ -428,7 +428,7 @@ fn run_online(
 ) -> DriverResult {
     let Scenario { mut world, opening_commands } = scenario;
     let mut viewer = viewer_from_code(controls.viewer.load(Ordering::Relaxed));
-    let _ = snapshots.send(Arc::new(world.snapshot_for(viewer)));
+    let _ = snapshots.send(Arc::new(online.view(&world, viewer)));
     while !stop.load(Ordering::Relaxed) {
         online.send(commands.try_iter().collect());
         online.poll(world.current_tick);
@@ -444,7 +444,7 @@ fn run_online(
         }
         if ran || wanted != viewer {
             viewer = wanted;
-            if snapshots.send(Arc::new(world.snapshot_for(viewer))).is_err() {
+            if snapshots.send(Arc::new(online.view(&world, viewer))).is_err() {
                 break;
             }
         } else {
@@ -509,10 +509,12 @@ fn director_for(world: &SimWorld, source: CommandSource) -> Option<Director> {
     }
 }
 
-/// What the viewer sees of the world, with how the campaign level stands, if it is one.
-fn snapshot_of(world: &SimWorld, viewer: Option<Team>, director: Option<&Director>) -> Arc<SimSnapshot> {
+/// What the viewer sees of the world, with how the campaign level stands, if it is one, and
+/// whether a replay still plays out as it was recorded.
+fn snapshot_of(world: &SimWorld, viewer: Option<Team>, director: Option<&Director>, timeline: Option<&Timeline>) -> Arc<SimSnapshot> {
     let mut snapshot = world.snapshot_for(viewer);
     snapshot.campaign = director.map(Director::status);
+    snapshot.replay_parted = timeline.and_then(Timeline::parted);
     Arc::new(snapshot)
 }
 
@@ -658,11 +660,18 @@ impl SimDriver {
             return;
         };
         log::warn!("the simulation's worker failed ({why}): it runs on the page");
-        let (source, paced, options, header) = (remote.source, remote.paced, remote.options, remote.record_header.clone());
+        crate::crash::tell("worker", &why, "", remote.worker.last_tick());
+        // As the player has it now: a match held only for its opening would otherwise stay held.
+        let options = DriverOptions { start_paused: remote.worker.is_paused(), viewer: remote.worker.viewer(), ..remote.options };
+        let (source, paced, speed, header) = (remote.source, remote.paced, remote.worker.speed(), remote.record_header.clone());
         let built = remote.recipe.scenario();
         drop(mode);
         match built {
-            Ok(scenario) => *self.mode.borrow_mut() = Mode::Inline(Box::new(Inline::new(scenario, source, paced, options, header, false))),
+            Ok(scenario) => {
+                let mut state = Inline::new(scenario, source, paced, options, header, false);
+                state.speed = speed;
+                *self.mode.borrow_mut() = Mode::Inline(Box::new(state));
+            }
             Err(why) => log::error!("the match cannot be built again: {why}"),
         }
     }
@@ -809,7 +818,7 @@ impl Inline {
                 timeline.note(&world);
             }
         }
-        let first = snapshot_of(&world, options.viewer, director.as_ref());
+        let first = snapshot_of(&world, options.viewer, director.as_ref(), timeline.as_ref());
         Self {
             world,
             source,
@@ -837,7 +846,7 @@ impl Inline {
 
     /// Queues a snapshot of the world, with what the tick behind it applied, if it ran one.
     fn push_snapshot(&mut self, tick: Option<crate::sim_worker::Tick>) {
-        self.snapshots.push_back(snapshot_of(&self.world, self.viewer, self.director.as_ref()));
+        self.snapshots.push_back(snapshot_of(&self.world, self.viewer, self.director.as_ref(), self.timeline.as_ref()));
         if let Some(ticks) = &mut self.ticks {
             ticks.push_back(tick);
         }
@@ -894,7 +903,7 @@ impl Inline {
                 }
             }
             if ran {
-                self.snapshots.push_back(Arc::new(self.world.snapshot_for(self.viewer)));
+                self.snapshots.push_back(Arc::new(online.view(&self.world, self.viewer)));
             }
             return;
         }

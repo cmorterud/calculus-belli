@@ -14,6 +14,8 @@
 //   POST /api/world/report            a match's running totals: { match, tick, totals }
 //   GET  /api/world/report            the same as one message on a WebSocket, for the desktop
 //                                     game, which has a WebSocket client and no HTTP one
+//   POST /api/crash                   a crash in a player's browser (src/crashes.ts)
+//   GET  /api/crashes?hours=          the crashes seen lately, each with how often and where
 //   POST /api/replays                 share a replay: its file's bytes  ->  { id, url }
 //   GET  /api/replays/upload          the same as one binary message on a WebSocket, for the desktop
 //   GET  /r/:id                       a shared replay's page, with its link preview
@@ -21,16 +23,17 @@
 //   GET  /r/:id/replay.simreplay      a shared replay's file (src/replays.ts)
 //
 // Each match is its own Durable Object (src/match.ts); the list is one more (src/lobby.ts), and
-// the world tally one more (src/world.ts). Shared replays are files in R2 (src/replays.ts).
+// the world tally (src/world.ts) and the crash reports (src/crashes.ts) one more each. Shared replays are files in R2 (src/replays.ts).
 
 import { Match, matchIdFor, type Env } from "./match";
 import { Lobby } from "./lobby";
 import { WorldTally, validReport } from "./world";
+import { CrashLog, crashRoute } from "./crashes";
 import { PROTOCOL, type MatchSettings } from "./protocol";
 import { ReplayPress } from "./press";
 import { replayPage, shareRoute, type ReplayEnv } from "./replays";
 
-export { Match, Lobby, WorldTally, ReplayPress };
+export { Match, Lobby, WorldTally, ReplayPress, CrashLog };
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -47,6 +50,7 @@ export default {
     if (parts[0] !== "api") return json({ error: "not found" }, 404);
     if (parts[1] === "replays" && (parts.length === 2 || (parts.length === 3 && parts[2] === "upload"))) return shareRoute(request, env, ctx, url.origin, env.SITE_NAME ?? "Calculus Belli");
     if (parts[1] === "health") return json({ ok: true, protocol: PROTOCOL });
+    if ((parts[1] === "crash" || parts[1] === "crashes") && parts.length === 2) return crashRoute(request, url, env, json);
     if (parts[1] === "host" && parts.length === 2) return host(request, url, env);
     if (parts[1] === "world" && parts.length === 2 && request.method === "GET") return world(url, env, ctx);
     if (parts[1] === "world" && parts[2] === "report" && parts.length === 3) return worldReport(request, env);

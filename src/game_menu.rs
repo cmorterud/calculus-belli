@@ -368,6 +368,7 @@ pub fn reset(settings: &mut Settings, tab: Tab) {
         Tab::Sharing => {
             settings.world_tally = defaults.world_tally;
             settings.chat_from = defaults.chat_from;
+            settings.crash_reports = defaults.crash_reports;
         }
     }
 }
@@ -490,6 +491,13 @@ fn sharing_settings(ui: &mut egui::Ui, settings: &mut Settings) {
         }
     });
     ui.end_row();
+    #[cfg(target_arch = "wasm32")]
+    {
+        ui.label("Crash reports");
+        ui.checkbox(&mut settings.crash_reports, "Send a report when the game crashes")
+            .on_hover_text("What went wrong, the game's version, your browser's name and version, and how far into the match it was. Nothing about you.");
+        ui.end_row();
+    }
 }
 
 #[cfg(test)]
@@ -544,7 +552,7 @@ mod tests {
 
     #[test]
     fn reset_puts_back_only_its_own_page() {
-        let mut settings = Settings { volume: 10, muted: true, ambience: 5, effects: 7, interface: 3, alerts: 4, music: 9, quality: QualityChoice::Low, bloom: true, ui_scale: 1.3, pan_speed: 1.7, edge_scroll: true, screen_shake: false, world_tally: false, chat_from: ChatFrom::Nobody, announcements: true, keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
+        let mut settings = Settings { volume: 10, muted: true, ambience: 5, effects: 7, interface: 3, alerts: 4, music: 9, quality: QualityChoice::Low, bloom: true, ui_scale: 1.3, pan_speed: 1.7, edge_scroll: true, screen_shake: false, world_tally: false, chat_from: ChatFrom::Nobody, crash_reports: false, announcements: true, keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
         reset(&mut settings, Tab::Sound);
         assert_eq!((settings.volume, settings.muted, settings.ambience, settings.effects, settings.music), (60, false, 100, 100, 50));
         assert_eq!(settings.quality, QualityChoice::Low);

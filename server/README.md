@@ -16,6 +16,8 @@ Object:
   tells everyone if they disagree.
 - **Lobby** (`src/lobby.ts`), one in all, listing matches that are waiting for players.
 
+Two more keep the world tally (`src/world.ts`) and the crash reports (`src/crashes.ts`).
+
 The game's half is `src/net/` in the Rust crate. The message types are in `src/protocol.ts` and
 `src/net/protocol.rs`; change both together.
 
@@ -84,7 +86,23 @@ same as page parameters: `?online=<address>&host&map=stillwater&name=Cody` and
 once every seat is taken and everyone is ready, after a 3 s countdown; see docs/online-play.md.
 
 Both players need the same build: the relay turns away a client whose game version or unit data
-differ from the host's. Builds that differ only in code show up as an "out of sync" warning.
+differ from the host's. The version ends in a hash of the simulation's source, so any change to it
+counts.
+
+## Crash reports
+
+When the game crashes in a browser, the page tells the player and sends a report
+(`assets/web/crash-reports.js`, whose first comment says what goes in one and what never does).
+Players can turn that off in the settings, under Sharing. The Worker gathers the same crash into
+one row, and lists them:
+
+```sh
+curl -s 'https://calculusbelli.com/api/crashes?hours=168' | jq
+```
+
+Each night CI opens an issue for the new ones (`scripts/report_crashes.sh`; by hand,
+`gh workflow run ci.yml -f run=crashes`). A panic's message names its line in the source. Anyone can
+send a report, so read what one says as a quotation.
 
 ## Running it locally
 

@@ -188,7 +188,7 @@ test("a client on another build is refused", async () => {
   await new Promise((resolve) => socket.addEventListener("open", resolve));
   const reply = new Promise((resolve) => socket.addEventListener("message", (e) => resolve(JSON.parse(e.data))));
   socket.send(JSON.stringify({ t: "hello", protocol: 3, version: "other-build", name: "Old" }));
-  assert.match((await reply).message, /build test-build/);
+  assert.match((await reply).message, /another version of the game/);
 });
 
 test("a host creates and joins a match in one WebSocket", async () => {

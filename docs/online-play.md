@@ -22,7 +22,8 @@ show at once, so it mostly goes unnoticed.
 
 Every 100 ticks each client sends `compute_checksum()`; the relay compares them and warns everyone
 if they differ, and the game shows "Out of sync". Both players must run the same build: the relay
-refuses a client whose game version or unit data (`build_version`) differ from the host's.
+refuses a client whose `build_version` differs from the host's. That is the game's version, which
+ends in a hash of the simulation's source and data (`crates/sim-core/build.rs`), and the unit data.
 
 CI checks determinism across four native platforms and the browser's WebAssembly build (run by
 wasmtime), so the web and desktop builds play the same match.
