@@ -50,6 +50,18 @@ renderer (CI and cloud machines) the times are many times a real card's and are 
 comparing one build with another; the units pass in `army`, `army_wide`, and `fleet` is the one
 to watch for unit detail. A pull request that adds to the picture says what it costs there.
 
+### On a real graphics card, without a Mac
+
+Give a pull request the `gpu-profile` label, or run "GPU profile" by hand in the Actions tab. It
+rents a machine with an NVIDIA T4 for about a quarter of an hour, times the polish views at 1080p
+with main's build and the branch's in turn, and shows the difference in the run's summary
+(`tools/gpu-runner/README.md`). A T4 is much faster than a laptop's integrated graphics, so the
+change it shows counts, not whether the total fits the budget: a Mac's `--profile` settles that.
+
+The same thing by hand, on any machine with a graphics card, with or without a screen:
+
+    scripts/gpu_profile.sh <main's sim-engine> <the branch's sim-engine> out [view,view...]
+
 ### Stutter in the browser
 
 In the browser the page works out each frame on one thread, so one long piece of work there
