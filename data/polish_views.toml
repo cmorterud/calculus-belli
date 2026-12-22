@@ -296,3 +296,33 @@ map = "lantern_atoll"
 tick = 3000
 look_at = [10240, 10240, 1100]
 orbit = [100, 28]
+
+# Shields: a heavy shield's dome over a base as a battleship, cruisers and aircraft open fire on
+# it, from the usual height and then low and close, as strips for judging how strikes run over
+# it; and shield generators ashore being worn down and broken by a fleet.
+[[view]]
+name = "shield"
+scenario = "coastal_base_under_attack"
+tick = 30
+frames = 8
+every = 10
+look_at = [2480, 2540, 900]
+orbit = [30, 42]
+
+[[view]]
+name = "shield_close"
+scenario = "coastal_base_under_attack"
+tick = 90
+frames = 12
+every = 1
+look_at = [2300, 2540, 420]
+orbit = [40, 26]
+
+[[view]]
+name = "shield_break"
+scenario = "fleet_against_an_artillery_coast"
+tick = 150
+frames = 30
+every = 1
+look_at = [3030, 2530, 900]
+orbit = [320, 42]

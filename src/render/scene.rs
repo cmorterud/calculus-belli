@@ -5,6 +5,7 @@
 //! and order trails are the game's own and are drawn on top by it.
 
 use super::camera::HeightField;
+use super::domes::Domes;
 use super::effects::Effects;
 use super::flora::Flora;
 use super::grading::GradedGround;
@@ -71,6 +72,8 @@ pub struct FrameCounts {
 pub struct WorldScene {
     pub motion: Motion,
     pub effects: Effects,
+    /// Shields' strikes, risings and collapses.
+    pub domes: Domes,
     pub looks: Vec<UnitLook>,
     /// The map's ground, and the same graded round finished structures' slabs as the terrain
     /// draws it (grading.rs), for what stands on it: cover, gulls, explosions' scorch.
@@ -82,7 +85,7 @@ impl WorldScene {
         let mut motion = Motion::new();
         // Structures stand level on slopes, on a slab down to the ground.
         motion.set_ground(ground.clone());
-        Self { motion, effects: Effects::new(), looks, ground: GradedGround::new(ground.clone()) }
+        Self { motion, effects: Effects::new(), domes: Domes::default(), looks, ground: GradedGround::new(ground.clone()) }
     }
 
     /// Adds the world's instances for one frame to `out`, and notes what changed between the
@@ -148,9 +151,8 @@ impl WorldScene {
             super::cover::build_cover(eye, self.ground.graded(), map.water, map.flora, &current.units, out);
             super::life::build_gulls(eye, self.ground.graded(), map.water, motion.time, out);
         }
-        for shield in frame.shown.shields.iter().filter(|shield| shield.up) {
-            out.push(Shape::Dome, instances::dome_instance(shield, eye));
-        }
+        self.domes.note(previous, current, motion.time);
+        self.domes.build(&previous.shields, &frame.shown.shields, alpha, motion.time, eye, out);
         counts
     }
 }
