@@ -553,8 +553,12 @@ pub struct Blueprint {
     /// The tightest arc it can turn in while moving, in units. Zero turns on the spot.
     pub turn_radius: u32,
     pub radius: Fp,
-    /// Structure width in terrain cells. Zero for mobile units.
+    /// Structure width in terrain cells. Zero for mobile units, except one raised in the field.
     pub footprint: u8,
+    /// A mobile unit too big for a factory, raised in the field by builders as a structure is
+    /// (a T4 unit, 2026-12-22, the design owner's pick): its site takes `footprint` cells, as many
+    /// as cover its width, and it walks off when finished.
+    pub field_built: bool,
     pub vision: Fp,
     pub build_power: Fp,
     pub build_range: Fp,
@@ -632,7 +636,19 @@ impl Blueprint {
         self.radar > Fp::ZERO || self.deep_scan > Fp::ZERO || self.sonar > Fp::ZERO || self.stealth_field > Fp::ZERO || self.jammer.is_some() || self.cloak_upkeep.is_some()
     }
 
+    /// Whether any of its weapons fires from under the water: a torpedo, or a missile. A
+    /// submarine with none, as the Meridian, comes out on the surface, where its guns fire, and
+    /// dives only on order.
+    pub fn fires_under_water(&self) -> bool {
+        self.weapon.iter().chain(&self.extra_weapons).any(|weapon| weapon.targets.is_torpedo() || weapon.kind == WeaponKind::TacticalMissile || weapon.kind == WeaponKind::StrategicMissile)
+    }
+
     pub const fn is_structure(&self) -> bool {
+        self.footprint > 0 && !self.field_built
+    }
+
+    /// Whether builders place it on the ground, as a structure or as a site raised in the field.
+    pub const fn is_placed(&self) -> bool {
         self.footprint > 0
     }
 
@@ -912,6 +928,9 @@ struct RawUnit {
     turn_radius: Option<u32>,
     radius: Option<Number>,
     footprint: Option<u8>,
+    /// Raised in the field by builders, not in a factory (`Blueprint::field_built`).
+    #[serde(default)]
+    field_built: bool,
     vision: Number,
     build_power: Option<Number>,
     build_range: Option<Number>,
@@ -1200,6 +1219,15 @@ impl BlueprintDb {
             } else {
                 whole(&unit.radius)?
             };
+            // A unit raised in the field stands on a site of as many cells as cover its width.
+            let footprint = if unit.field_built {
+                if footprint > 0 || whole(&unit.speed)? <= Fp::ZERO {
+                    return Err(context("a field_built unit is a mobile unit: a radius and a speed, no footprint".into()));
+                }
+                u8::try_from((radius.to_num::<i32>() * 2 + TERRAIN_CELL_UNITS - 1) / TERRAIN_CELL_UNITS).map_err(|_| context("too wide a field_built unit".into()))?
+            } else {
+                footprint
+            };
             let build_time = unit.build_time.res().map_err(context)?;
             if build_time <= Res::ZERO {
                 return Err(context("build_time must be positive".into()));
@@ -1406,6 +1434,7 @@ impl BlueprintDb {
                 turn_radius: unit.turn_radius.unwrap_or(0),
                 radius,
                 footprint,
+                field_built: unit.field_built,
                 vision: unit.vision.fp().map_err(context)?,
                 build_power: whole(&unit.build_power)?,
                 build_range: whole(&unit.build_range)?,
@@ -1429,7 +1458,8 @@ impl BlueprintDb {
                 },
                 requires_deposit: unit.requires_deposit,
                 requires_vent: unit.requires_vent,
-                on_water: unit.on_water,
+                // A ship raised in the field is raised on the water it will sail.
+                on_water: unit.on_water || (unit.field_built && matches!(unit.movement.as_deref(), Some("naval" | "submarine"))),
                 movement: match unit.movement.as_deref() {
                     None | Some("land") => super::components::MoveClass::Land,
                     Some("naval") => super::components::MoveClass::Naval,

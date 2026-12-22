@@ -45,7 +45,7 @@ pub fn army_table(blueprints: &crate::sim::blueprints::BlueprintDb) -> Vec<bool>
         .map(|def| {
             let scout = def.is_air() && def.transport.is_none() && def.builds.is_empty();
             let fights = scout || def.weapon.is_some() || !def.extra_weapons.is_empty() || def.shield.is_some() || def.missile_defense.is_some() || def.torpedo_defense.is_some();
-            let engineer = def.builds.iter().any(|&built| blueprints.get(built).is_structure()) && !def.is_commander();
+            let engineer = def.builds.iter().any(|&built| blueprints.get(built).is_placed()) && !def.is_commander();
             !def.is_structure() && fights && !engineer
         })
         .collect()

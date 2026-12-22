@@ -4115,7 +4115,7 @@ impl SimWorld {
                         },
                     };
                     weapon.aimed = aimed;
-                    if !aloft || weapon.ticks_until_ready > 0 || !aimed || (weapon.broadside && !weapon.due) || (me.is_sub && !weapon.torpedo && weapon.missile_height.is_none()) {
+                    if !aloft || weapon.ticks_until_ready > 0 || !aimed || (weapon.broadside && !weapon.due) || (me.is_sub && !weapon.torpedo && weapon.missile_height.is_none()) || (weapon.sets_up && !set_up) {
                         continue;
                     }
                     let from = raw(gun.0, gun.1, launch_height(muzzle, weapon.torpedo));

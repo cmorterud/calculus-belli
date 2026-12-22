@@ -57,7 +57,8 @@ pub struct Spec {
     pub name: String,
     /// "land" or "navy". Air waits for a T4 anti-air rule (the plan, decision 3).
     pub domain: String,
-    /// On land: "land" (the default), "hover" or "seabed". At sea: "naval".
+    /// On land: "land" (the default), "hover" or "seabed". At sea: "naval", or "submarine": it dives,
+    /// and comes up to fire any gun that is not a torpedo or a missile.
     pub movement: Option<String>,
     /// "line", "heavy" or "artillery".
     pub role: String,
@@ -68,6 +69,13 @@ pub struct Spec {
     pub weapons: Vec<WeaponSpec>,
     /// The unit that beats it at equal cost.
     pub answer: String,
+    /// The factions that field it (data/factions.toml keys); every faction when empty.
+    #[serde(default)]
+    pub factions: Vec<String>,
+    /// Artillery only: the seconds it stands still setting up before its guns fire (a design
+    /// target, as Rampart's 5, 2026-12-22). The siege it is solved by waits for it, so its guns
+    /// hit harder for it.
+    pub setup_seconds: Option<f64>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -212,8 +220,12 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
         ("land", Some("hover")) => ("land", Some("hover")),
         ("land", Some("seabed")) => ("land", Some("seabed")),
         ("navy", None | Some("naval")) => ("navy", Some("naval")),
-        (domain, movement) => return Err(format!("domain {domain:?} with movement {movement:?}: land (land, hover, seabed) or navy (naval)")),
+        ("navy", Some("submarine")) => ("navy", Some("submarine")),
+        (domain, movement) => return Err(format!("domain {domain:?} with movement {movement:?}: land (land, hover, seabed) or navy (naval, submarine)")),
     };
+    if spec.setup_seconds.is_some() && spec.role != "artillery" {
+        return Err("only artillery sets up before it fires".into());
+    }
     if spec.cost <= 0.0 || spec.speed_over_line <= 0.0 {
         return Err("cost and speed_over_line must be above zero".into());
     }
@@ -398,6 +410,10 @@ fn block(spec: &Spec, shape: &Shape, strength: f64, turrets: &[u32]) -> String {
     let _ = writeln!(text, "name = \"{}\"", spec.name);
     let _ = writeln!(text, "class = \"{}\"", if spec.role == "artillery" { "artillery" } else { "bot" });
     let _ = writeln!(text, "tier = 4");
+    if !spec.factions.is_empty() {
+        let names: Vec<String> = spec.factions.iter().map(|faction| format!("\"{faction}\"")).collect();
+        let _ = writeln!(text, "factions = [{}]", names.join(", "));
+    }
     let _ = writeln!(text, "mass = {}", shape.mass);
     let _ = writeln!(text, "energy = {}", shape.energy);
     let _ = writeln!(text, "build_time = {}", shape.build_time);
@@ -406,6 +422,8 @@ fn block(spec: &Spec, shape: &Shape, strength: f64, turrets: &[u32]) -> String {
     let _ = writeln!(text, "turn_rate = {}", shape.turn_rate);
     let _ = writeln!(text, "turn_radius = {}", shape.turn_radius);
     let _ = writeln!(text, "radius = {}", shape.radius);
+    // Too big for a factory: builders raise it in the field (2026-12-22, the design owner's pick).
+    let _ = writeln!(text, "field_built = true");
     if let Some(sight) = shape.sight {
         let _ = writeln!(text, "vision = {sight}");
     }
@@ -427,6 +445,9 @@ fn block(spec: &Spec, shape: &Shape, strength: f64, turrets: &[u32]) -> String {
             }
             "artillery" => {
                 let _ = write!(fields, ", artillery = true, min_range = {}, splash_radius = {}, spread = {}", weapon.min_range, decimal(weapon.splash), decimal(weapon.spread));
+                if let Some(seconds) = spec.setup_seconds {
+                    let _ = write!(fields, ", setup_ticks = {}", (seconds * sim_core::sim::blueprints::TICKS_PER_SECOND as f64).round());
+                }
             }
             _ => {}
         }
@@ -487,18 +508,28 @@ fn score_against(db: &Arc<BlueprintDb>, ground: Ground, key: &str, against: &str
     mirrored_on(db, Field::new(ground, 4), &[side(id, 1)], &[side(other, count)], 1.0).score
 }
 
+/// What setting up adds to its strength (2026-12-22, the design owner's pick: a slight premium
+/// for having to set up). Each fight it starts, it holds its fire `setup_seconds` of its [model]
+/// time to kill, so it lands that share f less of its damage: sqrt(1 / (1 - f)), the form the
+/// list's submerged and undodgeable premiums take. One with no setup, 1.
+fn setup_premium(spec: &Spec, shape: &Shape) -> f64 {
+    spec.setup_seconds.map_or(1.0, |setup| (1.0 / (1.0 - (setup / shape.time_to_kill).min(0.9))).sqrt())
+}
+
 /// A siege experimental against the T3 position (`balance::T3_POSITION`, its shields kept up):
 /// as many of it as come nearest the position's cost, at least one, and how long they take to
 /// break it. Returns the seconds and the share of `[siege] seconds_max` that equal materiel
 /// allows them, the position's cost over theirs, since an equal cost of artillery must break it
-/// within the limit and more of it hits as much harder; None if it does not break.
-fn siege_on_t3(db: &Arc<BlueprintDb>, key: &str) -> Option<(f64, f64)> {
+/// within the limit and more of it hits as much harder; None if it does not break. The seconds
+/// count from its first hit, and `setup` more: the time it stood setting up in reach before
+/// it could fire (2026-12-22, the design owner's pick), which its guns make up for.
+fn siege_on_t3(db: &Arc<BlueprintDb>, key: &str, setup: f64) -> Option<(f64, f64)> {
     let id = db.id(key);
     let position = balance::position_materiel(db, balance::T3_POSITION);
     let one = balance::cost(db.get(id));
     let count = (position / one).round().max(1.0);
     let result = balance::siege(db, id, count as u32, balance::T3_POSITION);
-    result.broken.then_some((result.seconds, position / (count * one)))
+    result.broken.then_some((result.seconds + setup, position / (count * one)))
 }
 
 /// Works an experimental out against the unit data `units` (data/units.toml's text).
@@ -528,14 +559,14 @@ pub fn derive(units: &str, spec: &Spec) -> Result<Derivation, String> {
         let (mut low, mut high) = (-3.0f64, 3.0f64);
         for _ in 0..12 {
             let middle = (low + high) / 2.0;
-            let met = at(middle.exp2()).is_none_or(|db| siege_on_t3(&db, &spec.id).is_some_and(|(seconds, target)| seconds <= target * limit));
+            let met = at(middle.exp2()).is_none_or(|db| siege_on_t3(&db, &spec.id, spec.setup_seconds.unwrap_or(0.0)).is_some_and(|(seconds, target)| seconds <= target * limit));
             if met {
                 high = middle;
             } else {
                 low = middle;
             }
         }
-        high.exp2()
+        high.exp2() * setup_premium(spec, &shape)
     } else {
         nearest_strength(keeps, true, |strength| at(strength).map_or(1.0, |db| score_against(&db, ground, &spec.id, &shape.line_key)))
     };
@@ -549,8 +580,10 @@ pub fn derive(units: &str, spec: &Spec) -> Result<Derivation, String> {
             "strength".into(),
             format!("{strength:.3} of the price list's"),
             if siege {
-                let (seconds, share) = siege_on_t3(&db, &spec.id).unwrap_or((f64::INFINITY, 1.0));
-                format!("breaks the T3 position in {seconds:.0} s, its cost's share of [siege] seconds_max at T3 ({:.0} s)", share * number(&targets()["siege"]["seconds_max"].as_array().expect("by tier")[2]))
+                let premium = setup_premium(spec, &shape);
+                let premium = if premium > 1.0 { format!("; x {premium:.3} for its setup, sqrt(1 / (1 - setup / time to kill))") } else { String::new() };
+                let (seconds, share) = siege_on_t3(&db, &spec.id, spec.setup_seconds.unwrap_or(0.0)).unwrap_or((f64::INFINITY, 1.0));
+                format!("breaks the T3 position in {seconds:.0} s{}, its cost's share of [siege] seconds_max at T3 ({:.0} s)", spec.setup_seconds.map_or(String::new(), |setup| format!(" with its {setup} s setup")), share * number(&targets()["siege"]["seconds_max"].as_array().expect("by tier")[2])) + &premium
             } else {
                 format!("beats an equal cost of {} keeping {keeps} ([counters] winner_survivors)", shape.line_key)
             },
@@ -629,7 +662,7 @@ pub fn stat_source(key: &str, family: crate::stat_sources::Family) -> Option<Opt
     })
 }
 
-fn specs() -> &'static [Spec] {
+pub fn specs() -> &'static [Spec] {
     static SPECS: std::sync::OnceLock<Vec<Spec>> = std::sync::OnceLock::new();
     SPECS.get_or_init(|| standard().experimental)
 }

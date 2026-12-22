@@ -70,7 +70,12 @@ impl SimWorld {
         !self.disabled.is_empty() && self.disabled.binary_search_by_key(&id, |unit| unit.0).is_ok()
     }
 
-    fn mark_disabled(&mut self, id: SimId, entity: hecs::Entity) {
+    /// Lets a unit go that nothing else holds: a field site finished (`place_field_site`).
+    pub(super) fn release_disabled(&mut self, id: SimId) {
+        self.disabled.retain(|unit| unit.0 != id);
+    }
+
+    pub(super) fn mark_disabled(&mut self, id: SimId, entity: hecs::Entity) {
         if let Err(at) = self.disabled.binary_search_by_key(&id, |unit| unit.0) {
             self.disabled.insert(at, (id, entity));
         }
@@ -90,6 +95,8 @@ impl SimWorld {
             if !still {
                 let _ = self.ecs.remove_one::<Stunned>(entity);
             }
+            // A site raised in the field stays still until it is finished.
+            still |= self.ecs.get::<&super::components::Construction>(entity).is_ok();
             let Some(held) = self.ecs.get::<&Held>(entity).ok().map(|held| *held) else {
                 if !still {
                     freed.push(id);

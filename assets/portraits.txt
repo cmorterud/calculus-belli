@@ -97,3 +97,5 @@ t1_light_transport
 t2_transport
 t3_heavy_transport
 rampart
+dreadnought
+meridian

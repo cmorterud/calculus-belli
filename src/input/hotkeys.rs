@@ -48,7 +48,7 @@ pub const SLOT_KEYS: [char; 8] = ['Q', 'E', 'G', 'T', 'C', 'Z', 'V', 'B'];
 /// shown are in the bar, so a key steps through the level's land, air, and naval factories, or
 /// its radar and sonar. Storage is a family of its own, on Q beside the factories' W, apart from
 /// the extractors' E and the generators' S (Cody, 2026-12-07).
-pub const BUILDER_FAMILIES: [(char, &[&str]); 9] = [
+pub const BUILDER_FAMILIES: [(char, &[&str]); 10] = [
     (
         'W',
         &[
@@ -72,11 +72,20 @@ pub const BUILDER_FAMILIES: [(char, &[&str]); 9] = [
     ('Z', &["radar", "radar_t2", "deep_scan_array", "t1_sonar", "t2_sonar", "t3_sonar", "stealth_field_generator"]),
     ('C', &["shield_generator", "t3_heavy_shield", "tactical_missile_defense", "strategic_missile_defense"]),
     ('V', &["airfield", "wall"]),
+    // T4 units, raised in the field (2026-12-22): every one data/experimentals.toml holds, in its
+    // order there (`builder_family`), so none is listed here.
+    ('T', &[]),
 ];
+
+/// The builders' bar family of T4 units, on T.
+pub const T4_FAMILY: usize = 9;
 
 /// A builder's structure's family, by its place in `BUILDER_FAMILIES`, and its place in the
 /// family.
 pub fn builder_family(key: &str) -> Option<(usize, usize)> {
+    if let Some(place) = crate::experimentals::specs().iter().position(|spec| spec.id == key) {
+        return Some((T4_FAMILY, place));
+    }
     BUILDER_FAMILIES.iter().enumerate().find_map(|(family, (_, members))| members.iter().position(|member| *member == key).map(|place| (family, place)))
 }
 
@@ -306,7 +315,7 @@ pub fn uses_of(letter: char) -> Vec<String> {
         (CLEAR_QUEUE, "Clear queue"),
     ];
     uses.extend(orders.iter().filter(|(key, _)| *key == letter).map(|(_, name)| (*name).to_string()));
-    const FAMILIES: [&str; 9] = ["Factories", "Materiel", "Energy", "Storage", "Defenses", "Artillery and missiles", "Sensors", "Shields and missile defense", "Airfield and walls"];
+    const FAMILIES: [&str; 10] = ["Factories", "Materiel", "Energy", "Storage", "Defenses", "Artillery and missiles", "Sensors", "Shields and missile defense", "Airfield and walls", "T4 units"];
     uses.extend(BUILDER_FAMILIES.iter().zip(FAMILIES).filter(|((key, _), _)| *key == letter).map(|(_, name)| format!("Build: {name}")));
     uses.extend(SLOT_KEYS.iter().enumerate().filter(|(_, key)| **key == letter).map(|(slot, _)| format!("Factory item {}", slot + 1)));
     if letter == 'N' {
@@ -500,7 +509,7 @@ mod tests {
         let db = BlueprintDb::standard();
         for key in buildable(&db) {
             let (bar, _) = build_slot(&key).unwrap_or_else(|| panic!("{key} has no slot"));
-            let expected = if db.get(db.id(&key)).is_structure() { Bar::Builder } else { Bar::Factory };
+            let expected = if db.get(db.id(&key)).is_placed() { Bar::Builder } else { Bar::Factory };
             assert_eq!(bar, expected, "{key} is in the wrong bar");
         }
     }
@@ -511,7 +520,7 @@ mod tests {
         // Each faction's bar: the Survey Directorate's Fathom takes the Torpedo Boat's slot, as
         // no faction fields both.
         for faction in db.factions() {
-            for unit in db.iter().filter(|unit| unit.builds.iter().any(|option| !db.get(*option).is_structure())) {
+            for unit in db.iter().filter(|unit| unit.builds.iter().any(|option| !db.get(*option).is_placed())) {
                 let mut taken: Vec<(u8, usize)> = db.builds_for(unit.id, faction.id).map(|option| (db.get(option).tier, build_slot(&db.get(option).key).unwrap().1)).collect();
                 let count = taken.len();
                 taken.sort_unstable();

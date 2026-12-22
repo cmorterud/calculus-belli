@@ -753,8 +753,9 @@ fn every_laser_hits_within_the_tick_it_fires_and_only_what_it_is_aimed_at() {
     assert!(armed.iter().any(|unit| unit.key == "t3_battlecruiser"), "the battlecruiser has lasers");
     for ship in armed {
         let lasers: Vec<_> = ship.weapon.iter().chain(&ship.extra_weapons).filter(|weapon| weapon.kind == WeaponKind::Laser).collect();
-        let damage = i64::from(lasers[0].damage.to_num::<i32>());
-        assert!(lasers.iter().all(|laser| i64::from(laser.damage.to_num::<i32>()) == damage && laser.splash_radius == Fp::ZERO && laser.spread == Fp::ZERO), "{}'s lasers", ship.key);
+        // Kept exact: a beam's damage need not be whole.
+        let damage = lasers[0].damage;
+        assert!(lasers.iter().all(|laser| laser.damage == damage && laser.splash_radius == Fp::ZERO && laser.spread == Fp::ZERO), "{}'s lasers", ship.key);
         let reach = lasers.iter().map(|laser| laser.range.to_num::<i32>()).min().unwrap();
         let mut world = lake_world();
         let shooter = spawn(&mut world, &ship.key, Team::Blue, point(1_700, 4_000));
@@ -763,12 +764,12 @@ fn every_laser_hits_within_the_tick_it_fires_and_only_what_it_is_aimed_at() {
         let ticks = 400;
         let mut fired = 0;
         for tick in 0..ticks {
-            let before: Vec<i64> = targets.iter().map(|&target| health_of(&world, target)).collect();
+            let before: Vec<Fp> = targets.iter().map(|&target| world.unit_health(target).unwrap()).collect();
             world.advance_tick(&[]);
             let beams = beams_landed(&world, shooter);
-            let drops: Vec<i64> = targets.iter().zip(&before).map(|(&target, &before)| before - health_of(&world, target)).collect();
-            assert_eq!(drops.iter().sum::<i64>(), beams.len() as i64 * damage, "{}: tick {tick}, {} beams landed and the targets lost {drops:?}", ship.key, beams.len());
-            assert!(drops.iter().all(|drop| drop % damage == 0), "{}: each target is hit by whole beams, not by a blast: {drops:?}", ship.key);
+            let drops: Vec<Fp> = targets.iter().zip(&before).map(|(&target, &before)| before - world.unit_health(target).unwrap()).collect();
+            assert_eq!(drops.iter().copied().sum::<Fp>(), damage * beams.len() as i32, "{}: tick {tick}, {} beams landed and the targets lost {drops:?}", ship.key, beams.len());
+            assert!(drops.iter().all(|&drop| (0..=beams.len() as i32).any(|count| drop == damage * count)), "{}: each target is hit by whole beams, not by a blast: {drops:?}", ship.key);
             for beam in &beams {
                 assert!(beam.from.is_some(), "a beam says where it was fired from, for drawing");
                 let on_target = targets.iter().any(|&target| {
@@ -1211,4 +1212,25 @@ fn naval_and_air_factories_build_engineers_as_land_factories_do() {
     });
     assert!(ashore, "the engineer from the dock never reached its rally point ashore");
     assert!(world.terrain.is_passable(world.unit_position(from_dock).unwrap().xy()), "on dry land");
+}
+
+/// The Meridian is a submarine whose guns are lasers (2026-12-22, the design owner's pick): it
+/// comes out on the surface, where it fires, and holds its fire once ordered to dive.
+#[test]
+fn the_meridian_fires_on_the_surface_and_holds_its_fire_dived() {
+    let mut world = lake_world();
+    let meridian = spawn(&mut world, "meridian", Team::Blue, point(1_700, 4_000));
+    assert!(world.surfaced.contains(&meridian), "it comes out on the surface");
+    let target = tough_hovercraft(&mut world, point(2_400, 4_000));
+    let beams_over = |world: &mut SimWorld, ticks: u32| (0..ticks).map(|_| {
+        world.advance_tick(&[]);
+        beams_landed(world, meridian).len()
+    }).sum::<usize>();
+    assert!(beams_over(&mut world, 60) > 0, "on the surface it fires its lasers");
+    world.advance_tick(&[SimCommand::SetSurfaced { units: vec![meridian], surfaced: false }]);
+    assert!(!world.surfaced.contains(&meridian), "it dives on order");
+    assert_eq!(beams_over(&mut world, 60), 0, "under the water its lasers are quiet");
+    world.advance_tick(&[SimCommand::SetSurfaced { units: vec![meridian], surfaced: true }]);
+    assert!(beams_over(&mut world, 60) > 0, "surfaced again, it fires again");
+    assert!(world.unit_health(target).is_some());
 }

@@ -279,6 +279,10 @@ impl SimWorld {
             _ => {}
         }
         self.attach_blueprint_parts(id, entity, blueprint);
+        if move_class == super::components::MoveClass::Submarine && !self.blueprints.get(blueprint).fires_under_water() {
+            // Its guns fire only on the surface: it comes out there, and dives on order.
+            self.apply_production_command(&SimCommand::SetSurfaced { units: vec![id], surfaced: true });
+        }
         if self.blueprints.get(blueprint).is_commander() {
             self.commanders[owner.index()] = Some(id);
         }
@@ -389,6 +393,9 @@ impl SimWorld {
         if !self.can_place(blueprint, cell_x, cell_y) {
             return None;
         }
+        if self.blueprints.get(blueprint).field_built {
+            return Some(self.place_field_site(blueprint, owner, cell_x, cell_y, finished));
+        }
         let size = u32::from(self.blueprints.get(blueprint).footprint);
         self.clear_scenery(owner, cell_x, cell_y, size);
         let center = cell_center(cell_x, cell_y, size);
@@ -421,6 +428,47 @@ impl SimWorld {
             self.ecs.insert_one(entity, Construction { progress: Res::ZERO }).expect("entity was just spawned");
         }
         Some(id)
+    }
+
+    /// Starts a unit too big for a factory where builders raise it (`Blueprint::field_built`): the
+    /// unit itself, held still and unarmed as a structure's site is, on a footprint of cells that
+    /// the ground keeps clear until it is finished, when it walks off.
+    fn place_field_site(&mut self, blueprint: BlueprintId, owner: PlayerId, cell_x: u32, cell_y: u32, finished: bool) -> SimId {
+        let size = u32::from(self.blueprints.get(blueprint).footprint);
+        self.clear_scenery(owner, cell_x, cell_y, size);
+        self.move_units_off(cell_x, cell_y, size);
+        let center = cell_center(cell_x, cell_y, size);
+        let id = self.spawn_mobile_inner(blueprint, owner, center, true);
+        if finished {
+            return id;
+        }
+        let entity = self.find_unit(id).expect("just spawned").1;
+        self.ecs.insert_one(entity, Footprint { cell_x, cell_y, size }).expect("entity was just spawned");
+        self.terrain.set_structure_cells(cell_x, cell_y, size, true);
+        self.flow_field.invalidate_cells(cell_x, cell_y, size);
+        for y in cell_y..cell_y + size {
+            for x in cell_x..cell_x + size {
+                let cell = self.cell_index(x, y);
+                self.occupancy.insert(cell, id);
+            }
+        }
+        let mut health = self.ecs.get::<&mut Health>(entity).expect("units have health");
+        // Divided first: a T4 unit's health times the permille would overflow Fp.
+        health.current = (health.max / 1000 * SITE_STARTING_HEALTH_PERMILLE).max(Fp::ONE);
+        drop(health);
+        self.ecs.get::<&mut Combat>(entity).expect("units have combat").enabled = false;
+        self.ecs.insert_one(entity, Construction { progress: Res::ZERO }).expect("entity was just spawned");
+        // Held still until it is finished, as a stunned unit is.
+        self.mark_disabled(id, entity);
+        id
+    }
+
+    /// A field site finished: its ground is open again, and it may move.
+    fn release_field_site(&mut self, id: SimId, entity: hecs::Entity) {
+        if let Ok(footprint) = self.ecs.remove_one::<Footprint>(entity) {
+            self.clear_footprint(footprint);
+        }
+        self.release_disabled(id);
     }
 
     /// Moves every unit standing on a structure's new footprint off it, to the nearest open ground
@@ -561,6 +609,7 @@ impl SimWorld {
                     hits_air: matches!(weapon.targets, Targets::Air | Targets::Both),
                     hits_ground: matches!(weapon.targets, Targets::Ground | Targets::Both),
                     flak: weapon.kind == WeaponKind::Flak,
+                    sets_up: weapon.setup_ticks > 0,
                     homing: weapon.homing,
                     torpedo: weapon.targets.is_torpedo(),
                     submarines_only: weapon.targets == Targets::Submarines,
@@ -1967,6 +2016,10 @@ impl SimWorld {
                 self.heal(item.entity, amount);
                 if finished {
                     self.ecs.remove_one::<Construction>(item.entity).expect("just checked");
+                    if self.ecs.get::<&UnitStats>(item.entity).is_ok_and(|stats| !stats.is_structure) {
+                        let id = *self.ecs.get::<&SimId>(item.entity).expect("units have ids");
+                        self.release_field_site(id, item.entity);
+                    }
                     self.ecs.get::<&mut Combat>(item.entity).expect("units have combat").enabled = true;
                     let mut health = self.ecs.get::<&mut Health>(item.entity).expect("units have health");
                     // Damage taken while under construction stays; the rest of the health is earned.

@@ -100,6 +100,8 @@ pub enum Icon {
     EscortCorvette,
     Submarine,
     MissileSubmarine,
+    /// A submarine whose guns fire on the surface: the Meridian.
+    GunSubmarine,
     LandFactory,
     LandSupportFactory,
     AirFactory,
@@ -226,7 +228,7 @@ pub enum BarGroup {
 }
 
 impl Icon {
-    pub const ALL: [Self; 58] = [
+    pub const ALL: [Self; 59] = [
         Self::Commander,
         Self::FieldRig,
         Self::Engineer,
@@ -254,6 +256,7 @@ impl Icon {
         Self::EscortCorvette,
         Self::Submarine,
         Self::MissileSubmarine,
+        Self::GunSubmarine,
         Self::LandFactory,
         Self::LandSupportFactory,
         Self::AirFactory,
@@ -352,6 +355,7 @@ impl Icon {
             _ => match crate::experimentals::spec(key) {
                 Some(spec) => match (spec.domain.as_str(), spec.role.as_str()) {
                     ("navy", "artillery") => Self::for_key("t3_battleship"),
+                    ("navy", _) if spec.movement.as_deref() == Some("submarine") => Self::GunSubmarine,
                     ("navy", _) => Self::Warship,
                     (_, "artillery") => Self::Artillery,
                     _ => Self::Walker,
@@ -370,7 +374,7 @@ impl Icon {
             Self::Bomber | Self::FighterBomber | Self::TorpedoBomber => Frame::Bomber,
             Self::Gunship | Self::Transport => Frame::Gunship,
             Self::Warship | Self::Battleship | Self::Cruiser | Self::TorpedoBoat | Self::EscortCorvette => Frame::Ship,
-            Self::Submarine | Self::MissileSubmarine => Frame::Submarine,
+            Self::Submarine | Self::MissileSubmarine | Self::GunSubmarine => Frame::Submarine,
             Self::LandFactory | Self::LandSupportFactory | Self::AirFactory | Self::AirSupportFactory | Self::NavalFactory | Self::NavalSupportFactory | Self::RigYard => Frame::Factory,
             Self::TacticalMissile | Self::StrategicMissile | Self::StrategicInterceptor => Frame::Munition,
             _ => Frame::Structure,
@@ -383,7 +387,7 @@ impl Icon {
             Self::Commander => Mark::Star,
             Self::FieldRig | Self::RigYard => Mark::HollowStar,
             Self::Engineer | Self::CombatEngineer => Mark::Build,
-            Self::Tank | Self::AssaultHovercraft | Self::Walker | Self::HeavyWalker | Self::Gunship | Self::Warship | Self::PointDefense => Mark::Gun,
+            Self::Tank | Self::AssaultHovercraft | Self::Walker | Self::HeavyWalker | Self::Gunship | Self::Warship | Self::GunSubmarine | Self::PointDefense => Mark::Gun,
             Self::Artillery | Self::Battleship | Self::ArtilleryInstallation => Mark::Artillery,
             Self::MobileAntiAir | Self::Fighter | Self::AntiAirTurret => Mark::AntiAir,
             Self::TorpedoBomber | Self::TorpedoBoat | Self::Submarine | Self::TorpedoLauncher => Mark::Torpedo,
@@ -1333,17 +1337,22 @@ mod tests {
     }
 
     /// On the map, no two units or structures look the same: those sharing an icon differ by
-    /// tech level.
+    /// tech level, or are fielded only by factions whose icons are drawn in different styles.
     #[test]
     fn every_unit_can_be_told_from_every_other_on_the_map() {
         let db = BlueprintDb::standard();
-        let mut seen: Vec<(Icon, u8, &str)> = Vec::new();
+        // The styles each unit's icon is drawn in, by the factions that field it.
+        let styles = |unit: &crate::sim::blueprints::Blueprint| -> Vec<Style> {
+            db.factions().iter().filter(|faction| unit.fielded_by(faction.id)).map(|faction| Style::of(faction.id)).collect()
+        };
+        let mut seen: Vec<(Icon, u8, &str, Vec<Style>)> = Vec::new();
         for unit in db.iter() {
             let icon = Icon::for_key(&unit.key);
-            if let Some((_, _, other)) = seen.iter().find(|(seen_icon, tier, _)| *seen_icon == icon && *tier == unit.tier) {
+            let drawn = styles(unit);
+            if let Some((_, _, other, _)) = seen.iter().find(|(seen_icon, tier, _, seen_styles)| *seen_icon == icon && *tier == unit.tier && seen_styles.iter().any(|style| drawn.contains(style))) {
                 panic!("{} and {other} share {icon:?} at T{}", unit.key, unit.tier);
             }
-            seen.push((icon, unit.tier, &unit.key));
+            seen.push((icon, unit.tier, &unit.key, drawn));
         }
     }
 
@@ -1373,7 +1382,7 @@ mod tests {
             ("t2_grenadier_walker", Mark::Gun, "lobs grenades, but plays as the walkers' gun at T2"),
             ("t1_land_scout", Mark::Radar, "a scout, whose gun is a pea shooter"),
         ];
-        let makes_units = |unit: &Blueprint| unit.builds.iter().any(|&made| !db.get(made).is_structure() && db.get(made).class != UnitClass::Ammo);
+        let makes_units = |unit: &Blueprint| unit.builds.iter().any(|&made| !db.get(made).is_placed() && db.get(made).class != UnitClass::Ammo);
         let expected = |unit: &Blueprint| -> Mark {
             let all_air = unit.weapon.iter().chain(&unit.extra_weapons).all(|weapon| weapon.targets == Targets::Air);
             if unit.is_commander() {
@@ -1490,7 +1499,7 @@ mod tests {
                 Frame::Munition
             } else if def.is_commander() || def.class == UnitClass::FieldRig {
                 Frame::Commander
-            } else if def.is_structure() && def.builds.iter().any(|&made| !db.get(made).is_structure() && db.get(made).class != UnitClass::Ammo) {
+            } else if def.is_structure() && def.builds.iter().any(|&made| !db.get(made).is_placed() && db.get(made).class != UnitClass::Ammo) {
                 Frame::Factory
             } else if def.is_structure() {
                 Frame::Structure

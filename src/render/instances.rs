@@ -1644,6 +1644,51 @@ pub fn unit_look(key: &str) -> UnitLook {
         "t1_aa_turret" => UnitLook { base: Some(Shape::AntiAirMount), ..look(Shape::AntiAirGun, Some([0.35, 0.75, 0.95]), 0.9) },
         "t1_mobile_aa" => UnitLook { base: Some(Shape::WheeledHull), length: 19.0, ..look(Shape::TruckAntiAir, Some([0.30, 0.78, 0.98]), 1.0) },
         "t1_point_defense" => UnitLook { base: Some(Shape::PointDefenseBase), ..look(Shape::PointDefense, Some([0.75, 0.25, 0.85]), 0.9) },
+        // The T4 units (data/experimentals.toml), each its own model, as large as it stands.
+        // Rampart: six twin howitzers on barbettes about its citadel, the rear pair raised, and
+        // flak on its engine deck.
+        "rampart" => UnitLook {
+            base: Some(Shape::RampartHull),
+            turrets: mounts([
+                mount(Shape::RampartGun, 0, [-0.24, 0.27, -0.21], false, 1.0),
+                mount(Shape::RampartGun, 2, [0.24, 0.27, -0.21], false, 1.0),
+                mount(Shape::RampartGun, 4, [-0.33, -0.02, -0.21], false, 1.0),
+                mount(Shape::RampartGun, 6, [0.33, -0.02, -0.21], false, 1.0),
+                mount(Shape::RampartGun, 8, [-0.24, -0.3, -0.17], false, 1.0),
+                mount(Shape::RampartGun, 10, [0.24, -0.3, -0.17], false, 1.0),
+                ship_mount(Shape::ShipAntiAir, 13, [-0.1, -0.38, -0.25], 70.0),
+                ship_mount(Shape::ShipAntiAir, 13, [0.1, -0.38, -0.25], 70.0),
+            ]),
+            ..look(Shape::RampartCitadel, Some([1.00, 0.55, 0.15]), 1.0)
+        },
+        // Dreadnought: a quadruple turret forward and one aft, and six flak guns about its tower.
+        "dreadnought" => UnitLook {
+            length: 124.0,
+            turrets: mounts([
+                mount(Shape::DreadnoughtTurret, 0, [0.0, 0.3, -0.12], false, 1.0),
+                mount(Shape::DreadnoughtTurret, 1, [0.0, -0.34, -0.16], true, 1.0),
+                ship_mount(Shape::ShipAntiAir, 2, [-0.145, 0.08, -0.13], 124.0),
+                ship_mount(Shape::ShipAntiAir, 2, [0.145, 0.08, -0.13], 124.0),
+                ship_mount(Shape::ShipAntiAir, 2, [-0.145, -0.08, -0.13], 124.0),
+                ship_mount(Shape::ShipAntiAir, 2, [0.145, -0.08, -0.13], 124.0),
+                ship_mount(Shape::ShipAntiAir, 2, [-0.07, -0.1, 0.0], 124.0),
+                ship_mount(Shape::ShipAntiAir, 2, [0.07, -0.1, 0.0], 124.0),
+            ]),
+            ..look(Shape::Dreadnought, Some([1.00, 0.45, 0.20]), 0.6)
+        },
+        // Meridian: a laser fore and one aft, and four anti-air guns on its outriggers.
+        "meridian" => UnitLook {
+            length: 120.0,
+            turrets: mounts([
+                mount(Shape::SurveyMeridianLaser, 0, [0.0, 0.3, -0.155], false, 1.0),
+                mount(Shape::SurveyMeridianLaser, 1, [0.0, -0.33, -0.195], true, 1.0),
+                ship_mount(Shape::ShipAntiAir, 2, [-0.22, 0.12, -0.3], 120.0),
+                ship_mount(Shape::ShipAntiAir, 2, [0.22, 0.12, -0.3], 120.0),
+                ship_mount(Shape::ShipAntiAir, 2, [-0.22, -0.34, -0.3], 120.0),
+                ship_mount(Shape::ShipAntiAir, 2, [0.22, -0.34, -0.3], 120.0),
+            ]),
+            ..look(Shape::SurveyMeridian, Some([0.55, 0.85, 1.00]), 0.6)
+        },
         // An experimental is drawn as a placeholder until its designer has a model made for it
         // (2026-12-05): a walker's body on heavy legs on land, a battleship's hull at sea, in a
         // warning red, at its own size.
@@ -1657,6 +1702,10 @@ pub fn unit_look(key: &str) -> UnitLook {
 
 /// What a placeholder experimental's glowing parts are tinted.
 const EXPERIMENTAL_RED: [f32; 3] = [0.95, 0.22, 0.12];
+
+/// The most weapons whose turrets are drawn turning to their own aim: a T4 unit's last are
+/// its eleventh and twelfth.
+const MOST_AIMED_WEAPONS: usize = 16;
 
 /// Per-blueprint looks, indexed by raw blueprint id.
 /// A fingerprint of everything a faction's button portraits are drawn from: every unit's look
@@ -1904,7 +1953,7 @@ fn laser_turret(look: &UnitLook, unit: &UnitView, from: [f64; 3]) -> Option<(u8,
     let body = unit_vector(unit.facing).unwrap_or(NORTH);
     mounted_turrets(look, center, [look.size; 3], body, |_| None)
         .zip(look.turrets.into_iter().flatten())
-        .filter(|((shape, _, _, _), _)| *shape == Shape::LaserTurret)
+        .filter(|((shape, _, _, _), _)| shape.is_laser_turret())
         .map(|((_, foot, _, _), mount)| (mount.weapon, foot))
         .min_by(|(_, first), (_, second)| {
             (first[0] - from[0])
@@ -2507,15 +2556,16 @@ pub fn build_unit_instances(
                         out.push(shape, top);
                         // A gun that the simulation turns to aim faces its aim; one it does not, its
                         // latest shot.
-                        let mut aims = [None; 4];
+                        // By weapon: a T4 unit's turrets can stand for its twelfth weapon.
+                        let mut aims = [None; MOST_AIMED_WEAPONS];
                         for mount in look.turrets.iter().flatten() {
-                            let weapon = usize::from(mount.weapon).min(3);
+                            let weapon = usize::from(mount.weapon).min(MOST_AIMED_WEAPONS - 1);
                             let rest = if mount.aft {
                                 [-body[0], -body[1]]
                             } else {
                                 body
                             };
-                            aims[weapon] = match look.guns[weapon] {
+                            aims[weapon] = match look.guns.get(weapon).copied().flatten() {
                                 Some(gun) if !gun.aims => {
                                     Some(motion.swing(unit.id, mount.weapon, rest))
                                 }
@@ -2541,7 +2591,7 @@ pub fn build_unit_instances(
                                 ),
                             };
                         }
-                        let aim = |weapon: u8| aims[usize::from(weapon).min(3)];
+                        let aim = |weapon: u8| aims[usize::from(weapon).min(MOST_AIMED_WEAPONS - 1)];
                         let parts: Vec<_> = mounted_turrets(look, center, [drawn; 3], body, aim)
                             .zip(look.turrets.into_iter().flatten())
                             .collect();
@@ -2552,7 +2602,7 @@ pub fn build_unit_instances(
                             ));
                             // A laser turret flashes as it fires itself, not as the ship's other one
                             // does, and a gun on a turret of its own kicks back as it fires itself.
-                            part.glow[3] = byte(if turret == Shape::LaserTurret {
+                            part.glow[3] = byte(if turret.is_laser_turret() {
                                 motion.beam_flash(unit.id, mount.weapon)
                             } else {
                                 motion.gun_recoil(unit.id, mount.weapon)
@@ -4150,7 +4200,7 @@ mod tests {
                     .get(usize::from(mount.weapon))
                     .unwrap_or_else(|| panic!("{} has no weapon {}", unit.key, mount.weapon));
                 assert!(
-                    usize::from(mount.weapon) <= 3,
+                    usize::from(mount.weapon) < MOST_AIMED_WEAPONS,
                     "{}'s weapon {} has a turret the view shows",
                     unit.key,
                     mount.weapon

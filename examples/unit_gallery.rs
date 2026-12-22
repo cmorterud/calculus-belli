@@ -3,7 +3,7 @@
 //!
 //! `cargo run --release --example unit_gallery -- <output folder>`
 //!
-//! `GALLERY_FOCUS=<blueprint key>` adds close-ups of that unit, `GALLERY_DOORS=<thousandths>`
+//! `GALLERY_FOCUS=<blueprint key>[,<key>...]` adds close-ups of those units, `GALLERY_DOORS=<thousandths>`
 //! opens every silo's doors that far, and `GALLERY_TIME=<seconds>` sets the clock that moves the
 //! waves and the shields' shimmer. `GALLERY_FACTION=<faction key>` draws Blue's units as that
 //! faction's, such as `directorate`.
@@ -148,12 +148,17 @@ fn main() {
     for (row, name) in ["land", "air", "navy"].into_iter().enumerate() {
         let units: Vec<_> = drawn.iter().filter(|unit| !unit.is_structure() && row_of(unit) == row).collect();
         let y = [1_000, 1_400, 1_820][row];
-        for (index, unit) in units.iter().enumerate() {
-            let x = 600 + index as i32 * MOBILE_SPACING;
+        // A T4 unit is wider than the spacing: it takes as much room as it needs.
+        let room = |unit: &sim_engine::sim::blueprints::Blueprint| MOBILE_SPACING.max(unit.radius.to_num::<i32>() * 2 + 30);
+        let mut x = 600;
+        for unit in &units {
+            let half = room(unit) / 2;
+            x += half - MOBILE_SPACING / 2;
             world.spawn_mobile(unit.id, Team::Blue, Vec2Fp::new(fp_int(x), fp_int(y)));
-            world.spawn_mobile(unit.id, Team::Red, Vec2Fp::new(fp_int(x), fp_int(y + RED_BEHIND)));
+            world.spawn_mobile(unit.id, Team::Red, Vec2Fp::new(fp_int(x), fp_int(y + RED_BEHIND.max(room(unit)))));
+            x += half + MOBILE_SPACING / 2;
         }
-        let width = units.len() as i32 * MOBILE_SPACING;
+        let width = x - 600;
         // Aircraft fly a few hundred units up, so the camera stands well above them.
         let altitude = if row == 1 { f64::from(width) * 0.55 + 600.0 } else { f64::from(width) * 0.55 };
         rows.push((name.to_string(), [f64::from(600 + width / 2), f64::from(y + RED_BEHIND / 2)], altitude, 0.0));
@@ -249,7 +254,8 @@ fn main() {
         rows.push(("shield_dome".to_string(), [x, y], radius * 3.2, 0.0));
     }
     // `GALLERY_FOCUS=<blueprint key>` adds close-ups of Blue's copy of that unit, near and nearer.
-    if let Ok(key) = std::env::var("GALLERY_FOCUS") {
+    // Several, separated by commas.
+    for key in std::env::var("GALLERY_FOCUS").unwrap_or_default().split(',').filter(|key| !key.is_empty()).map(str::to_string) {
         let id = blueprints.id(&key).0;
         let unit = snapshot.units.iter().find(|unit| unit.blueprint == id && unit.team == Team::Blue).expect("GALLERY_FOCUS names a unit in the gallery");
         let (x, y, radius) = (f64::from(unit.x) / 4096.0, f64::from(unit.y) / 4096.0, f64::from(unit.radius) / 4096.0);
