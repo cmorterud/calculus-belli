@@ -482,20 +482,22 @@ jobs:
       - name: Bundle the browser game
         run: trunk build --release --locked
 
-      - name: Install headless Chromium
+      - name: Install headless Chromium and WebKit
         run: |
           python3 -m venv "$RUNNER_TEMP/browser-smoke"
           "$RUNNER_TEMP/browser-smoke/bin/python" -m pip install playwright==1.62.0
-          "$RUNNER_TEMP/browser-smoke/bin/python" -m playwright install --with-deps --only-shell chromium
+          "$RUNNER_TEMP/browser-smoke/bin/python" -m playwright install --with-deps --only-shell chromium webkit
 
       - name: Smoke-test browser startup and redraw
         run: |
           "$RUNNER_TEMP/browser-smoke/bin/python" scripts/browser_smoke.py
 
-      # Whether matches play evenly in the browser: see the script for what counts as stutter.
+      # Whether matches play evenly in the browser, and in Safari's engine: see the script for what
+      # counts as stutter.
       - name: Measure stutter in the browser
         run: |
           "$RUNNER_TEMP/browser-smoke/bin/python" scripts/browser_stutter.py
+          "$RUNNER_TEMP/browser-smoke/bin/python" scripts/browser_stutter.py --browser webkit
 
   # Which of the path-limited jobs this run needs. A pull request is compared with main as it
   # stands, a push with the commit before it, and a run by hand with where it left main. With
