@@ -1,4 +1,8 @@
 /target
 # The browser build, from trunk.
 /dist
+# The website's videos: git has only their list (scripts/videos.sh).
+/docs/media/*.mp4
+# Matches kept by the game when it is run from here.
+/replays
 online-seat.json

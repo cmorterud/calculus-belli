@@ -33,7 +33,10 @@ They all show the game, so remake them when its look, its units' models or a map
 
 - the battles (`docs/media`): start the CI workflow by hand with `set-pieces`, which films them and
   opens a pull request. The stills on the cards and the loading screen (`assets/web/art`) are
-  moments from those videos, and come in the same pull request;
+  moments from those videos, and come in the same pull request. The videos themselves (`.mp4`) stay
+  out of git, as files of the GitHub release `media`: git has their list,
+  `docs/media/videos.sha256`, and `scripts/videos.sh fetch` downloads them for a local build of
+  the page, which otherwise shows a still in their place;
 - the maps (`assets/web/maps`): `scripts/site_media.sh maps`;
 - the link preview picture and the icon: `scripts/site_media.sh card`.
 

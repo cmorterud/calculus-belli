@@ -816,6 +816,9 @@ jobs:
           curl -fsSL --retry 3 "https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" | sudo tar -xz -C /usr/local/bin trunk
           trunk --version
 
+      - name: Get the videos
+        run: scripts/videos.sh fetch
+
       # The site is the whole of its domain, so its files are linked from the root.
       - name: Build
         run: trunk build --release --locked --public-url /
@@ -1956,7 +1959,8 @@ jobs:
   # staged fights filmed along fixed camera paths, the same every run. On every release tag, and
   # by hand. The videos' 60 frames a second are over 7,000 full-size frames drawn in software, so
   # each piece renders on a runner of its own. It never commits to main: if any animation changed,
-  # it opens a pull request with the new ones in docs/media/ to look at before they land, and
+  # it opens a pull request with the new ones in docs/media/ to look at before they land (the videos
+  # as links: scripts/videos.sh keeps them out of git), and
   # starts this pipeline's checks on it (a pull request opened by a workflow gets no checks of its
   # own). By hand on another branch, it renders that branch's pieces and opens the pull request
   # into that branch.
@@ -2089,6 +2093,11 @@ jobs:
           sudo apt-get install -y --no-install-recommends ffmpeg
           scripts/site_media.sh stills
 
+      - name: Keep the videos beside the repository, not in it
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/videos.sh push
+
       - name: Open a pull request with the new animations
         env:
           GH_TOKEN: ${{ github.token }}
@@ -2104,11 +2113,13 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git switch -c "$branch"
+          git rm -q --cached --ignore-unmatch -- 'docs/media/*.mp4' # only their list is in git
           git add docs/media assets/web/art
           git commit -m "Refresh the README's set-piece animations (${WHY})"
           git push origin "$branch"
           sizes=$(cd set-pieces && for f in *.webp *.mp4 *.jpg; do printf -- '- `%s` %s\n' "$f" "$(du -h "$f" | cut -f1)"; done)
-          body=$(printf 'The set pieces (data/set_pieces.toml) rendered again for %s, from %s.\n\n%s\n\nLook at them in the Files tab (rich diff) before merging. Made by [this run](%s/%s/actions/runs/%s).\n' "$WHY" "$(git rev-parse --short HEAD~1)" "$sizes" "$GITHUB_SERVER_URL" "$REPO" "$GITHUB_RUN_ID")
+          videos=$(while read -r sum name; do printf -- '- [%s](%s/%s/releases/download/media/%s-%s.mp4)\n' "$name" "$GITHUB_SERVER_URL" "$REPO" "${name%.mp4}" "${sum:0:12}"; done < docs/media/videos.sha256)
+          body=$(printf 'The set pieces (data/set_pieces.toml) rendered again for %s, from %s.\n\n%s\n\nLook at the animations in the Files tab (rich diff) before merging, and at the videos:\n\n%s\n\nMade by [this run](%s/%s/actions/runs/%s).\n' "$WHY" "$(git rev-parse --short HEAD~1)" "$sizes" "$videos" "$GITHUB_SERVER_URL" "$REPO" "$GITHUB_RUN_ID")
           if url=$(gh api "repos/$REPO/pulls" -f title="Refresh the README's set-piece animations" -f head="$branch" -f base="$BASE" -f body="$body" --jq .html_url); then
             echo "Pull request: $url" | tee -a "$GITHUB_STEP_SUMMARY"
           else

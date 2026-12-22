@@ -21,6 +21,8 @@ still() {
 }
 
 stills() {
+  # Not if they are there: they may be new ones, just filmed and not in the list yet.
+  [ -f docs/media/torpedo_swarm.mp4 ] || scripts/videos.sh fetch
   still loading torpedo_swarm 12 1600x900
   still skirmish battle_at_the_pass 23 1120x700
   still lessons coastal_assault 4 960x540
