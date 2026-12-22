@@ -187,3 +187,27 @@ fn idle_factories_and_engineers_are_only_the_players_own() {
     assert_eq!(snapshot.idle_factories, vec![mine]);
     assert_eq!(snapshot.idle_engineers, vec![my_engineer], "not the moving one, the ally's, or the commander");
 }
+
+/// Online, a person can sit anywhere on a team: the second player's view has their own economy,
+/// idle units and commander, with the first player's units as an ally's.
+#[test]
+fn each_player_of_a_team_has_a_view_of_their_own() {
+    let (mut world, _) = two_on_two();
+    let engineer = world.blueprints.id("t1_engineer");
+    let first = world.spawn_mobile_for(engineer, PlayerId(0), point(2_000, 2_000));
+    let second = world.spawn_mobile_for(engineer, PlayerId(1), point(2_200, 2_000));
+    let factory = world.blueprints.id("land_factory_t1");
+    let plant = world.spawn_finished_structure_for(factory, PlayerId(1), 160, 160).expect("open ground");
+    world.advance_tick(&[]);
+    world.economies[1].mass /= 2;
+    let view = world.snapshot_for_player(PlayerId(1));
+    assert_eq!(view.economy, world.economies[1].view());
+    assert_ne!(view.economy, world.economies[0].view());
+    assert_eq!((view.idle_engineers.clone(), view.idle_factories.clone()), (vec![second], vec![plant]));
+    let ally = |id| view.units.iter().find(|unit| unit.id == id).expect("in sight").ally;
+    assert!(ally(first) && !ally(second));
+    // The first player's is the team's view, as against the AI.
+    let team = world.snapshot_for(Some(Team::Blue));
+    let own = world.snapshot_for_player(PlayerId(0));
+    assert_eq!((own.economy, own.idle_engineers), (team.economy, team.idle_engineers));
+}

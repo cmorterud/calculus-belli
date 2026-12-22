@@ -2097,7 +2097,7 @@ fn commander_of(snapshot: &SimSnapshot, blueprints: &BlueprintDb) -> Option<SimI
     snapshot
         .units
         .iter()
-        .find(|unit| unit.team == player_team() && unit.blueprint != u16::MAX && blueprints.get(BlueprintId(unit.blueprint)).is_commander())
+        .find(|unit| unit.team == player_team() && !unit.ally && unit.blueprint != u16::MAX && blueprints.get(BlueprintId(unit.blueprint)).is_commander())
         .map(|unit| unit.id)
 }
 
@@ -3161,7 +3161,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
         (None, None) => make_scenario(seed, battle, &map_source, fog).with_team_factions(factions),
     };
     // A watcher seeing through one team's eyes starts at its base, as its player would.
-    let player_start = scenario.world.starts[if watching { watch_view.unwrap_or(player_team()) } else { player_team() }.index()];
+    let player_start = if let Some(online) = &online { scenario.world.start_of(online.player) } else { scenario.world.starts[if watching { watch_view.unwrap_or(player_team()) } else { player_team() }.index()] };
     let map = MapInfo { landmarks: landmarks_of(&map_source), ..read_map(&scenario) };
     let climate = climate_of(&map_source);
     let is_match = !battle;
@@ -4009,7 +4009,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                     .selected()
                                     .iter()
                                     .copied()
-                                    .filter(|id| session.current.units.binary_search_by_key(id, |unit| unit.id).is_ok_and(|index| session.current.units[index].team == player_team()))
+                                    .filter(|id| session.current.units.binary_search_by_key(id, |unit| unit.id).is_ok_and(|index| session.current.units[index].team == player_team() && !session.current.units[index].ally))
                                     .collect();
                                 if own.is_empty() {
                                     feedback.show_rejected(None, "No units selected");
@@ -4689,7 +4689,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                     (Some(chat), Some(status)) => chat.names(&status),
                                     _ => Vec::new(),
                                 };
-                                ui::resource_bar(ctx, &snapshot, &map.blueprints, &map_name, sound_label.as_deref(), game_paused, player_team(), &names, &mut range_toggles, &mut actions);
+                                ui::resource_bar(ctx, &snapshot, &map.blueprints, &map_name, sound_label.as_deref(), game_paused, player_team(), session.online_end.as_ref().map(|end| sim_engine::sim::components::PlayerId(end.slot)), &names, &mut range_toggles, &mut actions);
                                 minimap.show(ctx, &camera, &map.heights, f64::from(map.water_level), &climate, &snapshot, map.fog_side, &mut actions);
                                 ui::commander_alert(ctx, attack_alarm.alert_strength());
                                 ui::alert_feed(ctx, &alerts, &mut actions);

@@ -1641,6 +1641,10 @@ pub fn unit_look(key: &str) -> UnitLook {
             length: 26.0,
             ..look(Shape::MissileRack, Some([0.80, 0.80, 0.70]), 1.0)
         },
+        "t3_shear" => UnitLook {
+            base: Some(Shape::BreakersShearLegs),
+            ..look(Shape::BreakersShear, Some([0.70, 0.66, 0.60]), 1.0)
+        },
         "t3_azimuth" => UnitLook {
             base: Some(Shape::SurveyAzimuthHull),
             length: 30.0,
@@ -3768,7 +3772,9 @@ mod tests {
         });
         for blueprint in fielded {
             let shared = unit_look(&blueprint.key);
-            for part in shared.base.into_iter().chain([shared.shape]).chain(shared.turrets.into_iter().flatten().map(|mount| mount.shape)) {
+            // One that no other faction fields has no shared model to stand apart from.
+            let theirs_alone = db.factions().iter().all(|faction| faction.id == BREAKERS || !blueprint.fielded_by(faction.id));
+            for part in shared.base.into_iter().chain([shared.shape]).chain(shared.turrets.into_iter().flatten().map(|mount| mount.shape)).filter(|_| !theirs_alone) {
                 assert_ne!(part.breakers_shape(), part, "the Breakers' {} has its own {part:?}", blueprint.key);
             }
             let mut drawn = unit(1, 0);

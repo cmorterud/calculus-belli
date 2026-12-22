@@ -258,6 +258,11 @@ impl OnlineMatch {
         Ok(source.scenario(self.settings.seed).with_fog_of_war(self.settings.fog))
     }
 
+    /// What the interface shows of `world`: this player's own view, or everything for no viewer.
+    pub fn view(&self, world: &SimWorld, viewer: Option<Team>) -> crate::sim::world::SimSnapshot {
+        if viewer == Some(self.team(world)) { world.snapshot_for_player(self.player) } else { world.snapshot_for(viewer) }
+    }
+
     /// This player's team in `world`.
     pub fn team(&self, world: &SimWorld) -> Team {
         world.players.get(self.player.index()).copied().unwrap_or(Team::Blue)

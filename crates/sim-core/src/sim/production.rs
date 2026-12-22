@@ -2711,14 +2711,14 @@ impl SimWorld {
     /// What the viewer's structures and commander make and spend, in tenths per second.
     pub(super) fn rates_for(&self, team: Team) -> Vec<UnitRatesView> {
         let tenths_per_second = |per_tick: Res| (per_tick * TICKS_PER_SECOND * 10).round().to_num::<i32>();
-        let efficiency = self.economies[team.index()].extractor_efficiency;
         let mut rates: Vec<UnitRatesView> = self
             .finished_earners(team)
             .filter_map(|(id, entity)| {
+                let efficiency = self.economies[self.ecs.get::<&UnitStats>(entity).ok()?.owner.index()].extractor_efficiency;
                 let unit = self.blueprints.get(self.ecs.get::<&Blueprinted>(entity).ok()?.0);
                 let adjacency = self.ecs.get::<&Adjacency>(entity).map_or(Adjacency::default(), |adjacency| *adjacency);
                 let mut mass = Adjacency::more(unit.mass_income, adjacency.mass_output_bonus);
-                // An extractor makes the share of its mass its team can power.
+                // An extractor makes the share of its mass its player can power.
                 if unit.mass_income > Res::ZERO && unit.upkeep > Res::ZERO {
                     mass = if self.ecs.get::<&Paused>(entity).is_ok() { Res::ZERO } else { mass * efficiency };
                 }
@@ -2828,16 +2828,15 @@ impl SimWorld {
     }
 
     /// A team's mobile builders with nothing to do: no order, no work, nothing queued, not on
-    /// patrol, and not carried or still leaving their factory. Only its first player's, the one
-    /// a person plays, as allies' are not theirs to order. Not the commander, which the quick
+    /// patrol, and not carried or still leaving their factory. Only that player's own, as
+    /// allies' are not theirs to order. Not the commander, which the quick
     /// select bar has a square of its own for.
-    pub(super) fn idle_engineers(&self, team: Team) -> Vec<SimId> {
-        let player = self.first_player(team);
+    pub(super) fn idle_engineers(&self, player: PlayerId) -> Vec<SimId> {
         let mut idle: Vec<SimId> = self
             .builders
             .iter()
             .filter(|&&(_, entity)| {
-                self.ecs.get::<&UnitStats>(entity).is_ok_and(|stats| stats.team == team && stats.owner == player && !stats.is_structure)
+                self.ecs.get::<&UnitStats>(entity).is_ok_and(|stats| stats.owner == player && !stats.is_structure)
                     && self.ecs.get::<&Blueprinted>(entity).is_ok_and(|unit| !self.blueprints.get(unit.0).is_commander())
                     && self.ecs.get::<&Builder>(entity).is_ok_and(|builder| builder.tasks.is_empty())
                     && self.ecs.get::<&Order>(entity).is_ok_and(|order| order.kind == OrderKind::Idle)
@@ -2853,11 +2852,10 @@ impl SimWorld {
         idle
     }
 
-    /// A team's finished factories with nothing queued and no other factory to help. A missile
-    /// launcher is not one: with nothing queued, it is ready with what it has. Only its first
-    /// player's, the one a person plays: an ally's idle factory is not theirs to fill.
-    pub(super) fn idle_factories(&self, team: Team) -> Vec<SimId> {
-        let player = self.first_player(team);
+    /// A player's finished factories with nothing queued and no other factory to help. A missile
+    /// launcher is not one: with nothing queued, it is ready with what it has. An
+    /// ally's idle factory is not theirs to fill.
+    pub(super) fn idle_factories(&self, player: PlayerId) -> Vec<SimId> {
         let makes_units = |entity: hecs::Entity| {
             self.ecs.get::<&Blueprinted>(entity).is_ok_and(|unit| self.blueprints.get(unit.0).builds.iter().any(|&item| self.blueprints.get(item).class != UnitClass::Ammo))
         };
@@ -2865,7 +2863,7 @@ impl SimWorld {
             .factories
             .iter()
             .filter(|&&(_, entity)| {
-                self.ecs.get::<&UnitStats>(entity).is_ok_and(|stats| stats.team == team && stats.owner == player)
+                self.ecs.get::<&UnitStats>(entity).is_ok_and(|stats| stats.owner == player)
                     && self.ecs.get::<&Construction>(entity).is_err()
                     && makes_units(entity)
                     && self.ecs.get::<&Factory>(entity).is_ok_and(|factory| factory.queue.is_empty() && factory.assisting.is_none())
