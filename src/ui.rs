@@ -3507,6 +3507,8 @@ pub struct TimelineState {
     /// The last tick of the replay.
     pub end: u32,
     pub seeking: bool,
+    /// The first tick found to differ from the recording (`SimSnapshot::replay_parted`).
+    pub parted: Option<u32>,
 }
 
 /// How far the timeline's buttons and keys jump: ten seconds.
@@ -3572,6 +3574,12 @@ pub fn replay_timeline(ctx: &egui::Context, state: &TimelineState, scrub: &mut O
                 ui.label(egui::RichText::new("Seeking\u{2026}").size(hud::BODY).color(hud::DIM_TEXT));
             }
         });
+        // It parted ways somewhere since the checksum before, which still matched.
+        if let Some(parted) = state.parted {
+            let from = clock_text(parted.saturating_sub(crate::replay::CHECKSUM_INTERVAL));
+            let text = format!("Recorded with another version of the game: from {from} on, this may not be how the match went.");
+            ui.label(egui::RichText::new(text).size(hud::BODY).color(Color32::from_rgb(255, 200, 120)));
+        }
     });
 }
 

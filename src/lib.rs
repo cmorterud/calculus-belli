@@ -13,6 +13,8 @@ pub mod audio;
 pub mod campaign_panel;
 pub mod chat;
 pub mod game_menu;
+#[cfg(target_arch = "wasm32")]
+pub mod crash;
 pub mod driver;
 pub mod hud;
 pub mod icons;

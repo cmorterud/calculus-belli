@@ -1,4 +1,4 @@
-"""Serve Trunk's dist and smoke-test the game in headless Chromium."""
+"""Serve Trunk's dist and smoke-test the game, and what a crash does, in headless Chromium."""
 
 import os
 from functools import partial
@@ -55,6 +55,56 @@ def check_game(browser, url):
         page.close()
 
 
+def check_crashes(browser, url):
+    """What a crash does (assets/web/crash-reports.js): the player is told, and one report goes."""
+    page = browser.new_page(viewport={"width": 720, "height": 480}, device_scale_factor=1)
+    sent = []
+    page.route("**/api/crash", lambda route: (sent.append(route.request.post_data_json), route.fulfill(json={"id": "test"})))
+    # A local build names no commit and reports nothing, so the page is given one.
+    page.route(lambda address: address.split("?")[0] == f"{url}/", lambda route: route.fulfill(
+        content_type="text/html", body=(Path("dist") / "index.html").read_text().replace("__DEPLOYED_COMMIT__", "abcdef1")))
+    # The simulation's worker, to fail it, and a browser with no graphics, for the second half.
+    page.add_init_script("""
+        window.workers = [];
+        window.Worker = class extends Worker { constructor(...given) { super(...given); window.workers.push(this); } };
+        if (location.search.includes("without-graphics")) {
+            HTMLCanvasElement.prototype.getContext = () => null;
+            Object.defineProperty(navigator, "gpu", { value: undefined });
+        }
+    """)
+    try:
+        # No opening: the match waits for it, for over a minute on a machine that draws slowly.
+        page.goto(f"{url}/?map=highland&seed=7&entrance=off", wait_until="domcontentloaded")
+        page.wait_for_function("window.simEngineStats?.tick > 3", timeout=60_000)
+        page.evaluate("""window.workers.at(-1).dispatchEvent(new MessageEvent("message", { data: "a test at src/x.rs:1:1" }))""")
+        page.get_by_role("alert").filter(has_text="The match had to start again").wait_for(timeout=20_000)
+        assert [(report["kind"], report["message"]) for report in sent] == [("worker", "a test at src/x.rs:1:1")], sent
+        assert sent[0]["options"] == ["map", "seed", "entrance"] and sent[0]["commit"] == "abcdef1" and sent[0]["tick"] > 0, sent
+        page.get_by_role("button", name="OK").click()
+        page.wait_for_function("window.simEngineStats.tick > 3", timeout=60_000)
+
+        sent.clear()
+        page.goto(f"{url}/?map=highland&seed=7&name=Somebody&without-graphics", wait_until="domcontentloaded")
+        page.get_by_role("alert").filter(has_text="This browser cannot draw the game").wait_for(timeout=45_000)
+        page.wait_for_timeout(500)
+        assert [report["kind"] for report in sent] == ["panic"], sent
+        assert ".rs:" in sent[0]["message"] and "Somebody" not in str(sent), sent
+
+        sent.clear()
+        page.evaluate("""localStorage.setItem("sim-engine-settings", "volume = 60\\ncrash_reports = false\\n")""")
+        page.reload(wait_until="domcontentloaded")
+        page.get_by_role("alert").filter(has_text="This browser cannot draw the game").wait_for(timeout=45_000)
+        page.wait_for_timeout(500)
+        assert not sent, sent
+        print("Crashes are told to the player, and reported unless turned off", flush=True)
+    except Exception:
+        print("Crash reports sent:", sent, flush=True)
+        page.screenshot(path=os.environ.get("CRASH_PICTURE", "/tmp/crash.png"))
+        raise
+    finally:
+        page.close()
+
+
 def main():
     dist = Path("dist").resolve()
     assert (dist / "index.html").is_file(), "Run trunk build before the browser smoke test"
@@ -69,6 +119,7 @@ def main():
                     args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
                 )
                 check_game(browser, f"http://127.0.0.1:{server.server_port}")
+                check_crashes(browser, f"http://127.0.0.1:{server.server_port}")
                 browser.close()
         finally:
             server.shutdown()

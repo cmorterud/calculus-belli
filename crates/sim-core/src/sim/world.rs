@@ -795,6 +795,9 @@ pub struct SimSnapshot {
     /// Not sent from the worker, which never runs a campaign level.
     #[serde(skip)]
     pub campaign: Option<std::sync::Arc<super::campaign::CampaignStatus>>,
+    /// In a replay, the first tick found to differ from the recording (`replay::Timeline::parted`).
+    /// The driver fills it in.
+    pub replay_parted: Option<u32>,
     /// This tick's detonations heard across the whole map, seen or not.
     pub detonations: Vec<Detonation>,
     /// Every player of the match, in order, for the score panel.
@@ -6383,6 +6386,7 @@ impl SimWorld {
             team_economies,
             strategic_launches,
             campaign: None,
+            replay_parted: None,
             detonations,
             players,
             player_stats,

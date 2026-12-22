@@ -5,6 +5,13 @@
 // differently across CPUs and compilers. Each module used to opt in on its own.
 #![deny(clippy::float_arithmetic)]
 
+/// This build of the simulation: a hash of its source and data (`build.rs`). Builds with the same
+/// name play the same match from the same commands.
+pub const BUILD: &str = env!("SIM_BUILD");
+
+/// The game's version as people and files see it: the release number and the simulation's build.
+pub const VERSION: &str = concat!(env!("CARGO_PKG_VERSION"), "+", env!("SIM_BUILD"));
+
 pub mod ai;
 pub mod ai_strategy;
 pub mod campaign;
