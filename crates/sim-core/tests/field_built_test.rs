@@ -12,12 +12,14 @@ use sim_core::sim::world::SimWorld;
 
 const MAP: i32 = 10_240;
 
-/// Flat land, with more materiel and energy than anything costs.
-fn world() -> SimWorld {
+/// Flat land, or with `sea` deep water over all of it, with more materiel and energy than
+/// anything costs.
+fn world_of(sea: bool) -> SimWorld {
     let cells = (MAP / 20) as usize;
     let samples = cells + 1;
     let heights: Vec<i16> = vec![(20 << HEIGHT_FRAC_BITS) as i16; samples * samples];
-    let terrain = Terrain::from_heights(MAP, heights, &vec![false; cells * cells], Fp::ZERO);
+    let water = if sea { fp_int(120) } else { Fp::ZERO };
+    let terrain = Terrain::from_heights(MAP, heights, &vec![false; cells * cells], water);
     let config = SimConfig { map_units: MAP, terrain: TerrainStyle::Flat, fog_of_war: false, ..SimConfig::default() };
     let mut world = SimWorld::with_terrain(config, 1, terrain);
     world.prepare_map();
@@ -31,16 +33,21 @@ fn world() -> SimWorld {
     world
 }
 
-fn field_built_key(world: &SimWorld) -> String {
-    world.blueprints.iter().find(|unit| unit.field_built).map(|unit| unit.key.clone()).expect("a field-built unit in the data")
-}
-
 #[test]
 fn t3_engineers_raise_a_t4_unit_in_the_field_and_it_walks_off_finished() {
-    let mut world = world();
-    let key = field_built_key(&world);
+    raise_and_move_off(world_of(false), "rampart", |world, x, y| world.terrain.cell_is_open(x, y));
+}
+
+/// A T4 ship is raised on the water it will sail, by hovering T3 engineers.
+#[test]
+fn t3_engineers_raise_a_t4_ship_on_the_water_and_it_sails_off_finished() {
+    raise_and_move_off(world_of(true), "dreadnought", |world, x, y| world.terrain.cell_is_navigable(x, y));
+}
+
+fn raise_and_move_off(mut world: SimWorld, key: &str, open: impl Fn(&SimWorld, u32, u32) -> bool) {
     let blueprint = world.blueprints.id(&key);
     let def = world.blueprints.get(blueprint).clone();
+    assert!(def.field_built, "{key} is raised in the field");
     assert!(!def.is_structure() && def.is_placed() && def.speed > Fp::ZERO, "{key} is a mobile unit placed in the field");
     assert!(i32::from(def.footprint) * 20 >= def.radius.to_num::<i32>() * 2, "its site covers its width");
     let engineer = world.blueprints.id("t3_engineer");
@@ -60,7 +67,7 @@ fn t3_engineers_raise_a_t4_unit_in_the_field_and_it_walks_off_finished() {
             if world.ecs.get::<&Construction>(entity).is_ok() {
                 // Under construction: it holds its ground, and keeps its cells from others.
                 assert!(world.ecs.get::<&Footprint>(entity).is_ok(), "its site has a footprint");
-                assert!(!world.terrain.cell_is_open(cell_x + 1, cell_y + 1), "its site's ground is taken");
+                assert!(!open(&world, cell_x + 1, cell_y + 1), "its site's ground is taken");
                 assert!(!world.ecs.get::<&UnitStats>(entity).expect("stats").is_structure, "it is a unit, not a structure");
                 assert_eq!(*started_at.get_or_insert(at), at, "it does not move while it is raised");
             } else {
@@ -72,7 +79,7 @@ fn t3_engineers_raise_a_t4_unit_in_the_field_and_it_walks_off_finished() {
     let entity = world.unit_entity(id).expect("it was finished, not lost");
     assert!(world.ecs.get::<&Construction>(entity).is_err(), "it was finished");
     assert!(world.ecs.get::<&Footprint>(entity).is_err(), "its footprint is gone");
-    assert!(world.terrain.cell_is_open(cell_x + 1, cell_y + 1), "its ground is open again");
+    assert!(open(&world, cell_x + 1, cell_y + 1), "its ground is open again");
 
     // Finished, it walks off.
     let from = world.unit_position(id).expect("standing").xy();

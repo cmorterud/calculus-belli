@@ -68,6 +68,9 @@ pub struct Spec {
     pub weapons: Vec<WeaponSpec>,
     /// The unit that beats it at equal cost.
     pub answer: String,
+    /// The factions that field it (data/factions.toml keys); every faction when empty.
+    #[serde(default)]
+    pub factions: Vec<String>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -79,6 +82,10 @@ pub struct WeaponSpec {
     pub kind: String,
     /// Its share of the unit's damage a second.
     pub share: f64,
+    /// Artillery only: its shells land where they are aimed, with no spread. Its strength is
+    /// solved with it, so an exact gun needs less damage to break the same position.
+    #[serde(default)]
+    pub exact: bool,
 }
 
 pub fn parse(text: &str) -> Result<File, String> {
@@ -289,6 +296,9 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
             "air" => true,
             other => return Err(format!("job {other:?}: surface or air")),
         };
+        if weapon.exact && weapon.kind != "artillery" {
+            return Err(format!("an exact {:?}: only artillery has a spread to take away", weapon.kind));
+        }
         let reload_seconds = if weapon.kind == "artillery" { role.reload_seconds } else { gatling };
         let reload_ticks = (reload_seconds * per_second).round().max(1.0) as u32;
         let (mut splash, mut spread, mut artillery_shell) = (0.0, 0.0, 0.0);
@@ -334,7 +344,7 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
                 // Its blast and spread are the T3 artillery's, and so is its shell (below).
                 let heavy = db.get(db.id(T3_ARTILLERY)).weapon.ok_or("the T3 artillery has a gun")?;
                 splash = heavy.splash_radius.to_num::<f64>();
-                spread = heavy.spread.to_num::<f64>();
+                spread = if weapon.exact { 0.0 } else { heavy.spread.to_num::<f64>() };
                 artillery_shell = heavy.damage.to_num::<f64>();
                 ("artillery", range, Some(flight), (range * role.min_range.unwrap_or(0.5)).round())
             }
@@ -398,6 +408,10 @@ fn block(spec: &Spec, shape: &Shape, strength: f64, turrets: &[u32]) -> String {
     let _ = writeln!(text, "name = \"{}\"", spec.name);
     let _ = writeln!(text, "class = \"{}\"", if spec.role == "artillery" { "artillery" } else { "bot" });
     let _ = writeln!(text, "tier = 4");
+    if !spec.factions.is_empty() {
+        let names: Vec<String> = spec.factions.iter().map(|faction| format!("\"{faction}\"")).collect();
+        let _ = writeln!(text, "factions = [{}]", names.join(", "));
+    }
     let _ = writeln!(text, "mass = {}", shape.mass);
     let _ = writeln!(text, "energy = {}", shape.energy);
     let _ = writeln!(text, "build_time = {}", shape.build_time);

@@ -1451,7 +1451,8 @@ impl BlueprintDb {
                 },
                 requires_deposit: unit.requires_deposit,
                 requires_vent: unit.requires_vent,
-                on_water: unit.on_water,
+                // A ship raised in the field is raised on the water it will sail.
+                on_water: unit.on_water || (unit.field_built && unit.movement.as_deref() == Some("naval")),
                 movement: match unit.movement.as_deref() {
                     None | Some("land") => super::components::MoveClass::Land,
                     Some("naval") => super::components::MoveClass::Naval,

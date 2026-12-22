@@ -25,7 +25,7 @@ movement = "seabed"
 build_power = 10
 build_range = 200
 # Its fabrication packs (the enhancements below) unlock the T2 and T3 structures on its list.
-builds = ["land_factory_t1", "mass_extractor", "power_generator", "mass_storage", "energy_storage", "t1_point_defense", "radar", "shield_generator", "tactical_missile_launcher", "tactical_missile_defense", "stealth_field_generator", "strategic_missile_launcher", "strategic_missile_defense", "rig_yard", "geothermal_plant", "mass_fabricator", "mass_fabricator_t3", "air_factory", "naval_factory", "t1_aa_turret", "airfield", "t2_flak", "t3_sam", "mass_extractor_t2", "power_generator_t2", "radar_t2", "t2_point_defense", "land_factory_t2_support", "air_factory_t2_support", "mass_extractor_t3", "power_generator_t3", "deep_scan_array", "land_factory_t3_support", "air_factory_t3_support", "t2_artillery", "t3_artillery", "naval_factory_t2_support", "naval_factory_t3_support", "t1_sonar", "t1_torpedo_launcher", "t2_sonar", "t3_sonar", "t2_torpedo_launcher", "wall", "t3_heavy_point_defense", "t3_heavy_shield", "rampart"]
+builds = ["land_factory_t1", "mass_extractor", "power_generator", "mass_storage", "energy_storage", "t1_point_defense", "radar", "shield_generator", "tactical_missile_launcher", "tactical_missile_defense", "stealth_field_generator", "strategic_missile_launcher", "strategic_missile_defense", "rig_yard", "geothermal_plant", "mass_fabricator", "mass_fabricator_t3", "air_factory", "naval_factory", "t1_aa_turret", "airfield", "t2_flak", "t3_sam", "mass_extractor_t2", "power_generator_t2", "radar_t2", "t2_point_defense", "land_factory_t2_support", "air_factory_t2_support", "mass_extractor_t3", "power_generator_t3", "deep_scan_array", "land_factory_t3_support", "air_factory_t3_support", "t2_artillery", "t3_artillery", "naval_factory_t2_support", "naval_factory_t3_support", "t1_sonar", "t1_torpedo_launcher", "t2_sonar", "t3_sonar", "t2_torpedo_launcher", "wall", "t3_heavy_point_defense", "t3_heavy_shield", "rampart", "plumbline", "dreadnought", "meridian"]
 weapon = { range = 440, reload_ticks = 7, projectile_speed = 80, damage = 70, turn_rate = 469 }
 # The inspiration's Discharge: 7,500 in store to fire; on landing, up to 90% of the store at 6 energy a point,
 # from 1,250 to 15,000 damage, as much as the toughest enemy there takes; 400 to commanders, 800
@@ -427,7 +427,7 @@ radius = 13
 vision = 580
 build_power = 30
 build_range = 53
-builds = ["land_factory_t1", "mass_extractor", "power_generator", "mass_storage", "energy_storage", "t1_point_defense", "shield_generator", "tactical_missile_launcher", "tactical_missile_defense", "strategic_missile_launcher", "strategic_missile_defense", "radar", "stealth_field_generator", "rig_yard", "geothermal_plant", "mass_fabricator", "mass_fabricator_t3", "air_factory", "naval_factory", "t1_aa_turret", "airfield", "t2_flak", "t3_sam", "mass_extractor_t2", "power_generator_t2", "radar_t2", "t2_point_defense", "land_factory_t2_support", "air_factory_t2_support", "mass_extractor_t3", "power_generator_t3", "deep_scan_array", "land_factory_t3_support", "air_factory_t3_support", "t2_artillery", "t3_artillery", "naval_factory_t2_support", "naval_factory_t3_support", "t1_sonar", "t1_torpedo_launcher", "t2_sonar", "t3_sonar", "t2_torpedo_launcher", "wall", "t3_heavy_point_defense", "t3_heavy_shield", "rampart"]
+builds = ["land_factory_t1", "mass_extractor", "power_generator", "mass_storage", "energy_storage", "t1_point_defense", "shield_generator", "tactical_missile_launcher", "tactical_missile_defense", "strategic_missile_launcher", "strategic_missile_defense", "radar", "stealth_field_generator", "rig_yard", "geothermal_plant", "mass_fabricator", "mass_fabricator_t3", "air_factory", "naval_factory", "t1_aa_turret", "airfield", "t2_flak", "t3_sam", "mass_extractor_t2", "power_generator_t2", "radar_t2", "t2_point_defense", "land_factory_t2_support", "air_factory_t2_support", "mass_extractor_t3", "power_generator_t3", "deep_scan_array", "land_factory_t3_support", "air_factory_t3_support", "t2_artillery", "t3_artillery", "naval_factory_t2_support", "naval_factory_t3_support", "t1_sonar", "t1_torpedo_launcher", "t2_sonar", "t3_sonar", "t2_torpedo_launcher", "wall", "t3_heavy_point_defense", "t3_heavy_shield", "rampart", "plumbline", "dreadnought", "meridian"]
 
 # Intel (GAME_SPECIFICATION.md §9). Ranges are in units, and upkeep is energy per second
 # while running: a team that cannot pay switches its sensors off until it can. The commander
@@ -2576,6 +2576,7 @@ id = "rampart"
 name = "Rampart"
 class = "artillery"
 tier = 4
+factions = ["garrison", "breakers"]
 mass = 8000
 energy = 40000
 build_time = 48000
@@ -2601,3 +2602,88 @@ extra_weapons = [
     { range = 1088, reload_ticks = 3, projectile_speed = 40, damage = "50.1", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
 ]
 # experimental end: rampart
+
+# experimental begin: dreadnought
+# Derived from data/experimentals.toml by `--balance-derive experimental dreadnought` (src/experimentals.rs).
+[[unit]]
+id = "dreadnought"
+name = "Dreadnought"
+class = "bot"
+tier = 4
+factions = ["garrison", "breakers"]
+mass = 9000
+energy = 45000
+build_time = 54000
+health = 110012
+speed = 5
+turn_rate = 19
+turn_radius = 180
+radius = 54
+field_built = true
+vision = 1000
+movement = "naval"
+weapon = { range = 3406, reload_ticks = 3, projectile_speed = 60, damage = "216.8", turn_rate = 186 }
+extra_weapons = [
+    { range = 3406, reload_ticks = 3, projectile_speed = 60, damage = "216.8", turn_rate = 186 },
+    { range = 1640, reload_ticks = 3, projectile_speed = 40, damage = "108.4", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
+]
+# experimental end: dreadnought
+
+# experimental begin: meridian
+# Derived from data/experimentals.toml by `--balance-derive experimental meridian` (src/experimentals.rs).
+[[unit]]
+id = "meridian"
+name = "Meridian"
+class = "bot"
+tier = 4
+factions = ["directorate"]
+mass = 9000
+energy = 45000
+build_time = 54000
+health = 110012
+speed = "5.8"
+turn_rate = 22
+turn_radius = 180
+radius = 54
+field_built = true
+vision = 1000
+movement = "naval"
+weapon = { range = 3406, reload_ticks = 3, damage = "216.8", turn_rate = 193, kind = "laser" }
+extra_weapons = [
+    { range = 3406, reload_ticks = 3, damage = "216.8", turn_rate = 193, kind = "laser" },
+    { range = 1640, reload_ticks = 3, projectile_speed = 90, damage = "108.4", turn_rate = 180, targets = "air" },
+]
+# experimental end: meridian
+
+# experimental begin: plumbline
+# Derived from data/experimentals.toml by `--balance-derive experimental plumbline` (src/experimentals.rs).
+[[unit]]
+id = "plumbline"
+name = "Plumbline"
+class = "artillery"
+tier = 4
+factions = ["directorate"]
+mass = 8000
+energy = 40000
+build_time = 48000
+health = 13992
+speed = "5.5"
+turn_rate = 108
+turn_radius = 203
+radius = 61
+field_built = true
+vision = 580
+movement = "hover"
+weapon = { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "851.1", turn_rate = 26, artillery = true, min_range = 446, splash_radius = 40, spread = 0 }
+extra_weapons = [
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "851.1", turn_rate = 26, artillery = true, min_range = 446, splash_radius = 40, spread = 0 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "851.1", turn_rate = 26, artillery = true, min_range = 446, splash_radius = 40, spread = 0 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "851.1", turn_rate = 26, artillery = true, min_range = 446, splash_radius = 40, spread = 0 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "851.1", turn_rate = 26, artillery = true, min_range = 446, splash_radius = 40, spread = 0 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "851.1", turn_rate = 26, artillery = true, min_range = 446, splash_radius = 40, spread = 0 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "851.1", turn_rate = 26, artillery = true, min_range = 446, splash_radius = 40, spread = 0 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "851.1", turn_rate = 26, artillery = true, min_range = 446, splash_radius = 40, spread = 0 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "851.1", turn_rate = 26, artillery = true, min_range = 446, splash_radius = 40, spread = 0 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "851.1", turn_rate = 26, artillery = true, min_range = 446, splash_radius = 40, spread = 0 },
+]
+# experimental end: plumbline
