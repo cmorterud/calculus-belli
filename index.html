@@ -2138,6 +2138,7 @@
       let rate = {};
       const shown = {};
       // One rolling column of digits for each place, and a comma between each three.
+      // A column holds ten digits, so each is a tenth of its height whatever the line height.
       const draw = (odo, value) => {
         const text = Math.floor(value).toLocaleString('en-US');
         if (odo.dataset.text === text) return;
@@ -2161,7 +2162,7 @@
           }));
         }
         [...text].forEach((char, index) => {
-          if (char !== ',') odo.children[index].firstChild.style.transform = `translateY(-${Number(char)}em)`;
+          if (char !== ',') odo.children[index].firstChild.style.transform = `translateY(-${Number(char) * 10}%)`;
         });
         odo.dataset.text = text;
       };
