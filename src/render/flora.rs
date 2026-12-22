@@ -70,11 +70,11 @@ impl Flora {
     /// The color of a species' leaves here, before each tree's own tint.
     fn leaves(self, shape: Shape) -> [f32; 3] {
         match (shape, self) {
-            (Shape::Tree, Self::Volcanic) => [0.10, 0.24, 0.15],
-            (Shape::Tree, _) => [0.12, 0.33, 0.16],
+            (Shape::Tree, Self::Volcanic) => [0.15, 0.28, 0.15],
+            (Shape::Tree, _) => [0.19, 0.37, 0.15],
             (Shape::Broadleaf, Self::Arid) => [0.36, 0.40, 0.22],
-            (Shape::Broadleaf, Self::Tropical) => [0.15, 0.42, 0.14],
-            (Shape::Broadleaf, _) => [0.22, 0.40, 0.15],
+            (Shape::Broadleaf, Self::Tropical) => [0.20, 0.46, 0.13],
+            (Shape::Broadleaf, _) => [0.31, 0.46, 0.15],
             (Shape::Palm, _) => [0.26, 0.47, 0.18],
             (Shape::Shrub, _) => [0.37, 0.38, 0.20],
             _ => [0.30, 0.36, 0.20],

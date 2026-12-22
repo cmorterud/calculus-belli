@@ -139,3 +139,20 @@ Times on the software renderer, 1440x900, 2026-12-05 (ms a frame):
 | fleet | 83 | 45 | 133 | 275 |
 | coast | 111 | 42 | 17 | 225 |
 | forest | 66 | 0.3 | 0.2 | 79 |
+
+The richer ground, water, metal and smoke of 2026-12-22 cost this much more of a whole frame than
+the look before it, on the software renderer at 1440x900. It overstates texture reads, which a
+graphics card does in hardware:
+
+| View | High quality | Low quality |
+| --- | --- | --- |
+| cliffs, woods | 0 to 5% | 4 to 14% |
+| whole_map | 13% | 4 to 14% |
+| fleet | 15% | 4 to 14% |
+| horizon_sea | 18% | 4 to 14% |
+| coast | up to 25% | 4 to 14% |
+
+What keeps it there: the ground's patterns are baked once at the start into small repeating
+textures (`src/render/ground.rs`, about 0.2 s), the shader reads each at a level it works out for
+itself, and patterns too fine to see from the camera's height are not read at all. The wind lanes
+on the sea and the ships' shadows on it are left out at low quality.

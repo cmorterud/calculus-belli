@@ -81,6 +81,10 @@ fn blast_light(relative: vec3<f32>, normal: vec3<f32>) -> vec3<f32> {
 // sampler.
 @group(0) @binding(13) var noise_texture: texture_2d<f32>;
 const NOISE_SIDE: f32 = 256.0;
+// The ground's patterns from play height, and where each kind of ground lies (ground.rs). Tiled
+// with the waves' sampler.
+@group(0) @binding(14) var pattern_texture: texture_2d<f32>;
+@group(0) @binding(15) var field_texture: texture_2d<f32>;
 // The depth of what is nearest the sun across the map round the camera (sun.rs), for units to
 // shadow each other and themselves. In its own group, as it is drawn while group 0 is bound.
 @group(1) @binding(0) var sun_depth: texture_depth_2d;
@@ -201,10 +205,23 @@ fn film_tone(color: vec3<f32>) -> vec3<f32> {
 
 // The film curve, unless bloom tones the scene after adding its glow.
 fn tone(color: vec3<f32>) -> vec3<f32> {
+    let printed = graded(color);
     if (globals.post.x > 0.5) {
-        return color;
+        return printed;
     }
-    return film_tone(color);
+    return film_tone(printed);
+}
+
+// The print: a little more contrast about a middle grey, so that shade is properly dark and sunlit
+// ground bright, and richer colors.
+const GRADE_CONTRAST: f32 = 1.18;
+const GRADE_MIDDLE: f32 = 0.2;
+const GRADE_RICHER: f32 = 1.16;
+
+fn graded(color: vec3<f32>) -> vec3<f32> {
+    let contrasted = pow(max(color, vec3<f32>(0.0)) / GRADE_MIDDLE, vec3<f32>(GRADE_CONTRAST)) * GRADE_MIDDLE;
+    let grey = dot(contrasted, vec3<f32>(0.2126, 0.7152, 0.0722));
+    return max(mix(vec3<f32>(grey), contrasted, GRADE_RICHER), vec3<f32>(0.0));
 }
 
 // A color meant to show on screen as it is, such as a far unit's dot: with bloom on, the film
@@ -224,11 +241,12 @@ fn high_quality() -> bool {
     return globals.water.w > 0.5;
 }
 
-// Where the sun shines from: high, from the east-south-east, a little behind the camera,
+// Where the sun shines from: a little under halfway up, from the east-south-east, so that shadows
+// fall long enough to show each unit's shape from above, and a little behind the camera,
 // which looks north, so that the faces of units and buildings that face it are lit, not only
 // their tops. Until 2026-11-20 it shone from the north-east, behind them, and every wall facing
 // the camera stood in shade.
-const LIGHT: vec3<f32> = vec3<f32>(0.449, -0.249, 0.858);
+const LIGHT: vec3<f32> = vec3<f32>(0.699, -0.311, 0.644);
 
 // ---- Units, projectiles, and obstacles ----
 
@@ -239,7 +257,6 @@ const METAL: u32 = 2u;
 const GLOW: u32 = 3u;
 const PANEL: u32 = 4u;
 const GLASS: u32 = 5u;
-const FIRE: u32 = 6u;
 // How much of the body's color a recessed panel keeps.
 const PANEL_SHADE: f32 = 0.55;
 // Glass: a dark blue-green tint, in linear light.
@@ -251,8 +268,8 @@ const OPENNESS_SHIFT: u32 = 24u;
 const SUN_OCCLUSION: f32 = 0.6;
 // How brightly edges facing away from the eye catch the light, close up and from further out,
 // and the distances, in world units, between which it grows.
-const RIM_NEAR: f32 = 0.18;
-const RIM_FAR: f32 = 0.42;
+const RIM_NEAR: f32 = 0.10;
+const RIM_FAR: f32 = 0.35;
 const RIM_NEAR_DISTANCE: f32 = 300.0;
 const RIM_FAR_DISTANCE: f32 = 1100.0;
 const SPIN: u32 = 256u;
@@ -266,6 +283,7 @@ const FOREARM: u32 = 32768u;
 const TREAD: u32 = 65536u;
 const SWAY: u32 = 131072u;
 const SLIDE: u32 = 1048576u;
+const STONE: u32 = 2097152u;
 // How the shape weathers (meshes::Shape::wear), in two bits from WEAR_SHIFT.
 const WEAR_SHIFT: u32 = 18u;
 const WEAR_NONE: u32 = 0u;
@@ -284,6 +302,9 @@ const STYLE_SURVEY: u32 = 1u;
 // ceramic with no plates, bolts or chips, gold foil for panels, black glass phased arrays,
 // and a thin inset line of light round its body.
 const SURVEY: u32 = 67108864u;
+// The bits that say it is a leafy part of a tree or bush, and bare stone.
+const LEAVES: u32 = 134217728u;
+const BARE_STONE: u32 = 268435456u;
 // The Directorate's matte sensor-gold foil (#C9A24E), black glass (#0E1114), and the dots of
 // its phased arrays, in linear light, with how many dots to a plate.
 const SURVEY_GOLD: vec3<f32> = vec3<f32>(0.584, 0.356, 0.077);
@@ -348,6 +369,9 @@ struct UnitOutput {
     // its own right, forward and up, then how far up its box it is, from 0 at the foot to 1 at
     // the top. For the panel seams, grime and markings, which stay put on the shape as it moves.
     @location(8) body: vec4<f32>,
+    // Where the point is across its flat face either way, 0 in the middle and 1 or -1 on a hard
+    // edge (meshes::MeshVertex::edge).
+    @location(9) edge: vec2<f32>,
 };
 
 struct Animated {
@@ -498,6 +522,7 @@ fn vs_unit(
     @location(1) normal: vec3<f32>,
     @location(9) material: u32,
     @location(10) pivot: vec3<f32>,
+    @location(12) edge: vec2<f32>,
     instance: InstanceInput,
 ) -> UnitOutput {
     let model = mat4x4<f32>(instance.m0, instance.m1, instance.m2, instance.m3);
@@ -524,7 +549,7 @@ fn vs_unit(
         albedo = instance.hull.rgb;
     } else if (kind == PANEL) {
         albedo = instance.hull.rgb * PANEL_SHADE;
-    } else if (kind == GLOW || kind == FIRE) {
+    } else if (kind == GLOW) {
         albedo = instance.glow.rgb;
     }
     var linear = to_linear(albedo);
@@ -535,7 +560,7 @@ fn vs_unit(
     }
     let survey = ((instance.marks >> MARKS_STYLE_SHIFT) & 3u) == STYLE_SURVEY;
     if (kind == METAL) {
-        linear = GUNMETAL * GUNMETAL;
+        linear = GUNMETAL * 0.32;
     } else if (kind == GLASS) {
         linear = select(GLASS_COLOR, SURVEY_GLASS, survey);
     } else if (kind == PANEL && survey) {
@@ -547,6 +572,7 @@ fn vs_unit(
         linear = linear * mix(IDLE_GLOW, 1.0, instance.glow.a);
     }
     var out: UnitOutput;
+    out.edge = edge;
     out.clip = mix(cube_clip, dot_clip, morph);
     // A dot is all team color.
     out.albedo = mix(linear, to_linear(instance.color.rgb), morph);
@@ -556,6 +582,11 @@ fn vs_unit(
     // of plates on its top that the number is painted in: a ship's foredeck, a vehicle's rear deck.
     let wear = (material >> WEAR_SHIFT) & 3u;
     out.material = kind | (wear << 8u) | select(0u, SURVEY, survey);
+    if ((material & SWAY) != 0u && kind == TRIM) {
+        out.material = out.material | LEAVES;
+    } else if ((material & STONE) != 0u) {
+        out.material = out.material | BARE_STONE;
+    }
     out.morph = morph;
     let size = vec3<f32>(length(instance.m0.xyz), length(instance.m1.xyz), length(instance.m2.xyz));
     let plate = clamp(max(size.x, size.y) * PLATE_SHARE, PLATE_LEAST, PLATE_MOST);
@@ -588,32 +619,9 @@ fn vs_unit(
     return out;
 }
 
-// Fire (meshes.rs, `Material::Fire`): the puff's color, which cools from white to orange to red
-// over its life, made white-hot where the ball faces the eye, through the color, to a deep
-// smoky red at its rim, and churned by a few drifting ripples over its surface, so that a
-// fireball reads as a round billow of flame rather than a flat disc of one color. Glows past
-// white with bloom on, as other lit parts do.
-const FIRE_CORE: f32 = 2.2;
-const FIRE_RIM: vec3<f32> = vec3<f32>(0.55, 0.16, 0.05);
-fn fire(input: UnitOutput) -> vec3<f32> {
-    let normal = normalize(input.normal);
-    let facing = abs(dot(normal, normalize(-input.relative)));
-    let t = globals.water.x;
-    // A few broad billows over the ball, drifting, from three directions so that they never
-    // line up. Laid out by the surface's direction rather than its place, so that a big
-    // fireball has as many as a small one instead of fine stripes.
-    let churn = sin(dot(normal, vec3<f32>(0.71, 0.33, 0.9)) * 5.0 - t * 3.0) + sin(dot(normal, vec3<f32>(-0.4, 0.85, 0.6)) * 7.0 - t * 4.0) + sin(dot(normal, vec3<f32>(0.2, -0.6, 1.1)) * 4.0 - t * 2.5);
-    let heat = clamp(facing * facing * (1.0 + 0.12 * churn), 0.0, 1.0);
-    let core = input.albedo * FIRE_CORE + vec3<f32>(0.25, 0.18, 0.08) * heat;
-    var color = mix(input.albedo * FIRE_RIM, input.albedo, smoothstep(0.0, 0.55, heat));
-    color = mix(color, core, smoothstep(0.55, 1.0, heat));
-    let gain = select(1.0, globals.post.y, globals.post.x > 0.5);
-    return color * gain;
-}
-
 // Team paint: how much richer and how much darker than the team's color as chosen.
-const TEAM_PAINT_RICHER: f32 = 1.12;
-const TEAM_PAINT_DEEPER: f32 = 0.9;
+const TEAM_PAINT_RICHER: f32 = 0.94;
+const TEAM_PAINT_DEEPER: f32 = 0.72;
 // Armor plates: as wide as this share of the shape's longest side, in world units at least
 // and at most, so that a hull carries a few large plates however big it is, and as high as
 // this share of their width. Then the seams between them and how much of the paint's light a
@@ -698,6 +706,9 @@ const CHARRED: vec3<f32> = vec3<f32>(0.018, 0.016, 0.015);
 // on the shape itself, so it moves with the unit and needs no texture.
 fn weathered(albedo: vec3<f32>, input: UnitOutput, kind: u32, plate_rate: vec3<f32>, distance: f32, up: f32) -> vec3<f32> {
     let wear = (input.material >> 8u) & 3u;
+    if ((input.material & (LEAVES | BARE_STONE)) != 0u) {
+        return grown(albedo, input, plate_rate, up);
+    }
     if (wear == WEAR_NONE || !(kind == TRIM || kind == HULL || kind == PANEL)) {
         return albedo;
     }
@@ -773,36 +784,67 @@ fn weathered(albedo: vec3<f32>, input: UnitOutput, kind: u32, plate_rate: vec3<f
     return color;
 }
 
+// Leaves in clumps, dark between them, or stone in weathered blocks, laid on the shape itself.
+fn grown(albedo: vec3<f32>, input: UnitOutput, plate_rate: vec3<f32>, up: f32) -> vec3<f32> {
+    let at = input.body.xyz;
+    let plane = select(vec2<f32>(at.x + at.y, at.z), at.xy, abs(up) > 0.7);
+    let rate = max(plate_rate.x, max(plate_rate.y, plate_rate.z));
+    if ((input.material & LEAVES) != 0u) {
+        let shown = 1.0 - smoothstep(0.1, 0.3, rate);
+        if (shown <= 0.0) {
+            return albedo;
+        }
+        let clumps = value_noise(plane * 3.1 + at.z) * 0.6 + value_noise(plane * 8.3 - at.z * 2.0) * 0.4;
+        return albedo * mix(1.0, 0.35 + 1.3 * clumps, shown);
+    }
+    let level = log2(max(rate * STONE_SCALE * 512.0, 1.0));
+    let blocks = textureSampleLevel(pattern_texture, wave_sampler, plane * STONE_SCALE, level).b - 0.5;
+    return albedo * (1.0 + blocks * 1.8);
+}
+// How much of the rock pattern a plate's width of a stone spans.
+const STONE_SCALE: f32 = 0.16;
+
 @fragment
 fn fs_unit(input: UnitOutput) -> @location(0) vec4<f32> {
     // Worked out before any branch, as screen-space rates of change must be.
     let tread_width = fwidth(input.tread.x);
     let plate_rate = fwidth(input.body.xyz);
     let rise_rate = fwidth(input.body.w);
+    let across = dpdx(input.relative);
+    let down = dpdy(input.relative);
+    let edge_across = dpdx(input.edge);
+    let edge_down = dpdy(input.edge);
     let kind = input.material & MATERIAL_MASK;
-    if (kind == FIRE && input.morph < 1.0) {
-        return vec4<f32>(fire(input), 1.0);
-    }
     if (kind == GLOW || input.morph >= 1.0) {
         // With bloom on, glowing parts shine past white and glow, until they turn into dots.
         if (input.morph >= 1.0) {
             return vec4<f32>(on_screen(input.albedo), 1.0);
         }
         let gain = select(1.0, mix(globals.post.y, 1.0, input.morph), globals.post.x > 0.5);
-        return vec4<f32>(input.albedo * gain, 1.0);
+        // Brightest at its heart and dimmer towards its rim, as a lamp behind glass is.
+        let out_from_middle = max(abs(input.edge.x), abs(input.edge.y));
+        let lamp = 1.08 - LAMP_RIM * out_from_middle * out_from_middle;
+        return vec4<f32>(input.albedo * (gain * lamp), 1.0);
     }
-    let normal = normalize(input.normal);
+    let flat_normal = normalize(input.normal);
     let to_eye = normalize(-input.relative);
+    let distance = length(input.relative);
+    let survey = (input.material & SURVEY) != 0u;
+    // The face's hard edges, rounded off to catch the light, and how far in from them the point is.
+    var rounding = Rounding(flat_normal, 0.0, 1.0e6, 0.0, 1.0);
+    if (distance < select(BEVEL_FAR * 0.5, BEVEL_FAR, high_quality())) {
+        rounding = rounded_edges(input.edge, edge_across, edge_down, across, down, flat_normal);
+    }
+    let normal = rounding.normal;
     // Faces turned from the sun need not look up whether anything shadows them.
     var sun = max(dot(normal, LIGHT), 0.0) * input.land.x;
     if (sun > 0.0) {
-        sun = sun * sun_reaches(input.relative, normal);
+        sun = sun * sun_reaches(input.relative, flat_normal);
     }
-    let ambient = mix(climate.ground_bounce.rgb, climate.sky.rgb, normal.z * 0.5 + 0.5) * input.land.y;
+    let ambient = mix(climate.ground_bounce.rgb, climate.sky.rgb, normal.z * 0.5 + 0.5) * input.land.y * UNIT_FILL;
     // Crowded corners lose most of the sky's light and some of the sun's, which sets parts
     // apart where they meet, as a stylized contact shadow.
     let open = input.openness;
-    let distance = length(input.relative);
     // Gaps between track links, faded to their mean where they would shimmer.
     var albedo = input.albedo;
     if (input.tread.y > 0.5) {
@@ -813,50 +855,68 @@ fn fs_unit(input: UnitOutput) -> @location(0) vec4<f32> {
         let mean = mix(TREAD_GAP_SHADE, 1.0, 0.62);
         albedo = albedo * mix(shade, mean, smoothstep(TREAD_FADE.x, TREAD_FADE.y, tread_width));
     } else {
-        albedo = weathered(albedo, input, kind, plate_rate, distance, normal.z);
+        if (kind == TRIM && !survey) {
+            // A wide painted panel sits in a dark metal frame, rather than being a flat slab of
+            // the team's color to its very edge.
+            let frame = min(rounding.half_width * FRAME_SHARE, FRAME_MOST);
+            let framed = (1.0 - smoothstep(frame - rounding.pixel, frame, rounding.inside)) * smoothstep(FRAME_FROM, FRAME_FROM * 1.6, rounding.half_width);
+            albedo = mix(albedo, FRAME_METAL, framed);
+        }
+        albedo = weathered(albedo, input, kind, plate_rate, distance, flat_normal.z);
     }
-    // Deepen shaded faces at play distance, where small changes of material are hard to see.
-    // Keep the close model as it was and fade the adjustment as it becomes a strategic dot.
-    let play_contrast = smoothstep(100.0, 300.0, distance) * (1.0 - input.morph);
-    let diffuse = albedo * (
-        ambient * open * mix(1.0, 0.80, play_contrast)
-        + climate.sun.rgb * sun * mix(1.0, open, SUN_OCCLUSION) * mix(1.0, 1.06, play_contrast)
-        + blast_light(input.relative, normal)
-    );
-    // Metal shines sharply, matte paint softly, and glass mirrors the sky.
-    var shininess = 14.0;
-    var strength = 0.12;
-    var mirrored = vec3<f32>(0.0);
-    let survey = (input.material & SURVEY) != 0u;
+
+    // What it is made of: how rough, and how much light it reflects straight on, in what color.
+    var roughness = 0.42;
+    var mirror = vec3<f32>(0.05);
     var emitted = vec3<f32>(0.0);
-    if (survey && kind == HULL) {
-        // Glazed ceramic: a tighter, brighter highlight than matte paint.
-        shininess = 36.0;
-        strength = 0.3;
-        // A thin line of light inset round the body's sides.
-        let side = 1.0 - smoothstep(0.4, 0.7, abs(normal.z));
-        let blur = max(rise_rate, 0.0005);
-        let line = 1.0 - smoothstep(SURVEY_LINE_HALF, SURVEY_LINE_HALF + blur, abs(input.body.w - SURVEY_LINE_RISE));
-        let gain = select(1.0, globals.post.y, globals.post.x > 0.5);
-        emitted = SURVEY_LINE_LIGHT * line * side * gain * (1.0 - input.morph);
-    }
     if (kind == METAL) {
-        shininess = 64.0;
-        strength = 0.45;
+        roughness = 0.3;
+        mirror = METAL_MIRROR;
     } else if (kind == GLASS) {
-        shininess = 70.0;
-        strength = 0.9;
-        let up = reflect(-to_eye, normal).z;
-        let fresnel = 0.04 + 0.96 * pow(1.0 - max(dot(normal, to_eye), 0.0), 5.0);
-        mirrored = mix(climate.sky_horizon.rgb, climate.sky_zenith.rgb, sqrt(clamp(up, 0.0, 1.0))) * mix(0.25, 1.0, fresnel) * input.land.y;
+        roughness = 0.12;
+        mirror = vec3<f32>(0.22);
+    } else if (survey) {
+        // Glazed ceramic: a tighter, brighter highlight than matte paint.
+        roughness = 0.24;
+        mirror = select(vec3<f32>(0.05), SURVEY_GOLD * 0.8, kind == PANEL);
+        if (kind == HULL) {
+            // A thin line of light inset round the body's sides.
+            let side = 1.0 - smoothstep(0.4, 0.7, abs(flat_normal.z));
+            let blur = max(rise_rate, 0.0005);
+            let line = 1.0 - smoothstep(SURVEY_LINE_HALF, SURVEY_LINE_HALF + blur, abs(input.body.w - SURVEY_LINE_RISE));
+            let gain = select(1.0, globals.post.y, globals.post.x > 0.5);
+            emitted = SURVEY_LINE_LIGHT * line * side * gain * (1.0 - input.morph);
+        }
+    } else if (kind == HULL || kind == PANEL) {
+        // Bare armor: part metal, reflecting in its own color.
+        roughness = 0.38;
+        mirror = albedo * 0.35 + vec3<f32>(0.03);
     }
+    // Knocks wear the paint off exposed edges first.
+    let worn = rounding.amount * smoothstep(0.75, 0.95, open);
+    if (!survey && kind != GLASS) {
+        albedo = mix(albedo, albedo * 1.35 + EDGE_WEAR, worn * 0.6);
+    }
+
+    let sunlit = climate.sun.rgb * sun * mix(1.0, open, SUN_OCCLUSION);
+    var lit = albedo * (ambient * open + sunlit + blast_light(input.relative, normal));
+    // What it mirrors: more of it at a glancing angle, and the sky, the horizon or the ground by
+    // which way it looks. And the sun, as a highlight as broad as the surface is rough.
+    let facing = clamp(dot(normal, to_eye), 0.0, 1.0);
+    let glance = 1.0 - facing;
+    let glance2 = glance * glance;
+    let fresnel = mirror + (vec3<f32>(1.0) - mirror) * (glance2 * glance2 * glance * (1.0 - roughness));
     let halfway = normalize(LIGHT + to_eye);
-    let shine = pow(max(dot(normal, halfway), 0.0), shininess) * strength * step(0.0, sun);
-    // Edges facing away from the eye catch a little light, so that outlines show against the
-    // ground: more from further out, where units are small and the ground busy around them.
-    let rim_strength = mix(RIM_NEAR, RIM_FAR, smoothstep(RIM_NEAR_DISTANCE, RIM_FAR_DISTANCE, distance));
-    let rim = pow(1.0 - max(dot(normal, to_eye), 0.0), 3.0) * rim_strength;
-    var lit = diffuse + vec3<f32>(shine) + mirrored + rim * mix(input.albedo, vec3<f32>(1.0), 0.5);
+    let rough2 = roughness * roughness;
+    let rough4 = rough2 * rough2;
+    let peak = dot(normal, halfway);
+    let spread = peak * peak * (rough4 - 1.0) + 1.0;
+    let highlight = min(rough4 / (3.14159 * spread * spread) * 0.25, 2.0);
+    lit = lit + fresnel * (surroundings(reflect(-to_eye, normal)) * input.land.y * open + sunlit * highlight);
+    // Outlines catch a little more light from further out, where units are small and the ground
+    // busy round them.
+    let rim = glance2 * glance * mix(RIM_NEAR, RIM_FAR, smoothstep(RIM_NEAR_DISTANCE, RIM_FAR_DISTANCE, distance));
+    lit = lit + rim * mix(input.albedo, vec3<f32>(1.0), 0.4) * open;
     if (survey && kind == GLASS && distance < WEAR_FAR) {
         // A phased array's grid of elements, faint dots on the black glass, gone before they shimmer.
         let cells = input.body.xyz * SURVEY_DOT_PITCH;
@@ -867,6 +927,69 @@ fn fs_unit(input: UnitOutput) -> @location(0) vec4<f32> {
     }
     lit = lit + emitted;
     return vec4<f32>(mix(tone(hazed(lit, input.relative)), on_screen(input.albedo), input.morph), 1.0);
+}
+
+// How much more of the sky's light units get than the ground does, so that they read in shade.
+const UNIT_FILL: f32 = 1.35;
+// How much dimmer a lamp is at its rim.
+const LAMP_RIM: f32 = 0.55;
+// What bare metal reflects straight on, and the metal showing where paint is worn off an edge.
+const METAL_MIRROR: vec3<f32> = vec3<f32>(0.30, 0.31, 0.33);
+const EDGE_WEAR: vec3<f32> = vec3<f32>(0.10, 0.10, 0.105);
+// The dark metal frame round a wide panel of team paint: its width as a share of half the
+// panel's, at most, in world units, and how wide half a panel must be to have one.
+const FRAME_SHARE: f32 = 0.2;
+const FRAME_MOST: f32 = 0.9;
+const FRAME_FROM: f32 = 1.6;
+const FRAME_METAL: vec3<f32> = vec3<f32>(0.045, 0.048, 0.054);
+
+// What a surface looking along `direction` mirrors: the sky overhead, the bright horizon, or the
+// ground.
+fn surroundings(direction: vec3<f32>) -> vec3<f32> {
+    let low = mix(climate.ground_bounce.rgb * 0.6, climate.sky_horizon.rgb, smoothstep(-0.35, 0.12, direction.z));
+    return mix(low, climate.sky_zenith.rgb, smoothstep(0.1, 0.8, direction.z));
+}
+
+// A hard edge is rounded off over this much of the face, in world units, and a pixel at least,
+// turning the light this far, and is drawn at all within this distance (half of it on low quality).
+const BEVEL_WIDTH: f32 = 0.28;
+const BEVEL_TURN: f32 = 0.75;
+const BEVEL_FAR: f32 = 900.0;
+
+struct Rounding {
+    // The face's normal, turned outwards near a hard edge.
+    normal: vec3<f32>,
+    // How far into the rounding the point is, from 0 to 1 on the edge itself.
+    amount: f32,
+    // How far in from the nearest hard edge the point is, and half the face's width between its
+    // hard edges, the narrower way; far larger than any face if it has none.
+    inside: f32,
+    half_width: f32,
+    // World units a pixel covers.
+    pixel: f32,
+};
+
+// Rounds off a flat face's hard edges, as a real plate's are, from where the point is across the
+// face (`edge`) and how that and its place change across and down the screen. It costs no
+// triangles, and is what makes an edge a bright line on the side of the light.
+fn rounded_edges(edge: vec2<f32>, edge_across: vec2<f32>, edge_down: vec2<f32>, across: vec3<f32>, down: vec3<f32>, normal: vec3<f32>) -> Rounding {
+    // The directions along the face in which `edge` grows, by how much a world unit.
+    let r1 = cross(down, normal);
+    let r2 = cross(normal, across);
+    let area = dot(across, r1);
+    let over = select(1.0 / area, 0.0, abs(area) < 1.0e-9);
+    let grow_u = (r1 * edge_across.x + r2 * edge_down.x) * over;
+    let grow_v = (r1 * edge_across.y + r2 * edge_down.y) * over;
+    let rate = max(vec2<f32>(length(grow_u), length(grow_v)), vec2<f32>(1.0e-6));
+    let inside = (vec2<f32>(1.0) - abs(edge)) / rate;
+    let half_width = vec2<f32>(1.0) / rate;
+    let pixel = sqrt(abs(area));
+    let width = max(BEVEL_WIDTH, pixel * 1.2);
+    // Fainter as it is drawn wider than it is, and none on a face hardly wider than the rounding.
+    let shown = min(BEVEL_WIDTH * 2.5 / width, 1.0) * smoothstep(vec2<f32>(width), vec2<f32>(width * 3.0), half_width);
+    let amounts = (vec2<f32>(1.0) - smoothstep(vec2<f32>(0.0), vec2<f32>(width), inside)) * shown;
+    let turned = normal + BEVEL_TURN * (grow_u / rate.x * sign(edge.x) * amounts.x + grow_v / rate.y * sign(edge.y) * amounts.y);
+    return Rounding(normalize(turned), max(amounts.x, amounts.y), min(inside.x, inside.y), min(half_width.x, half_width.y), pixel);
 }
 
 // How high above the ground a unit is out of the hills' shadow: partly from the first height,
@@ -890,7 +1013,7 @@ fn vs_sun_depth(
     let center = instance.m3.xyz;
     let morph = dot_morph(instance, center, globals.view_proj * vec4<f32>(center, 1.0));
     let kind = material & MATERIAL_MASK;
-    if (morph >= 1.0 || (material & FLASH) != 0u || kind == GLOW || kind == FIRE) {
+    if (morph >= 1.0 || (material & FLASH) != 0u || kind == GLOW) {
         return vec4<f32>(0.0, 0.0, -1.0, 1.0);
     }
     var point = (model * vec4<f32>(animate(position, normal, material, pivot, instance).position, 1.0)).xyz;
@@ -931,7 +1054,9 @@ const SUN_DEPTH_BIAS: f32 = 0.0005;
 
 // How much of the light a shadow takes away, and how far above the ground it is drawn, so
 // that it stays in front of the ground it lies on.
-const SHADOW_DARKNESS: f32 = 0.42;
+const SHADOW_DARKNESS: f32 = 1.0;
+// What is left of the light in a shadow: the sky's, so shadows are cool.
+const SHADOW_COLOR: vec3<f32> = vec3<f32>(0.27, 0.34, 0.47);
 const SHADOW_LIFT: f32 = 0.4;
 // An aircraft's shadow fades as it climbs, down to this share, at this height.
 const HIGH_SHADOW: f32 = 0.55;
@@ -1037,7 +1162,7 @@ fn vs_shadow(
 
 @fragment
 fn fs_shadow(input: ShadowOutput) -> @location(0) vec4<f32> {
-    return vec4<f32>(vec3<f32>(1.0 - input.darkness), 1.0);
+    return vec4<f32>(mix(vec3<f32>(1.0), SHADOW_COLOR, input.darkness), 1.0);
 }
 
 // ---- Battle scars ----
@@ -1214,7 +1339,15 @@ struct SmokeOutput {
     @location(1) albedo: vec3<f32>,
     @location(2) opacity: f32,
     @location(3) relative: vec3<f32>,
+    // Where to look its billows up in the field texture.
+    @location(4) billows: vec2<f32>,
 };
+
+// How much of the field texture one puff spans, and how far smoke and fire wear away at the edge
+// where the billows are thin.
+const BILLOWS: f32 = 0.42;
+const SMOKE_RAGGED: f32 = 1.0;
+const FIRE_RAGGED: f32 = 1.1;
 
 // Lit softly like the units, and see-through by how opaque the puff is, which the hull
 // color's last byte carries.
@@ -1232,17 +1365,52 @@ fn vs_smoke(
     out.albedo = to_linear(instance.color.rgb);
     out.opacity = instance.hull.a;
     out.relative = relative;
+    // Laid over it from above and wrapped down its sides, from a different place for each puff
+    // (effects.rs), so that no two billow alike.
+    out.billows = (position.xy + position.z * vec2<f32>(0.6, -0.45)) * BILLOWS + vec2<f32>(instance.hull.r, instance.hull.g * 3.7);
     return out;
 }
 
+// Smoke billows: the field's patches make lumps on each puff that catch the sun or lie in their
+// own shade, and eat into its edges, so that puffs together read as one rolling cloud.
 @fragment
 fn fs_smoke(input: SmokeOutput) -> @location(0) vec4<f32> {
-    let normal = normalize(input.normal);
+    let lumps = textureSample(field_texture, wave_sampler, input.billows);
+    let round = normalize(input.normal);
+    let normal = normalize(round + vec3<f32>(lumps.r - 0.5, lumps.b - 0.5, 0.0) * 1.3);
     let ambient = mix(climate.ground_bounce.rgb, climate.sky.rgb, normal.z * 0.5 + 0.5);
-    let lit = input.albedo * (ambient + climate.sun.rgb * 0.8 * max(dot(normal, LIGHT), 0.0));
+    let folds = 0.62 + 0.6 * lumps.g;
+    let lit = input.albedo * folds * (ambient + climate.sun.rgb * 0.95 * clamp(dot(normal, LIGHT) * 0.75 + 0.25, 0.0, 1.0));
     // Thinner towards its edges, as a cloud is, so that its facets do not show.
-    let facing = abs(dot(normal, normalize(-input.relative)));
-    return vec4<f32>(lit, input.opacity * smoothstep(0.05, 0.6, facing));
+    let facing = abs(dot(round, normalize(-input.relative)));
+    let thick = smoothstep(0.05, 0.6, facing - (1.0 - lumps.g) * (1.0 - facing) * SMOKE_RAGGED);
+    return vec4<f32>(lit, input.opacity * thick);
+}
+
+// Fire (`Shape::Fireball`): the puff's color, which cools from white to orange to red over its
+// life, white-hot where the ball faces the eye and through its color to a deep smoky red at its
+// rim. Its billows are hotter and cooler in patches that churn, with soot between them as it
+// cools, and break its edge into tongues of flame. Glows past white with bloom on.
+const FIRE_CORE: f32 = 2.2;
+const FIRE_RIM: vec3<f32> = vec3<f32>(0.62, 0.20, 0.06);
+const SOOT: vec3<f32> = vec3<f32>(0.035, 0.022, 0.018);
+@fragment
+fn fs_fire(input: SmokeOutput) -> @location(0) vec4<f32> {
+    let drift = globals.water.x * 0.05;
+    let first = textureSample(field_texture, wave_sampler, input.billows + vec2<f32>(drift, -drift * 0.7));
+    let second = textureSample(field_texture, wave_sampler, input.billows * 1.9 - vec2<f32>(drift * 0.8, drift));
+    let churn = first.r * 0.6 + second.g * 0.4;
+    let facing = abs(dot(normalize(input.normal), normalize(-input.relative)));
+    let heat = clamp(facing * facing * 0.9 + (churn - 0.5) * 1.1, 0.0, 1.0);
+    // The color's green falls as it cools: how far from white-hot it is.
+    let cooled = 1.0 - smoothstep(0.03, 0.45, input.albedo.g);
+    let core = input.albedo * FIRE_CORE + vec3<f32>(0.25, 0.18, 0.08) * heat;
+    var color = mix(input.albedo * FIRE_RIM, input.albedo, smoothstep(0.0, 0.5, heat));
+    color = mix(color, core, smoothstep(0.5, 0.95, heat));
+    color = mix(color, SOOT, cooled * (1.0 - smoothstep(0.1, 0.5, heat)) * 0.85);
+    let gain = select(1.0, globals.post.y, globals.post.x > 0.5);
+    let solid = smoothstep(0.05, 0.45, facing - (1.0 - churn) * (1.0 - facing) * FIRE_RAGGED);
+    return vec4<f32>(color * gain, solid);
 }
 
 // Light from fire, shots and sparks (meshes.rs, `Shape::Flare`), added onto what is behind it:
@@ -1680,40 +1848,8 @@ fn vs_terrain(@builtin(vertex_index) index: u32) -> TerrainOutput {
     return out;
 }
 
-// A number from 0 to 1 for a whole-numbered cell, from integer arithmetic only (a PCG-style
-// hash), so that it is as good at the far side of an 81 km map as at its origin. Until
-// 2026-11-25 it was `fract(sin(dot(cell, (127.1, 311.7))) * 43758.5)`, whose argument to `sin`
-// reached about 10^7 on big maps, where floats are a radian or more apart.
-fn hash2(cell: vec2<f32>) -> f32 {
-    var v = bitcast<vec2<u32>>(vec2<i32>(floor(cell)));
-    v = v * 1664525u + vec2<u32>(1013904223u);
-    v.x = v.x + v.y * 1664525u;
-    v.y = v.y + v.x * 1664525u;
-    v = v ^ (v >> vec2<u32>(16u));
-    v.x = v.x + v.y * 1664525u;
-    v.y = v.y + v.x * 1664525u;
-    v = v ^ (v >> vec2<u32>(16u));
-    return f32(v.x >> 8u) / 16777216.0;
-}
-
-// Smooth noise from 0 to 1, changing over about one unit of `point`, then how fast it changes
-// along x and along y.
-fn value_noise_slope(point: vec2<f32>) -> vec3<f32> {
-    let cell = floor(point);
-    let along = fract(point);
-    let smooth_along = along * along * (3.0 - 2.0 * along);
-    let slope_along = 6.0 * along * (1.0 - along);
-    let a = hash2(cell);
-    let b = hash2(cell + vec2<f32>(1.0, 0.0));
-    let c = hash2(cell + vec2<f32>(0.0, 1.0));
-    let d = hash2(cell + vec2<f32>(1.0, 1.0));
-    let twist = a - b - c + d;
-    let value = a + (b - a) * smooth_along.x + (c - a) * smooth_along.y + twist * smooth_along.x * smooth_along.y;
-    let slope = vec2<f32>(slope_along.x * ((b - a) + twist * smooth_along.y), slope_along.y * ((c - a) + twist * smooth_along.x));
-    return vec3<f32>(value, slope);
-}
-
-// The same smooth noise from the noise tile, in one fetch: the sample point is moved within
+// Smooth noise from 0 to 1, changing over about one unit of `point`, from the noise tile in one
+// fetch: the sample point is moved within
 // its texel by the same easing, so that the filter's blend of the four corners is the eased
 // one. Each layer of noise worked out from the hash cost four hashes, and a big screen's ground
 // had over twenty layers a pixel, which was most of its cost.
@@ -1731,7 +1867,12 @@ const GROUND_SUN: f32 = 0.95;
 // How much the wind's bands lighten and darken the grass.
 const GRASS_WIND: f32 = 0.16;
 // World units one copy of the close-up patterns spans.
-const DETAIL_SIZE: f32 = 7.0;
+const DETAIL_SIZE: f32 = 9.0;
+// The same of the patterns from play height, on the ground and on a cliff's face, and of the
+// kinds of ground.
+const PATTERN_SIZE: f32 = 88.0;
+const ROCK_SIZE: f32 = 78.0;
+const FIELD_SIZE: f32 = 1700.0;
 // Below where the most light that gets down to the seabed and back up, in any color, is this,
 // the seabed is drawn plain (shade_terrain).
 const DEEP_SEABED: f32 = 0.05;
@@ -1822,6 +1963,15 @@ fn ground_on_grid(world: vec2<f32>) -> Ground {
     return Ground(sd + (sc - sd) * (1.0 - along.x) + (sb - sd) * (1.0 - along.y), d.w + (c.w - d.w) * (1.0 - along.x) + (b.w - d.w) * (1.0 - along.y));
 }
 
+// Which smaller copy of each tiled texture suits a pixel that covers one unit of ground: the
+// power of two of how many texels it has a unit (texels a side over the size of one copy).
+const DETAIL_LEVEL: f32 = 4.830;
+const FIELD_LEVEL: f32 = -1.731;
+const PATTERN_LEVEL: f32 = 2.541;
+const ROCK_LEVEL: f32 = 2.715;
+// The ground's pattern is too small to see once a pixel covers this many units.
+const PATTERN_FAR: f32 = 7.0;
+
 // The ground's color, lit by its `surface` (`surface_of`), standing `height` high.
 fn shade_terrain(input: TerrainOutput, surface: vec4<f32>, height: f32) -> vec4<f32> {
     // Everything here that needs screen-space derivatives or the fog texture comes first,
@@ -1829,23 +1979,15 @@ fn shade_terrain(input: TerrainOutput, surface: vec4<f32>, height: f32) -> vec4<
     let fog = textureSample(fog_texture, fog_sampler, input.fog_coordinates).r;
     let sight = 0.18 + 0.82 * fog;
     let footprint = length(fwidth(input.world));
-    let contour = abs(fract(height / 8.0) - 0.5);
-    let contour_width = max(fwidth(height / 8.0), 0.0001);
-    // How fine the rock's layers are on screen (worked out with the layers, on steep ground
-    // only, below): their wobble is broad, so the height's own rate of change stands in.
-    let strata_width = fwidth(height / 9.0) * 1.4;
-
     let smooth_normal = normalize(surface.xyz);
     // How much close-up detail shows: all of it when a pixel covers well under a unit of
     // ground, none by the time it covers a unit and a half.
     let near = 1.0 - smoothstep(0.25, 1.5, footprint);
     let above_water = height - globals.terrain_scale.w;
-    // The close-up patterns, faded by their own smaller copies with distance. Low quality
-    // goes without.
-    var detail = vec4<f32>(0.0);
-    if (high_quality()) {
-        detail = textureSample(detail_texture, wave_sampler, input.world / DETAIL_SIZE) - vec4<f32>(0.5);
-    }
+    let across = dpdx(input.world);
+    let down = dpdy(input.world);
+    let height_across = dpdx(height);
+    let height_down = dpdy(height);
     // Seabed so deep that the water drawn over it lets none of it show: under a twentieth of the
     // light gets down and back up in any color, and the water covers all but a few hundredths
     // of that. Its grass, rock and sand are not worked out for nothing: a plain floor in the
@@ -1855,19 +1997,36 @@ fn shade_terrain(input: TerrainOutput, surface: vec4<f32>, height: f32) -> vec4<
         let sea_floor = climate.dirt_damp.rgb * climate.sky.rgb * GROUND_AMBIENT * deep / max(dot(deep, vec3<f32>(1.0 / 3.0)), 0.05);
         return vec4<f32>(tone(as_seen(strategic_sight(sea_floor * sight, fog, input.fog_coordinates), input.relative, input.world)), 1.0);
     }
+    // How many units of ground a pixel covers along its longer side, as a power of two: which of
+    // a tiled texture's smaller copies to read is this and the size of one copy (`FIELD_LEVEL` and the like).
+    // Worked out by hand so that a texture is read only where it would show.
+    let covers = 0.5 * log2(max(dot(across, across), dot(down, down)));
+    // The close-up patterns, on high quality, as long as they are big enough to see.
+    var detail = vec4<f32>(0.0);
+    if (near > 0.0 && high_quality()) {
+        detail = textureSampleLevel(detail_texture, wave_sampler, input.world / DETAIL_SIZE, covers + DETAIL_LEVEL) - vec4<f32>(0.5);
+    }
+    // Where each kind of ground lies (ground.rs), looked up at two sizes, the larger turned, so
+    // that neither's repeats show; and the ground's pattern as seen from play height, at two
+    // sizes for the same reason, the larger fainter. The pattern is drawn as lit from where the
+    // sun stands, so it is never turned.
+    let kinds = textureSampleLevel(field_texture, wave_sampler, input.world / FIELD_SIZE, covers + FIELD_LEVEL);
+    let far = smoothstep(1.5, 7.0, footprint);
+    let wide = textureSampleLevel(field_texture, wave_sampler, vec2<f32>(input.world.y, -input.world.x) / (FIELD_SIZE * 4.7) + vec2<f32>(0.37, 0.11), covers + FIELD_LEVEL - 2.23);
+    var pattern = vec4<f32>(0.0);
+    if (footprint < PATTERN_FAR) {
+        pattern = textureSampleLevel(pattern_texture, wave_sampler, input.world / PATTERN_SIZE, covers + PATTERN_LEVEL) - vec4<f32>(0.5);
+    }
+    if (footprint < PATTERN_FAR * 3.3 && high_quality()) {
+        let larger = textureSampleLevel(pattern_texture, wave_sampler, input.world / (PATTERN_SIZE * 3.3) + vec2<f32>(0.23, 0.61), covers + PATTERN_LEVEL - 1.72) - vec4<f32>(0.5);
+        pattern = pattern * vec4<f32>(0.7, 0.8, 0.8, 0.8) + larger * vec4<f32>(0.5, 0.7, 0.7, 0.7);
+    }
     // Favor broad relief and color patches as the close detail fades. Ease out again
     // in the strategic view, and keep the treatment inland so the surf stays distinct.
     let play_contrast = smoothstep(0.25, 0.65, footprint)
         * (1.0 - smoothstep(2.5, 6.0, footprint))
         * smoothstep(5.0, 14.0, above_water);
-    // Small bumps break up the light up close.
-    // Like every close-up pattern here, worked out only where it shows: once a pixel covers a
-    // unit and a half of ground, these layers of noise would all be multiplied by nothing.
-    var normal = smooth_normal;
-    if (near > 0.0) {
-        let bumps = value_noise_slope(input.world / 4.0).yz / 4.0 * 1.4 + value_noise_slope(input.world / 1.3).yz / 1.3 * 0.2;
-        normal = normalize(smooth_normal + vec3<f32>(-bumps * near, 0.0));
-    }
+    let normal = smooth_normal;
     // The same sky and sun as units: the sky's light by how open the ground is to it, and the
     // sun's where no hill stands in its way.
     let land = land_at(input.world);
@@ -1875,93 +2034,67 @@ fn shade_terrain(input: TerrainOutput, surface: vec4<f32>, height: f32) -> vec4<
     let light = ambient + climate.sun.rgb * max(dot(normal, LIGHT), 0.0) * land.r * cloud_light(input.world) * GROUND_SUN
         + blast_light(input.relative, normal);
 
-    // Grass, darker in the lows and drier on the heights, in soft patches with bare dirt here
-    // and there, speckled with lighter and darker grass and small stones up close.
+    // Grass, darker in the lows and drier on the heights, in soft patches.
     let t = clamp((height + 36.0) / 72.0, 0.0, 1.0);
-    let broad = value_noise(input.world / 220.0);
-    let middling = value_noise(input.world / 61.0);
-    let small = value_noise(input.world / 17.0);
-    let patches = broad * 0.5 + middling * 0.3 + small * 0.2;
-    var base = mix(climate.grass_low.rgb, climate.grass_high.rgb, t) * (0.91 + 0.18 * patches);
-    base = base * (1.0 + (patches - 0.5) * 0.26 * play_contrast);
-    // Damp ground is lusher and darker, and dry sunny slopes paler and yellower.
+    let growth = mix(kinds.r, wide.r, 0.45 + 0.4 * far);
+    // Edges between one kind of ground and another follow the ground's own bumps, so that they
+    // are ragged and crisp rather than airbrushed.
+    let ragged = pattern.a * 0.22 + (kinds.a - 0.5) * 0.10;
     let damp = land.b;
-    base = mix(base, climate.grass_dry.rgb, smoothstep(0.55, 0.95, land.r * (1.0 - damp)) * smoothstep(0.35, 0.75, patches) * 0.35);
+    var base = mix(climate.grass_low.rgb, climate.grass_high.rgb, clamp(t * 0.55 + growth * 0.6 - 0.05, 0.0, 1.0));
+    base = base * (0.86 + 0.28 * growth) * (1.0 + (kinds.a - 0.5) * 0.12);
+    base = base * (1.0 + (growth - 0.5) * 0.2 * play_contrast);
+    // Damp ground is lusher and darker, and dry sunny slopes paler and yellower.
+    base = mix(base, climate.grass_dry.rgb, smoothstep(0.5, 0.85, land.r * (1.0 - damp)) * smoothstep(0.45, 0.85, growth) * 0.45);
     base = mix(base, climate.grass_lush.rgb, damp * 0.45);
-    // More of the ground is bare in some climates (dirt's last component), in broad patches.
-    let barren = climate.dirt.w * smoothstep(0.3, 0.6, patches) * (1.0 - damp * 0.6);
-    let bare = max(smoothstep(0.66, 0.82, patches) * (0.3 + 0.1 * (1.0 - damp)), barren);
-    base = mix(base, mix(climate.dirt.rgb, climate.dirt_damp.rgb, damp), bare);
-    // A patchwork across the map, a few hundred units a patch, so that it does not read as one
-    // carpet: open meadow, paler and yellower; darker clumpy scrub, more of it where it is damp;
-    // and gravel on dry, gentle ground. All from the climate's own colors.
-    // Built mostly from the patches' own noise, which is already worked out: each layer of
-    // noise is a large share of the ground's cost on a big screen.
-    let ragged = small - 0.5;
-    let field = value_noise(input.world / 480.0 + vec2<f32>(31.7, 9.2)) * 0.7 + middling * 0.3 + ragged * 0.08;
-    let meadow = (1.0 - smoothstep(0.26, 0.4, field)) * (1.0 - bare);
-    base = mix(base, mix(climate.grass_high.rgb, climate.grass_dry.rgb, 0.4) * 1.04, meadow * 0.4);
-    // Clumps a few units across, evened out far off where they would only shimmer.
-    var clumps = 0.5;
-    if (near > 0.0) {
-        clumps = mix(0.5, value_noise(input.world / 7.0 + vec2<f32>(11.0, 5.0)), near);
-    }
-    let scrub = smoothstep(0.6, 0.74, field + damp * 0.12) * (1.0 - bare);
-    let scrub_color = mix(climate.grass_lush.rgb, climate.grass_low.rgb, 0.4) * (0.72 + 0.26 * clumps);
-    base = mix(base, scrub_color, scrub * mix(0.35, 0.6, smoothstep(0.4, 0.7, clumps)));
-    let stony = (1.0 - broad) * 0.75 + (1.0 - middling) * 0.25 + ragged * 0.18;
-    let gravel = smoothstep(0.8, 0.9, stony) * (1.0 - damp) * (1.0 - smoothstep(0.08, 0.2, 1.0 - smooth_normal.z));
-    base = mix(base, mix(climate.pebble.rgb, climate.dirt.rgb, 0.5) * (0.9 + 0.2 * clumps), gravel * smoothstep(0.3, 0.7, clumps) * 0.45);
-    let ground_detail = mix(detail.r * 1.3, detail.g * 1.4, min(bare * 2.5, 1.0));
-    base = base * (1.0 + ground_detail * 0.8);
-    if (near > 0.0) {
-        let speckle = value_noise(input.world / 1.7);
-        base = base * (1.0 + (speckle - 0.5) * 0.24 * near);
-        let stones = smoothstep(0.88, 0.95, value_noise(input.world / 1.5 + vec2<f32>(17.3, 5.1)));
-        base = mix(base, climate.pebble.rgb, stones * near * 0.55);
-    }
+    // Open meadow, paler and yellower, and at the other end dark scrub, in clumps, more of it
+    // where it is damp.
+    let grown = mix(kinds.g, wide.g, 0.3 + 0.5 * far) + ragged;
+    let meadow = 1.0 - smoothstep(0.24, 0.32, grown);
+    base = mix(base, mix(climate.grass_high.rgb, climate.grass_dry.rgb, 0.55) * 1.05, meadow * 0.55);
+    let scrub = smoothstep(0.70, 0.78, grown + damp * 0.12);
+    base = mix(base, mix(climate.grass_lush.rgb, climate.grass_low.rgb, 0.35) * 0.82, scrub * 0.72);
+    // Bare earth, more of it in some climates (dirt's last component), and gravel on dry ground.
+    let worn = mix(kinds.b, wide.b, 0.25 + 0.5 * far) + ragged;
+    let bare_from = 0.80 - climate.dirt.w * 0.75 + damp * 0.1;
+    let bare = smoothstep(bare_from, bare_from + 0.06, worn) * (1.0 - scrub * 0.7);
+    base = mix(base, mix(climate.dirt.rgb, climate.dirt_damp.rgb, damp * 0.8) * (0.82 + 0.36 * growth), bare * 0.85);
+    let gravel = (1.0 - smoothstep(0.12, 0.18, worn)) * (1.0 - damp);
+    base = mix(base, mix(climate.pebble.rgb, climate.dirt.rgb, 0.4), gravel * 0.7);
+    // The pattern of each: tussocks, or clods and stones; and finer blades and grit close up.
+    let stony = max(bare, gravel);
+    base = base * (1.0 + mix(pattern.r * (1.2 + 0.7 * scrub), pattern.g * 1.35, stony));
+    base = base * (1.0 + mix(detail.r * 1.1, detail.g * 1.2, stony));
     // Wind running across the grass: long, soft bands of lighter and darker grass, drawn out
     // across the wind and moving with it, from close up to the middle distance.
     let windswept = 1.0 - smoothstep(0.6, 2.5, footprint);
     if (high_quality() && windswept > 0.0) {
         let along = dot(input.world, WIND);
-        let across = dot(input.world, vec2<f32>(-WIND.y, WIND.x));
-        let gust = value_noise(vec2<f32>(along / 28.0 - globals.water.x * 0.3, across / 90.0));
-        base = base * (1.0 + (gust - 0.5) * GRASS_WIND * windswept);
+        let across_wind = dot(input.world, vec2<f32>(-WIND.y, WIND.x));
+        let gust = value_noise(vec2<f32>(along / 28.0 - globals.water.x * 0.3, across_wind / 90.0));
+        base = base * (1.0 + (gust - 0.5) * GRASS_WIND * windswept * (1.0 - stony));
     }
-    // Rock where it is steep, in layers of lighter and darker stone with dark cracks between,
-    // patterned as seen from the side: along the face and up it, so that it does not smear
-    // down a cliff as a pattern laid from above would.
-    let steep = smoothstep(0.18, 0.42, 1.0 - smooth_normal.z);
-    let rock_tint = mix(climate.rock.rgb, climate.rock_warm.rgb, smoothstep(0.35, 0.65, patches));
-    var crack = 0.0;
+    // Rock where it is steep: broken blocks, laid on the face as seen from the side it faces, so
+    // that they do not smear down a cliff as a pattern laid from above would, in broad beds of
+    // lighter and darker stone.
+    let steep = smoothstep(0.17, 0.30, 1.0 - smooth_normal.z + ragged * 0.35);
+    let rock_tint = mix(climate.rock.rgb, climate.rock_warm.rgb, smoothstep(0.3, 0.7, growth));
     if (steep > 0.0) {
-        // Layers of uneven thickness, thin beds and thick ones, rather than evenly ruled lines:
-        // the waves added to the height never fall faster than the height rises, so the layers
-        // never fold back on themselves into a comb of fine lines.
-        // Each crack sits where one layer meets the next, so that no sliver of bright stone is
-        // left between them to read as a contour line. Layers and cracks fade to their mean
-        // once they are too fine on screen to draw cleanly, so that a far cliff is not combed
-        // with shimmering lines.
-        let strata_coord = height / 9.0 + (sin(height * 0.07) * 0.6 + sin(height * 0.19 + 1.7) * 0.4 + 1.0) * 0.8 + value_noise(input.world / 45.0) * 1.8;
-        let band = fract(strata_coord);
-        let fine = 1.0 - smoothstep(0.12, 0.35, strata_width);
-        let layers = mix(0.98, mix(0.86, 1.1, smoothstep(0.2, 0.6, band)), fine);
-        crack = (1.0 - smoothstep(0.0, max(0.04, strata_width * 1.5), min(band, 1.0 - band))) * fine;
-        let facing = smooth_normal.xy / max(length(smooth_normal.xy), 0.001);
-        let along_face = dot(input.world, vec2<f32>(-facing.y, facing.x));
-        let blocks = value_noise(vec2<f32>(along_face / 5.0, height / 2.5)) * 0.6 + value_noise(vec2<f32>(along_face / 1.6, height / 0.9)) * 0.4;
-        let joint = abs(fract(along_face / 9.0 + value_noise(vec2<f32>(height / 6.0, along_face / 40.0)) * 0.8) - 0.5);
-        let joints = smoothstep(0.43, 0.49, joint) * fine;
-        let rock_detail = (0.84 + 0.32 * blocks) * (1.0 - 0.22 * joints * steep);
-        base = mix(base, rock_tint * layers * (1.0 - 0.16 * crack) * (0.9 + 0.2 * patches) * rock_detail, steep);
+        let level = max(covers, 0.5 * log2(max(height_across * height_across, height_down * height_down) + 0.0001)) + ROCK_LEVEL;
+        let east = textureSampleLevel(pattern_texture, wave_sampler, vec2<f32>(input.world.y, height) / ROCK_SIZE, level).b;
+        let north = textureSampleLevel(pattern_texture, wave_sampler, vec2<f32>(input.world.x, height) / ROCK_SIZE, level).b;
+        let sided = smooth_normal.xy * smooth_normal.xy;
+        let blocks = mix(north, east, smoothstep(0.35, 0.65, sided.x / max(sided.x + sided.y, 0.0001))) - 0.5;
+        let beds = value_noise(vec2<f32>(height / 11.0 + growth * 1.5, 3.5)) * 0.65 + value_noise(vec2<f32>(height / 3.7 + kinds.a, 9.5)) * 0.35;
+        // Ledges hold a little soil and growth.
+        let ledge = smoothstep(0.55, 0.8, smooth_normal.z + ragged * 0.6);
+        let stone = mix(rock_tint * (0.72 + 0.56 * beds), base, ledge * 0.35);
+        // Fainter from afar, where the blocks' repeats would show as courses of brick.
+        base = mix(base, stone * (1.0 + blocks * mix(2.0, 0.5, smoothstep(0.8, 4.0, footprint))), steep);
     }
     // Scree in the hollows at the foot of slopes: broken stone, paler, in a pebbly spread.
-    let foot = smoothstep(0.04, 0.16, surface.w) * smoothstep(0.04, 0.14, 1.0 - smooth_normal.z) * (1.0 - steep);
-    if (foot > 0.0) {
-        let rubble = value_noise(input.world / 2.2 + vec2<f32>(5.0, 29.0));
-        base = mix(base, mix(climate.pebble.rgb, rock_tint, 0.4) * (0.8 + 0.4 * rubble), foot * smoothstep(0.3, 0.6, rubble + foot * 0.3) * 0.75);
-    }
+    let foot = smoothstep(0.04, 0.16, surface.w + ragged * 0.2) * smoothstep(0.04, 0.14, 1.0 - smooth_normal.z) * (1.0 - steep);
+    base = mix(base, mix(climate.pebble.rgb, rock_tint, 0.5) * (1.0 + pattern.g * 2.2), foot * 0.75);
     // Sand along the shore, a little above the water, rippled by the wind: a beach a few
     // strides wide along the water's edge (the shore field), its inland edge wandering.
     let sand_detail = 1.0 + detail.a * 0.45;
@@ -1976,13 +2109,10 @@ fn shade_terrain(input: TerrainOutput, surface: vec4<f32>, height: f32) -> vec4<
     let crease = clamp(surface.w * 2.5, -0.25, 0.45);
     // The land map's openness darkens broad valleys; this adds the grid's finer creases.
     let hollows = 1.0 - max(crease, 0.0) * 0.3 + max(-crease, 0.0) * 0.25;
-    // Faint height contours give a sense of scale, on gentle ground only: on a cliff they crowd
-    // together into stripes.
-    let line = (1.0 - clamp(contour / contour_width, 0.0, 1.0)) * (1.0 - steep);
     // Center the extra directional contrast on flat sunlit ground so it keeps its brightness.
     let relief_light = max(dot(smooth_normal, LIGHT), 0.0) * land.r;
     let relief_contrast = 1.0 + (relief_light - LIGHT.z) * 0.22 * play_contrast;
-    var color = base * light * hollows * relief_contrast * (1.0 - 0.07 * line);
+    var color = base * light * hollows * relief_contrast;
     let time = globals.water.x;
     let depth = -above_water;
     if (depth > 0.0) {
@@ -2113,7 +2243,7 @@ fn swell_train(at: vec2<f32>, time: f32, footprint: f32, direction: vec2<f32>, l
     let wavenumber = 6.2831853 / length;
     let speed = sqrt(9.8 * wavenumber);
     let phase = dot(direction, at) * wavenumber - speed * time;
-    let shown = 1.0 - smoothstep(length / 12.0, length / 4.0, footprint);
+    let shown = 1.0 - smoothstep(length / 26.0, length / 9.0, footprint);
     return direction * steepness * cos(phase) * shown;
 }
 
@@ -2136,6 +2266,25 @@ fn chop_slope(at: vec2<f32>, time: f32) -> vec2<f32> {
 // How much of an explosion's light the water's body scatters back up, before foam.
 const WATER_BLAST_LIT: f32 = 0.14;
 
+// World units one copy of the sea's lanes of livelier water spans, and how much of the light is
+// left on water in a ship's shadow.
+const SEA_LANES: f32 = 1300.0;
+const SEA_SHADE: f32 = 0.5;
+// How far the lanes carry the swells' crests out of line, in world units.
+const SWELL_BEND: f32 = 420.0;
+
+// As `sun_reaches`, for flat water, which cannot shade itself: one filtered look at the map.
+fn sun_reaches_flat(relative: vec3<f32>) -> f32 {
+    let mapped = globals.sun_view_proj * vec4<f32>(relative, 1.0);
+    let across = mapped.xy;
+    let edge = max(abs(across.x), abs(across.y));
+    if (edge >= 1.0) {
+        return 1.0;
+    }
+    let lit = textureSampleCompareLevel(sun_depth, sun_sampler, vec2<f32>(across.x * 0.5 + 0.5, 0.5 - across.y * 0.5), mapped.z - SUN_DEPTH_BIAS);
+    return mix(lit, 1.0, smoothstep(globals.sun_map.z, 1.0, edge));
+}
+
 @fragment
 fn fs_water(input: WaterOutput) -> @location(0) vec4<f32> {
     let time = globals.water.x;
@@ -2145,10 +2294,21 @@ fn fs_water(input: WaterOutput) -> @location(0) vec4<f32> {
     let chop = chop_slope(at, time);
     let fog = textureSample(fog_texture, fog_sampler, input.fog_coordinates).r;
     let from_shore = shore_distance(at);
+    // Stretches of livelier and calmer water, drifting slowly down the wind (ground.rs' field).
+    // Low quality does without, and without ships' shadows on the water.
+    var lanes = vec4<f32>(0.5);
+    if (high_quality()) {
+        lanes = textureSampleLevel(field_texture, wave_sampler, (at - WIND * time * 2.5) / SEA_LANES, log2(footprint) - 2.0);
+    }
 
-    let normal = normalize(vec3<f32>(-(swell_slope(at, time, footprint) + chop), 1.0));
+    // The lanes bend the long swells' crests and swell some more than others, so that they never
+    // line up into stripes.
+    let swell = swell_slope(at + (lanes.rb - 0.5) * SWELL_BEND, time, footprint) * (0.45 + 1.5 * lanes.g);
+    let slope = swell + chop * (0.6 + 0.8 * lanes.g);
+    let normal = normalize(vec3<f32>(-slope, 1.0));
     let to_eye = normalize(-input.relative);
-    let facing = max(dot(normal, to_eye), 0.0);
+    // A wave tilted out of sight is hidden behind the one before it, so no pixel shows one.
+    let facing = max(dot(normal, to_eye), to_eye.z * 0.7);
 
     // What comes up from below: deep water's own color, more of it the less light gets
     // through. The seabed, drawn already, shows through the rest.
@@ -2194,10 +2354,25 @@ fn fs_water(input: WaterOutput) -> @location(0) vec4<f32> {
     // Colors premultiplied by how much they cover.
     // Under a cloud's shadow the water is duller: less light scattered up from within, and fewer
     // glints.
-    let clouded = cloud_light(at);
-    var color = climate.water_deep.rgb * cover * (1.0 - fresnel) * clouded + sky * fresnel * mix(1.0, clouded, 0.5) + GLINT_COLOR * glint * clouded;
+    var clouded = cloud_light(at);
+    // Ships and aircraft shade the water beside them.
+    if (globals.sun_map.x > 0.5 && high_quality()) {
+        clouded = clouded * mix(SEA_SHADE, 1.0, sun_reaches_flat(input.relative));
+    }
+    // The sun shines into the backs of the waves turned to it, which glow greener, and the sides
+    // turned away are darker, so that the swell has shape from above.
+    let toward_sun = dot(-slope, LIGHT.xy);
+    let body = climate.water_deep.rgb * (0.88 + 0.3 * lanes.r) * (1.0 + clamp(toward_sun * 2.6, -0.45, 0.9))
+        + vec3<f32>(0.0, 0.055, 0.05) * max(toward_sun, 0.0) * 2.0;
+    var color = body * cover * (1.0 - fresnel) * clouded + sky * fresnel * mix(1.0, clouded, 0.5) + GLINT_COLOR * glint * clouded;
     var alpha = 1.0 - (1.0 - cover) * (1.0 - fresnel);
-    color = mix(color, FOAM_COLOR, foam);
+    // Whitecaps where the livelier water stands steepest, broken up, close enough to see.
+    if (high_quality() && footprint < 2.5) {
+        let steep = length(chop + swell) + lanes.g * 0.12;
+        let caps = smoothstep(0.36, 0.50, steep) * smoothstep(0.45, 0.75, value_noise(at / 2.3 + chop * 6.0)) * (1.0 - smoothstep(1.2, 2.5, footprint));
+        foam = max(foam, caps * 0.55 * step(12.0, from_shore));
+    }
+    color = mix(color, FOAM_COLOR * mix(0.6, 1.0, clouded), foam);
     alpha = mix(alpha, 1.0, foam);
     // Explosions light the water about them a little, and its foam fully.
     if (globals.post.z > 0.0) {

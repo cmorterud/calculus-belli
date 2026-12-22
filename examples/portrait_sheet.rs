@@ -76,25 +76,23 @@ fn world() -> SimWorld {
     world
 }
 
-/// How much of a pixel is the unit, and its color, from the view with it and the view without:
-/// the same color is ground, the same color darkened evenly is its shadow, and anything else is
-/// the unit itself.
-fn matte(with: &[u8], without: &[u8]) -> [u8; 4] {
+/// How much of a pixel is the unit, from 0 to 1, from the view with it, casting no shadow, and
+/// the view without: the same color is ground, and anything else is the unit.
+fn matte(with: &[u8], without: &[u8]) -> f32 {
     let difference = (0..3).map(|channel| (i32::from(with[channel]) - i32::from(without[channel])).abs()).max().unwrap_or(0);
     if difference < 6 {
-        return [0; 4];
-    }
-    let ratios: Vec<f32> = (0..3).map(|channel| (f32::from(with[channel]) + 4.0) / (f32::from(without[channel]) + 4.0)).collect();
-    let mean = ratios.iter().sum::<f32>() / 3.0;
-    let even = ratios.iter().all(|ratio| (ratio - mean).abs() < 0.06);
-    if even && mean < 0.97 {
-        // A shadow: a faint dark patch.
-        return [0, 0, 0, ((1.0 - mean) * 160.0).clamp(0.0, 110.0) as u8];
+        return 0.0;
     }
     // Fully solid soon past the threshold, so that a hull close to the ground's color does not
     // come out see-through, mottled by the pattern of the grass behind it.
-    let alpha = (difference as f32 / 12.0).clamp(0.0, 1.0);
-    [with[0], with[1], with[2], (alpha * 255.0) as u8]
+    (difference as f32 / 12.0).clamp(0.0, 1.0)
+}
+
+/// The faint dark patch a unit's shadow leaves on ground it does not cover, from the view with it
+/// and the view without.
+fn shadow(with: &[u8], without: &[u8]) -> [u8; 4] {
+    let left = (0..3).map(|channel| (f32::from(with[channel]) + 4.0) / (f32::from(without[channel]) + 4.0)).sum::<f32>() / 3.0;
+    if left > 0.97 { [0; 4] } else { [0, 0, 0, ((1.0 - left) * 160.0).clamp(0.0, 110.0) as u8] }
 }
 
 /// Cuts the unit out of a frame and shrinks it into a tile, centered, with a little room around.
@@ -105,8 +103,8 @@ fn portrait(with: &[u8], white: &[u8], without: &[u8], width: usize, height: usi
 
 /// The unit cut out of a frame drawn with it and without it, and its extent in the frame,
 /// `[left, top, right, bottom]`, if any of it shows. What is the unit is found in `white`, the
-/// same frame with every hull painted white, so that a hull close to the ground's color, as the
-/// Garrison's dark gunmetal is, is not lost into it; its colors come from `with`.
+/// same frame with no shadows and every hull painted white, so that a hull close to the ground's
+/// color, as the Garrison's dark gunmetal is, is not lost into it; its colors come from `with`.
 fn cut_out(with: &[u8], white: &[u8], without: &[u8], width: usize, height: usize) -> (Vec<[u8; 4]>, Option<[usize; 4]>) {
     let with = with.as_chunks::<4>().0;
     let mut cut: Vec<[u8; 4]> = white
@@ -116,9 +114,8 @@ fn cut_out(with: &[u8], white: &[u8], without: &[u8], width: usize, height: usiz
         .zip(without.as_chunks::<4>().0)
         .zip(with)
         .map(|((white, without), with)| {
-            let found = matte(white, without);
-            // A shadow keeps its own faint dark patch; the unit takes its own colors.
-            if found[3] == 0 || found[..3] == [0, 0, 0] { found } else { [with[0], with[1], with[2], found[3]] }
+            let unit = matte(white, without);
+            if unit > 0.0 { [with[0], with[1], with[2], (unit * 255.0) as u8] } else { shadow(with, without) }
         })
         .collect();
     // Water ripples a little differently around a hull, which leaves specks: drop whatever has
@@ -326,6 +323,7 @@ fn main() {
             if white {
                 instances.for_each_mut(|instance| instance.hull = [255, 255, 255, instance.hull[3]]);
             }
+            renderer.set_shadows(!white);
             renderer.capture_rgba(&FrameScene { camera: &camera, instances: &instances, selection_box: None, time: 0.0 }, None)
         };
         let (width, height, with) = frame(std::slice::from_ref(&view), false);
