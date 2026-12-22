@@ -28,7 +28,8 @@ hand (Actions, "GPU profile").
    runner.
 6. **sweep** (hourly): deletes any machine over 90 minutes old and anything else left behind.
    It lists the machines, network cards and addresses first, and deletes nothing if one of those
-   lists fails. The other two repositories' sweeps cover the same machines, Bellum Magnum's every half hour.
+   lists fails. The other two repositories' sweeps cover the same machines, Bellum Magnum's every
+   half hour.
 
 All three repositories use Azure's resource group `rg-gpu-ci`, for its disk image and its network.
 Their sweeps delete any machine there over 90 minutes old, so a job here must stay well under that:
