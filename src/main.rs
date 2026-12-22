@@ -263,6 +263,8 @@ Usage: sim-engine [options]
                        water, wakes, smoke, domes) and costly features by the clock, on any graphics
                        card, and print one table at the end (docs/frame-budget.md); draws
                        each way --landscape-frames times, 20 if not given
+  --no-window <w>x<h>  With --polish, draw pictures this many pixels across and down without
+                       opening a window, for a machine with a graphics card but no screen
   --scenario <id>      Play a playtest scenario from data/scenarios.toml: a balance fight,
                        with Blue's units yours and Red's scripted (README, Playtest scenarios)
   --tutorial           Play the tutorial (data/tutorial.toml): short lessons on the controls,
@@ -457,6 +459,9 @@ struct Options {
     /// feature costs, by the clock, in one table at the end.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     profile: bool,
+    /// With `polish_dir`, the size to draw at with no window open.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    no_window: Option<[u32; 2]>,
 }
 
 /// On or off, for --fog and ?fog=.
@@ -466,6 +471,13 @@ fn parse_switch(name: &str) -> Option<bool> {
         "off" => Some(false),
         _ => None,
     }
+}
+
+/// A picture's size in pixels, such as 1920x1080.
+#[cfg(not(target_arch = "wasm32"))]
+fn parse_size(given: &str) -> Option<[u32; 2]> {
+    let (width, height) = given.split_once('x')?;
+    Some([width.parse().ok()?, height.parse().ok()?]).filter(|size: &[u32; 2]| size.iter().all(|side| (64..=8192).contains(side)))
 }
 
 /// A view by name, for --view and ?view=: everything, or one team's sight.
@@ -679,10 +691,9 @@ fn parse_options() -> Result<Option<Options>, String> {
             "--set-pieces" => options.set_pieces_dir = Some(PathBuf::from(value("--set-pieces")?)),
             "--set-pieces-only" => options.set_pieces_only = Some(value("--set-pieces-only")?.split(',').map(str::to_string).collect()),
             "--set-pieces-size" => {
-                let given = value("--set-pieces-size")?;
-                let size = given.split_once('x').and_then(|(w, h)| Some([w.parse::<u32>().ok()?, h.parse::<u32>().ok()?])).filter(|[w, h]| (64..=8192).contains(w) && (64..=8192).contains(h));
-                options.set_pieces_size = Some(size.ok_or("--set-pieces-size needs a size like 1920x1200")?);
+                options.set_pieces_size = Some(parse_size(&value("--set-pieces-size")?).ok_or("--set-pieces-size needs a size like 1920x1200")?);
             }
+            "--no-window" => options.no_window = Some(parse_size(&value("--no-window")?).ok_or("--no-window needs a size like 1920x1080")?),
             "--set-pieces-fps" => options.set_pieces_fps = Some(value("--set-pieces-fps")?.parse::<f64>().ok().filter(|fps| *fps > 0.0).ok_or("--set-pieces-fps needs a number above 0")?),
             "--landscape-frames" => options.landscape_frames = number("--landscape-frames", value("--landscape-frames")?)? as u32,
             "--quality" => options.quality = Some(Quality::parse(&value("--quality")?).ok_or("--quality needs low or high")?),
@@ -2638,9 +2649,16 @@ fn run_polish(options: &Options, directory: &std::path::Path) {
             return cannot_start(&format!("no polish view named {unknown}"));
         }
     }
-    let event_loop = EventLoop::new().expect("event loop starts");
-    let window = Arc::new(WindowBuilder::new().with_title(format!("{} polish", sim_engine::site::site().name)).with_inner_size(LogicalSize::new(1440.0, 900.0)).build(&event_loop).expect("window opens"));
-    let size = window.inner_size();
+    // Opened only if one is wanted: a machine with no screen cannot even start an event loop.
+    let window = options.no_window.is_none().then(|| {
+        let event_loop = EventLoop::new().expect("event loop starts");
+        let window = WindowBuilder::new().with_title(format!("{} polish", sim_engine::site::site().name)).with_inner_size(LogicalSize::new(1440.0, 900.0)).build(&event_loop).expect("window opens");
+        (event_loop, Arc::new(window))
+    });
+    let size = match (&window, options.no_window) {
+        (Some((_, window)), _) => window.inner_size(),
+        (None, given) => given.unwrap_or([1440, 900]).into(),
+    };
     let mut profiles = Vec::new();
     for view in views.view.iter().filter(|view| wanted(&view.name)) {
         let source = match (&view.scenario, &view.map) {
@@ -2682,7 +2700,10 @@ fn run_polish(options: &Options, directory: &std::path::Path) {
         }
         let colors = PlayerColors::assign(&world.players);
         let palette = colors.shown(AllyColors::default());
-        let mut renderer = Renderer::new(Arc::clone(&window), &map.heights, None);
+        let mut renderer = match &window {
+            Some((_, window)) => Renderer::new(Arc::clone(window), &map.heights, None),
+            None => Renderer::offscreen([size.width, size.height], &map.heights, None),
+        };
         renderer.set_water_level(map.water_level);
         renderer.set_climate(&climate_of(&source));
         if let Some(quality) = options.quality {
@@ -2788,14 +2809,14 @@ fn profile_table(profiles: &[(String, sim_engine::render::pipeline::Profile)], s
     table.push_str(&"---:|".repeat(2 + PROFILE_PARTS.len() + PROFILE_FEATURES.len()));
     table.push('\n');
     for (name, profile) in profiles {
-        let _ = write!(table, "| {name} | {:.1} | {:.1} |", profile.frame, profile.empty);
+        let _ = write!(table, "| {name} | {:.2} | {:.2} |", profile.frame, profile.empty);
         for cost in profile.parts {
-            let _ = write!(table, " {cost:.1} |");
+            let _ = write!(table, " {cost:.2} |");
         }
         for save in profile.saves {
             match save {
                 Some(save) => {
-                    let _ = write!(table, " {save:.1} |");
+                    let _ = write!(table, " {save:.2} |");
                 }
                 None => table.push_str(" - |"),
             }

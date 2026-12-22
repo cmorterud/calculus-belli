@@ -286,7 +286,8 @@ pub struct FrameScene<'a> {
 pub struct Renderer {
     /// What draws: in the browser, WebGPU or WebGL2.
     backend: wgpu::Backend,
-    surface: wgpu::Surface<'static>,
+    /// The window's, or `None` when it only draws pictures (`offscreen`).
+    surface: Option<wgpu::Surface<'static>>,
     device: wgpu::Device,
     queue: wgpu::Queue,
     config: wgpu::SurfaceConfiguration,
@@ -573,8 +574,19 @@ impl Renderer {
 
     /// As `new`, for where waiting on the graphics device must not block, as in the browser.
     pub async fn new_async(window: Arc<Window>, heights: &HeightField, fog_side: Option<usize>) -> Self {
-        let size = window.inner_size();
-        let icon_scale = window.scale_factor() as f32;
+        let (size, icon_scale) = (window.inner_size(), window.scale_factor() as f32);
+        Self::create(Some(window), [size.width, size.height], icon_scale, heights, fog_side).await
+    }
+
+    /// A renderer with no window, for a machine with no screen: it takes pictures and times them
+    /// (`capture`, `time_scene`, `profile_scene`), `size` pixels across and down, and `render`
+    /// shows nothing.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn offscreen(size: [u32; 2], heights: &HeightField, fog_side: Option<usize>) -> Self {
+        pollster::block_on(Self::create(None, size, 1.0, heights, fog_side))
+    }
+
+    async fn create(window: Option<Arc<Window>>, [width, height]: [u32; 2], icon_scale: f32, heights: &HeightField, fog_side: Option<usize>) -> Self {
         // In the browser, WebGPU where it gives an adapter, and WebGL2, which every current
         // browser has, where it does not. A canvas holds only one kind of context, so which is
         // settled before the surface is made (`web_backend`).
@@ -586,10 +598,10 @@ impl Renderer {
             backends,
             ..Default::default()
         });
-        let surface = instance.create_surface(window).expect("window supports a surface");
+        let surface = window.map(|window| instance.create_surface(window).expect("window supports a surface"));
         let adapter = instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
-            compatible_surface: Some(&surface),
+            compatible_surface: surface.as_ref(),
             force_fallback_adapter: false,
         }).await
         .expect("a graphics adapter is available");
@@ -607,13 +619,12 @@ impl Renderer {
         ).await
         .expect("the graphics device is available");
 
-        let capabilities = surface.get_capabilities(&adapter);
-        let surface_format = capabilities
-            .formats
-            .iter()
-            .copied()
-            .find(wgpu::TextureFormat::is_srgb)
-            .unwrap_or(capabilities.formats[0]);
+        // With no window, the format most windows have.
+        let (surface_format, alpha_mode) = surface.as_ref().map_or((wgpu::TextureFormat::Bgra8UnormSrgb, wgpu::CompositeAlphaMode::Auto), |surface| {
+            let capabilities = surface.get_capabilities(&adapter);
+            let format = capabilities.formats.iter().copied().find(wgpu::TextureFormat::is_srgb).unwrap_or(capabilities.formats[0]);
+            (format, capabilities.alpha_modes[0])
+        });
         // Everything draws into an sRGB target, as on the desktop. A WebGPU canvas offers only
         // plain formats, so a frame is drawn into an sRGB texture of its own and copied onto the
         // canvas (`FrameStaging`): drawn into the plain format, every color came out too dark,
@@ -622,14 +633,16 @@ impl Renderer {
         let config = wgpu::SurfaceConfiguration {
             usage: if format == surface_format { wgpu::TextureUsages::RENDER_ATTACHMENT } else { wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST },
             format: surface_format,
-            width: size.width.max(1),
-            height: size.height.max(1),
+            width: width.max(1),
+            height: height.max(1),
             present_mode: wgpu::PresentMode::AutoVsync,
             desired_maximum_frame_latency: 2,
-            alpha_mode: capabilities.alpha_modes[0],
+            alpha_mode,
             view_formats: vec![],
         };
-        surface.configure(&device, &config);
+        if let Some(surface) = &surface {
+            surface.configure(&device, &config);
+        }
         let depth_format = if device.features().contains(wgpu::Features::DEPTH32FLOAT_STENCIL8) {
             wgpu::TextureFormat::Depth32FloatStencil8
         } else {
@@ -1100,7 +1113,9 @@ impl Renderer {
         }
         self.config.width = width;
         self.config.height = height;
-        self.surface.configure(&self.device, &self.config);
+        if let Some(surface) = &self.surface {
+            surface.configure(&self.device, &self.config);
+        }
         self.targets = SceneTargets::new(&self.device, width, height, self.draw_format, self.depth_format, self.samples);
         if self.staging.is_some() {
             self.staging = Some(FrameStaging::new(&self.device, self.draw_format, width, height));
@@ -1408,12 +1423,13 @@ impl Renderer {
     pub fn render(&mut self, scene: &FrameScene<'_>, ui: Option<&UiFrame>) {
         self.prepare(scene);
         let acquire_started = Instant::now();
-        let acquired = self.surface.get_current_texture();
+        let Some(surface) = &self.surface else { return };
+        let acquired = surface.get_current_texture();
         self.last_acquire = acquire_started.elapsed();
         let frame = match acquired {
             Ok(frame) => frame,
             Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
-                self.surface.configure(&self.device, &self.config);
+                surface.configure(&self.device, &self.config);
                 return;
             }
             Err(error) => {
