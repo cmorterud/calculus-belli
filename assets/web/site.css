@@ -1,0 +1,59 @@
+/* What every page of the site shares: the landing page (index.html), the unit database and the
+   scenarios (written by src/unit_database.rs and src/scenario_page.rs) and shared replays
+   (server/src/replays.ts). The colors are the game's own interface colors (src/hud.rs): dark
+   olive-graphite panels with a steel rim, and brass for what is lit or chosen. The lettering is
+   the game's too, IBM Plex Sans (assets/fonts/OFL.txt), cut down to the letters the site uses. */
+@font-face { font-family: "Plex"; src: url("fonts/plex-sans-regular.woff2") format("woff2"); font-weight: 400; font-display: swap; }
+@font-face { font-family: "Plex"; src: url("fonts/plex-sans-semibold.woff2") format("woff2"); font-weight: 500 700; font-display: swap; }
+:root {
+  color-scheme: dark;
+  --bg: #0b0d0c;
+  --bg-raised: #111412;
+  --panel: #151916;
+  --panel-raised: #1d221e;
+  --line: #2c332d;
+  --rim: #5f655d;
+  --text: #c9cdc3;
+  --text-strong: #eceee8;
+  --muted: #9da296;
+  --brass: #d1a54e;
+  --brass-strong: #e6bd66;
+  --brass-ink: #1a1408;
+  --materiel: #84d65c;
+  --energy: #faba46;
+  --blue: #7fb2ff;
+  --red: #ff8f7f;
+  --radius: 12px;
+  --bar: 60px;
+  --font: "Plex", system-ui, -apple-system, "Segoe UI", sans-serif;
+}
+body { font-family: var(--font); }
+button, input, select { font-family: inherit; }
+
+/* The bar along the top: the same on every page, so the way around is always in one place. */
+.sitebar { position: sticky; top: 0; z-index: 20; background: rgb(11 13 12 / 0.92); border-bottom: 1px solid var(--line); }
+.sitebar > div { box-sizing: border-box; max-width: 1240px; min-height: var(--bar); margin: 0 auto; padding: 0 24px; display: flex; align-items: center; gap: 24px; }
+.sitebar .brand { display: flex; align-items: center; gap: 10px; min-height: 44px; margin-right: auto; color: var(--text-strong); font-size: 18px; font-weight: 600; text-decoration: none; white-space: nowrap; }
+.sitebar .brand img { width: 30px; height: 30px; border-radius: 7px; }
+.sitebar nav { display: flex; gap: 4px; position: static; inset: auto; margin: 0; padding: 0; border: 0; width: auto; height: auto; background: none; color: inherit; overflow: visible; }
+.sitebar nav a { padding: 9px 12px; border-radius: 8px; color: var(--muted); font-size: 15px; text-decoration: none; transition: color 0.15s, background 0.15s; }
+.sitebar nav a:hover { color: var(--text-strong); background: var(--panel-raised); }
+.sitebar nav a[aria-current="page"] { color: var(--text-strong); box-shadow: inset 0 -2px 0 var(--brass); border-radius: 8px 8px 0 0; }
+.sitebar .cta { display: inline-flex; align-items: center; min-height: 40px; padding: 0 20px; border-radius: 8px; background: var(--brass); color: var(--brass-ink); font-size: 15px; font-weight: 600; text-decoration: none; transition: background 0.15s; }
+.sitebar .cta:hover { background: var(--brass-strong); }
+.sitebar .cta[aria-current="page"] { background: none; color: var(--brass-strong); box-shadow: inset 0 0 0 1px var(--brass); }
+.sitebar .menu { display: none; width: 44px; height: 44px; margin-right: -10px; padding: 0; border: 0; background: none; color: var(--text-strong); cursor: pointer; }
+.sitebar .menu svg { display: block; margin: auto; }
+@media (max-width: 860px) {
+  .sitebar > div { padding: 0 16px; gap: 10px; }
+  .sitebar .menu { display: block; }
+  .sitebar nav a { padding: 14px 12px; font-size: 17px; color: var(--text); }
+}
+/* The links fold away behind the menu button. Without popovers (older browsers) they stay. */
+@supports selector(:popover-open) {
+  @media (max-width: 860px) {
+    .sitebar nav[popover] { display: none; position: fixed; inset: calc(var(--bar) + 1px) 0 auto 0; padding: 8px 8px 14px; background: var(--panel); border-bottom: 1px solid var(--line); box-shadow: 0 24px 48px rgb(0 0 0 / 0.6); }
+    .sitebar nav[popover]:popover-open { display: grid; }
+  }
+}
+@media (prefers-reduced-motion: reduce) { .sitebar * { transition: none !important; } }

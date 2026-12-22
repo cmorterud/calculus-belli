@@ -673,24 +673,23 @@ fn roster_row(out: &mut String, entry: &Entry, sheets: &Sheets, kind: Kind, orde
     let _ = write!(out, "<button type=\"button\" class=\"row-pick\" aria-pressed=\"false\" title=\"Compare {0}\" aria-label=\"Compare {0}\" hidden></button></li>", escape(&entry.label()));
 }
 
-/// The unit database's look, in the landing page's colors: olive graphite with brass.
+/// The unit database's look, on top of what every page shares (`assets/web/site.css`: the colors,
+/// the lettering and the bar along the top).
 const DB_STYLE: &str = r#"
-:root { color-scheme: dark; --bg: #0b0d0c; --bg-raised: #111412; --panel: #151916; --panel-raised: #1d221e; --line: #2c332d; --rim: #5f655d; --text: #c9cdc3; --text-strong: #eceee8; --muted: #9da296; --brass: #d1a54e; --brass-strong: #e6bd66; --brass-ink: #1a1408; --materiel: #84d65c; --energy: #faba46; --top: 64px; --drawer: 500px; }
+:root { --tools: 60px; --top: calc(var(--bar) + 1px + var(--tools)); --drawer: 500px; }
 * { box-sizing: border-box; }
 html { scroll-padding-top: calc(var(--top) + 44px); }
-body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--font); }
 a { color: var(--brass-strong); }
 [hidden] { display: none !important; }
 button { font: inherit; color: inherit; }
 :focus-visible { outline: 2px solid var(--brass-strong); outline-offset: 2px; }
 kbd { font: 11px ui-monospace, monospace; color: var(--text-strong); background: var(--panel-raised); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 0 5px; }
 
-/* The top bar. */
-.top { position: sticky; top: 0; z-index: 5; height: var(--top); display: flex; align-items: center; gap: 18px; padding: 0 24px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
-.top .home { color: var(--muted); text-decoration: none; font-size: 14px; white-space: nowrap; }
-.top .home:hover { color: var(--brass-strong); }
-.top h1 { margin: 0; font-size: 18px; color: var(--text-strong); letter-spacing: 0.02em; white-space: nowrap; }
-.top h1::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 10px; vertical-align: 2px; background: var(--brass); transform: rotate(45deg); }
+/* The search, under the site's own bar. */
+.sitebar > div { max-width: none; }
+.top { position: sticky; top: calc(var(--bar) + 1px); z-index: 5; height: var(--tools); display: flex; align-items: center; gap: 18px; padding: 0 24px; background: color-mix(in srgb, var(--bg) 88%, transparent); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
+.top h1 { margin: 0; font-size: 22px; font-weight: 600; color: var(--text-strong); white-space: nowrap; }
 .search { position: relative; flex: 1 1 auto; max-width: 620px; display: flex; align-items: center; }
 .search input { width: 100%; font: inherit; font-size: 15px; color: var(--text-strong); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 9px 40px 9px 38px; }
 .search input:focus { outline: none; border-color: var(--brass); box-shadow: 0 0 0 3px color-mix(in srgb, var(--brass) 25%, transparent); }
@@ -880,7 +879,7 @@ body.comparing .search, body.comparing .count { visibility: hidden; }
 @media (max-width: 1280px) { body.open .layout { margin-right: 0; --n: 4; } body.open .c-energy { display: block; } }
 @media (max-width: 1100px) { .c-energy, .c-speed, body.open .c-energy { display: none; } .layout, body.open .layout { --n: 4; } }
 @media (max-width: 860px) {
-  :root { --top: 56px; }
+  :root { --tools: 56px; }
   .top { gap: 10px; padding: 0 12px; }
   .top h1, .count { display: none; }
   .filters-toggle { display: block; }
@@ -1094,7 +1093,7 @@ const SCRIPT: &str = r##"
     const row = rowOf.get(key);
     if (scroll && row && row.isConnected) {
       const box = row.getBoundingClientRect();
-      if (box.top < 110 || box.bottom > innerHeight - 20) row.scrollIntoView({ block: "center" });
+      if (box.top < 170 || box.bottom > innerHeight - 20) row.scrollIntoView({ block: "center" });
     }
     updateWhere();
   };
@@ -1445,16 +1444,17 @@ pub fn page(db: &BlueprintDb) -> String {
     out.push_str(&site.head(&crate::site::PageMeta { path: "units/", title: "Unit database", description: &description }));
     out.push_str("<link rel=\"icon\" type=\"image/png\" href=\"thumbnail.png\">\n");
     out.push_str("<!-- Written by the game from the blueprints it plays with (data/units.toml), by src/unit_database.rs. -->\n");
-    let _ = writeln!(out, "<style>{DB_STYLE}</style>\n</head>\n<body>");
-    // The top bar: the way back, the search, and how many units show.
+    let _ = writeln!(out, "<link rel=\"stylesheet\" href=\"site.css\">\n<style>{DB_STYLE}</style>\n</head>\n<body>");
+    out.push_str(&crate::site::header("units/"));
+    // Under it: the search, and how many units show.
     let _ = writeln!(
         out,
         concat!(
-            "<header class=\"top\"><a class=\"home\" href=\"./\">&larr; Game</a><h1>Unit database</h1>",
+            "<div class=\"top\"><h1>Unit database</h1>",
             "<label class=\"search\"><span class=\"glass\" aria-hidden=\"true\"></span><input id=\"search\" type=\"search\" placeholder=\"Search: tank, anti-air, sub, T3…\" aria-label=\"Find a unit\" autocomplete=\"off\"><kbd>/</kbd></label>",
             "<span class=\"count\" id=\"count\" role=\"status\">{} units</span>",
             "<button type=\"button\" class=\"filters-toggle\" id=\"filters-toggle\" aria-expanded=\"false\" hidden>Filters</button>",
-            "</header>"
+            "</div>"
         ),
         units.len()
     );

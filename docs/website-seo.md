@@ -18,6 +18,11 @@ on the web reads it:
 - the unit database and scenarios pages put it in their titles, descriptions and cards;
 - `examples/generate_social_assets.rs` draws it on the link preview picture.
 
+Every page shares one look and one header: the colors, the lettering and the bar along the top are
+in `assets/web/site.css`. The header is written in three places that have to list the same links:
+`index.html`, `header` in `src/site.rs` (the unit database and scenarios; a test compares it with
+the landing page's) and `header` in `server/src/replays.ts` (shared replays).
+
 To rename the game on the web: change `name` in `data/site.toml`, run
 `cargo run --release --example generate_social_assets` for a new preview picture, and commit.
 If the address changes too (a domain of its own), change `url`.
