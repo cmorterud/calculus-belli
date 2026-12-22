@@ -38,6 +38,9 @@ const SOUND_GAP: f64 = 2.0;
 /// How wide the lines and the box are, in points.
 const WIDTH: f32 = 330.0;
 
+/// The most characters of a name the score panel has room for.
+const NAME_CHARACTERS: usize = 12;
+
 /// The sound that what just came in makes.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum Cue {
@@ -123,6 +126,19 @@ impl Chat {
 
     pub fn close(&mut self) {
         self.draft = None;
+    }
+
+    /// What each player is called in the score panel, by player: this one "You", and long names cut
+    /// short.
+    pub fn names(&self, status: &OnlineStatus) -> Vec<String> {
+        (0..self.per_team * 2)
+            .map(|slot| match status.players.iter().find(|info| usize::from(info.slot) == slot) {
+                _ if slot == self.player.index() => "You".to_string(),
+                Some(info) if info.name.chars().count() > NAME_CHARACTERS => info.name.chars().take(NAME_CHARACTERS - 1).chain(['…']).collect(),
+                Some(info) => info.name.clone(),
+                None => format!("Player {}", slot + 1),
+            })
+            .collect()
     }
 
     const fn has_allies(&self) -> bool {
@@ -244,7 +260,7 @@ impl Chat {
                 draw_mark(&painter, at, mark, self.color_of(&palette, mark.from));
             }
         }
-        let ripples = self.marks.iter().map(|mark| (mark.at, (mark.age / RIPPLE_SECONDS).fract() as f32, self.color_of(&palette, mark.from)));
+        let ripples = self.marks.iter().map(|mark| minimap::Ping { at: mark.at, progress: (mark.age / RIPPLE_SECONDS).fract() as f32, color: self.color_of(&palette, mark.from), steady: true });
         minimap::draw_pings(ctx, heights, ripples);
     }
 
@@ -440,6 +456,14 @@ mod tests {
         frame(&ctx, &mut chat, vec![]);
         frame(&ctx, &mut chat, vec![key(egui::Key::Enter)]);
         assert!(!chat.is_open() && sent(&talk).is_empty());
+    }
+
+    #[test]
+    fn the_score_panel_names_the_others_and_you() {
+        let mut status = status();
+        status.players[2].name = "Bartholomew the Great".into();
+        status.players.pop();
+        assert_eq!(chat(1, 2).0.names(&status), ["Ann", "You", "Bartholomew…", "Player 4"]);
     }
 
     #[test]

@@ -4636,11 +4636,15 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                             } else if is_match {
                                 ui::world_overlay(ctx, &camera, &snapshot, &selected, &map.blueprints, pixels_per_point);
                                 let sound_label = sound.as_ref().map(|_| settings.sound_label());
-                                ui::resource_bar(ctx, &snapshot, &map.blueprints, &map_name, sound_label.as_deref(), game_paused, player_team(), if session.online.is_some() { "opponent" } else { "AI" }, &mut range_toggles, &mut actions);
+                                let names = match (&session.chat, session.online.as_ref().and_then(|status| status.lock().ok())) {
+                                    (Some(chat), Some(status)) => chat.names(&status),
+                                    _ => Vec::new(),
+                                };
+                                ui::resource_bar(ctx, &snapshot, &map.blueprints, &map_name, sound_label.as_deref(), game_paused, player_team(), &names, &mut range_toggles, &mut actions);
                                 minimap.show(ctx, &camera, &map.heights, f64::from(map.water_level), &climate, &snapshot, map.fog_side, &mut actions);
                                 ui::commander_alert(ctx, attack_alarm.alert_strength());
                                 ui::alert_feed(ctx, &alerts, &mut actions);
-                                sim_engine::minimap::draw_pings(ctx, &map.heights, alerts.pings().map(|(at, progress, urgent)| (at, progress, sim_engine::minimap::alert_ping_color(urgent))));
+                                sim_engine::minimap::draw_pings(ctx, &map.heights, alerts.pings().map(|(at, progress, urgent)| sim_engine::minimap::Ping { at, progress, color: sim_engine::minimap::alert_ping_color(urgent), steady: false }));
                                 if let Some(chat) = session.chat.as_mut() {
                                     let status = session.online.as_ref().and_then(|status| status.lock().ok().map(|status| status.clone())).unwrap_or_default();
                                     chat.draw_marks(ctx, &camera, &map.heights, pixels_per_point);
