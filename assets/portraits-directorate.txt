@@ -102,3 +102,4 @@ rampart
 dreadnought
 meridian
 ecliptic
+courser

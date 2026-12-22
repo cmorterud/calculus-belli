@@ -499,6 +499,7 @@ fn block(spec: &Spec, shape: &Shape, strength: f64, turrets: &[u32]) -> String {
     let class = match spec.role.as_str() {
         "artillery" => "artillery",
         "bomber" => "air",
+        _ if spec.movement.as_deref() == Some("hover") => "tank",
         _ => "bot",
     };
     let _ = writeln!(text, "class = \"{class}\"");

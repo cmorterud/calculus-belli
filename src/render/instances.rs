@@ -616,7 +616,8 @@ impl Motion {
             let Ok(index) = units.binary_search_by_key(&beam.source, |unit| unit.id) else { continue };
             let unit = &units[index];
             let from = [f64::from(from[0]) * RAW_TO_WORLD, f64::from(from[1]) * RAW_TO_WORLD, f64::from(from[2]) * RAW_TO_WORLD];
-            let Some((weapon, _)) = looks.get(usize::from(unit.blueprint)).and_then(|look| laser_turret(look, unit, from)) else { continue };
+            let to = [f64::from(beam.x) * RAW_TO_WORLD, f64::from(beam.y) * RAW_TO_WORLD];
+            let Some((TurretMount { weapon, .. }, _)) = looks.get(usize::from(unit.blueprint)).and_then(|look| laser_turret(look, unit, beam.id, from, to)) else { continue };
             let shot = self.beam_shots.entry((unit.id, weapon)).or_insert(Shot { shell: beam.id, at: time });
             if beam.id > shot.shell {
                 *shot = Shot { shell: beam.id, at: time };
@@ -1796,6 +1797,18 @@ pub fn unit_look(key: &str) -> UnitLook {
             ]),
             ..look(Shape::SurveyMeridian, Some([0.55, 0.85, 1.00]), 0.6)
         },
+        // Courser: a laser at its bow and one on each prong, and an anti-air gun behind each.
+        "courser" => UnitLook {
+            length: 126.0,
+            turrets: mounts([
+                mount(Shape::LaserTurret, 0, [0.0, 0.2, -0.21], false, 0.8),
+                mount(Shape::LaserTurret, 1, [-0.235, -0.04, -0.165], false, 0.8),
+                mount(Shape::LaserTurret, 2, [0.235, -0.04, -0.165], false, 0.8),
+                ship_mount(Shape::ShipAntiAir, 3, [-0.235, -0.27, -0.165], 126.0),
+                ship_mount(Shape::ShipAntiAir, 3, [0.235, -0.27, -0.165], 126.0),
+            ]),
+            ..look(Shape::BreakersCourser, Some([1.00, 0.55, 0.80]), 1.0)
+        },
         // Ecliptic: the Strategic Bomber's length grown with the square root of its cost.
         "ecliptic" => UnitLook { length: 98.0, ..look(Shape::SurveyEcliptic, Some([0.85, 0.80, 0.60]), 0.5) },
         // An experimental is drawn as a placeholder until its designer has a model made for it
@@ -2046,23 +2059,43 @@ fn mounted_turrets(
 /// top of its unit, for what the ground hides from it, which is far above a turret on a deck: a
 /// beam drawn from there would hang in the air beside the gun. `from` itself if the unit has no
 /// laser turret drawn.
-pub(super) fn laser_muzzle(look: &UnitLook, unit: &UnitView, from: [f64; 3], to: [f64; 3]) -> [f64; 3] {
-    let Some((_, foot)) = laser_turret(look, unit, from) else { return from };
+pub(super) fn laser_muzzle(look: &UnitLook, unit: &UnitView, beam: SimId, from: [f64; 3], to: [f64; 3]) -> [f64; 3] {
+    let Some((mount, foot)) = laser_turret(look, unit, beam, from, [to[0], to[1]]) else { return from };
     let (dx, dy) = (to[0] - foot[0], to[1] - foot[1]);
     let length = dx.hypot(dy).max(1e-6);
-    let (forward, up) = (f64::from(super::meshes::LASER_LENS[0] * look.size), f64::from(super::meshes::LASER_LENS[1] * look.size));
+    let [forward, up] = super::meshes::LASER_LENS.map(|share| f64::from(share * look.size * mount.scale));
     [foot[0] + dx / length * forward, foot[1] + dy / length * forward, foot[2] + up]
 }
 
-/// The laser turret on a unit that a beam leaving `from` was fired by, the one nearest it: which
-/// weapon it is, and where its foot stands in the world.
-fn laser_turret(look: &UnitLook, unit: &UnitView, from: [f64; 3]) -> Option<(u8, [f64; 3])> {
+/// How far off a laser turret may be aimed and still be taken to have fired a beam, as the cosine
+/// of the angle: about four degrees.
+const FIRED_BY_AIM: f64 = 0.9976;
+
+/// The laser turret on a unit that a beam from `from` to `to` was fired by, and where its foot
+/// stands in the world: the one nearest `from`. A T4 unit's guns all fire from its middle, which
+/// tells none of them apart, so there it is one aimed where the beam went, and of several aimed
+/// there each takes its turn, by the beam's id: beams fired together have one id after another.
+fn laser_turret(look: &UnitLook, unit: &UnitView, beam: SimId, from: [f64; 3], to: [f64; 2]) -> Option<(TurretMount, [f64; 3])> {
     let center = [f64::from(unit.x) * RAW_TO_WORLD, f64::from(unit.y) * RAW_TO_WORLD, f64::from(unit.z) * RAW_TO_WORLD];
     let body = unit_vector(unit.facing).unwrap_or(NORTH);
-    mounted_turrets(look, center, [look.size; 3], body, |_| None)
-        .zip(look.turrets.into_iter().flatten())
-        .filter(|((shape, _, _, _), _)| shape.is_laser_turret())
-        .map(|((_, foot, _, _), mount)| (mount.weapon, foot))
+    let turrets = || {
+        mounted_turrets(look, center, [look.size; 3], body, |_| None)
+            .zip(look.turrets.into_iter().flatten())
+            .filter(|((shape, _, _, _), _)| shape.is_laser_turret())
+            .map(|((_, foot, _, _), mount)| (mount, foot))
+    };
+    if (from[0] - center[0]).hypot(from[1] - center[1]) < f64::from(look.size) * 0.1 {
+        let (dx, dy) = (to[0] - from[0], to[1] - from[1]);
+        let length = dx.hypot(dy).max(1e-6);
+        let aimed = |(mount, _): &(TurretMount, [f64; 3])| {
+            unit_vector(weapon_aim(unit, mount.weapon)).is_some_and(|aim| (f64::from(aim[0]) * dx + f64::from(aim[1]) * dy) / length > FIRED_BY_AIM)
+        };
+        let count = turrets().filter(aimed).count();
+        if count > 0 {
+            return turrets().filter(aimed).nth(beam.0 as usize % count);
+        }
+    }
+    turrets()
         .min_by(|(_, first), (_, second)| {
             (first[0] - from[0])
                 .hypot(first[1] - from[1])
@@ -3772,8 +3805,6 @@ mod tests {
         let fielded = db.iter().filter(|unit| {
             unit.class != crate::sim::blueprints::UnitClass::Ammo
                 && unit.fielded_by(BREAKERS)
-                // Rampart is still the Garrison's model.
-                && unit.key != "rampart"
         });
         for blueprint in fielded {
             let shared = unit_look(&blueprint.key);
@@ -4566,6 +4597,31 @@ mod tests {
         assert_eq!(checked, 3, "the cruiser, the battleship, and the battlecruiser");
     }
 
+    /// A T4 unit's lasers all fire from its middle in the simulation. Beams it fires together at
+    /// one target are each drawn from a turret of their own, and one fired elsewhere from the
+    /// turret aimed there.
+    #[test]
+    fn a_t4_units_beams_leave_the_turrets_aimed_where_they_went() {
+        let db = BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let key = db.id("courser");
+        let look = &looks[usize::from(key.0)];
+        let mut courser = unit(1, 0);
+        courser.blueprint = key.0;
+        courser.facing = [0, 4096];
+        courser.aim = [0, 4096];
+        courser.extra_aims[..2].copy_from_slice(&[[0, 4096], [0, 4096]]);
+        let fired = |courser: &UnitView, beam: u32, to: [f64; 2]| laser_turret(look, courser, SimId(beam), [0.0, 0.0, 50.0], to).expect("it has lasers").0.weapon;
+        let mut weapons = [7, 8, 9].map(|beam| fired(&courser, beam, [0.0, 500.0]));
+        weapons.sort_unstable();
+        assert_eq!(weapons, [0, 1, 2], "three beams fired together leave three turrets");
+        courser.extra_aims[1] = [4096, 0];
+        for beam in 7..10 {
+            assert_eq!(fired(&courser, beam, [500.0, 0.0]), 2, "only the starboard turret is aimed east");
+            assert_ne!(fired(&courser, beam, [0.0, 500.0]), 2, "and it did not fire north");
+        }
+    }
+
     /// A laser's beam is drawn leaving the lens of the turret that fired it, at the turret's
     /// height on the deck, not the top of the unit the simulation fires from, and only that
     /// turret flashes: the battlecruiser's aft turret, firing east, here.
@@ -4582,7 +4638,7 @@ mod tests {
         let raw = |value: f64| (value * 4096.0) as i32;
         // The aft laser is mounted 31 astern, and the simulation fires it from the unit's top.
         let (from, to) = ([0.0, -31.0, 40.0], [300.0, -31.0, 0.0]);
-        let muzzle = laser_muzzle(look, &ship, from, to);
+        let muzzle = laser_muzzle(look, &ship, SimId(9), from, to);
         let lens = super::super::meshes::LASER_LENS.map(|share| f64::from(share * look.size));
         assert!((muzzle[0] - lens[0]).abs() < 0.01 && (muzzle[1] + 31.0).abs() < 0.01, "the lens is out from the aft mount towards the target: {muzzle:?}");
         assert!((muzzle[2] - (f64::from(-0.2 * look.size) + lens[1])).abs() < 0.01 && muzzle[2] < 0.0, "at the turret's height on the quarterdeck: {muzzle:?}");

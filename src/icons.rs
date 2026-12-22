@@ -369,6 +369,7 @@ impl Icon {
                     ("navy", _) if spec.movement.as_deref() == Some("submarine") => Self::GunSubmarine,
                     ("navy", _) => Self::Warship,
                     (_, "artillery") => Self::Artillery,
+                    (_, _) if spec.movement.as_deref() == Some("hover") => Self::AssaultHovercraft,
                     _ => Self::Walker,
                 },
                 None => Self::Unknown,
