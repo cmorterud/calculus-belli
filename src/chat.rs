@@ -37,6 +37,10 @@ const SEND_WINDOW: f64 = 10.0;
 const SOUND_GAP: f64 = 2.0;
 /// How wide the lines and the box are, in points.
 const WIDTH: f32 = 330.0;
+/// How tall one line is, and the room kept under them for the box, the selection's details and
+/// the command bar, in points.
+const LINE_HEIGHT: f32 = 27.0;
+const BELOW: f32 = 220.0;
 
 /// The most characters of a name the score panel has room for.
 const NAME_CHARACTERS: usize = 12;
@@ -267,13 +271,15 @@ impl Chat {
     /// The lines under the minimap, and the box to type in while it is open.
     pub fn show(&mut self, ctx: &egui::Context, status: &OnlineStatus, actions: &mut Vec<UiAction>) {
         let open = self.is_open();
-        let shown = if open { LINES_OPEN } else { LINES_CLOSED };
+        let top = minimap::below_minimap(ctx).unwrap_or(340.0);
+        // No more than fit above the panels along the bottom.
+        let room = ((ctx.screen_rect().height() - top - BELOW) / LINE_HEIGHT).max(2.0) as usize;
+        let shown = if open { LINES_OPEN } else { LINES_CLOSED }.min(room);
         let first = self.lines.len().saturating_sub(shown);
         if !open && self.lines[first..].iter().all(|line| line.age >= LINE_SECONDS) {
             return;
         }
         let palette = Palette::of(ctx);
-        let top = minimap::below_minimap(ctx).unwrap_or(340.0);
         egui::Area::new(egui::Id::new("chat")).anchor(Align2::LEFT_TOP, Vec2::new(4.0, top)).show(ctx, |ui| {
             ui.set_max_width(WIDTH);
             ui.spacing_mut().item_spacing.y = 3.0;
