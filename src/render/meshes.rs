@@ -658,6 +658,9 @@ pub enum Shape {
     BreakersCutter,
     /// The Dreadnought (T4), twin cliffs of tower round a core as tall.
     BreakersDreadnought,
+    /// The Courser, the Breakers' T4 raider: two long prongs riding on light, with the largest
+    /// drive core of any unit hung in the open between them.
+    BreakersCourser,
     /// Its turret, of four rail guns.
     BreakersDreadnoughtTurret,
     /// The battleship's turret, of two rail guns.
@@ -786,7 +789,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 381] = [
+    pub const ALL: [Self; 382] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -1087,6 +1090,7 @@ impl Shape {
         Self::BreakersTorpedoBoat,
         Self::BreakersCutter,
         Self::BreakersDreadnought,
+        Self::BreakersCourser,
         Self::BreakersDreadnoughtTurret,
         Self::BreakersNavalTurret,
         Self::BreakersDeckGun,
@@ -1975,6 +1979,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::BreakersEscortCorvette => breakers::ships::escort_corvette(mesh),
         Shape::BreakersTorpedoBoat => breakers::ships::torpedo_boat(mesh),
         Shape::BreakersCutter => breakers::ships::cutter(mesh),
+        Shape::BreakersCourser => breakers::land::courser(mesh),
         Shape::BreakersDreadnought => breakers::ships::dreadnought(mesh),
         Shape::BreakersDreadnoughtTurret => breakers::ships::dreadnought_turret(mesh),
         Shape::BreakersNavalTurret => breakers::ships::naval_turret(mesh),

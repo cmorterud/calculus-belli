@@ -36,7 +36,7 @@ weapons = [
     { job = "surface", kind = "artillery", share = 0.8 },
     { job = "air", kind = "flak", share = 0.2 },
 ]
-factions = ["garrison", "breakers"]
+factions = ["garrison"]
 # It braces on its jacks before its guns fire (2026-12-22, the design owner's pick).
 setup_seconds = 5
 
@@ -92,3 +92,21 @@ weapons = [
     { job = "surface", kind = "bomb", share = 1.0 },
 ]
 factions = ["directorate"]
+
+# The Breakers' raider writ large (2026-12-22, the design owner's pick): a hovercraft, half as fast
+# again as the T3 line, that crosses water to reach what stands undefended. It is lasers with a few
+# guns at aircraft, too few to hold off gunships, which bring it down at equal cost.
+[[experimental]]
+id = "courser"
+name = "Courser"
+domain = "land"
+movement = "hover"
+role = "line"
+cost = 7200
+speed_over_line = 1.5
+answer = "t3_heavy_gunship"
+weapons = [
+    { job = "surface", kind = "laser", share = 0.85 },
+    { job = "air", kind = "gun", share = 0.15 },
+]
+factions = ["breakers"]
