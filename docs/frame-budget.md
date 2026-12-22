@@ -60,11 +60,22 @@ the browser, and the same check runs on any machine:
     python3 -m pip install playwright && python3 -m playwright install chromium
     python3 scripts/browser_stutter.py
 
-It plays three matches in headless Chromium with WebGL's draw calls taken out, since test
+With `--browser webkit` (and `playwright install webkit`) it does the same in Safari's engine.
+It plays three matches in a headless browser with WebGL's draw calls taken out, since test
 machines have no graphics card, and fails if the page works far longer than usual on some
 frames, if the match moves unevenly, or if frames are missed. On 2026-12-21, on a cloud machine,
 the page worked 2 to 5 ms on a usual frame. It does not see a graphics card too slow for the
 picture: `--profile` below does, on the desktop.
+
+Nor does it see a browser that is slow to put the picture on the screen. In Safari on a Mac the
+game stuttered with WebGPU and was much smoother with WebGL2 (2026-12-21), so it draws with
+WebGL2 there unless the address says `?gpu=webgpu` (`prefers_webgl2` in `src/render/pipeline.rs`).
+
+To find out why, open https://calculusbelli.com/?graphics-check in the browser that stutters. In
+about three minutes it plays one match eleven times, each time leaving out or changing one part
+of the drawing, and shows a table of how evenly each ran, with a button to copy the full numbers
+(`assets/web/graphics-check.js`). It runs on the player's own computer because the Macs GitHub
+lends give Safari no WebGPU.
 
 Work that a change in the match sets off, such as grading the ground round a new structure,
 belongs to the few frames it touches: redo only the stretch that changed (`GradedGround` in

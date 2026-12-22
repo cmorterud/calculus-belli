@@ -158,20 +158,38 @@ pub enum Quality {
     High,
 }
 
-/// The browser's graphics: WebGPU where the browser offers an adapter for it, else WebGL2.
-/// `?gpu=webgl` asks for WebGL2 anyway, to compare the two or to get round a browser's faulty
-/// WebGPU. Asking for an adapter here, before wgpu does, is how to tell: a browser can have
+/// Whether to draw with WebGL2 without trying WebGPU, from what `?gpu=` asks for and the
+/// browser's `navigator.vendor`. Safari, and every browser on an iPhone or iPad, runs on Apple's
+/// engine, where the game stutters with WebGPU and is much smoother with WebGL2 (Safari on a Mac,
+/// 2026-12-21). `?gpu=webgpu` tries WebGPU there anyway, and `?gpu=webgl` asks for WebGL2
+/// anywhere, to compare the two or to get round a browser's faulty WebGPU.
+#[cfg(any(target_arch = "wasm32", test))]
+fn prefers_webgl2(asked: Option<&str>, vendor: &str) -> bool {
+    match asked {
+        Some("webgl" | "webgl2") => true,
+        Some("webgpu") => false,
+        _ => vendor.starts_with("Apple"),
+    }
+}
+
+/// The browser's graphics: WebGPU where the browser offers an adapter for it, else WebGL2, which
+/// also comes first in some browsers (`prefers_webgl2`).
+/// Asking for an adapter here, before wgpu does, is how to tell: a browser can have
 /// `navigator.gpu` and still give no adapter, as on a blocklisted graphics card, and by the time
 /// wgpu found that out the canvas would already be a WebGPU canvas, which cannot become WebGL2.
 #[cfg(target_arch = "wasm32")]
 async fn web_backend() -> wgpu::Backends {
     use wasm_bindgen::JsCast;
-    let wanted_webgl = web_sys::window()
+    let asked = web_sys::window()
         .and_then(|window| window.location().search().ok())
         .and_then(|search| web_sys::UrlSearchParams::new_with_str(&search).ok())
-        .and_then(|params| params.get("gpu"))
-        .is_some_and(|name| name == "webgl" || name == "webgl2");
-    if wanted_webgl {
+        .and_then(|params| params.get("gpu"));
+    let vendor = js_sys::Reflect::get(&js_sys::global(), &"navigator".into())
+        .and_then(|navigator| js_sys::Reflect::get(&navigator, &"vendor".into()))
+        .ok()
+        .and_then(|vendor| vendor.as_string())
+        .unwrap_or_default();
+    if prefers_webgl2(asked.as_deref(), &vendor) {
         return wgpu::Backends::GL;
     }
     let adapter = async {
@@ -2202,6 +2220,17 @@ fn sun_depth_pipeline(device: &wgpu::Device, layout: &wgpu::PipelineLayout, shad
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Apple's engine draws with WebGL2, and other browsers try WebGPU, unless the address says.
+    #[test]
+    fn safari_draws_with_webgl2_unless_asked() {
+        let (apple, google, firefox) = ("Apple Computer, Inc.", "Google Inc.", "");
+        assert!(prefers_webgl2(None, apple));
+        assert!(!prefers_webgl2(None, google) && !prefers_webgl2(None, firefox));
+        assert!(!prefers_webgl2(Some("webgpu"), apple));
+        assert!(prefers_webgl2(Some("webgl"), google) && prefers_webgl2(Some("webgl2"), firefox));
+        assert!(prefers_webgl2(Some("anything else"), apple));
+    }
 
     /// Big round glows light their surroundings, the brightest first; shots, embers and flat
     /// flashes do not.
