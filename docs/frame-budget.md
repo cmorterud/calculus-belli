@@ -71,11 +71,20 @@ Nor does it see a browser that is slow to put the picture on the screen. In Safa
 game stuttered with WebGPU and was much smoother with WebGL2 (2026-12-21), so it draws with
 WebGL2 there unless the address says `?gpu=webgpu` (`prefers_webgl2` in `src/render/pipeline.rs`).
 
-To find out why, open https://calculusbelli.com/?graphics-check in the browser that stutters. In
+https://calculusbelli.com/?graphics-check shows what a browser's WebGPU spends its time on. In
 about three minutes it plays one match eleven times, each time leaving out or changing one part
 of the drawing, and shows a table of how evenly each ran, with a button to copy the full numbers
 (`assets/web/graphics-check.js`). It runs on the player's own computer because the Macs GitHub
 lends give Safari no WebGPU.
+
+In Safari 27.2 on that Mac (2026-12-22, 3402x1682 pixels) the graphics card took about 14 ms a
+frame with WebGPU, all of the 13.9 ms the screen gives one, and 7 ms either with one sample a
+pixel or with a quarter of the pixels. So the time goes with the samples, not the pixels, which
+fits what others report: Safari 27's WebGPU shades each of the four samples, where its WebGL2 and
+other browsers shade each pixel once (https://github.com/niivue/mono/issues/318). The page still
+starts 72 frames a second meanwhile, so the table's "late" column does not show it: compare
+`cardDone` in the copied numbers. When "WebGPU as it is" takes little longer there than "One
+sample a pixel", Apple has fixed it, and `prefers_webgl2` can go.
 
 Work that a change in the match sets off, such as grading the ground round a new structure,
 belongs to the few frames it touches: redo only the stretch that changed (`GradedGround` in
