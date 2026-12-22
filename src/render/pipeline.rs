@@ -605,13 +605,13 @@ impl Renderer {
         let backends = wgpu::Backends::PRIMARY;
         let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
             backends,
-            ..Default::default()
+            ..wgpu::InstanceDescriptor::new_without_display_handle()
         });
         let surface = window.map(|window| instance.create_surface(window).expect("window supports a surface"));
         let adapter = instance.request_adapter(&wgpu::RequestAdapterOptions {
             power_preference: wgpu::PowerPreference::HighPerformance,
             compatible_surface: surface.as_ref(),
-            force_fallback_adapter: false,
+            ..Default::default()
         }).await
         .expect("a graphics adapter is available");
         log::info!("adapter: {:?}", adapter.get_info());
@@ -623,8 +623,8 @@ impl Renderer {
                 // A browser's GPU may offer less than the native defaults, as WebGL2 does: ask for
                 // what it has, which is more than the game needs.
                 required_limits: if cfg!(target_arch = "wasm32") { adapter.limits() } else { wgpu::Limits::default() },
+                ..Default::default()
             },
-            None,
         ).await
         .expect("the graphics device is available");
 
@@ -642,6 +642,7 @@ impl Renderer {
         let config = wgpu::SurfaceConfiguration {
             usage: if format == surface_format { wgpu::TextureUsages::RENDER_ATTACHMENT } else { wgpu::TextureUsages::RENDER_ATTACHMENT | wgpu::TextureUsages::COPY_DST },
             format: surface_format,
+            color_space: wgpu::SurfaceColorSpace::Auto,
             width: width.max(1),
             height: height.max(1),
             present_mode: wgpu::PresentMode::AutoVsync,
@@ -675,14 +676,14 @@ impl Renderer {
             view_formats: &[],
         });
         queue.write_texture(
-            wgpu::ImageCopyTexture {
+            wgpu::TexelCopyTextureInfo {
                 texture: &height_texture,
                 mip_level: 0,
                 origin: wgpu::Origin3d::ZERO,
                 aspect: wgpu::TextureAspect::All,
             },
             bytemuck::cast_slice(heights.heights()),
-            wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(samples * 2), rows_per_image: Some(samples) },
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(samples * 2), rows_per_image: Some(samples) },
             wgpu::Extent3d { width: samples, height: samples, depth_or_array_layers: 1 },
         );
         let height_view = height_texture.create_view(&wgpu::TextureViewDescriptor::default());
@@ -706,7 +707,7 @@ impl Renderer {
             label: Some("fog of war"),
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
             address_mode_u: wgpu::AddressMode::ClampToEdge,
             address_mode_v: wgpu::AddressMode::ClampToEdge,
             ..Default::default()
@@ -714,11 +715,11 @@ impl Renderer {
         queue.write_texture(
             fog_texture.as_image_copy(),
             &vec![255u8; (fog_extent * fog_extent) as usize],
-            wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(fog_extent), rows_per_image: Some(fog_extent) },
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(fog_extent), rows_per_image: Some(fog_extent) },
             wgpu::Extent3d { width: fog_extent, height: fog_extent, depth_or_array_layers: 1 },
         );
         let fog_scale = fog_side.map_or(0.0, |side| (heights.cell_units() / (side as f64 * FOG_CELL_UNITS)) as f32);
-        let egui = egui_wgpu::Renderer::new(&device, format, None, 1);
+        let egui = egui_wgpu::Renderer::new(&device, format, egui_wgpu::RendererOptions::default());
 
         let globals_buffer = device.create_buffer(&wgpu::BufferDescriptor {
             label: Some("globals"),
@@ -951,7 +952,7 @@ impl Renderer {
             address_mode_v: wgpu::AddressMode::Repeat,
             mag_filter: wgpu::FilterMode::Linear,
             min_filter: wgpu::FilterMode::Linear,
-            mipmap_filter: wgpu::FilterMode::Linear,
+            mipmap_filter: wgpu::MipmapFilterMode::Linear,
             anisotropy_clamp: 4,
             ..Default::default()
         });
@@ -980,14 +981,14 @@ impl Renderer {
         let sun_map = sun::SunMap::new(&device);
         let layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("scene"),
-            bind_group_layouts: &[&bind_group_layout, &sun_map.layout],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(&bind_group_layout), Some(&sun_map.layout)],
+            immediate_size: 0,
         });
         let shader = device.create_shader_module(wgpu::include_wgsl!("shaders.wgsl"));
         let sun_layout = device.create_pipeline_layout(&wgpu::PipelineLayoutDescriptor {
             label: Some("sun shadow map"),
-            bind_group_layouts: &[&bind_group_layout],
-            push_constant_ranges: &[],
+            bind_group_layouts: &[Some(&bind_group_layout)],
+            immediate_size: 0,
         });
         let sun_pipeline = sun_depth_pipeline(&device, &sun_layout, &shader);
 
@@ -1099,7 +1100,7 @@ impl Renderer {
             self.queue.write_texture(
                 self.fog_texture.as_image_copy(),
                 bytes,
-                wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(side), rows_per_image: Some(side) },
+                wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(side), rows_per_image: Some(side) },
                 wgpu::Extent3d { width: side, height: side, depth_or_array_layers: 1 },
             );
         }
@@ -1107,34 +1108,39 @@ impl Renderer {
 
     /// Uploads textures for a frame's interface. Call once per frame, before drawing it.
     pub fn begin_ui(&mut self, frame: &UiFrame) {
-        for (id, delta) in &frame.textures.set {
-            self.egui.update_texture(&self.device, &self.queue, *id, delta);
+        for (id, deltas) in &frame.textures.set {
+            for delta in deltas {
+                self.egui.update_texture(&self.device, &self.queue, *id, delta);
+            }
         }
     }
 
     /// Releases what a frame's interface no longer needs. Call once per frame, after drawing it.
-    pub fn end_ui(&mut self, frame: &UiFrame) {
+    pub fn end_ui(&mut self, mut frame: UiFrame) {
         for id in &frame.textures.free {
             self.egui.free_texture(id);
         }
+        // egui panics, in a debug build, on changes dropped with no sign that they were made.
+        frame.textures.clear();
     }
 
     /// Records the interface over whatever is already in the target.
     fn encode_ui(&mut self, encoder: &mut wgpu::CommandEncoder, target: &wgpu::TextureView, frame: &UiFrame) -> Vec<wgpu::CommandBuffer> {
         let extra = self.egui.update_buffers(&self.device, &self.queue, encoder, &frame.primitives, &frame.screen);
-        let mut pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
+        let pass = encoder.begin_render_pass(&wgpu::RenderPassDescriptor {
             label: Some("interface"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view: target,
+                depth_slice: None,
                 resolve_target: None,
                 ops: wgpu::Operations { load: wgpu::LoadOp::Load, store: wgpu::StoreOp::Store },
             })],
             depth_stencil_attachment: None,
             timestamp_writes: None,
             occlusion_query_set: None,
+            multiview_mask: None,
         });
-        self.egui.render(&mut pass, &frame.primitives, &frame.screen);
-        drop(pass);
+        self.egui.render(&mut pass.forget_lifetime(), &frame.primitives, &frame.screen);
         extra
     }
 
@@ -1233,7 +1239,7 @@ impl Renderer {
         self.queue.write_texture(
             self.block_level_texture.as_image_copy(),
             &self.block_plan.levels,
-            wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(blocks), rows_per_image: Some(blocks) },
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(blocks), rows_per_image: Some(blocks) },
             wgpu::Extent3d { width: blocks, height: blocks, depth_or_array_layers: 1 },
         );
         // Only what can show in the picture is sent: the rest of the map's units, scenery, and
@@ -1309,6 +1315,7 @@ impl Renderer {
             }),
             timestamp_writes: None,
             occlusion_query_set: None,
+            multiview_mask: None,
         });
         if !self.sun_drawn {
             return;
@@ -1340,6 +1347,7 @@ impl Renderer {
             label: Some("scene"),
             color_attachments: &[Some(wgpu::RenderPassColorAttachment {
                 view,
+                depth_slice: None,
                 resolve_target,
                 ops: wgpu::Operations { load: wgpu::LoadOp::Clear(BACKGROUND), store },
             })],
@@ -1351,6 +1359,7 @@ impl Renderer {
             }),
             timestamp_writes: None,
             occlusion_query_set: None,
+            multiview_mask: None,
         });
         pass.set_bind_group(0, &self.bind_group, &[]);
         pass.set_bind_group(1, &self.sun_map.bind_group, &[]);
@@ -1471,13 +1480,15 @@ impl Renderer {
         let acquired = surface.get_current_texture();
         self.last_acquire = acquire_started.elapsed();
         let frame = match acquired {
-            Ok(frame) => frame,
-            Err(wgpu::SurfaceError::Lost | wgpu::SurfaceError::Outdated) => {
+            wgpu::CurrentSurfaceTexture::Success(frame) | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => frame,
+            wgpu::CurrentSurfaceTexture::Lost | wgpu::CurrentSurfaceTexture::Outdated => {
                 surface.configure(&self.device, &self.config);
                 return;
             }
-            Err(error) => {
-                log::warn!("skipping frame: {error}");
+            // Behind other windows, there is nothing to draw on, and nothing wrong.
+            wgpu::CurrentSurfaceTexture::Occluded => return,
+            wgpu::CurrentSurfaceTexture::Timeout | wgpu::CurrentSurfaceTexture::Validation => {
+                log::warn!("skipping a frame: the window gave nothing to draw on");
                 return;
             }
         };
@@ -1499,7 +1510,7 @@ impl Renderer {
         if let Some(timer) = &mut self.gpu_timer {
             timer.after_submit(&self.device);
         }
-        frame.present();
+        self.queue.present(frame);
     }
 
     /// Draws a scene offscreen and saves it as a 24-bit BMP, for test runs.
@@ -1551,7 +1562,7 @@ impl Renderer {
             if let Some(timer) = &mut self.gpu_timer {
                 timer.after_submit(&self.device);
             }
-            self.device.poll(wgpu::Maintain::Wait);
+            self.device.poll(wgpu::PollType::wait_indefinitely()).expect("the capture finishes");
             drawn += 1;
         }
         let wall_ms = started.elapsed().as_secs_f64() * 1000.0 / f64::from(drawn.max(1));
@@ -1588,20 +1599,20 @@ impl Renderer {
         let extra = ui.map_or_else(Vec::new, |ui| self.encode_ui(&mut encoder, &view, ui));
         encoder.copy_texture_to_buffer(
             target.as_image_copy(),
-            wgpu::ImageCopyBuffer {
+            wgpu::TexelCopyBufferInfo {
                 buffer: &readback,
-                layout: wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(bytes_per_row), rows_per_image: Some(height) },
+                layout: wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bytes_per_row), rows_per_image: Some(height) },
             },
             extent,
         );
         self.queue.submit(extra.into_iter().chain([encoder.finish()]));
         let slice = readback.slice(..);
         slice.map_async(wgpu::MapMode::Read, |result| result.expect("capture buffer maps"));
-        self.device.poll(wgpu::Maintain::Wait);
+        self.device.poll(wgpu::PollType::wait_indefinitely()).expect("the capture finishes");
         let is_rgba = matches!(self.draw_format, wgpu::TextureFormat::Rgba8Unorm | wgpu::TextureFormat::Rgba8UnormSrgb);
         let mut pixels = Vec::with_capacity((width * height * 4) as usize);
         {
-            let mapped = slice.get_mapped_range();
+            let mapped = slice.get_mapped_range().expect("the capture buffer is mapped");
             for y in 0..height {
                 let row = &mapped[(y * bytes_per_row) as usize..(y * bytes_per_row + width * 4) as usize];
                 for pixel in row.as_chunks::<4>().0 {
@@ -1643,8 +1654,8 @@ impl ScenePipelines {
         let depth = |write: bool, compare| {
             Some(wgpu::DepthStencilState {
                 format: depth_format,
-                depth_write_enabled: write,
-                depth_compare: compare,
+                depth_write_enabled: Some(write),
+                depth_compare: Some(compare),
                 stencil: wgpu::StencilState::default(),
                 bias: wgpu::DepthBiasState::default(),
             })
@@ -1664,31 +1675,32 @@ impl ScenePipelines {
             layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: shader,
-                entry_point: "vs_unit",
+                entry_point: Some("vs_unit"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 buffers: &[
-                    wgpu::VertexBufferLayout {
+                    Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<MeshVertex>() as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
                         attributes: &mesh_attributes,
-                    },
-                    wgpu::VertexBufferLayout {
+                    }),
+                    Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<UnitInstanceRaw>() as u64,
                         step_mode: wgpu::VertexStepMode::Instance,
                         attributes: &instance_attributes,
-                    },
+                    }),
                 ],
             },
             fragment: Some(wgpu::FragmentState {
                 module: shader,
-                entry_point: "fs_unit",
+                entry_point: Some("fs_unit"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &targets,
             }),
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: depth(true, wgpu::CompareFunction::Greater),
             multisample,
-            multiview: None,
+            multiview_mask: None,
+            cache: None,
         });
         let terrain = |label, fragment| {
             device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1696,20 +1708,21 @@ impl ScenePipelines {
                 layout: Some(layout),
                 vertex: wgpu::VertexState {
                     module: shader,
-                    entry_point: "vs_terrain",
+                    entry_point: Some("vs_terrain"),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     buffers: &[],
                 },
                 fragment: Some(wgpu::FragmentState {
                     module: shader,
-                    entry_point: fragment,
+                    entry_point: Some(fragment),
                     compilation_options: wgpu::PipelineCompilationOptions::default(),
                     targets: &targets,
                 }),
                 primitive: wgpu::PrimitiveState::default(),
                 depth_stencil: depth(true, wgpu::CompareFunction::Greater),
                 multisample,
-                multiview: None,
+                multiview_mask: None,
+                cache: None,
             })
         };
         let terrain_pipeline = terrain("terrain", "fs_terrain");
@@ -1719,20 +1732,21 @@ impl ScenePipelines {
             layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: shader,
-                entry_point: "vs_box",
+                entry_point: Some("vs_box"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 buffers: &[],
             },
             fragment: Some(wgpu::FragmentState {
                 module: shader,
-                entry_point: "fs_box",
+                entry_point: Some("fs_box"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &targets,
             }),
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: depth(false, wgpu::CompareFunction::Always),
             multisample,
-            multiview: None,
+            multiview_mask: None,
+            cache: None,
         });
 
         // Shadows darken the ground already drawn, each pixel only once however many shapes
@@ -1756,24 +1770,24 @@ impl ScenePipelines {
             layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: shader,
-                entry_point: "vs_shadow",
+                entry_point: Some("vs_shadow"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 buffers: &[
-                    wgpu::VertexBufferLayout {
+                    Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<MeshVertex>() as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
                         attributes: &mesh_attributes,
-                    },
-                    wgpu::VertexBufferLayout {
+                    }),
+                    Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<UnitInstanceRaw>() as u64,
                         step_mode: wgpu::VertexStepMode::Instance,
                         attributes: &instance_attributes,
-                    },
+                    }),
                 ],
             },
             fragment: Some(wgpu::FragmentState {
                 module: shader,
-                entry_point: "fs_shadow",
+                entry_point: Some("fs_shadow"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &darken,
             }),
@@ -1781,13 +1795,14 @@ impl ScenePipelines {
             primitive: wgpu::PrimitiveState { cull_mode: None, ..Default::default() },
             depth_stencil: Some(wgpu::DepthStencilState {
                 format: depth_format,
-                depth_write_enabled: false,
-                depth_compare: wgpu::CompareFunction::Greater,
+                depth_write_enabled: Some(false),
+                depth_compare: Some(wgpu::CompareFunction::Greater),
                 stencil: wgpu::StencilState { front: once, back: once, read_mask: 0xff, write_mask: 0xff },
                 bias: wgpu::DepthBiasState::default(),
             }),
             multisample,
-            multiview: None,
+            multiview_mask: None,
+            cache: None,
         });
 
         // Craters and scorch marks, blended onto the ground before the shadows fall on them.
@@ -1797,31 +1812,32 @@ impl ScenePipelines {
             layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: shader,
-                entry_point: "vs_scar",
+                entry_point: Some("vs_scar"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 buffers: &[
-                    wgpu::VertexBufferLayout {
+                    Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<MeshVertex>() as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
                         attributes: &mesh_attributes,
-                    },
-                    wgpu::VertexBufferLayout {
+                    }),
+                    Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<UnitInstanceRaw>() as u64,
                         step_mode: wgpu::VertexStepMode::Instance,
                         attributes: &instance_attributes,
-                    },
+                    }),
                 ],
             },
             fragment: Some(wgpu::FragmentState {
                 module: shader,
-                entry_point: "fs_scar",
+                entry_point: Some("fs_scar"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &blended_scars,
             }),
             primitive: wgpu::PrimitiveState { cull_mode: None, ..Default::default() },
             depth_stencil: depth(false, wgpu::CompareFunction::Greater),
             multisample,
-            multiview: None,
+            multiview_mask: None,
+            cache: None,
         });
         // Ships' wakes: the same flat marks, blended over the water after it is drawn.
         let wake_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
@@ -1829,31 +1845,32 @@ impl ScenePipelines {
             layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: shader,
-                entry_point: "vs_scar",
+                entry_point: Some("vs_scar"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 buffers: &[
-                    wgpu::VertexBufferLayout {
+                    Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<MeshVertex>() as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
                         attributes: &mesh_attributes,
-                    },
-                    wgpu::VertexBufferLayout {
+                    }),
+                    Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<UnitInstanceRaw>() as u64,
                         step_mode: wgpu::VertexStepMode::Instance,
                         attributes: &instance_attributes,
-                    },
+                    }),
                 ],
             },
             fragment: Some(wgpu::FragmentState {
                 module: shader,
-                entry_point: "fs_wake",
+                entry_point: Some("fs_wake"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &blended_scars,
             }),
             primitive: wgpu::PrimitiveState { cull_mode: None, ..Default::default() },
             depth_stencil: depth(false, wgpu::CompareFunction::Greater),
             multisample,
-            multiview: None,
+            multiview_mask: None,
+            cache: None,
         });
 
         // See-through, so drawn last, tested against the scene but leaving its depth alone.
@@ -1863,24 +1880,24 @@ impl ScenePipelines {
             layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: shader,
-                entry_point: "vs_dome",
+                entry_point: Some("vs_dome"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 buffers: &[
-                    wgpu::VertexBufferLayout {
+                    Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<MeshVertex>() as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
                         attributes: &mesh_attributes,
-                    },
-                    wgpu::VertexBufferLayout {
+                    }),
+                    Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<UnitInstanceRaw>() as u64,
                         step_mode: wgpu::VertexStepMode::Instance,
                         attributes: &instance_attributes,
-                    },
+                    }),
                 ],
             },
             fragment: Some(wgpu::FragmentState {
                 module: shader,
-                entry_point: "fs_dome",
+                entry_point: Some("fs_dome"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &blended,
             }),
@@ -1888,7 +1905,8 @@ impl ScenePipelines {
             primitive: wgpu::PrimitiveState { cull_mode: Some(wgpu::Face::Back), ..Default::default() },
             depth_stencil: depth(false, wgpu::CompareFunction::Greater),
             multisample,
-            multiview: None,
+            multiview_mask: None,
+            cache: None,
         });
 
         // The water's surface: the terrain grid again, flat at the water's height, see-through,
@@ -1898,13 +1916,13 @@ impl ScenePipelines {
             layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: shader,
-                entry_point: "vs_water",
+                entry_point: Some("vs_water"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 buffers: &[],
             },
             fragment: Some(wgpu::FragmentState {
                 module: shader,
-                entry_point: "fs_water",
+                entry_point: Some("fs_water"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 // The water's color comes already multiplied by how much it covers, so that its
                 // sun glints add light over the seabed instead of hiding it.
@@ -1913,7 +1931,8 @@ impl ScenePipelines {
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: depth(false, wgpu::CompareFunction::Greater),
             multisample,
-            multiview: None,
+            multiview_mask: None,
+            cache: None,
         });
 
         // Smoke: lit like the units, but see-through, over everything solid; and fire, which
@@ -1923,31 +1942,32 @@ impl ScenePipelines {
             layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: shader,
-                entry_point: "vs_smoke",
+                entry_point: Some("vs_smoke"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 buffers: &[
-                    wgpu::VertexBufferLayout {
+                    Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<MeshVertex>() as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
                         attributes: &mesh_attributes,
-                    },
-                    wgpu::VertexBufferLayout {
+                    }),
+                    Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<UnitInstanceRaw>() as u64,
                         step_mode: wgpu::VertexStepMode::Instance,
                         attributes: &instance_attributes,
-                    },
+                    }),
                 ],
             },
             fragment: Some(wgpu::FragmentState {
                 module: shader,
-                entry_point,
+                entry_point: Some(entry_point),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &blended,
             }),
             primitive: wgpu::PrimitiveState { cull_mode: Some(wgpu::Face::Back), ..Default::default() },
             depth_stencil: depth(false, wgpu::CompareFunction::Greater),
             multisample,
-            multiview: None,
+            multiview_mask: None,
+            cache: None,
         }));
         // Light from fire, shots and sparks: added onto what is behind it, never hiding it.
         let added = [Some(wgpu::ColorTargetState {
@@ -1963,31 +1983,32 @@ impl ScenePipelines {
             layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: shader,
-                entry_point: "vs_smoke",
+                entry_point: Some("vs_smoke"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 buffers: &[
-                    wgpu::VertexBufferLayout {
+                    Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<MeshVertex>() as u64,
                         step_mode: wgpu::VertexStepMode::Vertex,
                         attributes: &mesh_attributes,
-                    },
-                    wgpu::VertexBufferLayout {
+                    }),
+                    Some(wgpu::VertexBufferLayout {
                         array_stride: std::mem::size_of::<UnitInstanceRaw>() as u64,
                         step_mode: wgpu::VertexStepMode::Instance,
                         attributes: &instance_attributes,
-                    },
+                    }),
                 ],
             },
             fragment: Some(wgpu::FragmentState {
                 module: shader,
-                entry_point: "fs_flare",
+                entry_point: Some("fs_flare"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &added,
             }),
             primitive: wgpu::PrimitiveState { cull_mode: Some(wgpu::Face::Back), ..Default::default() },
             depth_stencil: depth(false, wgpu::CompareFunction::Greater),
             multisample,
-            multiview: None,
+            multiview_mask: None,
+            cache: None,
         });
 
         // Only where the depth is still as cleared, at the far plane: nothing else drawn there.
@@ -1996,20 +2017,21 @@ impl ScenePipelines {
             layout: Some(layout),
             vertex: wgpu::VertexState {
                 module: shader,
-                entry_point: "vs_sky",
+                entry_point: Some("vs_sky"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 buffers: &[],
             },
             fragment: Some(wgpu::FragmentState {
                 module: shader,
-                entry_point: "fs_sky",
+                entry_point: Some("fs_sky"),
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &targets,
             }),
             primitive: wgpu::PrimitiveState::default(),
             depth_stencil: depth(false, wgpu::CompareFunction::Equal),
             multisample,
-            multiview: None,
+            multiview_mask: None,
+            cache: None,
         });
 
         Self {
@@ -2068,7 +2090,7 @@ fn r8_texture(device: &wgpu::Device, queue: &wgpu::Queue, label: &str, side: u32
     queue.write_texture(
         texture.as_image_copy(),
         bytes,
-        wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(side), rows_per_image: Some(side) },
+        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(side), rows_per_image: Some(side) },
         wgpu::Extent3d { width: side, height: side, depth_or_array_layers: 1 },
     );
     texture.create_view(&wgpu::TextureViewDescriptor::default())
@@ -2090,9 +2112,9 @@ fn rgba_texture(device: &wgpu::Device, queue: &wgpu::Queue, label: &str, levels:
     });
     for (mip_level, &(side, texels)) in levels.iter().enumerate() {
         queue.write_texture(
-            wgpu::ImageCopyTexture { texture: &texture, mip_level: mip_level as u32, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
+            wgpu::TexelCopyTextureInfo { texture: &texture, mip_level: mip_level as u32, origin: wgpu::Origin3d::ZERO, aspect: wgpu::TextureAspect::All },
             texels,
-            wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(side * 4), rows_per_image: Some(side) },
+            wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(side * 4), rows_per_image: Some(side) },
             wgpu::Extent3d { width: side, height: side, depth_or_array_layers: 1 },
         );
     }
@@ -2124,9 +2146,9 @@ fn write_area(queue: &wgpu::Queue, texture: &wgpu::Texture, mip_level: u32, [x, 
         return;
     }
     queue.write_texture(
-        wgpu::ImageCopyTexture { texture, mip_level, origin: wgpu::Origin3d { x, y, z: 0 }, aspect: wgpu::TextureAspect::All },
+        wgpu::TexelCopyTextureInfo { texture, mip_level, origin: wgpu::Origin3d { x, y, z: 0 }, aspect: wgpu::TextureAspect::All },
         bytes,
-        wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(bytes.len() as u32 / height), rows_per_image: Some(height) },
+        wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(bytes.len() as u32 / height), rows_per_image: Some(height) },
         wgpu::Extent3d { width, height, depth_or_array_layers: 1 },
     );
 }
@@ -2144,7 +2166,7 @@ fn half_float_r_texture(device: &wgpu::Device, queue: &wgpu::Queue, label: &str,
         usage: wgpu::TextureUsages::TEXTURE_BINDING | wgpu::TextureUsages::COPY_DST,
         view_formats: &[],
     });
-    queue.write_texture(texture.as_image_copy(), bytemuck::cast_slice(texels), wgpu::ImageDataLayout { offset: 0, bytes_per_row: Some(side * 2), rows_per_image: Some(side) }, size);
+    queue.write_texture(texture.as_image_copy(), bytemuck::cast_slice(texels), wgpu::TexelCopyBufferLayout { offset: 0, bytes_per_row: Some(side * 2), rows_per_image: Some(side) }, size);
     texture.create_view(&wgpu::TextureViewDescriptor::default())
 }
 
@@ -2257,19 +2279,19 @@ fn sun_depth_pipeline(device: &wgpu::Device, layout: &wgpu::PipelineLayout, shad
         layout: Some(layout),
         vertex: wgpu::VertexState {
             module: shader,
-            entry_point: "vs_sun_depth",
+            entry_point: Some("vs_sun_depth"),
             compilation_options: wgpu::PipelineCompilationOptions::default(),
             buffers: &[
-                wgpu::VertexBufferLayout {
+                Some(wgpu::VertexBufferLayout {
                     array_stride: std::mem::size_of::<MeshVertex>() as u64,
                     step_mode: wgpu::VertexStepMode::Vertex,
                     attributes: &mesh_attributes,
-                },
-                wgpu::VertexBufferLayout {
+                }),
+                Some(wgpu::VertexBufferLayout {
                     array_stride: std::mem::size_of::<UnitInstanceRaw>() as u64,
                     step_mode: wgpu::VertexStepMode::Instance,
                     attributes: &instance_attributes,
-                },
+                }),
             ],
         },
         fragment: None,
@@ -2277,13 +2299,14 @@ fn sun_depth_pipeline(device: &wgpu::Device, layout: &wgpu::PipelineLayout, shad
         primitive: wgpu::PrimitiveState { cull_mode: None, ..Default::default() },
         depth_stencil: Some(wgpu::DepthStencilState {
             format: sun::FORMAT,
-            depth_write_enabled: true,
-            depth_compare: wgpu::CompareFunction::Less,
+            depth_write_enabled: Some(true),
+            depth_compare: Some(wgpu::CompareFunction::Less),
             stencil: wgpu::StencilState::default(),
             bias: wgpu::DepthBiasState { constant: 2, slope_scale: 2.0, clamp: 0.0 },
         }),
         multisample: wgpu::MultisampleState::default(),
-        multiview: None,
+        multiview_mask: None,
+        cache: None,
     })
 }
 

@@ -188,7 +188,7 @@ pub fn panel(ctx: &egui::Context, snapshot: &SimSnapshot, history: &History, sta
         for (right, heading, hint) in COLUMNS {
             let at = Rect::from_min_size(Pos2::new(rect.left() + right - 40.0, rect.top()), Vec2::new(40.0, rect.height()));
             painter.text(Pos2::new(rect.left() + right, rect.center().y), Align2::RIGHT_CENTER, heading, hud::regular(hud::SMALL), hud::DIM_TEXT);
-            ui.interact(at, egui::Id::new(("observer heading", heading)), egui::Sense::hover()).on_hover_text(hint);
+            ui.interact(at, egui::Id::unique(("observer heading", heading)), egui::Sense::hover()).on_hover_text(hint);
         }
         // A row each player, by team.
         for team in [Team::Blue, Team::Red] {
@@ -199,7 +199,7 @@ pub fn panel(ctx: &egui::Context, snapshot: &SimSnapshot, history: &History, sta
                 let (rect, response) = ui.allocate_exact_size(Vec2::new(WIDTH, 18.0), egui::Sense::click());
                 let painter = ui.painter();
                 if focused || response.hovered() {
-                    painter.rect_filled(rect.expand2(Vec2::new(3.0, 0.0)), 2.0, if focused { Color32::from_rgb(64, 54, 32) } else { Color32::from_white_alpha(10) });
+                    painter.rect_filled(rect.expand2(Vec2::new(3.0, 0.0)), 2.0, if focused { Color32::from_rgb(64, 54, 32) } else { hud::see_through(255, 255, 255, 10) });
                 }
                 painter.circle_filled(Pos2::new(rect.left() + 5.0, rect.center().y), 4.5, color);
                 let name = state.names.get(index).cloned().unwrap_or_else(|| format!("Player {}", index + 1));
@@ -257,7 +257,7 @@ pub fn graph(ui: &mut egui::Ui, snapshot: &SimSnapshot, history: &History, measu
     // A faint line each five minutes.
     for minute in (5..=end / 60).step_by(5) {
         let x = at(minute * 60, 0).x;
-        painter.line_segment([Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())], Stroke::new(1.0_f32, Color32::from_white_alpha(14)));
+        painter.line_segment([Pos2::new(x, rect.top()), Pos2::new(x, rect.bottom())], Stroke::new(1.0_f32, hud::see_through(255, 255, 255, 14)));
     }
     for (player, points) in &series {
         let Some(team) = snapshot.players.get(*player).map(|player| player.team) else {

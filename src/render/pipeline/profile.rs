@@ -113,7 +113,7 @@ impl Renderer {
                     let mut encoder = renderer.device.create_command_encoder(&wgpu::CommandEncoderDescriptor { label: Some("profile") });
                     renderer.encode(&mut encoder, &view);
                     renderer.queue.submit([encoder.finish()]);
-                    renderer.device.poll(wgpu::Maintain::Wait);
+                    renderer.device.poll(wgpu::PollType::wait_indefinitely()).expect("the frame finishes");
                     started.elapsed().as_secs_f64() * 1000.0
                 })
                 .collect();

@@ -128,7 +128,7 @@ impl GameMenu {
 
     /// The id of the menu's window, which egui keeps its place under.
     pub fn window_id() -> egui::Id {
-        egui::Id::new("game menu")
+        egui::Id::unique("game menu")
     }
 
     /// Opens at its first page. `paused_it` says whether opening it stopped the clock.
@@ -205,8 +205,8 @@ impl GameMenu {
             return actions;
         }
         // A backdrop over the whole game, which takes the clicks meant for the map.
-        let screen = ctx.screen_rect();
-        egui::Area::new(egui::Id::new("game menu backdrop")).fixed_pos(screen.min).order(egui::Order::Middle).interactable(true).show(ctx, |ui| {
+        let screen = ctx.content_rect();
+        egui::Area::new(egui::Id::unique("game menu backdrop")).fixed_pos(screen.min).order(egui::Order::Middle).interactable(true).show(ctx, |ui| {
             let (_, response) = ui.allocate_exact_size(screen.size(), egui::Sense::click());
             self.backdrop = Some(response.id);
             ui.painter().rect_filled(screen, 0.0, BACKDROP);
@@ -216,15 +216,15 @@ impl GameMenu {
         });
         let title = self.title();
         // egui fades the window in; it also rises the last few points into place.
-        let rise = hud::arrival(ctx, egui::Id::new("game menu")).slide(Align2::CENTER_CENTER);
-        egui::Window::new(title)
-            .id(egui::Id::new("game menu"))
+        let rise = hud::arrival(ctx, egui::Id::unique("game menu")).slide(Align2::CENTER_CENTER);
+        hud::window(title)
+            .id(egui::Id::unique("game menu"))
             .order(egui::Order::Foreground)
             .anchor(Align2::CENTER_TOP, Vec2::new(0.0, (screen.height() * 0.3).max(60.0)) + rise)
             .collapsible(false)
             .resizable(false)
             .fixed_size(Vec2::new(if self.page == Page::Replays { REPLAYS_WIDTH } else { WIDTH }, 0.0))
-            .frame(egui::Frame::window(&ctx.style()).fill(hud::PANEL_FILL))
+            .frame(egui::Frame::window(&ctx.global_style()).fill(hud::PANEL_FILL))
             .show(ctx, |ui| match self.page {
                 Page::Main => self.main_page(ui, options, &mut actions),
                 Page::Settings(tab) => self.settings_page(ui, tab, settings, options),
@@ -286,7 +286,7 @@ impl GameMenu {
         let finished = self.share_slot.lock().ok().and_then(|mut slot| slot.take());
         if let Some((id, result)) = finished {
             if let Ok(link) = &result {
-                ui.ctx().output_mut(|output| output.copied_text = link.clone());
+                ui.ctx().copy_text(link.clone());
                 if let Some(vault) = self.vault.as_mut() {
                     vault.set_shared(&id, link);
                 }
@@ -391,7 +391,7 @@ impl GameMenu {
                     let button = ui.add(egui::Button::new(label).selected(waiting).min_size(Vec2::new(96.0, 22.0)));
                     // Read out with what the key does, which sits beside it.
                     let spoken = format!("{uses}: {text}");
-                    button.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Button, true, waiting, &spoken));
+                    button.widget_info(|| egui::WidgetInfo::selected(egui::Role::Button, true, waiting, &spoken));
                     if button.on_hover_text(hint).clicked() {
                         self.capturing = if waiting { None } else { Some(letter) };
                     }
@@ -403,32 +403,32 @@ impl GameMenu {
     }
 }
 
-fn percent_slider(ui: &mut egui::Ui, value: &mut u8, enabled: bool) -> egui::Response {
-    ui.add_enabled(enabled, egui::Slider::new(value, 0..=100).suffix("%"))
+/// A slider with its name before it, which a screen reader reads with it.
+fn named_slider(ui: &mut egui::Ui, name: &str, slider: egui::Slider<'_>, enabled: bool) -> egui::Response {
+    let label = ui.label(name).id;
+    ui.add_enabled(enabled, slider).labelled_by(label)
+}
+
+fn percent_slider(ui: &mut egui::Ui, name: &str, value: &mut u8, enabled: bool) -> egui::Response {
+    named_slider(ui, name, egui::Slider::new(value, 0..=100).suffix("%"), enabled)
 }
 
 fn sound_settings(ui: &mut egui::Ui, settings: &mut Settings, options: &MenuOptions) {
     let enabled = options.has_sound;
-    ui.label("Volume");
-    percent_slider(ui, &mut settings.volume, enabled).on_hover_text("[-] [=] Everything together.");
+    percent_slider(ui, "Volume", &mut settings.volume, enabled).on_hover_text("[-] [=] Everything together.");
     ui.end_row();
     ui.label("");
     ui.add_enabled(enabled, egui::Checkbox::new(&mut settings.muted, "Mute")).on_hover_text("[N] when no build bar uses it.");
     ui.end_row();
-    ui.label("Ambience");
-    percent_slider(ui, &mut settings.ambience, enabled).on_hover_text("Building, factories, the sea, engines and aircraft.");
+    percent_slider(ui, "Ambience", &mut settings.ambience, enabled).on_hover_text("Building, factories, the sea, engines and aircraft.");
     ui.end_row();
-    ui.label("Battle");
-    percent_slider(ui, &mut settings.effects, enabled).on_hover_text("Guns, hits and explosions. The commander's alarm always plays at the full volume above.");
+    percent_slider(ui, "Battle", &mut settings.effects, enabled).on_hover_text("Guns, hits and explosions. The commander's alarm always plays at the full volume above.");
     ui.end_row();
-    ui.label("Interface");
-    percent_slider(ui, &mut settings.interface, enabled).on_hover_text("A soft cue for each order and a tick for each button. 0% turns them off.");
+    percent_slider(ui, "Interface", &mut settings.interface, enabled).on_hover_text("A soft cue for each order and a tick for each button. 0% turns them off.");
     ui.end_row();
-    ui.label("Alerts");
-    percent_slider(ui, &mut settings.alerts, enabled).on_hover_text("The chime when units or base come under attack. 0% turns it off; the alert lines still show. The commander's alarm always plays.");
+    percent_slider(ui, "Alerts", &mut settings.alerts, enabled).on_hover_text("The chime when units or base come under attack. 0% turns it off; the alert lines still show. The commander's alarm always plays.");
     ui.end_row();
-    ui.label("Music");
-    percent_slider(ui, &mut settings.music, enabled).on_hover_text("A quiet score that builds as fighting starts and settles after. 0% turns it off.");
+    percent_slider(ui, "Music", &mut settings.music, enabled).on_hover_text("A quiet score that builds as fighting starts and settles after. 0% turns it off.");
     ui.end_row();
     // Not a sound the game plays, so it works without a sound device too.
     ui.label("Screen reader");
@@ -458,15 +458,15 @@ fn graphics_settings(ui: &mut egui::Ui, settings: &mut Settings, options: &MenuO
         bloom.on_disabled_hover_text("This graphics card cannot draw bloom.");
     }
     ui.end_row();
-    ui.label("Interface size");
-    ui.add(egui::Slider::new(&mut settings.ui_scale, UI_SCALE_RANGE.0..=UI_SCALE_RANGE.1).step_by(f64::from(UI_SCALE_STEP)).custom_formatter(|value, _| format!("{:.0}%", value * 100.0)))
+    let slider = egui::Slider::new(&mut settings.ui_scale, UI_SCALE_RANGE.0..=UI_SCALE_RANGE.1).step_by(f64::from(UI_SCALE_STEP)).custom_formatter(|value, _| format!("{:.0}%", value * 100.0));
+    named_slider(ui, "Interface size", slider, true)
         .on_hover_text("Panels, buttons and text, larger or smaller. Takes effect when you let go.");
     ui.end_row();
 }
 
 fn camera_settings(ui: &mut egui::Ui, settings: &mut Settings) {
-    ui.label("Pan speed");
-    ui.add(egui::Slider::new(&mut settings.pan_speed, PAN_SPEED_RANGE.0..=PAN_SPEED_RANGE.1).step_by(0.05).custom_formatter(|value, _| format!("{:.0}%", value * 100.0)))
+    let slider = egui::Slider::new(&mut settings.pan_speed, PAN_SPEED_RANGE.0..=PAN_SPEED_RANGE.1).step_by(0.05).custom_formatter(|value, _| format!("{:.0}%", value * 100.0));
+    named_slider(ui, "Pan speed", slider, true)
         .on_hover_text("How fast the arrow keys and the window's edges move the camera.");
     ui.end_row();
     ui.label("Edge scrolling");
@@ -573,7 +573,7 @@ mod tests {
         let mut menu = GameMenu::default();
         let mut settings = Settings::default();
         let mut actions = Vec::new();
-        let _ = ctx.run(egui::RawInput::default(), |ctx| actions = menu.show(ctx, &mut settings, &MenuOptions::default()));
+        ctx.run_pass(egui::RawInput::default(), |ctx| actions = menu.show(ctx, &mut settings, &MenuOptions::default())).drop_without_applying_deltas();
         assert!(actions.is_empty());
     }
 
@@ -586,9 +586,9 @@ mod tests {
         menu.open(false);
         for page in [Page::Main, Page::Settings(Tab::Sound), Page::Settings(Tab::Graphics), Page::Settings(Tab::Camera), Page::Settings(Tab::Controls), Page::Settings(Tab::Sharing), Page::Replays, Page::ConfirmLeave] {
             menu.page = page;
-            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            ctx.run_pass(egui::RawInput::default(), |ctx| {
                 menu.show(ctx, &mut settings, &options);
-            });
+            }).drop_without_applying_deltas();
         }
         assert_eq!(settings, Settings::default(), "drawing changes nothing");
     }

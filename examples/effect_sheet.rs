@@ -20,7 +20,7 @@ use sim_engine::sim::terrain::HEIGHT_FRAC_BITS;
 use sim_engine::sim::world::{ProjectileKind, ProjectileView, SimSnapshot, UnitView};
 use winit::dpi::LogicalSize;
 use winit::event_loop::EventLoop;
-use winit::window::WindowBuilder;
+use winit::window::WindowAttributes;
 
 const MAP: f64 = 16_384.0;
 const CELL: f64 = 20.0;
@@ -77,7 +77,7 @@ fn main() {
     let heights: Vec<i16> = (0..samples * samples).map(|index| (ground((index % samples) as f64 * CELL, (index / samples) as f64 * CELL) * f64::from(1 << HEIGHT_FRAC_BITS)) as i16).collect();
     let field = HeightField::new(samples, heights, CELL, 1.0 / f64::from(1 << HEIGHT_FRAC_BITS));
     let event_loop = EventLoop::new().expect("event loop starts");
-    let window = Arc::new(WindowBuilder::new().with_title("effects").with_inner_size(LogicalSize::new(720.0, 720.0)).build(&event_loop).expect("window opens"));
+    let window = sim_engine::window::open(&event_loop, WindowAttributes::default().with_title("effects").with_inner_size(LogicalSize::new(720.0, 720.0)));
     let size = window.inner_size();
     let mut renderer = Renderer::new(Arc::clone(&window), &field, None);
     renderer.set_water_level(0.0);

@@ -46,10 +46,10 @@ impl Announcer {
     /// reader reads out as it changes. Call every frame, as egui writes its tree afresh each one.
     pub fn show(&self, ctx: &egui::Context) {
         let Some(words) = &self.latest else { return };
-        ctx.accesskit_node_builder(egui::Id::new("announcements"), |builder| {
+        ctx.accesskit_node_builder(egui::Id::unique("announcements"), |builder| {
             builder.set_role(egui::accesskit::Role::Status);
             builder.set_live(egui::accesskit::Live::Polite);
-            builder.set_name(words.clone());
+            builder.set_label(words.clone());
         });
     }
 }

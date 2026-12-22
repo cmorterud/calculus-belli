@@ -116,7 +116,7 @@ fn player_result(result: MatchResult, team: Team, out: bool) -> (&'static str, C
 pub fn window(ctx: &egui::Context, summary: &Summary, state: &mut SummaryState, actions: &mut Vec<UiAction>) -> Option<&'static str> {
     let (title, line, color) = headline(summary.result, summary.player);
     if state.hidden {
-        let (area, arrival) = hud::arriving_area(ctx, egui::Id::new("summary tab"), Align2::CENTER_TOP, Vec2::new(0.0, 64.0));
+        let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("summary tab"), Align2::CENTER_TOP, Vec2::new(0.0, 64.0));
         area.show(ctx, |ui| {
             arrival.fade(ui);
             hud::framed(ui, Vec2::new(8.0, 6.0), |ui| {
@@ -132,14 +132,14 @@ pub fn window(ctx: &egui::Context, summary: &Summary, state: &mut SummaryState, 
     }
     let palette = Palette::of(ctx);
     // egui fades the window in; it also rises the last few points into place.
-    let rise = hud::arrival(ctx, egui::Id::new("Match summary")).slide(Align2::CENTER_CENTER);
+    let rise = hud::arrival(ctx, egui::Id::unique("Match summary")).slide(Align2::CENTER_CENTER);
     egui::Window::new("Match summary")
         .title_bar(false)
         .anchor(Align2::CENTER_CENTER, rise)
         .collapsible(false)
         .resizable(false)
         .fixed_size(Vec2::new(WIDTH, 0.0))
-        .frame(egui::Frame::window(&ctx.style()).fill(hud::PANEL_FILL))
+        .frame(egui::Frame::window(&ctx.global_style()).fill(hud::PANEL_FILL))
         .show(ctx, |ui| {
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new(title).size(hud::TITLE).strong().family(hud::strong_family()).color(color));
@@ -198,7 +198,7 @@ pub fn window(ctx: &egui::Context, summary: &Summary, state: &mut SummaryState, 
 /// Copies a link: in the browser the page does, as the game has no clipboard of its own there.
 pub fn copy_link(ctx: &egui::Context, link: &str) {
     #[cfg(not(target_arch = "wasm32"))]
-    ctx.output_mut(|output| output.copied_text = link.to_string());
+    ctx.copy_text(link.to_string());
     #[cfg(target_arch = "wasm32")]
     {
         let _ = ctx;
@@ -228,7 +228,7 @@ fn share_button(ui: &mut egui::Ui, share: &Share, actions: &mut Vec<UiAction>) {
 
 /// The id of the summary's window, which egui keeps its place under.
 pub fn window_id() -> egui::Id {
-    egui::Id::new("Match summary")
+    egui::Id::unique("Match summary")
 }
 
 /// "This match added 412 units built and 300 destroyed to the world tally", and the world's
@@ -264,7 +264,7 @@ fn table(ui: &mut egui::Ui, summary: &Summary, palette: &Palette) {
     for (right, heading, hint) in COLUMNS {
         painter.text(Pos2::new(rect.left() + right, rect.center().y), Align2::RIGHT_CENTER, heading, hud::regular(hud::SMALL), hud::DIM_TEXT);
         let at = Rect::from_min_size(Pos2::new(rect.left() + right - 60.0, rect.top()), Vec2::new(60.0, rect.height()));
-        ui.interact(at, egui::Id::new(("summary heading", heading)), egui::Sense::hover()).on_hover_text(hint);
+        ui.interact(at, egui::Id::unique(("summary heading", heading)), egui::Sense::hover()).on_hover_text(hint);
     }
     let other = if summary.player == Team::Blue { Team::Red } else { Team::Blue };
     for team in [summary.player, other] {
@@ -275,7 +275,7 @@ fn table(ui: &mut egui::Ui, summary: &Summary, palette: &Palette) {
             let (rect, _) = ui.allocate_exact_size(Vec2::new(WIDTH, 20.0), egui::Sense::hover());
             let painter = ui.painter();
             if team == summary.player {
-                painter.rect_filled(rect.expand2(Vec2::new(3.0, 0.0)), 2.0, Color32::from_white_alpha(8));
+                painter.rect_filled(rect.expand2(Vec2::new(3.0, 0.0)), 2.0, hud::see_through(255, 255, 255, 8));
             }
             painter.circle_filled(Pos2::new(rect.left() + 5.0, rect.center().y), 5.0, palette.player(team, PlayerId(index as u8)).ui);
             let name = summary.names.get(index).cloned().unwrap_or_else(|| format!("Player {}", index + 1));
@@ -357,9 +357,9 @@ mod tests {
         let mut actions = Vec::new();
         for hidden in [false, true] {
             state.hidden = hidden;
-            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            ctx.run_pass(egui::RawInput::default(), |ctx| {
                 window(ctx, &summary, &mut state, &mut actions);
-            });
+            }).drop_without_applying_deltas();
         }
         assert!(actions.is_empty(), "nothing is chosen without a click");
         // Sharing it: under way, then its link, which arrives once, and a share that failed.
@@ -371,9 +371,9 @@ mod tests {
             state.share = Share::Sending(ShareSlot::clone(&slot));
             assert_eq!(state.share.poll(), result.ok());
             assert_eq!(state.share.poll(), None);
-            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            ctx.run_pass(egui::RawInput::default(), |ctx| {
                 window(ctx, &summary, &mut state, &mut actions);
-            });
+            }).drop_without_applying_deltas();
         }
         // With the world tally's line, while its totals roll up and once they have.
         state.hidden = false;
@@ -381,9 +381,9 @@ mod tests {
         let world = Counts { built: 1_000, destroyed: 500, commanders: 9, missiles: 3 };
         for arrived in [web_time::Instant::now(), web_time::Instant::now() - std::time::Duration::from_secs(5)] {
             let summary = Summary { world: Some(WorldLine { added: Some(added), world: Some((world, arrived)) }), ..summary };
-            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+            ctx.run_pass(egui::RawInput::default(), |ctx| {
                 window(ctx, &summary, &mut state, &mut actions);
-            });
+            }).drop_without_applying_deltas();
         }
     }
 }

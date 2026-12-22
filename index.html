@@ -29,24 +29,6 @@
        of everything (assets/web/crash-reports.js). -->
   <script src="crash-reports.js"></script>
   <link data-trunk rel="copy-file" href="assets/web/crash-reports.js" />
-  <!-- The game's graphics library asks WebGPU for every limit it knows, among them
-       maxInterStageShaderComponents, which the WebGPU standard has since dropped; browsers
-       refuse a device asked for a limit they do not know. So limits the adapter does not have
-       are left out of the request, before the game starts. -->
-  <script>
-    if (window.GPUAdapter && GPUAdapter.prototype.requestDevice) {
-      const requestDevice = GPUAdapter.prototype.requestDevice;
-      GPUAdapter.prototype.requestDevice = function (descriptor) {
-        const limits = descriptor && descriptor.requiredLimits;
-        if (limits) {
-          const known = {};
-          for (const key of Object.keys(limits)) if (key in this.limits) known[key] = limits[key];
-          descriptor = { ...descriptor, requiredLimits: known };
-        }
-        return requestDevice.call(this, descriptor);
-      };
-    }
-  </script>
   <!-- ?graphics-check: tries ways of drawing and measures each. It wraps the browser's graphics
        calls, so it has to run before the game (assets/web/graphics-check.js). -->
   <script>
