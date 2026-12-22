@@ -142,10 +142,10 @@ pub enum ServerMessage {
     Mark { slot: u8, team: bool, kind: MarkKind, at: [i32; 2] },
 }
 
-/// This build, as far as playing the same match goes: the unit data and the game's version.
-/// Two builds that differ only in code the version does not catch are caught by the checksums.
+/// This build, as far as playing the same match goes: the game's version, which names the
+/// simulation's build, and the unit data, which a mod could change.
 pub fn build_version(units_hash: u64) -> String {
-    format!("{}-{units_hash:016x}", env!("CARGO_PKG_VERSION"))
+    format!("{}-{units_hash:016x}", sim_core::VERSION)
 }
 
 #[cfg(test)]

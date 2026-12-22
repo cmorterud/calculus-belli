@@ -4658,7 +4658,7 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                 sim_engine::observer::panel(ctx, &snapshot, &observer_history, &observer_state, &mut observer_measure, &mut actions);
                                 if let Some(replay) = replay {
                                     let seeking = session.driver.as_ref().is_some_and(SimDriver::seeking);
-                                    let timeline = ui::TimelineState { tick: snapshot.tick, end: replay.end.tick, seeking };
+                                    let timeline = ui::TimelineState { tick: snapshot.tick, end: replay.end.tick, seeking, parted: snapshot.replay_parted };
                                     ui::replay_timeline(ctx, &timeline, &mut scrub, &mut actions);
                                 }
                                 minimap.show(ctx, &camera, &map.heights, f64::from(map.water_level), &climate, &snapshot, map.fog_side, &mut actions);

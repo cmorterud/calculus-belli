@@ -84,7 +84,8 @@ same as page parameters: `?online=<address>&host&map=stillwater&name=Cody` and
 once every seat is taken and everyone is ready, after a 3 s countdown; see docs/online-play.md.
 
 Both players need the same build: the relay turns away a client whose game version or unit data
-differ from the host's. Builds that differ only in code show up as an "out of sync" warning.
+differ from the host's. The version ends in a hash of the simulation's source, so any change to it
+counts.
 
 ## Running it locally
 

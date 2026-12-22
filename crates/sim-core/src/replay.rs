@@ -4,8 +4,9 @@
 //!
 //! A replay file is gzip'd JSON, ending `.simreplay`. Plain JSON reads too, so a replay can be
 //! unpacked, looked at, and packed again. A replay only plays with the same unit data it was
-//! recorded with, which `ReplayHeader::units_hash` checks, and the checksums every
-//! `CHECKSUM_INTERVAL` ticks show where a replay played by changed code parts ways with it.
+//! recorded with, which `ReplayHeader::units_hash` checks. Changed code can still play it out
+//! differently: the checksums every `CHECKSUM_INTERVAL` ticks show where, and a `Timeline`
+//! compares them as the replay is watched.
 
 use std::io::{Read, Write};
 use std::sync::Arc;
@@ -80,7 +81,7 @@ pub struct ReplayPlayer {
 pub struct ReplayHeader {
     /// `FORMAT` when it was written.
     pub format: u32,
-    /// The game's version, for telling people which version plays it.
+    /// The game's version (`crate::VERSION`), for telling people which version plays it.
     pub game_version: String,
     /// The unit data's hash (`BlueprintDb::content_hash`): other unit data plays another match.
     pub units_hash: u64,
@@ -155,7 +156,7 @@ impl Replay {
     pub fn header_for(world: &SimWorld, seed: u64, map: MapRef, per_team: usize, name: impl Fn(usize) -> String) -> ReplayHeader {
         ReplayHeader {
             format: FORMAT,
-            game_version: env!("CARGO_PKG_VERSION").to_string(),
+            game_version: crate::VERSION.to_string(),
             units_hash: world.blueprints.content_hash(),
             seed,
             map,
@@ -308,6 +309,8 @@ pub struct Timeline {
     copies: Vec<SimWorld>,
     interval: u32,
     most: usize,
+    /// The first tick seen whose checksum is not the recording's.
+    parted: Option<u32>,
 }
 
 impl Timeline {
@@ -317,7 +320,7 @@ impl Timeline {
     /// A timeline for `replay` starting from `start`, its world at the beginning, keeping at most
     /// `most` copies besides that one.
     pub fn new(replay: &'static Replay, start: &SimWorld, most: usize) -> Self {
-        Self { replay, copies: vec![start.clone()], interval: Self::FIRST_INTERVAL, most: most.max(2) }
+        Self { replay, copies: vec![start.clone()], interval: Self::FIRST_INTERVAL, most: most.max(2), parted: None }
     }
 
     /// The replay's last tick, where the timeline ends.
@@ -335,9 +338,20 @@ impl Timeline {
         self.copies.iter().map(|copy| copy.current_tick).collect()
     }
 
-    /// Keeps a copy of `world` if one is due at its tick and not yet kept. Call after each tick.
+    /// The first tick seen at which the world was no longer the one recorded, because another
+    /// version of the game recorded it. It parted ways within the `CHECKSUM_INTERVAL` before.
+    pub fn parted(&self) -> Option<u32> {
+        self.parted
+    }
+
+    /// Compares `world` with the recording, and keeps a copy of it if one is due at its tick and
+    /// not yet kept. Call after each tick.
     pub fn note(&mut self, world: &SimWorld) {
         let tick = world.current_tick;
+        // Once they have parted there is nothing more to learn from later ticks.
+        if self.parted.is_none_or(|parted| tick < parted) && self.replay.checksum_after(tick).is_some_and(|expected| world.compute_checksum() != expected) {
+            self.parted = Some(tick);
+        }
         if tick == 0 || !tick.is_multiple_of(self.interval) {
             return;
         }
@@ -407,6 +421,65 @@ mod tests {
         assert!(json.contains("[123457,-12288]"), "points are raw bits: {json}");
         let back: Vec<PlayerCommand> = serde_json::from_str(&json).unwrap();
         assert_eq!(back, given);
+    }
+
+    /// The build's name covers every data file the simulation compiles in: one left out of
+    /// `build.rs` could change what a match does without changing the name.
+    #[test]
+    fn every_file_compiled_in_names_the_build() {
+        fn sources(directory: &std::path::Path, out: &mut Vec<String>) {
+            for entry in std::fs::read_dir(directory).unwrap() {
+                let path = entry.unwrap().path();
+                if path.is_dir() {
+                    sources(&path, out);
+                } else {
+                    out.push(std::fs::read_to_string(path).unwrap());
+                }
+            }
+        }
+        let build = include_str!("../build.rs");
+        let mut texts = Vec::new();
+        sources(std::path::Path::new("src"), &mut texts);
+        // Split here so that this test does not find itself.
+        let marker = concat!("include_", "str!(\"");
+        let included: Vec<String> = texts.iter().flat_map(|text| text.split(marker).skip(1)).filter_map(|rest| Some(rest.split_once('"')?.0.trim_start_matches("../").to_owned())).filter(|path| path != "build.rs").collect();
+        assert!(included.len() > 10, "found {included:?}");
+        for path in included {
+            let covered = path.strip_prefix("data/maps/").map_or_else(|| build.contains(&format!("\"{path}\"")), |_| build.contains("\"data/maps\""));
+            assert!(covered, "add {path} to DATA in build.rs");
+        }
+        assert_eq!(crate::VERSION, format!("{}+{}", env!("CARGO_PKG_VERSION"), crate::BUILD));
+    }
+
+    /// Watching a replay another version recorded finds where it stops being the match played.
+    #[test]
+    fn a_timeline_finds_where_a_replay_parts_ways_with_its_recording() {
+        let scenario = MapRef::Skirmish.resolve(1).unwrap().scenario(5);
+        let mut world = scenario.world;
+        let mut replay = Replay::new(Replay::header_for(&world, 5, MapRef::Skirmish, 1, |slot| format!("{slot}")));
+        for _ in 0..500 {
+            replay.record(world.current_tick, &[]);
+            world.advance_tick(&[]);
+            replay.after_tick(&world);
+        }
+        let watch = |replay: Replay, seek_first: bool| {
+            let replay: &'static Replay = Box::leak(Box::new(replay));
+            let mut world = replay.scenario().unwrap().world;
+            let mut timeline = Timeline::new(replay, &world, 4);
+            if seek_first {
+                timeline.seek(&mut world, 450);
+                timeline.seek(&mut world, 50);
+            }
+            timeline.seek(&mut world, 500);
+            timeline.parted()
+        };
+        assert_eq!(watch(replay.clone(), false), None, "the same build plays it as recorded");
+        // As if the recording build had done something else from tick 201 to 300 on.
+        for checksum in &mut replay.checksums[2..] {
+            *checksum ^= 1;
+        }
+        assert_eq!(watch(replay.clone(), false), Some(300));
+        assert_eq!(watch(replay, true), Some(300), "seeking about finds the same tick");
     }
 
     #[test]

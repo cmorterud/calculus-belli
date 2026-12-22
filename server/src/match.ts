@@ -170,7 +170,7 @@ export class Match extends DurableObject<Env> {
   private async hello(socket: WebSocket, hello: Extract<ClientMessage, { t: "hello" }>) {
     const meta = this.meta!;
     if (hello.protocol !== PROTOCOL || hello.version !== meta.settings.version) {
-      this.send(socket, { t: "error", message: `this match needs protocol ${PROTOCOL} and build ${meta.settings.version}` });
+      this.send(socket, { t: "error", message: "this match was started in another version of the game. Everyone needs the newest one: reload the page, or update the desktop game, then start a new match" });
       socket.close(4000, "version mismatch");
       return;
     }
