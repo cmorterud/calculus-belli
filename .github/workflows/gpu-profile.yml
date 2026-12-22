@@ -49,7 +49,7 @@ jobs:
           persist-credentials: false
           sparse-checkout: tools/gpu-runner
       - name: The rules hold
-        run: node --test tools/gpu-runner/guard.test.mjs
+        run: node --test tools/gpu-runner/*.test.mjs
       - name: Decide
         id: guard
         env:

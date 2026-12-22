@@ -18,7 +18,8 @@ hand (Actions, "GPU profile").
 2. **build** (GitHub's, no secrets): the game, from main and from the branch, so that nothing is
    compiled on paid time.
 3. **launch** (GitHub's, environment `gpu`): signs in to Azure with no stored password, stops if
-   this month's spend has reached the cap, waits if Bellum Magnum is using the machine quota, and
+   this month's spend has reached the cap, waits up to 50 minutes if Bellum Magnum is using the
+   machine quota (Bellum Magnum waits up to 15 for this one), and
    starts the machine with a runner that takes one job and has a name only this run knows.
 4. **profile** (the rented machine): `scripts/gpu_profile.sh`. It has no secrets, no sign-in to
    Azure and a token that can only read this repository, which is public anyway.
@@ -26,6 +27,10 @@ hand (Actions, "GPU profile").
    runner.
 6. **sweep** (hourly): deletes any machine over 90 minutes old and anything else left behind.
    Bellum Magnum's own sweep covers the same machines every half hour.
+
+The two share Azure's resource group `rg-gpu-ci`, for its disk image and its network. The sweeps
+delete any machine there over 90 minutes old, so a job here must stay well under that: the timing
+is stopped after 40.
 
 The machine's network refuses every connection from outside. Its disk goes with it, and its SSH key
 is thrown away as it is made.
