@@ -1,6 +1,6 @@
-# Adding an experimental
+# Adding a T4 unit
 
-An experimental (a T4 unit) is designed in a few lines and gets every other stat from the model. You choose what it is; the model works out how tough it is, how hard it hits, how far it reaches, how big it is, and so on, by the same rules every other unit follows, carried one tier on. [How balance works](how-balance-works.md) explains those rules.
+A T4 unit is designed in a few lines and gets every other stat from the model. You choose what it is; the model works out how tough it is, how hard it hits, how far it reaches, how big it is, and so on, by the same rules every other unit follows, carried one tier on. [How balance works](how-balance-works.md) explains those rules.
 
 ## 1. Write its entry
 
@@ -45,11 +45,11 @@ It prints a card, every stat with the rule behind it, and writes the unit into `
 
 Its strength is solved, not chosen: it is as strong as it needs to be to beat an equal cost of its domain's T3 line unit keeping 40% of its own materiel (the bottom of `[counters] winner_survivors`). The card says how it does against its answer. If the answer does not win, the card warns you: pick another answer or change the design.
 
-A siege experimental (`role = "artillery"`) is solved differently, because artillery is for breaking defended positions, not winning field fights: it is as strong as it needs to be for its cost to break the T3 position (three Heavy Point Defenses under a Heavy Shield, shields kept up) as fast as an equal cost of artillery must, within `[siege] seconds_max` at T3 (120 s) scaled by the position's cost over its own. It outranges that position, so it loses nothing doing it; give it a field answer, such as `t3_heavy_walker`, that catches it in the open.
+A siege T4 unit (`role = "artillery"`) is solved differently, because artillery is for breaking defended positions, not winning field fights: it is as strong as it needs to be for its cost to break the T3 position (three Heavy Point Defenses under a Heavy Shield, shields kept up) as fast as an equal cost of artillery must, within `[siege] seconds_max` at T3 (120 s) scaled by the position's cost over its own. It outranges that position, so it loses nothing doing it; give it a field answer, such as `t3_heavy_walker`, that catches it in the open.
 
 ## 3. Check it
 
-`tests/experimentals_test.rs` fails if a block in `data/units.toml` is not what the model works out today, so an experimental can never drift from its entry.
+`tests/experimentals_test.rs` fails if a block in `data/units.toml` is not what the model works out today, so a T4 unit can never drift from its entry.
 
 ## What the model does for it
 
@@ -57,11 +57,11 @@ A siege experimental (`role = "artillery"`) is solved differently, because artil
 - **Siege guns.** Artillery fires the Mobile Heavy Artillery's shell, reload, blast, spread and least range (a quarter of its reach) from as many turrets as its damage needs, so it hits structures hard and cannot hit what gets close.
 - **Flak.** Anti-air can be `flak` instead of `gun`: it reaches as far as gun anti-air would, and bursts and spreads as the Mobile Flak's shells do (80 wide), so it thins a massed air attack. On a 9,000-materiel test ship at sea, torpedo bombers at equal cost still won with flak, keeping 0.73 against 0.97 with gun anti-air.
 - **Size.** Its radius is the ground an equal cost of its T3 line units would stand on. Units wider than the battleship path around gaps too narrow for them.
-- **Veterancy.** It ranks up and regenerates at the experimentals' rates.
+- **Veterancy.** It ranks up and regenerates at the T4 rates.
 
 ## Limits for now
 
-- Air experimentals wait for a T4 anti-air rule.
+- Air T4 units wait for a T4 anti-air rule.
 - Weapons are guns, lasers, artillery and anti-air flak; missiles, ground blasts and shields come later.
-- The simulation holds numbers up to 524,287, so a very tough experimental tops out around 12,000 materiel.
+- The simulation holds numbers up to 524,287, so a very tough T4 unit tops out around 12,000 materiel.
 - Until it has a model of its own, it is drawn as a placeholder (a walker's body on heavy legs on land, a battleship's hull at sea, glowing red) at its own size, with its kind's map icon under four red tech bars. Its button shows a portrait of that placeholder: run `cargo run --release --example portrait_sheet` (and again with `-- --faction directorate`) after adding one, as for any change to a look.

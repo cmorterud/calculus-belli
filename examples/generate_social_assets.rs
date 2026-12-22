@@ -671,7 +671,7 @@ fn generate_social_preview(assets_dir: &Path, output_path: &Path) -> Result<(), 
             let feat_font = font_bold(14.0);
             let features = [
                 "• True physical 3D ballistics and radar sensors",
-                "• Autonomous combat commanders, experimentals, and shields",
+                "• Autonomous combat commanders, T4 units, and shields",
                 "• Real-time browser play via WebGL2 / WebGPU & WebAssembly",
             ];
             for (idx, feat) in features.iter().enumerate() {
