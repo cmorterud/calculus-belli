@@ -4,6 +4,7 @@
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use sim_engine::ai::Difficulty;
 use sim_engine::ai_strategy::Strategy;
 use sim_engine::audio::{self, SoundEngine};
 use sim_engine::replay::MapRef;
@@ -41,6 +42,10 @@ pub fn run_report(options: &Options, map_source: &MapSource, map_ref: &MapRef) -
     }
     if let Some(matches) = options.soak {
         let strategies = options.soak_strategies.unwrap_or([Strategy::balanced(); 2]);
+        let difficulties = options.soak_difficulties.unwrap_or([Difficulty::Normal; 2]);
+        if options.soak_difficulties.is_some() {
+            println!("difficulties: blue {:?}, red {:?}", difficulties[0], difficulties[1]);
+        }
         println!("strategies: blue {}, red {}", strategies[0].id, strategies[1].id);
         if map_source.per_team() > 1 {
             println!("teams: {0}v{0}", map_source.per_team());
@@ -56,7 +61,7 @@ pub fn run_report(options: &Options, map_source: &MapSource, map_ref: &MapRef) -
             let db = BlueprintDb::standard();
             println!("factions: blue {}, red {}", db.faction(factions[0]).key, db.faction(factions[1]).key);
         }
-        let mut report = run_soak_as(options.seed.unwrap_or(1), matches, options.threads.unwrap_or(6), map_source, strategies, factions);
+        let mut report = run_soak_as(options.seed.unwrap_or(1), matches, options.threads.unwrap_or(6), map_source, difficulties, strategies, factions);
         if !report.print(!options.no_tick_gate) {
             std::process::exit(1);
         }
