@@ -10,7 +10,7 @@ details are in the documents it names.
 | --- | --- |
 | `crates/sim-core/` | The simulation, the AI, replays and the campaign. No drawing, no clocks, no floats. |
 | `crates/sim-balance/` | The balance model, the soak, the fuzz runs and the determinism tests. |
-| `src/` | The game: window, drawing (`render/`), input, sound, menus, online play (`net/`). |
+| `src/` | The game: drawing (`render/`), input, sound, menus, online play (`net/`). `app/` is the program around them: options, the window, a match in it. |
 | `server/` | The Cloudflare Worker: the website, the online relay, shared replays. |
 | `data/` | Units, factions, balance targets, maps, scenarios, lessons, campaign, site settings. |
 | `scripts/`, `.github/workflows/ci.yml` | What CI runs. `ci.yml`'s first comment says what runs when. |

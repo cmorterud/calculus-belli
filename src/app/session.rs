@@ -1,0 +1,202 @@
+//! The running match as the window sees it: its driver, its snapshots and its clock.
+
+use std::sync::Arc;
+
+use sim_engine::driver::{CommandSource, DriverOptions, SimDriver};
+use sim_engine::game_menu::GameMenu;
+use sim_engine::net::OnlineMatch;
+use sim_engine::net::lockstep::OnlineStatus;
+use sim_engine::player_colors::PlayerColors;
+use sim_engine::replay::{MapRef, Replay};
+use sim_engine::sim::commands::SimCommand;
+use sim_engine::sim::components::Team;
+use sim_engine::sim::scenario::Scenario;
+use sim_engine::sim::world::SimSnapshot;
+use sim_engine::sim_worker::MatchRecipe;
+
+use winit::event_loop::ActiveEventLoop;
+
+use super::online::OnlineEnd;
+
+/// The team the person at this machine plays: Blue, unless an online match seats them on Red.
+static PLAYER_TEAM_CODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
+
+pub fn player_team() -> Team {
+    if PLAYER_TEAM_CODE.load(std::sync::atomic::Ordering::Relaxed) == 1 {
+        Team::Red
+    } else {
+        Team::Blue
+    }
+}
+
+pub fn set_player_team(team: Team) {
+    PLAYER_TEAM_CODE.store(u8::from(team == Team::Red), std::sync::atomic::Ordering::Relaxed);
+}
+
+/// The soak's match for a seed, played out to the soak's time limit.
+pub const fn watch_source(seed: u64, per_team: usize, map_units: i32) -> CommandSource {
+    CommandSource::AiVsAi { seed, ticks: sim_engine::soak::match_tick_limit(per_team, map_units) }
+}
+
+/// Everything the window needs from the running simulation.
+pub struct Session {
+    /// Each player's color, given out before the match starts (`player_colors`).
+    pub colors: PlayerColors,
+    pub driver: Option<SimDriver>,
+    pub previous: Arc<SimSnapshot>,
+    pub current: Arc<SimSnapshot>,
+    /// Paces the snapshots, so that uneven ones still move evenly (`playback`).
+    pub playback: sim_engine::playback::Playback<Arc<SimSnapshot>>,
+    /// An online match's connection state; the clock then belongs to the relay.
+    pub online: Option<Arc<std::sync::Mutex<OnlineStatus>>>,
+    /// An online match's seat and rematch switch, for its end.
+    pub online_end: Option<OnlineEnd>,
+    /// An online match's chat and pings.
+    pub chat: Option<sim_engine::chat::Chat>,
+    /// Reports the match to the world tally, where it counts (`world_tally`).
+    pub tally: Option<sim_engine::world_tally::Reporter>,
+    /// Keeps the match in the replay vault as it is played (`replay_vault`).
+    pub vault: Option<sim_engine::replay_vault::Recorder>,
+}
+
+/// What a recorded match is, for its replay's header.
+#[derive(Clone)]
+pub struct RecordAs {
+    pub map: MapRef,
+    pub seed: u64,
+    pub per_team: usize,
+    /// Whether player 0 is a person rather than an AI.
+    pub human: bool,
+    /// The map's name as the match shows it, for the replay vault's list.
+    pub map_name: String,
+}
+
+impl Session {
+    /// `recipe` is what built `scenario`, where it can be built again: in the browser, the
+    /// match then runs in a worker, off the page's thread (`sim_worker`).
+    pub fn start(scenario: Scenario, source: CommandSource, options: DriverOptions, record: Option<RecordAs>, recipe: Option<MatchRecipe>) -> Self {
+        // A match the person plays is kept in the vault as it goes; a watched one once saved.
+        let vault = record.as_ref().map(|record| sim_engine::replay_vault::Recorder::new(&record.map_name, record.per_team, record.human.then(|| scenario.world.players[0])));
+        let header = record.map(|record| {
+            let players = scenario.world.players.clone();
+            Replay::header_for(&scenario.world, record.seed, record.map, record.per_team, |slot| if slot == 0 && record.human { "Player".to_string() } else { sim_engine::observer::default_name(&players, slot, false) })
+        });
+        let colors = PlayerColors::assign(&scenario.world.players);
+        #[cfg(target_arch = "wasm32")]
+        let driver = match recipe {
+            Some(recipe) => SimDriver::start_in_worker(recipe, scenario, source, true, options, header),
+            None => SimDriver::start_recorded(scenario, source, true, options, header),
+        };
+        #[cfg(not(target_arch = "wasm32"))]
+        let driver = {
+            let _ = recipe;
+            SimDriver::start_recorded(scenario, source, true, options, header)
+        };
+        Self {
+            colors,
+            driver: Some(driver),
+            previous: Arc::new(SimSnapshot::default()),
+            current: Arc::new(SimSnapshot::default()),
+            playback: sim_engine::playback::Playback::default(),
+            online: None,
+            online_end: None,
+            chat: None,
+            tally: None,
+            vault,
+        }
+    }
+
+    /// A session showing one snapshot, with nothing running behind it, for tests.
+    #[cfg(test)]
+    pub fn still(snapshot: SimSnapshot, players: &[Team]) -> Self {
+        let current = Arc::new(snapshot);
+        Self {
+            colors: PlayerColors::assign(players),
+            driver: None,
+            previous: Arc::clone(&current),
+            current,
+            playback: sim_engine::playback::Playback::default(),
+            online: None,
+            online_end: None,
+            chat: None,
+            tally: None,
+            vault: None,
+        }
+    }
+
+    pub fn start_online(scenario: Scenario, online: OnlineMatch, viewer: Option<Team>) -> Self {
+        let status = online.status();
+        let online_end = OnlineEnd { seat: online.seat(), slot: online.player.0, name: online.name().to_string(), rematch: online.rematch_switch(), joining: std::cell::Cell::new(false) };
+        let chat = sim_engine::chat::Chat::new(online.talk(), online.player, online.settings.per_team);
+        Self {
+            online_end: Some(online_end),
+            chat: Some(chat),
+            colors: PlayerColors::assign(&scenario.world.players),
+            driver: Some(SimDriver::start_online(scenario, online, viewer)),
+            previous: Arc::new(SimSnapshot::default()),
+            current: Arc::new(SimSnapshot::default()),
+            playback: sim_engine::playback::Playback::default(),
+            online: Some(status),
+            tally: None,
+            vault: None,
+        }
+    }
+
+    pub fn send(&self, command: SimCommand) {
+        if let Some(driver) = &self.driver {
+            driver.send(command);
+        }
+    }
+}
+
+/// Stops or restarts the game clock, which only the one human player controls for now.
+pub fn toggle_pause(session: &Session) {
+    // Online, the relay keeps the time for everyone.
+    if session.online.is_some() {
+        return;
+    }
+    if let Some(driver) = &session.driver {
+        driver.set_paused(!driver.is_paused());
+    }
+}
+
+/// Opens the game menu, stopping the clock if it is running and the match is not online, where
+/// the relay keeps the time.
+pub fn open_menu(menu: &mut GameMenu, session: &Session) {
+    if menu.is_open() {
+        return;
+    }
+    let pause = session.online.is_none() && session.driver.as_ref().is_some_and(|driver| !driver.is_paused());
+    if pause {
+        if let Some(driver) = &session.driver {
+            driver.set_paused(true);
+        }
+    }
+    menu.open(pause);
+}
+
+/// Closes the game menu, starting the clock again if opening it stopped it.
+pub fn close_menu(menu: &mut GameMenu, session: &Session) {
+    if menu.close() {
+        if let Some(driver) = &session.driver {
+            driver.set_paused(false);
+        }
+    }
+}
+
+/// Leaves the game: in the browser, back to the site's front page; on the desktop, it quits.
+pub fn leave_game(target: &ActiveEventLoop) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = target;
+        if let Some(location) = web_sys::window().map(|window| window.location()) {
+            let page = location.pathname().unwrap_or_else(|_| "/".to_string());
+            // Once the page has kept the match in the replay vault.
+            if !sim_engine::replay_vault::web::then_go(&page) {
+                let _ = location.set_href(&page);
+            }
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    target.exit();
+}

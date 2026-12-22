@@ -223,7 +223,7 @@ pub struct Projectile {
 
 **Determinism rules for all simulation code:**
 * Never depend on `hecs` query order, `hecs::Entity` values, or recycled entity IDs. Any loop whose order can affect results iterates `SimWorld::units` or `SimWorld::projectiles` (§4.6), which are always sorted by `SimId`.
-* No `HashMap` or `HashSet`, whose iteration order is randomized, and no wall-clock time. `clippy.toml` enforces this crate-wide with `disallowed-types`, with explicit `#[allow]`s only in `src/render/`, `src/input/`, and `main.rs`. `crates/sim-core/src/sim/` also denies `clippy::float_arithmetic`.
+* No `HashMap` or `HashSet`, whose iteration order is randomized, and no wall-clock time. `clippy.toml` enforces this crate-wide with `disallowed-types`, with explicit `#[allow]`s only in `src/render/`, `src/input/`, `src/app/`, and `src/main.rs`. `crates/sim-core/src/sim/` also denies `clippy::float_arithmetic`.
 * All randomness comes from `SimWorld::rng`. Every tie-break falls back to the lowest `SimId`.
 * Any work budget is a constant count per tick and never depends on elapsed time.
 

@@ -1,0 +1,372 @@
+//! Getting into an online match, its waiting room and its end. The match itself is `net`.
+
+use std::sync::Arc;
+
+use sim_engine::net::Join;
+use sim_engine::net::lockstep::OnlineStatus;
+use sim_engine::net::protocol::{MatchSettings, build_version};
+use sim_engine::sim::blueprints::BlueprintDb;
+use sim_engine::sim::components::Team;
+use sim_engine::ui::UiAction;
+
+use super::game::run_windowed;
+use super::options::{Options, map_ref_of};
+use super::page::cannot_start;
+
+/// Which online match to play: a new one on the chosen map, or the one with the id given.
+pub fn online_join(seed: u64, options: &Options) -> Result<Join, String> {
+    if options.watch || options.battle || options.autotest_seconds.is_some() {
+        return Err("an online match is played, not watched, scripted or tested".into());
+    }
+    match (&options.join, options.host) {
+        (Some(id), false) => Ok(Join::Match(id.clone())),
+        (None, true) => {
+            if seed > (1 << 53) {
+                return Err("an online match's seed must be at most 2^53".into());
+            }
+            let units_hash = BlueprintDb::standard().content_hash();
+            Ok(Join::Host(MatchSettings { seed, map: map_ref_of(options), per_team: options.per_team.max(1), fog: !options.no_fog, version: build_version(units_hash) }))
+        }
+        _ => Err("--online needs either --host, to make a match, or --join <id>, to join one".into()),
+    }
+}
+
+/// Connects, waits for the match to start, and plays it.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn play_online(options: Options, join: &Join) {
+    let server = options.online.clone().expect("checked by the caller");
+    let name = options.name.clone().unwrap_or_else(|| "Player".into());
+    let units_hash = BlueprintDb::standard().content_hash();
+    println!("connecting to {server}");
+    let online = match sim_engine::net::connect_and_wait(&server, join, &name, units_hash, saved_token(&server, join)) {
+        Ok(online) => online,
+        Err(message) => return cannot_start(&format!("the online match cannot start: {message}")),
+    };
+    save_seat(&online.seat());
+    let map_source = match online.settings.map.resolve(online.settings.per_team) {
+        Ok(source) => source,
+        Err(message) => return cannot_start(&message),
+    };
+    println!("online match {} started: you are player {}", online.match_id, online.player.0 + 1);
+    pollster::block_on(run_windowed(online.settings.seed, options, map_source, online.settings.map.clone(), None, Some(online)));
+}
+
+/// Connects, waits for the match to start, showing how the wait goes on the page, and plays it.
+#[cfg(target_arch = "wasm32")]
+pub async fn play_online(options: Options, join: Join) {
+    use sim_engine::net::{Connecting, Step, Waiting};
+    let server = options.online.clone().expect("checked by the caller");
+    let name = options.name.clone().unwrap_or_else(|| "Player".into());
+    show_status(&format!("Connecting to {server}…"));
+    let mut connecting = match Connecting::start(&server, &join, &name, BlueprintDb::standard().content_hash(), saved_token(&server, &join)) {
+        Ok(connecting) => connecting,
+        Err(message) => return cannot_start(&format!("the online match cannot start: {message}")),
+    };
+    // The waiting room is the page's (index.html, `simOnlineLobby`), which keeps whether this
+    // player is ready in `simOnlineReady`. Coming from a rematch is being ready already.
+    let window = web_sys::window().expect("a page");
+    if web_sys::Url::new(&window.location().href().unwrap_or_default()).is_ok_and(|url| url.search_params().has("ready")) {
+        let _ = js_sys::Reflect::set(&window, &"simOnlineReady".into(), &true.into());
+    }
+    let mut told_ready = None;
+    let online = loop {
+        connecting = match connecting.poll() {
+            Err(message) => {
+                online_lobby(None);
+                return cannot_start(&format!("the online match cannot start: {message}"));
+            }
+            Ok(Step::Started(online)) => break *online,
+            Ok(Step::Waiting(mut connecting, news)) => {
+                if let Some(Waiting::Joined { match_id, slot, players, capacity, countdown }) = news {
+                    // Reloading the page comes back to this seat, not a new match.
+                    if let Some(seat) = connecting.seat() {
+                        save_seat(&seat);
+                    }
+                    let href = window.location().href().unwrap_or_default();
+                    replace_page_address(&rejoin_link(&href, &match_id));
+                    let origin = window.location().origin().unwrap_or_default();
+                    let lobby = serde_json::json!({ "match_id": match_id, "slot": slot, "players": players, "capacity": capacity, "countdown": countdown, "invite": format!("{origin}/#join={match_id}") });
+                    if !online_lobby(Some(&lobby.to_string())) {
+                        let names: Vec<&str> = players.iter().map(|player| player.name.as_str()).collect();
+                        show_status(&format!("Waiting for players: {} of {capacity} ({}). Send this link to your opponent: {}", players.len(), names.join(", "), join_link(&href, &match_id)));
+                    }
+                }
+                let ready = js_sys::Reflect::get(&window, &"simOnlineReady".into()).ok().and_then(|value| value.as_bool()).unwrap_or(false);
+                // Without the page's waiting room, joining is being ready.
+                let ready = ready || !page_has_lobby();
+                if told_ready != Some(ready) {
+                    connecting.set_ready(ready);
+                    told_ready = Some(ready);
+                }
+                connecting
+            }
+        };
+        sleep_ms(50).await;
+    };
+    online_lobby(None);
+    let map_source = match online.settings.map.resolve(online.settings.per_team) {
+        Ok(source) => source,
+        Err(message) => return cannot_start(&message),
+    };
+    show_status("Starting the match…");
+    run_windowed(online.settings.seed, options, map_source, online.settings.map.clone(), None, Some(online)).await;
+}
+
+/// This page's address with `host` swapped for `join=<id>`, for the other player.
+#[cfg(target_arch = "wasm32")]
+fn join_link(href: &str, match_id: &str) -> String {
+    let Ok(url) = web_sys::Url::new(&rejoin_link(href, match_id)) else { return String::new() };
+    url.search_params().delete("name");
+    url.href()
+}
+
+/// This page's address with `host` swapped for `join=<id>`, keeping this player's name: the
+/// address to reload this match by.
+#[cfg(target_arch = "wasm32")]
+fn rejoin_link(href: &str, match_id: &str) -> String {
+    let Ok(url) = web_sys::Url::new(href) else { return String::new() };
+    let params = url.search_params();
+    params.delete("host");
+    params.set("join", match_id);
+    url.href()
+}
+
+/// Whether the page has a waiting room to show (index.html's `simOnlineLobby`).
+#[cfg(target_arch = "wasm32")]
+fn page_has_lobby() -> bool {
+    web_sys::window().and_then(|window| js_sys::Reflect::get(&window, &"simOnlineLobby".into()).ok()).is_some_and(|value| value.is_function())
+}
+
+/// Shows the waiting room on the page with this state (JSON), or hides it (`None`). False if
+/// the page has none.
+#[cfg(target_arch = "wasm32")]
+fn online_lobby(state: Option<&str>) -> bool {
+    use wasm_bindgen::JsCast;
+    let Some(window) = web_sys::window() else { return false };
+    let Some(show) = js_sys::Reflect::get(&window, &"simOnlineLobby".into()).ok().and_then(|value| value.dyn_into::<js_sys::Function>().ok()) else { return false };
+    let argument = state.map_or(wasm_bindgen::JsValue::NULL, wasm_bindgen::JsValue::from_str);
+    show.call1(&wasm_bindgen::JsValue::NULL, &argument).is_ok()
+}
+
+/// Where a match on this machine reports to the world tally: the page's own site in the
+/// browser, the published site on the desktop.
+pub fn tally_server() -> String {
+    #[cfg(target_arch = "wasm32")]
+    if let Some(origin) = web_sys::window().and_then(|window| window.location().origin().ok()) {
+        return origin;
+    }
+    sim_engine::site::site().url.clone()
+}
+
+/// Changes the address bar without loading anything.
+#[cfg(target_arch = "wasm32")]
+fn replace_page_address(href: &str) {
+    if let Some(history) = web_sys::window().and_then(|window| window.history().ok()) {
+        let _ = history.replace_state_with_url(&wasm_bindgen::JsValue::NULL, "", Some(href));
+    }
+}
+
+/// Where this player's last online seat is kept, so that restarting the game (or reloading the
+/// page) during a match takes the same seat again: `online-seat.json` on the desktop, beside
+/// replays/, and the browser's storage on the web.
+#[cfg(not(target_arch = "wasm32"))]
+const SEAT_FILE: &str = "online-seat.json";
+
+#[cfg(target_arch = "wasm32")]
+const SEAT_KEY: &str = "calculus-belli-online-seat";
+
+fn save_seat(seat: &sim_engine::net::Seat) {
+    let Ok(text) = serde_json::to_string(seat) else { return };
+    #[cfg(not(target_arch = "wasm32"))]
+    let _ = std::fs::write(SEAT_FILE, text);
+    #[cfg(target_arch = "wasm32")]
+    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+        let _ = storage.set_item(SEAT_KEY, &text);
+    }
+}
+
+/// The saved token for joining this match again, if the last seat saved was in it.
+fn saved_token(server: &str, join: &Join) -> Option<String> {
+    let Join::Match(id) = join else { return None };
+    #[cfg(not(target_arch = "wasm32"))]
+    let text = std::fs::read_to_string(SEAT_FILE).ok()?;
+    #[cfg(target_arch = "wasm32")]
+    let text = web_sys::window()?.local_storage().ok()??.get_item(SEAT_KEY).ok()??;
+    let seat: sim_engine::net::Seat = serde_json::from_str(&text).ok()?;
+    (seat.server.trim_end_matches('/') == server.trim_end_matches('/') && seat.match_id == id.trim().to_lowercase()).then_some(seat.token)
+}
+
+#[cfg(target_arch = "wasm32")]
+async fn sleep_ms(ms: i32) {
+    let promise = js_sys::Promise::new(&mut |resolve, _| {
+        if let Some(window) = web_sys::window() {
+            let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms);
+        }
+    });
+    let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
+}
+
+/// The page's loading line (index.html, `#status`) set to `message`.
+#[cfg(target_arch = "wasm32")]
+fn show_status(message: &str) {
+    if let Some(status) = web_sys::window().and_then(|window| window.document()).and_then(|document| document.get_element_by_id("status")) {
+        status.set_text_content(Some(message));
+    }
+}
+
+/// What an online match's end needs: this player's seat (whose token also seats them in the
+/// rematch), their slot and name, and the switch that asks the relay for a rematch.
+pub struct OnlineEnd {
+    pub seat: sim_engine::net::Seat,
+    pub slot: u8,
+    pub name: String,
+    pub rematch: Arc<std::sync::atomic::AtomicBool>,
+    /// Set once this player is on their way into the rematch.
+    pub joining: std::cell::Cell<bool>,
+}
+
+/// The end of an online match: Rematch instead of Play again. The first to ask makes the
+/// rematch (same map, sides swapped, a new seed) and goes into its waiting room; the others see
+/// who wants it, and join with the same button.
+pub fn online_match_end_window(ctx: &egui::Context, result: sim_engine::sim::world::MatchResult, player: Team, status: &OnlineStatus, end: &OnlineEnd, actions: &mut Vec<UiAction>) {
+    use sim_engine::sim::world::MatchResult;
+    let title = match result {
+        MatchResult::Winner(team) if team == player => "Victory",
+        MatchResult::Winner(_) => "Defeat",
+        MatchResult::Draw => "Draw",
+    };
+    let asked: &[u8] = status.rematch.as_ref().map_or(&[], |(_, asked)| asked.as_slice());
+    if let Some((match_id, _)) = &status.rematch {
+        if asked.contains(&end.slot) && !end.joining.get() {
+            end.joining.set(true);
+            join_rematch(end, match_id);
+        }
+    }
+    let others: Vec<&str> = asked.iter().filter(|&&slot| slot != end.slot).filter_map(|&slot| status.players.iter().find(|player| player.slot == slot)).map(|player| player.name.as_str()).collect();
+    sim_engine::hud::window(title).anchor(egui::Align2::CENTER_CENTER, egui::Vec2::ZERO).collapsible(false).resizable(false).show(ctx, |ui| {
+        ui.label(match title {
+            "Victory" => "The enemy commander has been destroyed.",
+            "Defeat" => "Your commander has been destroyed.",
+            _ => "Both commanders were destroyed.",
+        });
+        if !others.is_empty() {
+            ui.label(format!("{} want{} a rematch.", others.join(" and "), if others.len() == 1 { "s" } else { "" }));
+        }
+        ui.horizontal(|ui| {
+            if end.joining.get() || asked.contains(&end.slot) {
+                ui.add_enabled(false, egui::Button::new("Joining the rematch…"));
+            } else if ui.button("Rematch").on_hover_text("The same map and players, sides swapped, a new seed").clicked() {
+                end.rematch.store(true, std::sync::atomic::Ordering::Relaxed);
+            }
+            if ui.button("Save replay").clicked() {
+                actions.push(UiAction::SaveReplay);
+            }
+        });
+    });
+}
+
+/// Leaves for another campaign level, on another map: the page loads again at its address, or
+/// the desktop game starts again with it.
+pub fn open_campaign_level(level: usize) {
+    let id = &sim_engine::sim::campaign::all()[level].id;
+    #[cfg(target_arch = "wasm32")]
+    if let Some(window) = web_sys::window() {
+        if let Ok(url) = web_sys::Url::new(&window.location().href().unwrap_or_default()) {
+            url.search_params().set("campaign", id);
+            let _ = window.location().set_href(&url.href());
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // The same options, with this level instead of the last.
+        let mut args: Vec<String> = Vec::new();
+        let mut given = std::env::args().skip(1);
+        while let Some(arg) = given.next() {
+            match arg.as_str() {
+                "--campaign" => {}
+                "--level" => {
+                    given.next();
+                }
+                _ => args.push(arg),
+            }
+        }
+        args.extend(["--campaign".to_string(), "--level".to_string(), id.clone()]);
+        match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(&args).spawn()) {
+            Ok(_) => std::process::exit(0),
+            Err(error) => eprintln!("cannot open the mission: {error}; start it with --campaign --level {id}"),
+        }
+    }
+}
+
+/// Goes into the rematch's waiting room, ready: the page loads again with its join link, or the
+/// desktop game starts again joining it. Either way the saved seat's token seats this player.
+fn join_rematch(end: &OnlineEnd, match_id: &str) {
+    let seat = sim_engine::net::Seat { server: end.seat.server.clone(), match_id: match_id.to_string(), token: end.seat.token.clone() };
+    save_seat(&seat);
+    #[cfg(target_arch = "wasm32")]
+    if let Some(window) = web_sys::window() {
+        let href = window.location().href().unwrap_or_default();
+        if let Ok(url) = web_sys::Url::new(&rejoin_link(&href, match_id)) {
+            url.search_params().set("ready", "1");
+            url.search_params().set("name", &end.name);
+            let _ = window.location().set_href(&url.href());
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // The same options, joining the rematch instead of hosting or joining the last match.
+        let mut args: Vec<String> = Vec::new();
+        let mut given = std::env::args().skip(1);
+        while let Some(arg) = given.next() {
+            match arg.as_str() {
+                "--host" => {}
+                "--join" | "--name" | "--seed" => {
+                    given.next();
+                }
+                _ => args.push(arg),
+            }
+        }
+        args.extend(["--join".to_string(), match_id.to_string(), "--name".to_string(), end.name.clone()]);
+        match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(&args).spawn()) {
+            Ok(_) => std::process::exit(0),
+            Err(error) => eprintln!("cannot start the rematch: {error}; join it with --online {} --join {match_id}", end.seat.server),
+        }
+    }
+}
+
+/// A line at the top of the screen about an online match's connection, when there is
+/// something to say: who has dropped out, a desync, or the end.
+pub fn online_banner(ctx: &egui::Context, status: &OnlineStatus) {
+    let away: Vec<&str> = status.players.iter().filter(|player| !player.connected).map(|player| player.name.as_str()).collect();
+    let mut lines = Vec::new();
+    if let Some(tick) = status.desync {
+        lines.push((format!("Out of sync since {}:{:02}: the players' games no longer match", tick / 600, tick / 10 % 60), egui::Color32::from_rgb(255, 120, 100)));
+    }
+    let clock = |seconds: u64| format!("{}:{:02}", seconds / 60, seconds % 60);
+    let now = web_time::Instant::now();
+    if let Some(reason) = &status.ended {
+        lines.push((format!("Online match over: {reason}"), egui::Color32::from_rgb(255, 200, 120)));
+    } else if let Some(since) = status.reconnecting {
+        lines.push((format!("Connection lost. Reconnecting… {}", clock(now.saturating_duration_since(since).as_secs())), egui::Color32::from_rgb(255, 200, 120)));
+    } else if !status.paused_for.is_empty() {
+        for (name, until) in &status.paused_for {
+            let left = until.saturating_duration_since(now).as_secs();
+            lines.push((format!("Paused: waiting for {name} to reconnect ({}). The match goes on without them after that.", clock(left)), egui::Color32::from_rgb(255, 200, 120)));
+        }
+    } else if !away.is_empty() {
+        lines.push((format!("Disconnected: {}. Their units stand idle until they rejoin.", away.join(", ")), egui::Color32::from_rgb(255, 200, 120)));
+    }
+    if status.backlog > 5 {
+        lines.push((format!("Catching up: {} turns behind", status.backlog), egui::Color32::LIGHT_GRAY));
+    }
+    if lines.is_empty() {
+        return;
+    }
+    egui::Area::new(egui::Id::unique("online-banner")).anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 48.0)).interactable(false).show(ctx, |ui| {
+        egui::Frame::popup(ui.style()).show(ui, |ui| {
+            for (text, color) in lines {
+                ui.colored_label(color, text);
+            }
+        });
+    });
+}

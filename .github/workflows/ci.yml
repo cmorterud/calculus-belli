@@ -686,14 +686,14 @@ jobs:
         run: |
           git worktree add ../base "origin/${{ github.base_ref }}"
           cd ../base
-          if ! grep -q -- '--landscape' src/main.rs; then
+          if ! grep -rq -- '--landscape' src; then
             echo "main has no --landscape yet; only this branch's pictures are kept."
             exit 0
           fi
           CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build --locked --release
           "$GITHUB_WORKSPACE/scripts/landscape_maps.sh" "$GITHUB_WORKSPACE/target/release/sim-engine" "$GITHUB_WORKSPACE/pictures/before" $MAPS
           # The polish views come from this branch's list, so main's build must have `--polish`.
-          if grep -q -- '--polish' src/main.rs; then
+          if grep -rq -- '--polish' src; then
             "$GITHUB_WORKSPACE/scripts/polish_views.sh" "$GITHUB_WORKSPACE/target/release/sim-engine" "$GITHUB_WORKSPACE/polish/before"
           else
             echo "main has no --polish yet; only this branch's polish views are kept."
