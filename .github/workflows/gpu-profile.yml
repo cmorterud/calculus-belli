@@ -114,7 +114,7 @@ jobs:
     needs: [guard, build]
     if: ${{ needs.guard.outputs.allowed == 'true' }}
     runs-on: ubuntu-latest
-    # Bellum Magnum's jobs use the same machine quota, one machine at a time: wait for theirs.
+    # Bellum Magnum and Ferrum Volans use the same machine quota, one machine at a time: wait for theirs.
     timeout-minutes: 75
     # One of this repository's runs at a time; only the newest one waiting is kept.
     concurrency:
