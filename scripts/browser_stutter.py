@@ -75,6 +75,18 @@ def measure(frames):
     return shares, {"usual": usual, "99th": ranked[int(len(ranked) * 0.99)], "worst": ranked[-1]}
 
 
+def launch(playwright, name):
+    """The browser, and what to ask the game to draw with."""
+    if name == "webkit":
+        # Nothing asked for: the game must pick WebGL2 here by itself.
+        return playwright.webkit.launch(), ""
+    browser = playwright.chromium.launch(
+        executable_path=os.environ.get("CHROMIUM_PATH"),
+        args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
+    )
+    return browser, "&gpu=webgl"
+
+
 def play(browser, graphics, url, query, settle, seconds):
     """Yields the measures of one stretch of a match after another."""
     page = browser.new_page(viewport={"width": 1280, "height": 800}, device_scale_factor=1)
@@ -113,17 +125,9 @@ def main():
     with ThreadingHTTPServer(("127.0.0.1", 0), partial(QuietHandler, directory=options.dist.resolve())) as server:
         Thread(target=server.serve_forever, daemon=True).start()
         with sync_playwright() as playwright:
-            if options.browser == "webkit":
-                browser = playwright.webkit.launch()
-                # Nothing asked for: the game must pick WebGL2 here by itself.
-                graphics = ""
-            else:
-                browser = playwright.chromium.launch(
-                    executable_path=os.environ.get("CHROMIUM_PATH"),
-                    args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
-                )
-                graphics = "&gpu=webgl"
             for name, query, settle in MATCHES:
+                # A browser for each match: WebKit on Linux crashed on the second match in one.
+                browser, graphics = launch(playwright, options.browser)
                 stretches = play(browser, graphics, f"http://127.0.0.1:{server.server_port}", query, settle, options.seconds)
                 # Something else on a shared machine can disturb one stretch. The game's own
                 # stutter is in the next as well.
@@ -139,7 +143,7 @@ def main():
                     if over:
                         stuttered.append(name)
                 stretches.close()
-            browser.close()
+                browser.close()
         server.shutdown()
     if stuttered and not options.report_only:
         sys.exit("Stutter, three stretches in a row: " + "; ".join(stuttered))
