@@ -211,6 +211,7 @@ const SOUTH: [f32; 2] = [0.0, -1.0];
 fn is_dock(shape: Shape) -> bool {
     matches!(shape, Shape::NavalFactory | Shape::NavalFactoryT2 | Shape::NavalFactoryT3 | Shape::NavalFactoryT2Support | Shape::NavalFactoryT3Support)
         || matches!(shape, Shape::SurveyNavalFactory | Shape::SurveyNavalFactoryT2 | Shape::SurveyNavalFactoryT3 | Shape::SurveyNavalFactoryT2Support | Shape::SurveyNavalFactoryT3Support)
+        || matches!(shape, Shape::BreakersNavalFactory | Shape::BreakersNavalFactoryT2 | Shape::BreakersNavalFactoryT3 | Shape::BreakersNavalFactoryT2Support | Shape::BreakersNavalFactoryT3Support)
 }
 
 fn instance(center: [f64; 3], size: [f32; 3], heading: [f32; 2], color: [f32; 3], icon_px: f32, eye: [f64; 3]) -> UnitInstanceRaw {
@@ -286,12 +287,12 @@ pub(super) fn own_shape(faction: FactionId, shape: Shape) -> Shape {
 /// engineers' yellow tools and a shield's blue emitter.
 pub(super) fn own_look(faction: FactionId, look: &UnitLook) -> UnitLook {
     let own = |shape: Shape| own_shape(faction, shape);
-    let keeps_tint = matches!(look.shape, Shape::Engineer | Shape::EngineerT2 | Shape::EngineerT3 | Shape::ShieldEmitter | Shape::EscortCorvette);
+    let keeps_tint = matches!(look.shape, Shape::Engineer | Shape::EngineerT2 | Shape::EngineerT3 | Shape::ShieldEmitter | Shape::EscortCorvette | Shape::ShieldGenerator | Shape::ShieldGeneratorT3);
     UnitLook {
         shape: own(look.shape),
         base: look.base.map(own),
         turrets: look.turrets.map(|mount| mount.map(|mount| TurretMount { shape: own(mount.shape), ..mount })),
-        tint: if faction == BREAKERS && look.moves != Moves::Stands && !keeps_tint { Some(BREAKERS_DRIVE) } else { look.tint },
+        tint: if faction == BREAKERS && !keeps_tint { Some(BREAKERS_DRIVE) } else { look.tint },
         ..*look
     }
 }
@@ -2270,7 +2271,7 @@ pub fn build_unit_instances(
                     let width = footprint * APRON_WIDTH;
                     // The soil around a land factory follows the map, outside its level slab.
                     // Portraits have no map ground. Both exits use the factory's fixed east-west axis.
-                    if slab.is_some() && matches!(shape, Shape::Factory | Shape::FactoryT2 | Shape::FactoryT3 | Shape::FactoryT2Support | Shape::FactoryT3Support | Shape::SurveyFactory | Shape::SurveyFactoryT2 | Shape::SurveyFactoryT3 | Shape::SurveyFactoryT2Support | Shape::SurveyFactoryT3Support) {
+                    if slab.is_some() && matches!(shape, Shape::Factory | Shape::FactoryT2 | Shape::FactoryT3 | Shape::FactoryT2Support | Shape::FactoryT3Support | Shape::SurveyFactory | Shape::SurveyFactoryT2 | Shape::SurveyFactoryT3 | Shape::SurveyFactoryT2Support | Shape::SurveyFactoryT3Support | Shape::BreakersFactory | Shape::BreakersFactoryT2 | Shape::BreakersFactoryT3 | Shape::BreakersFactoryT2Support | Shape::BreakersFactoryT3Support) {
                         let yard = [-1.0, 0.3 + 0.7 * built, 0.0];
                         out.push(Shape::Scar, instance([center[0], center[1], ground], [2.0 * width, 1.4 * width, 1.0], NORTH, yard, NO_ICON, eye));
                     }
@@ -3677,7 +3678,6 @@ mod tests {
         let looks = unit_looks(&db);
         let fielded = db.iter().filter(|unit| {
             unit.class != crate::sim::blueprints::UnitClass::Ammo
-                && !unit.is_structure()
                 && unit.fielded_by(BREAKERS)
                 // Rampart is still the Garrison's model.
                 && unit.key != "rampart"
@@ -3690,6 +3690,7 @@ mod tests {
             let mut drawn = unit(1, 0);
             drawn.blueprint = blueprint.id.0;
             drawn.faction = BREAKERS;
+            drawn.is_structure = blueprint.is_structure();
             let mut out = InstanceBatches::default();
             build_unit_instances(&[], &[drawn], 0.0, [0.0; 3], &[], &looks, &[], &Palette::default(), &mut Motion::new(), &mut out);
             let body = out.shape(shared.shape.breakers_shape())[0];
@@ -3821,7 +3822,7 @@ mod tests {
         let db = BlueprintDb::standard();
         let set = super::super::meshes::MeshSet::build();
         let mut faint = Vec::new();
-        for unit in db.iter().filter(|unit| unit.class != crate::sim::blueprints::UnitClass::Ammo && !unit.is_structure()) {
+        for unit in db.iter().filter(|unit| unit.class != crate::sim::blueprints::UnitClass::Ammo) {
             let shared = unit_look(&unit.key);
             if shared.shape.breakers_shape() == shared.shape {
                 continue;
