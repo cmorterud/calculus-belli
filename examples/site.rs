@@ -27,7 +27,10 @@ fn main() {
     assert!(filled.contains("data-goatcounter"), "index.html has no <!--__SITE_COUNTER__--> to fill");
     // The unit data this build plays, so the replay vault can mark replays it no longer plays.
     assert!(filled.contains("__UNITS_HASH__"), "index.html has no __UNITS_HASH__ to fill");
-    let filled = filled.replace("__UNITS_HASH__", &sim_engine::replay_vault::units_hex(db.content_hash()));
+    let units = sim_engine::replay_vault::units_hex(db.content_hash());
+    let filled = filled.replace("__UNITS_HASH__", &units);
+    // The same for the shared replays' pages (server/src/replays.ts).
+    std::fs::write(dist.join("units-hash.txt"), &units).expect("units-hash.txt saves");
     std::fs::write(&landing, filled).expect("index.html saves");
 
     let pages = [

@@ -88,11 +88,11 @@ function client(id, token, url = `ws://127.0.0.1:${PORT}/api/matches/${id}/ws`) 
   };
 }
 
-async function createMatch() {
+async function createMatch(per_team = 1) {
   const response = await fetch(`${BASE}/api/matches`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name: "test", settings: { seed: 7, map: "Skirmish", per_team: 1, fog: true, version: VERSION } }),
+    body: JSON.stringify({ name: "test", settings: { seed: 7, map: "Skirmish", per_team, fog: true, version: VERSION } }),
   });
   assert.equal(response.status, 200);
   return response.json();
@@ -332,6 +332,47 @@ test("a rematch seats the same players on the other sides, with their tokens", a
   b2.ready();
   assert.equal((await a2.next((m) => m.t === "start")).settings.seed, 8);
   for (const c of [a, b, a2, b2]) c.send({ t: "leave" });
+});
+
+test("chat and pings reach the team or everyone, cleaned up and held to a limit", async () => {
+  // A two-a-side match: Ann and Ben are Blue, Cat and Dan are Red.
+  const match = await createMatch(2);
+  const players = [];
+  for (const name of ["Ann", "Ben", "Cat", "Dan"]) {
+    const player = client(match.id);
+    await player.hello(name);
+    await player.next((m) => m.t === "welcome");
+    players.push(player);
+  }
+  const [a, b, c, d] = players;
+  for (const player of players) player.ready();
+  await d.next((m) => m.t === "start");
+
+  a.send({ t: "chat", team: true, text: "flank\nleft\u202e" });
+  a.send({ t: "chat", team: false, text: "good luck" });
+  assert.deepEqual(await b.next((m) => m.t === "chat"), { t: "chat", slot: 0, team: true, text: "flank left" });
+  for (const player of [a, b, c, d]) assert.ok(await player.next((m) => m.t === "chat" && m.text === "good luck"));
+  assert.ok(await a.next((m) => m.t === "chat" && m.team), "the sender sees their own line");
+  for (const player of [c, d]) assert.ok(!player.inbox.some((m) => m.t === "chat"), "the other team saw a team line");
+
+  d.send({ t: "mark", team: true, kind: "attack", at: [1200, -30] });
+  assert.deepEqual(await c.next((m) => m.t === "mark"), { t: "mark", slot: 3, team: true, kind: "attack", at: [1200, -30] });
+  // Badly formed ones and empty lines go nowhere.
+  d.send({ t: "mark", team: false, kind: "dance", at: [1, 2] });
+  d.send({ t: "mark", team: false, kind: "look", at: ["x", 2] });
+  d.send({ t: "chat", team: false, text: "  " });
+  d.send({ t: "chat", team: false, text: "é".repeat(500) });
+  assert.equal((await a.next((m) => m.t === "chat")).text.length, 200);
+  assert.ok(![a, b].some((player) => player.inbox.some((m) => m.t === "mark")));
+
+  // A flood stops at the limit, for the one sending it alone.
+  for (let i = 0; i < 20; i++) b.send({ t: "chat", team: false, text: `spam ${i}` });
+  for (let i = 0; i < 8; i++) await a.next((m) => m.t === "chat" && m.text === `spam ${i}`);
+  c.send({ t: "chat", team: false, text: "still heard" });
+  await a.next((m) => m.t === "chat" && m.text === "still heard");
+  await sleep(300);
+  assert.ok(!a.inbox.some((m) => m.t === "chat" && m.text.startsWith("spam")), "the flood went past the limit");
+  for (const player of players) player.send({ t: "leave" });
 });
 
 const report = (body) => fetch(`${BASE}/api/world/report`, { method: "POST", body: JSON.stringify(body) }).then(async (r) => ({ status: r.status, body: await r.json() }));

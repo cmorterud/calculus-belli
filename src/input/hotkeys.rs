@@ -34,6 +34,10 @@ pub const BUILD_MISSILE: char = 'B';
 /// Away from the others, because it throws away a queue.
 pub const CLEAR_QUEUE: char = 'K';
 
+/// Online, pings the map at the pointer for the other players: with Alt, attack here, and with
+/// Shift, help here (`crate::chat`).
+pub const PING: char = 'H';
+
 /// Letters handled on their own: patrol, which also works by holding the key.
 pub const RESERVED: [char; 1] = [PATROL];
 
@@ -313,6 +317,7 @@ pub fn uses_of(letter: char) -> Vec<String> {
         (UPGRADE, "Upgrade"),
         (REPEAT, "Repeat queue, or repair"),
         (CLEAR_QUEUE, "Clear queue"),
+        (PING, "Online: ping (Alt attack, Shift help)"),
     ];
     uses.extend(orders.iter().filter(|(key, _)| *key == letter).map(|(_, name)| (*name).to_string()));
     const FAMILIES: [&str; 10] = ["Factories", "Materiel", "Energy", "Storage", "Defenses", "Artillery and missiles", "Sensors", "Shields and missile defense", "Airfield and walls", "T4 units"];
@@ -330,7 +335,7 @@ pub fn uses_of(letter: char) -> Vec<String> {
 /// The game's letter keys that do something, in the order the Controls page lists them: orders
 /// first, then building.
 pub fn rebindable() -> Vec<char> {
-    let mut letters: Vec<char> = [MOVE, ATTACK_MOVE, PATROL, ASSIST, FORMATION, ATTACK_GROUND, STOP, PAUSE, DISCHARGE, UPGRADE, REPEAT, CLEAR_QUEUE].to_vec();
+    let mut letters: Vec<char> = [MOVE, ATTACK_MOVE, PATROL, ASSIST, FORMATION, ATTACK_GROUND, STOP, PAUSE, DISCHARGE, UPGRADE, REPEAT, CLEAR_QUEUE, PING].to_vec();
     for letter in BUILDER_FAMILIES.iter().map(|(key, _)| *key).chain(SLOT_KEYS).chain(['N']) {
         if !letters.contains(&letter) {
             letters.push(letter);

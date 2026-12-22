@@ -17,6 +17,7 @@
 //   POST /api/replays                 share a replay: its file's bytes  ->  { id, url }
 //   GET  /api/replays/upload          the same as one binary message on a WebSocket, for the desktop
 //   GET  /r/:id                       a shared replay's page, with its link preview
+//   GET  /r/:id/preview.png           its picture, drawn when it is shared (src/plan.ts, src/press.ts)
 //   GET  /r/:id/replay.simreplay      a shared replay's file (src/replays.ts)
 //
 // Each match is its own Durable Object (src/match.ts); the list is one more (src/lobby.ts), and
@@ -26,9 +27,10 @@ import { Match, matchIdFor, type Env } from "./match";
 import { Lobby } from "./lobby";
 import { WorldTally, validReport } from "./world";
 import { PROTOCOL, type MatchSettings } from "./protocol";
+import { ReplayPress } from "./press";
 import { replayPage, shareRoute, type ReplayEnv } from "./replays";
 
-export { Match, Lobby, WorldTally };
+export { Match, Lobby, WorldTally, ReplayPress };
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -43,7 +45,7 @@ export default {
     const parts = url.pathname.split("/").filter(Boolean);
     if (parts[0] === "r" && request.method === "GET") return replayPage(parts, env, url.origin, env.SITE_NAME ?? "Calculus Belli");
     if (parts[0] !== "api") return json({ error: "not found" }, 404);
-    if (parts[1] === "replays" && (parts.length === 2 || (parts.length === 3 && parts[2] === "upload"))) return shareRoute(request, env, ctx, url.origin);
+    if (parts[1] === "replays" && (parts.length === 2 || (parts.length === 3 && parts[2] === "upload"))) return shareRoute(request, env, ctx, url.origin, env.SITE_NAME ?? "Calculus Belli");
     if (parts[1] === "health") return json({ ok: true, protocol: PROTOCOL });
     if (parts[1] === "host" && parts.length === 2) return host(request, url, env);
     if (parts[1] === "world" && parts.length === 2 && request.method === "GET") return world(url, env, ctx);

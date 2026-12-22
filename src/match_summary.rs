@@ -9,6 +9,7 @@ use egui::{Align2, Color32, Pos2, Rect, RichText, Vec2};
 use crate::hud;
 use crate::observer::{self, History, Measure};
 use crate::player_colors::Palette;
+use crate::replay_vault::ShareSlot;
 use crate::sim::components::{PlayerId, Team};
 use crate::sim::world::{MatchResult, SimSnapshot};
 use crate::ui::UiAction;
@@ -33,6 +34,36 @@ pub struct SummaryState {
     pub measure: Measure,
     /// Put away, to look over the battlefield, with a button to bring it back.
     pub hidden: bool,
+    pub share: Share,
+}
+
+/// Sharing the match with a link, from the summary.
+#[derive(Clone, Debug, Default)]
+pub enum Share {
+    #[default]
+    NotYet,
+    /// Being uploaded: what comes of it goes in the slot.
+    Sending(ShareSlot),
+    /// Its link, or why there is none.
+    Done(Result<String, String>),
+}
+
+impl Share {
+    /// Starts one: where the upload puts what comes of it.
+    pub fn start(&mut self) -> ShareSlot {
+        let slot = ShareSlot::default();
+        *self = Self::Sending(ShareSlot::clone(&slot));
+        slot
+    }
+
+    /// Takes what came of an upload, once it has finished. The link, the one time it arrives.
+    pub fn poll(&mut self) -> Option<String> {
+        let Self::Sending(slot) = self else { return None };
+        let (_, result) = slot.lock().ok()?.take()?;
+        let link = result.as_ref().ok().cloned();
+        *self = Self::Done(result);
+        link
+    }
 }
 
 /// What the summary shows.
@@ -140,6 +171,7 @@ pub fn window(ctx: &egui::Context, summary: &Summary, state: &mut SummaryState, 
                 if ui.button(RichText::new("Save replay").size(hud::LEAD)).on_hover_text("[Ctrl+S] The match is kept in your replays already: this stars it, so that it is kept for good.").clicked() {
                     actions.push(UiAction::SaveReplay);
                 }
+                share_button(ui, &state.share, actions);
                 if ui.button(RichText::new("Look at the map").size(hud::LEAD)).on_hover_text("Put the summary away to look over the battlefield.").clicked() {
                     state.hidden = true;
                 }
@@ -147,8 +179,51 @@ pub fn window(ctx: &egui::Context, summary: &Summary, state: &mut SummaryState, 
                     actions.push(UiAction::OpenMenu);
                 }
             });
+            match &state.share {
+                Share::Done(Ok(link)) => {
+                    ui.horizontal(|ui| {
+                        ui.label(RichText::new("Anyone can watch it at").color(hud::DIM_TEXT));
+                        ui.hyperlink(link);
+                    });
+                }
+                Share::Done(Err(why)) => {
+                    ui.label(RichText::new(format!("Not shared: {why}")).color(hud::LOSS));
+                }
+                Share::NotYet | Share::Sending(_) => {}
+            }
         });
     Some(title)
+}
+
+/// Copies a link: in the browser the page does, as the game has no clipboard of its own there.
+pub fn copy_link(ctx: &egui::Context, link: &str) {
+    #[cfg(not(target_arch = "wasm32"))]
+    ctx.output_mut(|output| output.copied_text = link.to_string());
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = ctx;
+        crate::replay_vault::web::copy(link);
+    }
+}
+
+/// Shares the match, or once it is shared, copies its link.
+fn share_button(ui: &mut egui::Ui, share: &Share, actions: &mut Vec<UiAction>) {
+    match share {
+        Share::NotYet | Share::Done(Err(_)) => {
+            if ui.button(RichText::new("Share").size(hud::LEAD)).on_hover_text("Upload the replay and get a link that plays the match in any browser.").clicked() {
+                actions.push(UiAction::ShareReplay);
+            }
+        }
+        Share::Sending(_) => {
+            ui.add_enabled(false, egui::Button::new(RichText::new("Sharing…").size(hud::LEAD)));
+            ui.ctx().request_repaint_after(std::time::Duration::from_millis(250));
+        }
+        Share::Done(Ok(link)) => {
+            if ui.button(RichText::new("Copy link").size(hud::LEAD)).on_hover_text(link.as_str()).clicked() {
+                copy_link(ui.ctx(), link);
+            }
+        }
+    }
 }
 
 /// The id of the summary's window, which egui keeps its place under.
@@ -287,6 +362,19 @@ mod tests {
             });
         }
         assert!(actions.is_empty(), "nothing is chosen without a click");
+        // Sharing it: under way, then its link, which arrives once, and a share that failed.
+        state.hidden = false;
+        let slot = state.share.start();
+        assert_eq!(state.share.poll(), None, "still being uploaded");
+        for result in [Ok("https://example.com/r/abc".to_string()), Err("the site cannot be reached".to_string())] {
+            *slot.lock().unwrap() = Some(("match".to_string(), result.clone()));
+            state.share = Share::Sending(ShareSlot::clone(&slot));
+            assert_eq!(state.share.poll(), result.ok());
+            assert_eq!(state.share.poll(), None);
+            let _ = ctx.run(egui::RawInput::default(), |ctx| {
+                window(ctx, &summary, &mut state, &mut actions);
+            });
+        }
         // With the world tally's line, while its totals roll up and once they have.
         state.hidden = false;
         let added = Counts { built: 40, destroyed: 12, commanders: 1, missiles: 0 };

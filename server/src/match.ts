@@ -7,12 +7,16 @@
 import { DurableObject } from "cloudflare:workers";
 import {
   HASH_EVERY,
+  MARK_KINDS,
+  MAX_CHAT_CHARS,
   MAX_COMMANDS_PER_TURN,
   MAX_MESSAGE_BYTES,
+  MAX_TALK,
   COUNTDOWN_MS,
   PAUSE_GRACE_MS,
   PROTOCOL,
   RECONNECT_WAIT_MS,
+  TALK_WINDOW_MS,
   WAITING_SEAT_MS,
   TURN_MS,
   type ClientMessage,
@@ -74,6 +78,8 @@ export class Match extends DurableObject<Env> {
   private absent = new Map<number, number>();
   /** The seats the clock is paused for, as last told to everyone; empty while it runs. */
   private pausedFor: number[] = [];
+  /** When each player last sent chat or pings, within TALK_WINDOW_MS, to hold back a flood. */
+  private talked = new Map<number, number[]>();
   /** The countdown to the start, while one runs. */
   private countdown: ReturnType<typeof setTimeout> | null = null;
 
@@ -152,6 +158,10 @@ export class Match extends DurableObject<Env> {
         return this.ready(slot, !!message.ready);
       case "rematch":
         return this.askRematch(slot);
+      case "chat":
+        return this.chat(slot, message);
+      case "mark":
+        return this.mark(slot, message);
       case "leave":
         return this.leave(slot, socket);
     }
@@ -257,6 +267,37 @@ export class Match extends DurableObject<Env> {
     if (!meta.rematch.asked.includes(slot)) meta.rematch.asked.push(slot);
     await this.save();
     this.broadcast({ t: "rematch", match_id: meta.rematch.id, asked: meta.rematch.asked });
+  }
+
+  // Chat and pings. They pass straight through: they are in no turn, no replay and no storage.
+
+  private chat(slot: number, message: Extract<ClientMessage, { t: "chat" }>) {
+    // Without control characters, or the marks that turn text round to disguise it.
+    const text = [...String(message.text ?? "").replace(/[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu, " ").trim()].slice(0, MAX_CHAT_CHARS).join("");
+    if (text && this.mayTalk(slot)) this.tell(slot, { t: "chat", slot, team: !!message.team, text });
+  }
+
+  private mark(slot: number, message: Extract<ClientMessage, { t: "mark" }>) {
+    const { kind, at } = message;
+    if (!MARK_KINDS.includes(kind) || !Array.isArray(at) || at.length !== 2 || !at.every((v) => Number.isInteger(v) && Math.abs(v) < 2 ** 31)) return;
+    if (this.mayTalk(slot)) this.tell(slot, { t: "mark", slot, team: !!message.team, kind, at: [at[0], at[1]] });
+  }
+
+  /** Whether a player has room for another line or ping; if so, counts it. */
+  private mayTalk(slot: number): boolean {
+    const now = Date.now();
+    const recent = (this.talked.get(slot) ?? []).filter((at) => now - at < TALK_WINDOW_MS);
+    const room = recent.length < MAX_TALK;
+    if (room) recent.push(now);
+    this.talked.set(slot, recent);
+    return room;
+  }
+
+  /** Sends chat or a ping to everyone, or to the sender's team: the first seats are Blue's. */
+  private tell(from: number, message: Extract<ServerMessage, { t: "chat" | "mark" }>) {
+    const per = Math.max(1, this.meta!.settings.per_team);
+    const blue = from < per;
+    this.broadcast(message, (slot) => !message.team || slot < per === blue);
   }
 
   private startMessage(): ServerMessage {
@@ -476,10 +517,10 @@ export class Match extends DurableObject<Env> {
     }
   }
 
-  private broadcast(message: ServerMessage) {
+  private broadcast(message: ServerMessage, to: (slot: number) => boolean = () => true) {
     const text = JSON.stringify(message);
     for (const [socket, slot] of this.sockets) {
-      if (slot === null) continue;
+      if (slot === null || !to(slot)) continue;
       try {
         socket.send(text);
       } catch {

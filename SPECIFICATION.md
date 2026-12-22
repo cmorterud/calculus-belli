@@ -1,5 +1,11 @@
 # Technical Specification: Deterministic High-Scale RTS Simulation Engine (PoC)
 
+> **Where this stands (December 2026).** This is the engine's first specification, written before
+> its code. All its phases (§6) are built, and their gates are still what the tests check. The
+> rules for the simulation (§1.4 and §4) are current. The non-goals (§1.3), the versions in §2 and
+> the day counts in §6 describe the start. Audio, naval and air units and online play have come
+> since: see [`CLAUDE.md`](CLAUDE.md) for the layout and where each subject is written up.
+
 ## 1. Project Overview & Objective
 
 ### 1.1 Objective
@@ -77,59 +83,9 @@ harness = false
 
 ## 3. Architecture & Directory Layout
 
-```text
-calculus-belli/
-├── Cargo.toml
-├── clippy.toml                 # Bans HashMap, HashSet, and wall-clock types in simulation code
-├── SPECIFICATION.md
-├── src/
-│   ├── main.rs                 # Application entry point, window loop, and mode switch (headless vs windowed)
-│   ├── lib.rs                  # Library root, so that tests and benchmarks can reach the modules
-│   ├── driver.rs               # Runs the simulation on its own thread and hands out snapshots
-│   ├── ai.rs                   # The scripted opponent, which acts only through commands
-│   ├── soak.rs                 # Plays and replays many AI-vs-AI matches
-│   ├── ui.rs                   # Resource bar, build menu, and unit overlays (egui)
-│   ├── math/
-│   │   ├── mod.rs
-│   │   ├── fp.rs               # Fixed-point aliases (I20F12, I40F24), Vec2Fp, Vec3Fp, integer sqrt/trig
-│   │   ├── rect.rs             # Fixed-point 2D AABB and distance helpers
-│   │   └── rng.rs              # Seeded integer RNG owned by SimWorld
-│   ├── sim/
-│   │   ├── mod.rs
-│   │   ├── config.rs           # World-scale constants and per-world settings
-│   │   ├── blueprints.rs       # Unit data, loaded from data/units.toml
-│   │   ├── production.rs       # Flow economy, construction, factories, reclaim, and adjacency
-│   │   ├── visibility.rs       # Fog of war
-│   │   ├── scenario.rs         # Fixed scenarios and scripted orders shared by tests, benchmarks, and the app
-│   │   ├── components.rs       # ECS components (SimId, Position, Velocity, Unit, Team, Health, Combat, Projectile)
-│   │   ├── terrain.rs          # Height map, water level, per-movement-class cost grids
-│   │   ├── spatial.rs          # Sparse sorted 2D grid for neighbor/collision lookups
-│   │   ├── flowfield.rs        # Sector portal graph, Dijkstra integration, and cached sector flow fields
-│   │   ├── combat.rs           # Target acquisition, ballistic projectile integration, swept collision, damage
-│   │   ├── commands.rs         # Deterministic Command definitions (Move, AttackMove, Stop)
-│   │   └── world.rs            # SimWorld: Root simulation state, advance_tick(), checksum generation
-│   ├── render/
-│   │   ├── mod.rs
-│   │   ├── camera.rs           # Strategic Zoom camera (smooth interpolation, ortho/perspective blend)
-│   │   ├── instances.rs        # GPU instance buffers, per-instance transforms and colors
-│   │   ├── pipeline.rs         # WGPU pipeline, vertex/instance buffer layouts
-│   │   └── shaders.wgsl        # Shader: 3D cube instancing transitioning to 2D point sprites by distance
-│   └── input/
-│       ├── mod.rs
-│       ├── selection.rs        # Drag-box selection and ground raycasting (screen to world)
-│       └── orders.rs           # Right-click orders and structure placement checks
-├── tests/
-│   ├── determinism_test.rs     # Dual-instance, cross-platform checkpoints, and checksum-sensitivity tests
-│   ├── navigation_test.rs      # Phase 2 gate, arrival, separation, and moving goals
-│   ├── combat_test.rs          # Swept collision, terrain masking, dodging, and friendly fire
-│   ├── driver_test.rs          # The threaded driver matches a direct headless run
-│   ├── input_test.rs           # Drag-select and right-click, from screen coordinates to moving units
-│   ├── economy_test.rs         # The game rules: economy, construction, reclaim, fog, and assassination
-│   ├── ai_test.rs              # The scripted opponent: full matches, replays, and fog of war
-│   ├── match_test.rs           # A player's session against the AI, through the threaded driver
-└── benches/
-    └── sim_benchmark.rs        # Criterion benchmark measuring tick execution time for 5,000 units
-```
+The simulation is a crate of its own, `crates/sim-core`, which knows nothing of drawing, sound or
+clocks. `crates/sim-balance` measures and tests it, and the game at the root draws and plays it.
+[`CLAUDE.md`](CLAUDE.md) lists what is where; each module's first comment says what it does.
 
 ---
 

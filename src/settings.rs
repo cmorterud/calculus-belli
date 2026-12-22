@@ -55,6 +55,28 @@ impl QualityChoice {
     }
 }
 
+/// Whose chat and pings an online match shows.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ChatFrom {
+    #[default]
+    Everyone,
+    Team,
+    Nobody,
+}
+
+impl ChatFrom {
+    pub const ALL: [Self; 3] = [Self::Everyone, Self::Team, Self::Nobody];
+
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Everyone => "Everyone",
+            Self::Team => "My team",
+            Self::Nobody => "Nobody",
+        }
+    }
+}
+
 /// Everything the player can set. A field missing from a saved file takes its default, and
 /// one out of range is brought back into it (`clamped`), so that an old or edited file always
 /// loads.
@@ -89,6 +111,8 @@ pub struct Settings {
     pub screen_shake: bool,
     /// Whether matches add what they built and destroyed to the world tally (`world_tally`).
     pub world_tally: bool,
+    /// Whose chat and pings show in online matches (`crate::chat`).
+    pub chat_from: ChatFrom,
     /// Whether battlefield alerts are spoken to a screen reader as they come, and F1 reads out
     /// the status (`crate::announcer`). Off unless the player turns it on.
     pub announcements: bool,
@@ -99,7 +123,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { volume: 60, muted: false, ambience: 100, effects: 100, interface: 70, alerts: 80, music: 50, quality: QualityChoice::Automatic, bloom: false, ui_scale: 1.0, pan_speed: 1.0, edge_scroll: false, screen_shake: true, world_tally: true, announcements: false, keys: std::collections::BTreeMap::new() }
+        Self { volume: 60, muted: false, ambience: 100, effects: 100, interface: 70, alerts: 80, music: 50, quality: QualityChoice::Automatic, bloom: false, ui_scale: 1.0, pan_speed: 1.0, edge_scroll: false, screen_shake: true, world_tally: true, chat_from: ChatFrom::Everyone, announcements: false, keys: std::collections::BTreeMap::new() }
     }
 }
 
@@ -281,7 +305,7 @@ mod tests {
 
     #[test]
     fn settings_survive_saving_and_reading_back() {
-        let settings = Settings { volume: 35, muted: true, ambience: 20, effects: 80, interface: 45, alerts: 15, music: 0, quality: QualityChoice::Low, bloom: true, ui_scale: 1.25, pan_speed: 1.5, edge_scroll: true, screen_shake: false, world_tally: false, announcements: true, keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
+        let settings = Settings { volume: 35, muted: true, ambience: 20, effects: 80, interface: 45, alerts: 15, music: 0, quality: QualityChoice::Low, bloom: true, ui_scale: 1.25, pan_speed: 1.5, edge_scroll: true, screen_shake: false, world_tally: false, chat_from: ChatFrom::Team, announcements: true, keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
         assert_eq!(Settings::from_text(&settings.to_text()), settings);
     }
 

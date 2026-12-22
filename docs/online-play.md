@@ -55,6 +55,21 @@ it joins.
 A player who leaves the waiting room gives up their seat at once; one whose connection drops keeps
 it for 30 s (`WAITING_SEAT_MS`). New players take the lowest free seat, so the host is always Blue.
 
+## Chat and pings
+
+Enter opens a chat box under the minimap, and H pings the spot under the pointer, on the ground or
+the minimap: "Look here", with Alt "Attack here", and with Shift "Help here". In a team match both
+go to the player's team; Shift+Enter, or Tab while typing, writes to everyone instead. In a 1v1 both
+go to the opponent. A ping shows for 6 s on the ground and the minimap in its player's color, plays
+the alert chime, and is where Tab jumps next.
+
+They go through the relay beside the match (`chat` and `mark`, `net::talk`), in no turn, checksum,
+replay or storage, so they cannot affect how a match plays. The relay sends a team's lines only to
+that team's players, takes out control characters, cuts a line at 200 characters, and drops what a
+player sends past 8 in 10 s; the game stops at 6 and says so. Whose chat and pings show (everyone,
+my team, nobody) is in the menu under Settings, Sharing. A player who reloads the page loses the
+lines from before.
+
 ## Rematch
 
 When the match ends, Rematch asks the relay for another match with the same players: it makes it
