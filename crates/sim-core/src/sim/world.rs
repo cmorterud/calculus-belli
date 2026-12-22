@@ -3835,7 +3835,10 @@ impl SimWorld {
                             combat.closing = None;
                         }
                     }
-                    if bomb.is_some() && !bomb_on(Vec3Fp::new(to.x, to.y, surface(to.xy())), entry.radius, entry.velocity) {
+                    // A stick of bombs (a bomber's `salvo`) starts on its target and walks on
+                    // from it, a bomb each time one is ready, along the bomber's course.
+                    let stick_started = salvo.as_ref().is_some_and(|salvo| salvo.fired > 0);
+                    if bomb.is_some() && !stick_started && !bomb_on(Vec3Fp::new(to.x, to.y, surface(to.xy())), entry.radius, entry.velocity) {
                         // Not over it yet.
                     } else if !clear && combat.forced_target != Some(target) {
                         // A target picked by the unit itself is passed over for a while.

@@ -75,3 +75,20 @@ weapons = [
     { job = "air", kind = "gun", share = 0.2 },
 ]
 factions = ["directorate"]
+
+# The Directorate's bomber (2026-12-22, the design owner's ask): a great ring of a wing that lays
+# a stick of bombs across what it is sent to break, one a tick from where the first lands. It is
+# solved to break the T3 position with a SAM beside each point defense; it has no guns, so T3
+# air superiority fighters at equal cost bring it down.
+[[experimental]]
+id = "ecliptic"
+name = "Ecliptic"
+domain = "air"
+role = "bomber"
+cost = 9000
+speed_over_line = 0.8
+answer = "t3_air_superiority"
+weapons = [
+    { job = "surface", kind = "bomb", share = 1.0 },
+]
+factions = ["directorate"]

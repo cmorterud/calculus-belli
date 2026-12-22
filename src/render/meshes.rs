@@ -549,13 +549,16 @@ pub enum Shape {
     SurveyMeridian,
     /// One of Meridian's two lasers.
     SurveyMeridianLaser,
+    /// The Directorate's T4 bomber, Ecliptic: a great ring of a wing round a long body, its
+    /// engines on the ring, laying a stick of bombs from a bay along its keel.
+    SurveyEcliptic,
     /// The plain concrete footing under a structure's foundation on a slope, down to the ground
     /// on the low side: as tall as it needs, with nothing on it to stretch.
     Footing,
 }
 
 impl Shape {
-    pub const ALL: [Self; 252] = [
+    pub const ALL: [Self; 253] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -807,6 +810,7 @@ impl Shape {
         Self::DreadnoughtTurret,
         Self::SurveyMeridian,
         Self::SurveyMeridianLaser,
+        Self::SurveyEcliptic,
         Self::Footing,
     ];
     pub const COUNT: usize = Self::ALL.len();
@@ -924,6 +928,7 @@ impl Shape {
             | Self::SurveyFighterBomber
             | Self::SurveyTorpedoBomber
             | Self::SurveyStrategicBomber
+            | Self::SurveyEcliptic
             | Self::SurveySpyPlane
             | Self::SurveyGunship
             | Self::SurveyHeavyGunship
@@ -6706,6 +6711,77 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
             mesh.paint(Material::Metal);
             mesh.beam([0.0, -0.06, -0.06], [0.0, -0.06, -0.02], 0.01, 0.03);
             mesh.beam([0.0, 0.12, -0.06], [0.0, 0.12, -0.02], 0.01, 0.03);
+        }
+        // The Directorate's T4 bomber, Ecliptic: no wing to either side but one great ring of a
+        // wing about it, a halo it flies in, ceramic with the team's band round its crown and
+        // light round its inner lip. A long sealed body runs through the ring on four struts,
+        // a gold visor forward and a gold sensor lens on its back; four engines ride the ring,
+        // and under the keel a black bay lit by five lamps, one for each bomb of its stick.
+        Shape::SurveyEcliptic => {
+            const SEGMENTS: usize = 16;
+            let center = [0.0_f32, -0.06];
+            let (inner, outer) = (0.3_f32, 0.44_f32);
+            let at = |index: usize, reach: f32, height: f32| {
+                let angle = index as f32 / SEGMENTS as f32 * std::f32::consts::TAU;
+                Vec3::new(center[0] + angle.cos() * reach, center[1] + angle.sin() * reach, height)
+            };
+            // The ring: an airfoil in section, thickest a third of the way in from its rim,
+            // its crown in the team's color, light round its inner lip.
+            let section: [(Material, f32, f32, f32, f32); 3] = [
+                (Material::Glow, inner, inner + 0.012, -0.008, 0.008),
+                (Material::Hull, inner + 0.012, inner + 0.075, -0.016, 0.026),
+                (Material::Trim, inner + 0.075, outer, -0.014, 0.02),
+            ];
+            for (material, from, to, low, high) in section {
+                mesh.paint(material);
+                for index in 0..SEGMENTS {
+                    let next = (index + 1) % SEGMENTS;
+                    let ring = |height: f32| [at(index, from, height), at(next, from, height), at(next, to, height), at(index, to, height)];
+                    mesh.cuboid(ring(low), ring(high));
+                }
+            }
+            // The body, sealed and long, through the ring, its nose drawn out past it.
+            mesh.paint(Material::Hull);
+            mesh.body(0.0, &[[-0.5, 0.012, 0.01, 0.0], [-0.42, 0.045, 0.035, 0.005], [-0.2, 0.07, 0.055, 0.012], [0.1, 0.07, 0.055, 0.012], [0.32, 0.05, 0.04, 0.005], [0.45, 0.022, 0.02, -0.004], [0.5, 0.004, 0.004, -0.008]], 8);
+            // Its visor and its sensor lens, in gold foil; a black-glass band before the lens.
+            mesh.paint(Material::Panel);
+            mesh.body(0.0, &[[0.3, 0.03, 0.02, 0.045], [0.38, 0.035, 0.024, 0.038], [0.44, 0.016, 0.01, 0.022]], 6);
+            mesh.frustum([0.0, -0.08], [0.06, 0.09], [0.045, 0.02], 10);
+            mesh.paint(Material::Glass);
+            mesh.block([-0.03, 0.04, 0.055], [0.03, 0.12, 0.068]);
+            // Four struts from the body out to the ring, swept, ceramic with a gold spine.
+            for angle in [0.62_f32, 2.52, -0.62, -2.52] {
+                let foot = Vec3::new(angle.cos().signum() * 0.06, center[1] + angle.sin() * 0.05, 0.008);
+                let tip = at(0, 0.0, 0.0) + Vec3::new(angle.cos() * (inner + 0.02), angle.sin() * (inner + 0.02), 0.004);
+                mesh.paint(Material::Hull);
+                mesh.beam(foot.into(), tip.into(), 0.024, 0.01);
+                mesh.paint(Material::Panel);
+                mesh.beam((foot + Vec3::new(0.0, 0.0, 0.011)).into(), (tip + Vec3::new(0.0, 0.0, 0.011)).into(), 0.006, 0.002);
+            }
+            // Four engines on the ring, abreast and aft, nacelles along its course, each with a
+            // ring of light at its mouth and its exhaust glowing.
+            for (x, y) in [(-0.34_f32, 0.06_f32), (0.34, 0.06), (-0.24, -0.27), (0.24, -0.27)] {
+                let z = 0.05;
+                mesh.paint(Material::Hull);
+                mesh.body(x, &[[y - 0.1, 0.02, 0.018, z], [y - 0.07, 0.036, 0.03, z], [y + 0.05, 0.036, 0.03, z], [y + 0.09, 0.026, 0.022, z]], 6);
+                mesh.paint(Material::Glow);
+                mesh.body(x, &[[y - 0.106, 0.016, 0.014, z], [y - 0.1, 0.016, 0.014, z]], 6);
+                mesh.paint(Material::Panel);
+                mesh.body(x, &[[y + 0.07, 0.038, 0.032, z], [y + 0.085, 0.038, 0.032, z]], 6);
+                // Its pylon down onto the ring.
+                mesh.paint(Material::Hull);
+                mesh.block([x - 0.008, y - 0.05, 0.015], [x + 0.008, y + 0.04, z - 0.02]);
+            }
+            // The bomb bay under the keel, black, lit by a lamp for each bomb of its stick.
+            mesh.paint(Material::Glass);
+            mesh.block([-0.035, -0.3, -0.05], [0.035, 0.2, -0.036]);
+            mesh.paint(Material::Glow);
+            for index in 0..5 {
+                let y = -0.24 + index as f32 * 0.1;
+                mesh.block([-0.012, y - 0.012, -0.054], [0.012, y + 0.012, -0.048]);
+            }
+            // Its bombs leave from the middle of the bay.
+            mesh.launcher_mouth([0.0, -0.04, -0.06], 0.03);
         }
         Shape::SurveyStrategicBomber => {
             mesh.survey_wing_body(&[[-0.46, 0.12, 0.05, 0.02], [-0.2, 0.15, 0.08, 0.01], [0.1, 0.12, 0.08, 0.0], [0.35, 0.07, 0.05, -0.01], [0.5, 0.01, 0.01, -0.025]], [0.08, 0.5], [-0.46, 0.25], [-0.46, -0.34], [0.04, 0.008], 0.02, &[[0.32, 0.03, 0.015, 0.045], [0.39, 0.04, 0.022, 0.04], [0.45, 0.02, 0.01, 0.02]]);

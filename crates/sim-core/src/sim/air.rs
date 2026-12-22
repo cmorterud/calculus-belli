@@ -532,6 +532,9 @@ impl SimWorld {
             return;
         }
         let mut stagings = if self.airfields.is_empty() { Vec::new() } else { self.stagings() };
+        // An aircraft raised in the field (`Blueprint::field_built`) stands on its site, still,
+        // until it is finished.
+        let raised: Vec<SimId> = self.aircraft.iter().filter(|&&(_, entity)| self.ecs.get::<&super::components::Construction>(entity).is_ok()).map(|&(id, _)| id).collect();
         let units = &self.units;
         let grid = &self.spatial_grid;
         let terrain = &self.terrain;
@@ -571,6 +574,10 @@ impl SimWorld {
         let mut view = query.view();
         for &(id, entity) in &self.aircraft {
             let (position, velocity, stats, order, combat, turning, flight, health, patrol, bomb_bay, queue, torpedo) = view.get_mut(entity).expect("aircraft are live units");
+            if raised.contains(&id) {
+                velocity.0 = Vec3Fp::ZERO;
+                continue;
+            }
             let here = position.0.xy();
             let air_turn = AirTurn::new(stats.max_speed, flight.min_speed.min(stats.max_speed), turning.max_turn, flight.hovers);
             let radius = air_turn.radius(stats.max_speed);

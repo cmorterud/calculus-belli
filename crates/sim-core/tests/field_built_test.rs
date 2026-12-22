@@ -38,6 +38,16 @@ fn t3_engineers_raise_a_t4_unit_in_the_field_and_it_walks_off_finished() {
     raise_and_move_off(world_of(false), "rampart", |world, x, y| world.terrain.cell_is_open(x, y));
 }
 
+/// A T4 bomber is raised on the ground, and takes off from where it stood.
+#[test]
+fn t3_engineers_raise_a_t4_bomber_and_it_flies_off_finished() {
+    // The Directorate's: only its builders raise it.
+    let mut world = world_of(false);
+    let directorate = world.blueprints.find_faction("directorate").expect("the Directorate");
+    world.set_faction(sim_core::sim::components::PlayerId(0), directorate);
+    raise_and_move_off(world, "ecliptic", |world, x, y| world.terrain.cell_is_open(x, y));
+}
+
 /// A T4 ship is raised on the water it will sail, by hovering T3 engineers.
 #[test]
 fn t3_engineers_raise_a_t4_ship_on_the_water_and_it_sails_off_finished() {
@@ -60,7 +70,7 @@ fn raise_and_move_off(mut world: SimWorld, key: &str, open: impl Fn(&SimWorld, u
     let mut started_at = None;
     for _ in 0..40_000 {
         world.advance_tick(&[]);
-        let found = world.units.iter().find(|(_, entity)| world.ecs.get::<&sim_core::sim::components::Blueprinted>(*entity).is_ok_and(|unit| unit.0 == blueprint)).copied();
+        let found = world.units.iter().find(|(_, entity)| world.ecs.get::<&sim_core::sim::components::Blueprinted>(*entity).is_ok_and(|unit| world.blueprints.base(unit.0) == blueprint)).copied();
         if let Some((id, entity)) = found {
             site = Some(id);
             let at = world.unit_position(id).expect("standing").xy();

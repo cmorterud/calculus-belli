@@ -354,6 +354,7 @@ impl Icon {
             // An experimental takes its kind's icon by what it does; its four bars say T4.
             _ => match crate::experimentals::spec(key) {
                 Some(spec) => match (spec.domain.as_str(), spec.role.as_str()) {
+                    ("air", _) => Self::for_key("t3_strategic_bomber"),
                     ("navy", "artillery") => Self::for_key("t3_battleship"),
                     ("navy", _) if spec.movement.as_deref() == Some("submarine") => Self::GunSubmarine,
                     ("navy", _) => Self::Warship,

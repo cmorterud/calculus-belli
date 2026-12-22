@@ -1806,3 +1806,34 @@ fn a_bigger_aircraft_first_in_line_waits_for_room_and_those_behind_wait_for_it()
     }
     panic!("both should land in time: gunship {gunship_landed:?}");
 }
+
+/// A T4 bomber lays a stick of bombs (2026-12-22, its `salvo`): the first lands on its target,
+/// and the rest follow one a tick along its course, so that each pass drops them all.
+#[test]
+fn the_t4_bomber_lays_its_whole_stick_on_each_pass() {
+    let mut world = world();
+    let def = world.blueprints.get(world.blueprints.id("ecliptic")).clone();
+    let stick = def.weapon.and_then(|weapon| weapon.salvo).map(|salvo| salvo.shots).expect("its bombs fall in a stick");
+    assert!(stick > 1);
+    let generator = world.spawn_finished_structure(world.blueprints.id("power_generator"), Team::Red, 150, 125).unwrap();
+    let bomber = spawn(&mut world, "ecliptic", Team::Blue, point(1_000, 1_000));
+    world.advance_tick(&[SimCommand::Attack { units: vec![bomber], target: generator }]);
+    let in_flight = |world: &SimWorld| world.snapshot().projectiles.iter().filter(|shot| shot.source == bomber).count();
+    let mut released = Vec::new();
+    let mut before = 0;
+    for tick in 0..900 {
+        world.advance_tick(&[]);
+        let now = in_flight(&world);
+        if now > before {
+            released.extend(std::iter::repeat_n(tick, now - before));
+        }
+        before = now;
+        if released.len() >= stick as usize {
+            break;
+        }
+    }
+    assert_eq!(released.len(), stick as usize, "the whole stick fell: {released:?}");
+    assert!(released.windows(2).all(|pair| pair[1] - pair[0] <= 1), "one a tick: {released:?}");
+    run(&mut world, 300);
+    assert!(world.unit_health(generator).is_none(), "its first bomb takes the generator");
+}
