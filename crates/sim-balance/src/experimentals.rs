@@ -406,6 +406,8 @@ fn block(spec: &Spec, shape: &Shape, strength: f64, turrets: &[u32]) -> String {
     let _ = writeln!(text, "turn_rate = {}", shape.turn_rate);
     let _ = writeln!(text, "turn_radius = {}", shape.turn_radius);
     let _ = writeln!(text, "radius = {}", shape.radius);
+    // Too big for a factory: builders raise it in the field (2026-12-22, the design owner's pick).
+    let _ = writeln!(text, "field_built = true");
     if let Some(sight) = shape.sight {
         let _ = writeln!(text, "vision = {sight}");
     }
@@ -629,7 +631,7 @@ pub fn stat_source(key: &str, family: crate::stat_sources::Family) -> Option<Opt
     })
 }
 
-fn specs() -> &'static [Spec] {
+pub fn specs() -> &'static [Spec] {
     static SPECS: std::sync::OnceLock<Vec<Spec>> = std::sync::OnceLock::new();
     SPECS.get_or_init(|| standard().experimental)
 }

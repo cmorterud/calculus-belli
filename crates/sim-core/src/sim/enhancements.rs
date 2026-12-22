@@ -93,7 +93,8 @@ impl SimWorld {
 
     /// Whether a builder can build this: it is on its list, and not above its tier.
     pub fn can_build(&self, entity: hecs::Entity, blueprint: BlueprintId) -> bool {
-        self.on_build_list(entity, blueprint) && self.blueprints.get(blueprint).tier <= self.build_tier(entity)
+        // T4 units are raised by builders of the top tier, T3 (2026-12-22).
+        self.on_build_list(entity, blueprint) && self.blueprints.get(blueprint).tier.min(3) <= self.build_tier(entity)
     }
 
     /// The tier it will build once the fabrication pack it is being fitted with is done.
@@ -105,7 +106,7 @@ impl SimWorld {
     /// Whether a builder could build this once its fabrication pack under way is done, but not
     /// yet. Such a build waits behind the suite, and goes if the suite is cancelled.
     pub fn can_build_after_suite(&self, entity: hecs::Entity, blueprint: BlueprintId) -> bool {
-        self.on_build_list(entity, blueprint) && !self.can_build(entity, blueprint) && self.blueprints.get(blueprint).tier <= self.build_tier_ahead(entity)
+        self.on_build_list(entity, blueprint) && !self.can_build(entity, blueprint) && self.blueprints.get(blueprint).tier.min(3) <= self.build_tier_ahead(entity)
     }
 
     /// On its list, and fielded by its owner's faction.
@@ -165,7 +166,7 @@ impl SimWorld {
             let tier = self.build_tier(entity);
             let blueprints = &self.blueprints;
             if let Ok(mut builder) = self.ecs.get::<&mut super::components::Builder>(entity) {
-                builder.tasks.retain(|task| !matches!(task, super::components::BuildTask::Build { blueprint, site: None, .. } if blueprints.get(*blueprint).tier > tier));
+                builder.tasks.retain(|task| !matches!(task, super::components::BuildTask::Build { blueprint, site: None, .. } if blueprints.get(*blueprint).tier.min(3) > tier));
             }
         }
         if self.ecs.remove_one::<Teleporting>(entity).is_ok() {

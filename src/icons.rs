@@ -1373,7 +1373,7 @@ mod tests {
             ("t2_grenadier_walker", Mark::Gun, "lobs grenades, but plays as the walkers' gun at T2"),
             ("t1_land_scout", Mark::Radar, "a scout, whose gun is a pea shooter"),
         ];
-        let makes_units = |unit: &Blueprint| unit.builds.iter().any(|&made| !db.get(made).is_structure() && db.get(made).class != UnitClass::Ammo);
+        let makes_units = |unit: &Blueprint| unit.builds.iter().any(|&made| !db.get(made).is_placed() && db.get(made).class != UnitClass::Ammo);
         let expected = |unit: &Blueprint| -> Mark {
             let all_air = unit.weapon.iter().chain(&unit.extra_weapons).all(|weapon| weapon.targets == Targets::Air);
             if unit.is_commander() {
@@ -1490,7 +1490,7 @@ mod tests {
                 Frame::Munition
             } else if def.is_commander() || def.class == UnitClass::FieldRig {
                 Frame::Commander
-            } else if def.is_structure() && def.builds.iter().any(|&made| !db.get(made).is_structure() && db.get(made).class != UnitClass::Ammo) {
+            } else if def.is_structure() && def.builds.iter().any(|&made| !db.get(made).is_placed() && db.get(made).class != UnitClass::Ammo) {
                 Frame::Factory
             } else if def.is_structure() {
                 Frame::Structure
