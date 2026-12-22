@@ -7,7 +7,7 @@ use egui::{Align2, Color32, RichText, Vec2};
 
 use crate::hud;
 use crate::replay_vault::{Browser, BrowserAction, ShareSlot, Vault};
-use crate::settings::{QualityChoice, Settings, PAN_SPEED_RANGE, UI_SCALE_RANGE, UI_SCALE_STEP};
+use crate::settings::{ChatFrom, QualityChoice, Settings, PAN_SPEED_RANGE, UI_SCALE_RANGE, UI_SCALE_STEP};
 
 /// The menu's width, in points.
 const WIDTH: f32 = 340.0;
@@ -365,7 +365,10 @@ pub fn reset(settings: &mut Settings, tab: Tab) {
             settings.screen_shake = defaults.screen_shake;
         }
         Tab::Controls => settings.keys = defaults.keys,
-        Tab::Sharing => settings.world_tally = defaults.world_tally,
+        Tab::Sharing => {
+            settings.world_tally = defaults.world_tally;
+            settings.chat_from = defaults.chat_from;
+        }
     }
 }
 
@@ -480,6 +483,13 @@ fn sharing_settings(ui: &mut egui::Ui, settings: &mut Settings) {
         "Every match adds what it built and destroyed to four totals across everyone's matches, shown on the website and at the end of a match. Only those four numbers are sent: nothing about you.",
     );
     ui.end_row();
+    ui.label("Chat and pings");
+    ui.horizontal(|ui| {
+        for from in ChatFrom::ALL {
+            ui.selectable_value(&mut settings.chat_from, from, from.name()).on_hover_text("Whose chat and pings you see in online matches.");
+        }
+    });
+    ui.end_row();
 }
 
 #[cfg(test)]
@@ -534,7 +544,7 @@ mod tests {
 
     #[test]
     fn reset_puts_back_only_its_own_page() {
-        let mut settings = Settings { volume: 10, muted: true, ambience: 5, effects: 7, interface: 3, alerts: 4, music: 9, quality: QualityChoice::Low, bloom: true, ui_scale: 1.3, pan_speed: 1.7, edge_scroll: true, screen_shake: false, world_tally: false, announcements: true, keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
+        let mut settings = Settings { volume: 10, muted: true, ambience: 5, effects: 7, interface: 3, alerts: 4, music: 9, quality: QualityChoice::Low, bloom: true, ui_scale: 1.3, pan_speed: 1.7, edge_scroll: true, screen_shake: false, world_tally: false, chat_from: ChatFrom::Nobody, announcements: true, keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
         reset(&mut settings, Tab::Sound);
         assert_eq!((settings.volume, settings.muted, settings.ambience, settings.effects, settings.music), (60, false, 100, 100, 50));
         assert_eq!(settings.quality, QualityChoice::Low);

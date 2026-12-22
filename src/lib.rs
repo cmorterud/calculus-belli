@@ -11,6 +11,7 @@ pub mod alerts;
 pub mod announcer;
 pub mod audio;
 pub mod campaign_panel;
+pub mod chat;
 pub mod game_menu;
 pub mod driver;
 pub mod hud;

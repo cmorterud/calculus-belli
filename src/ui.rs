@@ -2314,7 +2314,7 @@ pub fn scenario_score(ctx: &egui::Context, snapshot: &SimSnapshot, blueprints: &
     });
 }
 
-/// Nothing in the game takes typing. Without this, Tab would give a button keyboard focus,
+/// Nothing in the game takes typing but the chat box, which skips this while open. Without this, Tab would give a button keyboard focus,
 /// and it would then swallow every key, so that hotkeys seem to stop working.
 pub fn release_keyboard_focus(ctx: &egui::Context) {
     ctx.memory_mut(|memory| {
@@ -2756,10 +2756,10 @@ fn paused_banner(ctx: &egui::Context) {
 
 /// The panels along the top of the screen: the economy at the top left, game controls in the
 /// middle, and the clock, the players, and the map at the top right.
-/// `you` is the team the person plays, and `against` what the other side is called: the AI,
-/// or online, the other player.
+/// `you` is the team the person plays. `names` are what an online match's players are called, by
+/// player, and empty against the AI.
 #[allow(clippy::too_many_arguments)]
-pub fn resource_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, map: &str, sound: Option<&str>, paused: bool, you: Team, against: &str, ranges: &mut RangeToggles, actions: &mut Vec<UiAction>) {
+pub fn resource_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, map: &str, sound: Option<&str>, paused: bool, you: Team, names: &[String], ranges: &mut RangeToggles, actions: &mut Vec<UiAction>) {
     if paused {
         paused_banner(ctx);
     }
@@ -2791,13 +2791,20 @@ pub fn resource_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintD
         score_header(ui, SLIM_WIDTH, snapshot.tick, &format!("{} · {mine} units", short_map_name(map)));
         panel_rule(ui, SLIM_WIDTH);
         let lines = if snapshot.players.len() > 2 {
-            team_match_lines(&snapshot.players, snapshot.match_result, false, &crate::player_colors::Palette::of(ui.ctx()))
+            let mut lines = team_match_lines(&snapshot.players, snapshot.match_result, false, &crate::player_colors::Palette::of(ui.ctx()));
+            // Each side's players in order, as the lines are: people, not AIs, with their names.
+            let by_side = [Team::Blue, Team::Red].into_iter().flat_map(|team| snapshot.players.iter().zip(names).filter(move |(player, _)| player.team == team));
+            for (line, (_, name)) in lines.iter_mut().filter(|line| line.player).zip(by_side) {
+                line.name.clone_from(name);
+            }
+            lines
         } else {
             let line = |team: Team, name: &str, income: Option<i64>| {
                 let (state, color) = team_state(snapshot.match_result, team);
                 ScoreLine { color: team_color(team), name: name.to_string(), figures: team_figures(snapshot, team, db, income), state: (state.to_string(), color), player: false, jump: None }
             };
             let other = if you == Team::Blue { Team::Red } else { Team::Blue };
+            let against = names.get(other.index()).map_or("AI", String::as_str);
             let mut lines = vec![line(you, &format!("{you:?} (you)"), Some(snapshot.economy.mass_income)), line(other, &format!("{other:?} ({against})"), None)];
             lines.sort_by_key(|line| line.color != team_color(Team::Blue));
             lines

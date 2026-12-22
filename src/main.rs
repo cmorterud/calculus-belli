@@ -330,6 +330,11 @@ Controls:
                        pressing it again moves on to the next: W factories, E materiel,
                        S energy, D defenses and anti-air, A artillery and missiles,
                        Z radar and sonar, C shields and missile defense, V support
+  Enter                Online: chat, to your team or, with Shift, to everyone. Tab
+                       switches while typing, and Esc closes it
+  H                    Online: ping the spot under the pointer, on the map or the
+                       minimap, for your team, or your opponent in a 1v1. With Alt it
+                       says attack here, and with Shift, help here
   N                    Mute or unmute
   F8                   Bloom on or off
   F9                   In a team match: each ally in their own color, or all
@@ -1880,6 +1885,8 @@ struct Session {
     online: Option<Arc<std::sync::Mutex<OnlineStatus>>>,
     /// An online match's seat and rematch switch, for its end.
     online_end: Option<OnlineEnd>,
+    /// An online match's chat and pings.
+    chat: Option<sim_engine::chat::Chat>,
     /// Reports the match to the world tally, where it counts (`world_tally`).
     tally: Option<sim_engine::world_tally::Reporter>,
     /// Keeps the match in the replay vault as it is played (`replay_vault`).
@@ -1927,6 +1934,7 @@ impl Session {
             playback: sim_engine::playback::Playback::default(),
             online: None,
             online_end: None,
+            chat: None,
             tally: None,
             vault,
         }
@@ -1935,8 +1943,10 @@ impl Session {
     fn start_online(scenario: Scenario, online: OnlineMatch, viewer: Option<Team>) -> Self {
         let status = online.status();
         let online_end = OnlineEnd { seat: online.seat(), slot: online.player.0, name: online.name().to_string(), rematch: online.rematch_switch(), joining: std::cell::Cell::new(false) };
+        let chat = sim_engine::chat::Chat::new(online.talk(), online.player, online.settings.per_team);
         Self {
             online_end: Some(online_end),
+            chat: Some(chat),
             colors: PlayerColors::assign(&scenario.world.players),
             driver: Some(SimDriver::start_online(scenario, online, viewer)),
             previous: Arc::new(SimSnapshot::default()),
@@ -3440,6 +3450,13 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                         return;
                     }
                 }
+                // With the chat box open, every key is typing, but Esc, which closes it.
+                if let (Some(chat), WindowEvent::KeyboardInput { event: key, .. }) = (session.chat.as_mut().filter(|chat| chat.is_open()), &event) {
+                    if key.state == ElementState::Pressed && key.physical_key == PhysicalKey::Code(KeyCode::Escape) {
+                        chat.close();
+                    }
+                    return;
+                }
                 match event {
                     WindowEvent::CloseRequested => {
                         report_vault(keep_in_vault(&mut session, VaultSave::Now));
@@ -3728,7 +3745,8 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                         }
                         _ => {}
                     },
-                    WindowEvent::KeyboardInput { event, .. } if !response.consumed => {
+                    // egui claims every Tab, to move its focus, which nothing here keeps.
+                    WindowEvent::KeyboardInput { event, .. } if !response.consumed || event.physical_key == PhysicalKey::Code(KeyCode::Tab) => {
                         let pressed = event.state == ElementState::Pressed;
                         // Letter keys the player moved do the work of the key they are on.
                         let physical_key = match event.physical_key {
@@ -3974,6 +3992,28 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                 };
                                 feedback.set_label(MarkerKind::Move, text.to_string());
                             }
+                            // Enter opens the chat box, to the team, or with Shift or no allies, to everyone.
+                            PhysicalKey::Code(KeyCode::Enter | KeyCode::NumpadEnter) if pressed && !event.repeat && session.chat.is_some() => {
+                                if let Some(chat) = session.chat.as_mut() {
+                                    chat.open(!shift_held);
+                                }
+                                // Keys held now come up while typing, where they are not seen.
+                                held_keys = [false; 4];
+                                patrol_held = false;
+                                if orbit_key.take().is_some() {
+                                    camera.end_orbit();
+                                }
+                            }
+                            // H pings the spot under the pointer, on the ground or the minimap.
+                            PhysicalKey::Code(KeyCode::KeyH) if pressed && !event.repeat && !command_held && session.chat.is_some() => {
+                                use sim_engine::net::protocol::MarkKind;
+                                let kind = if alt_held { MarkKind::Attack } else if shift_held { MarkKind::Help } else { MarkKind::Look };
+                                let spot = sim_engine::minimap::pointed_at(&egui_context, &map.heights).or_else(|| camera.screen_to_ground(selection.cursor(), &map.heights));
+                                let status = session.online.as_ref().and_then(|status| status.lock().ok().map(|status| status.clone())).unwrap_or_default();
+                                if let (Some(chat), Some([x, y])) = (session.chat.as_mut(), spot) {
+                                    chat.ping(kind, [x.clamp(0.0, map.map_units), y.clamp(0.0, map.map_units)], &status);
+                                }
+                            }
                             // N builds what is in its slot of the build bar shown, and mutes otherwise.
                             PhysicalKey::Code(KeyCode::KeyN) if pressed && !event.repeat && !command_held => {
                                 match ui::hotkey_action(&session.current, selection.selected(), &map.blueprints, 'N', ui::build_tiers(&egui_context), placing) {
@@ -4217,6 +4257,20 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                 announcer.say(line);
                             }
                         }
+                        // Chat and pings from the other players of an online match.
+                        let mut chat_cue = None;
+                        if let (Some(chat), Some(status)) = (session.chat.as_mut(), session.online.as_ref()) {
+                            chat.age(dt);
+                            let status = status.lock().map(|status| status.clone()).unwrap_or_default();
+                            let news = chat.listen(&status, settings.chat_from, map.map_units);
+                            for at in news.places {
+                                alerts.note_place(at);
+                            }
+                            if settings.announcements {
+                                news.lines.into_iter().for_each(|line| announcer.say(line));
+                            }
+                            chat_cue = news.cue;
+                        }
                         let cancelled = session.current.orders_cancelled;
                         if cancelled > cancelled_seen {
                             feedback.show_rejected(None, "Can't reach there: order cancelled");
@@ -4283,6 +4337,11 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                             sound.set_music(music, heat);
                             if attacked {
                                 sound.play_alarm();
+                            }
+                            match chat_cue {
+                                Some(sim_engine::chat::Cue::Ping) if !attacked && !alert_chime => sound.play(audio::SoundEvent { sound: audio::OneShot::Alert, gain: settings.alerts_gain(), pan: 0.0 }),
+                                Some(sim_engine::chat::Cue::Line) => sound.play(audio::SoundEvent { sound: audio::OneShot::Order(audio::Cue::Support), gain: settings.interface_gain(), pan: 0.0 }),
+                                _ => {}
                             }
                             if alert_chime && !attacked {
                                 sound.play(audio::SoundEvent { sound: audio::OneShot::Alert, gain: settings.alerts_gain(), pan: 0.0 });
@@ -4452,7 +4511,9 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                         let mut menu_actions = Vec::new();
                         let output = egui_context.run(raw_input, |ctx| {
                             player_palette.clone().store(ctx);
-                            ui::release_keyboard_focus(ctx);
+                            if session.chat.as_ref().is_none_or(|chat| !chat.is_open()) {
+                                ui::release_keyboard_focus(ctx);
+                            }
                             // While the match opens, only its titles: the interface comes after.
                             if let Some(time) = opening_time {
                                 ui::planetfall_overlay(ctx, time, planetfall::CAMERA_SECONDS, &map_name);
@@ -4575,11 +4636,20 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                             } else if is_match {
                                 ui::world_overlay(ctx, &camera, &snapshot, &selected, &map.blueprints, pixels_per_point);
                                 let sound_label = sound.as_ref().map(|_| settings.sound_label());
-                                ui::resource_bar(ctx, &snapshot, &map.blueprints, &map_name, sound_label.as_deref(), game_paused, player_team(), if session.online.is_some() { "opponent" } else { "AI" }, &mut range_toggles, &mut actions);
+                                let names = match (&session.chat, session.online.as_ref().and_then(|status| status.lock().ok())) {
+                                    (Some(chat), Some(status)) => chat.names(&status),
+                                    _ => Vec::new(),
+                                };
+                                ui::resource_bar(ctx, &snapshot, &map.blueprints, &map_name, sound_label.as_deref(), game_paused, player_team(), &names, &mut range_toggles, &mut actions);
                                 minimap.show(ctx, &camera, &map.heights, f64::from(map.water_level), &climate, &snapshot, map.fog_side, &mut actions);
                                 ui::commander_alert(ctx, attack_alarm.alert_strength());
                                 ui::alert_feed(ctx, &alerts, &mut actions);
-                                sim_engine::minimap::draw_pings(ctx, &map.heights, alerts.pings());
+                                sim_engine::minimap::draw_pings(ctx, &map.heights, alerts.pings().map(|(at, progress, urgent)| sim_engine::minimap::Ping { at, progress, color: sim_engine::minimap::alert_ping_color(urgent), steady: false }));
+                                if let Some(chat) = session.chat.as_mut() {
+                                    let status = session.online.as_ref().and_then(|status| status.lock().ok().map(|status| status.clone())).unwrap_or_default();
+                                    chat.draw_marks(ctx, &camera, &map.heights, pixels_per_point);
+                                    chat.show(ctx, &status, &mut actions);
+                                }
                                 if let Some((blue, red, tier)) = scenario_start {
                                     ui::scenario_score(ctx, &snapshot, &map.blueprints, [blue, red], tier, fog);
                                 }
@@ -4820,6 +4890,9 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                 }
                                 UiAction::TogglePause => toggle_pause(&session),
                                 UiAction::OpenMenu => {
+                                    if let Some(chat) = session.chat.as_mut() {
+                                        chat.close();
+                                    }
                                     // Keys held when it opens would stay held: the menu takes the keys.
                                     held_keys = [false; 4];
                                     patrol_held = false;

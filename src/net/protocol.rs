@@ -1,6 +1,8 @@
 //! The messages between the game and the online relay (server/), as JSON text over one
 //! WebSocket a player. server/src/protocol.ts is the other half: keep the two in step, and
-//! bump `PROTOCOL` on both sides when they change.
+//! bump `PROTOCOL` on both sides when a change would break a match between an old build and a new
+//! one. Both sides skip messages they do not know, so one that can be missed, such as chat, needs
+//! no bump.
 
 use serde::{Deserialize, Serialize};
 
@@ -45,6 +47,18 @@ pub struct SlotChecksum {
     pub checksum: String,
 }
 
+/// What a ping on the map says.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum MarkKind {
+    Look,
+    Attack,
+    Help,
+}
+
+/// The longest chat line, in characters.
+pub const MAX_CHAT_CHARS: usize = 200;
+
 /// A turn as the relay sends it: the commands each stay raw JSON until they are read, so that
 /// one a client cannot read (a newer build's, a broken one) is dropped on its own, the same way
 /// on every machine, rather than losing the whole turn.
@@ -84,6 +98,17 @@ pub enum ClientMessage {
     },
     /// Asks for a rematch: the same players and map, sides swapped, a new seed.
     Rematch,
+    /// A line of chat, to the sender's team or to everyone.
+    Chat {
+        team: bool,
+        text: String,
+    },
+    /// A ping on the map, in whole world units, to the sender's team or to everyone.
+    Mark {
+        team: bool,
+        kind: MarkKind,
+        at: [i32; 2],
+    },
     Leave,
     Ping {
         id: u32,
@@ -112,6 +137,9 @@ pub enum ServerMessage {
     Countdown { seconds: Option<u32> },
     /// A rematch exists, with this match's seats and tokens; `asked` are the players who want it.
     Rematch { match_id: String, asked: Vec<u8> },
+    /// Chat and pings from the player in `slot`; the sender is sent their own.
+    Chat { slot: u8, team: bool, text: String },
+    Mark { slot: u8, team: bool, kind: MarkKind, at: [i32; 2] },
 }
 
 /// This build, as far as playing the same match goes: the unit data and the game's version.
@@ -145,5 +173,7 @@ mod tests {
         assert_eq!(text, r#"{"t":"orders","commands":[{"Move":{"units":[3],"goal":[123457,-5]}}]}"#);
         let hello = serde_json::to_string(&ClientMessage::Hello { protocol: 1, version: "v".into(), name: "Ann".into(), token: None }).unwrap();
         assert_eq!(hello, r#"{"t":"hello","protocol":1,"version":"v","name":"Ann"}"#);
+        let mark = serde_json::to_string(&ClientMessage::Mark { team: true, kind: MarkKind::Help, at: [40, -7] }).unwrap();
+        assert_eq!(mark, r#"{"t":"mark","team":true,"kind":"help","at":[40,-7]}"#);
     }
 }
