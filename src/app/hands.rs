@@ -642,3 +642,154 @@ impl Hands {
         true
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::super::headless::make_scenario;
+    use super::super::map_info::read_map;
+    use super::*;
+    use sim_engine::sim::scenario::MapSource;
+
+    /// A match at its first tick, with nothing running, and the player's hands on it.
+    struct Table {
+        session: Session,
+        camera: Camera,
+        map: MapInfo,
+        hands: Hands,
+        watching: bool,
+    }
+
+    impl Table {
+        fn new() -> Self {
+            let source = MapSource::Skirmish;
+            let scenario = make_scenario(7, false, &source, false);
+            let map = read_map(&source, &scenario);
+            let session = Session::still(scenario.world.snapshot(), &scenario.world.players);
+            let mut camera = Camera::new(map.map_units, [1440.0, 900.0]);
+            let start = scenario.world.starts[0];
+            camera.look_at(start.x.to_num(), start.y.to_num(), 900.0);
+            camera.update(10.0, &map.heights);
+            let hands = Hands::new(&map);
+            Self { session, camera, map, hands, watching: false }
+        }
+
+        fn with<T>(&mut self, act: impl FnOnce(&mut Hands, &mut Field<'_>) -> T) -> T {
+            let mut field =
+                Field { session: &self.session, camera: &mut self.camera, map: &self.map, scale: 1.0, is_match: true, watching: self.watching, watch_view: None, is_replay: false };
+            act(&mut self.hands, &mut field)
+        }
+
+        fn press(&mut self, code: KeyCode) -> bool {
+            self.with(|hands, field| hands.key(field, Key { code, pressed: true, repeat: false }))
+        }
+
+        fn release(&mut self, code: KeyCode) {
+            self.with(|hands, field| hands.key(field, Key { code, pressed: false, repeat: false }));
+        }
+
+        fn tap(&mut self, code: KeyCode) -> bool {
+            let taken = self.press(code);
+            self.release(code);
+            taken
+        }
+
+        /// A tap of Space, which picks the commander up.
+        fn pick_commander(&mut self) -> SimId {
+            self.tap(KeyCode::Space);
+            let commander = commander_of(&self.session.current, &self.map.blueprints).expect("the match has a commander");
+            assert_eq!(self.hands.selection.selected(), [commander]);
+            commander
+        }
+    }
+
+    #[test]
+    fn a_tap_of_space_picks_the_commander_and_a_turn_does_not() {
+        let mut table = Table::new();
+        table.pick_commander();
+        table.hands.selection.clear();
+        table.press(KeyCode::Space);
+        table.hands.move_cursor([300.0, 200.0], &mut table.camera);
+        table.release(KeyCode::Space);
+        assert!(table.hands.selection.selected().is_empty(), "the mouse turned the camera, so it was no tap");
+    }
+
+    #[test]
+    fn escape_lets_go_a_step_at_a_time_and_then_opens_the_menu() {
+        let mut table = Table::new();
+        table.pick_commander();
+        table.hands.arm(ArmedOrder::Move);
+        table.tap(KeyCode::Escape);
+        assert!(table.hands.armed.is_none() && !table.hands.selection.selected().is_empty());
+        table.tap(KeyCode::Escape);
+        assert!(table.hands.selection.selected().is_empty() && table.hands.actions.is_empty());
+        table.tap(KeyCode::Escape);
+        assert!(matches!(table.hands.actions[..], [UiAction::OpenMenu]));
+    }
+
+    #[test]
+    fn a_group_saved_comes_back() {
+        let mut table = Table::new();
+        let commander = table.pick_commander();
+        table.hands.command_held = true;
+        table.tap(KeyCode::Digit3);
+        table.hands.command_held = false;
+        table.hands.selection.clear();
+        table.hands.arm(ArmedOrder::Move);
+        table.tap(KeyCode::Digit3);
+        assert_eq!(table.hands.selection.selected(), [commander]);
+        assert!(table.hands.armed.is_none(), "picking units lets go of what was armed");
+    }
+
+    #[test]
+    fn a_right_click_holds_the_move_until_the_button_comes_up() {
+        let mut table = Table::new();
+        table.pick_commander();
+        table.hands.move_cursor([900.0, 500.0], &mut table.camera);
+        table.with(Hands::press_right);
+        assert!(table.hands.held_move.is_some());
+        table.with(|hands, field| hands.release(field, MouseButton::Left));
+        assert!(table.hands.held_move.is_some(), "another button coming up is not its own");
+        table.with(|hands, field| hands.release(field, MouseButton::Right));
+        assert!(table.hands.held_move.is_none());
+    }
+
+    #[test]
+    fn a_right_click_cancels_what_is_armed_and_orders_nothing() {
+        let mut table = Table::new();
+        table.pick_commander();
+        table.tap(KeyCode::KeyP);
+        assert_eq!(table.hands.armed, Some(ArmedOrder::Patrol));
+        table.with(Hands::press_right);
+        assert!(table.hands.armed.is_none() && table.hands.held_move.is_none());
+    }
+
+    #[test]
+    fn an_order_nothing_selected_can_do_is_not_armed() {
+        let mut table = Table::new();
+        table.hands.command_held = true;
+        for code in [KeyCode::KeyT, KeyCode::KeyC, KeyCode::KeyF, KeyCode::KeyL, KeyCode::KeyU] {
+            assert!(table.tap(code));
+            assert!(table.hands.armed.is_none(), "{code:?}");
+        }
+    }
+
+    #[test]
+    fn a_watcher_gives_no_orders() {
+        let mut table = Table::new();
+        table.watching = true;
+        for code in [KeyCode::KeyA, KeyCode::KeyP, KeyCode::Digit1, KeyCode::KeyQ] {
+            assert!(table.tap(code), "{code:?} must not reach the build bar");
+        }
+        assert!(table.hands.armed.is_none() && table.hands.actions.is_empty() && table.hands.selection.selected().is_empty());
+        table.tap(KeyCode::Space);
+        assert!(matches!(table.hands.actions[..], [UiAction::TogglePause]));
+    }
+
+    #[test]
+    fn a_key_with_no_work_here_is_left_for_the_interface() {
+        let mut table = Table::new();
+        for code in [KeyCode::KeyQ, KeyCode::Tab, KeyCode::F9, KeyCode::Enter] {
+            assert!(!table.press(code), "{code:?}");
+        }
+    }
+}

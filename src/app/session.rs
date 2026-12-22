@@ -106,6 +106,24 @@ impl Session {
         }
     }
 
+    /// A session showing one snapshot, with nothing running behind it, for tests.
+    #[cfg(test)]
+    pub fn still(snapshot: SimSnapshot, players: &[Team]) -> Self {
+        let current = Arc::new(snapshot);
+        Self {
+            colors: PlayerColors::assign(players),
+            driver: None,
+            previous: Arc::clone(&current),
+            current,
+            playback: sim_engine::playback::Playback::default(),
+            online: None,
+            online_end: None,
+            chat: None,
+            tally: None,
+            vault: None,
+        }
+    }
+
     pub fn start_online(scenario: Scenario, online: OnlineMatch, viewer: Option<Team>) -> Self {
         let status = online.status();
         let online_end = OnlineEnd { seat: online.seat(), slot: online.player.0, name: online.name().to_string(), rematch: online.rematch_switch(), joining: std::cell::Cell::new(false) };
