@@ -1,4 +1,4 @@
-"""Serve Trunk's dist and smoke-test the game, and what a crash does, in headless Chromium."""
+"""Serve Trunk's dist and smoke-test the home page, the game, and what a crash does, in headless Chromium."""
 
 import os
 from functools import partial
@@ -105,6 +105,29 @@ def check_crashes(browser, url):
         page.close()
 
 
+def check_tally(browser, url):
+    """The world tally's rolling digits each come to rest filling their window (index.html)."""
+    page = browser.new_page(viewport={"width": 1280, "height": 800}, device_scale_factor=1)
+    totals = {"built": 1234567890, "destroyed": 516, "commanders": 4, "missiles": 0}
+    page.route("**/api/world", lambda route: route.fulfill(json={"totals": totals, "hours": [{}, {}], "at": 0}))
+    try:
+        page.goto(f"{url}/", wait_until="domcontentloaded")
+        page.locator("#world-tally").wait_for(timeout=20_000)
+        page.wait_for_function("""
+            () => [...document.querySelectorAll("#world-tally .odo")].every(odo => {
+                const digits = odo.dataset.text.replaceAll(",", "");
+                const cells = [...odo.querySelectorAll(".d")];
+                return cells.length === digits.length && cells.every((cell, index) => {
+                    const face = cell.firstChild.children[digits[index]];
+                    return Math.abs(face.getBoundingClientRect().top - cell.getBoundingClientRect().top) < 0.5;
+                });
+            })
+        """, timeout=10_000)
+        print("The world tally's digits line up", flush=True)
+    finally:
+        page.close()
+
+
 def main():
     dist = Path("dist").resolve()
     assert (dist / "index.html").is_file(), "Run trunk build before the browser smoke test"
@@ -118,6 +141,7 @@ def main():
                     executable_path=os.environ.get("CHROMIUM_PATH"),
                     args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
                 )
+                check_tally(browser, f"http://127.0.0.1:{server.server_port}")
                 check_game(browser, f"http://127.0.0.1:{server.server_port}")
                 check_crashes(browser, f"http://127.0.0.1:{server.server_port}")
                 browser.close()
