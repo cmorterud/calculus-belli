@@ -54,7 +54,7 @@ impl MatchRecipe {
 pub enum SourceRecipe {
     Player,
     Script { seed: u64, ticks: u32 },
-    PlayerVsAi { seed: u64, normal: bool, strategy: String },
+    PlayerVsAi { seed: u64, difficulty: Difficulty, strategy: String },
     AiVsAi { seed: u64, ticks: u32 },
 }
 
@@ -64,7 +64,7 @@ impl SourceRecipe {
         Some(match source {
             CommandSource::Player => Self::Player,
             CommandSource::Script { seed, ticks } => Self::Script { seed, ticks },
-            CommandSource::PlayerVsAi { seed, difficulty, strategy } => Self::PlayerVsAi { seed, normal: difficulty == Difficulty::Normal, strategy: strategy.id.clone() },
+            CommandSource::PlayerVsAi { seed, difficulty, strategy } => Self::PlayerVsAi { seed, difficulty, strategy: strategy.id.clone() },
             CommandSource::AiVsAi { seed, ticks } => Self::AiVsAi { seed, ticks },
             CommandSource::Replay(_) | CommandSource::Campaign(_) => return None,
         })
@@ -75,9 +75,9 @@ impl SourceRecipe {
         Some(match self {
             Self::Player => CommandSource::Player,
             &Self::Script { seed, ticks } => CommandSource::Script { seed, ticks },
-            Self::PlayerVsAi { seed, normal, strategy } => CommandSource::PlayerVsAi {
+            Self::PlayerVsAi { seed, difficulty, strategy } => CommandSource::PlayerVsAi {
                 seed: *seed,
-                difficulty: if *normal { Difficulty::Normal } else { Difficulty::Easy },
+                difficulty: *difficulty,
                 strategy: Strategy::named(strategy)?,
             },
             &Self::AiVsAi { seed, ticks } => CommandSource::AiVsAi { seed, ticks },
@@ -557,6 +557,6 @@ mod tests {
         let back = SourceRecipe::of(source).expect("not a replay").source().expect("known strategy");
         let CommandSource::PlayerVsAi { seed, difficulty, strategy: back_strategy } = back else { panic!("player vs AI") };
         assert_eq!((seed, difficulty, back_strategy.id.as_str()), (9, Difficulty::Easy, "turtle"));
-        assert!(SourceRecipe::PlayerVsAi { seed: 1, normal: true, strategy: "nonsense".into() }.source().is_none());
+        assert!(SourceRecipe::PlayerVsAi { seed: 1, difficulty: Difficulty::Normal, strategy: "nonsense".into() }.source().is_none());
     }
 }

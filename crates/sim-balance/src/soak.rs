@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex};
 use std::thread;
 use std::time::{Duration, Instant};
 
-use sim_core::ai::{play_match_as, replay_match_as, CHECKSUM_INTERVAL};
+use sim_core::ai::{play_match_as, replay_match_as, Difficulty, CHECKSUM_INTERVAL};
 use sim_core::sim::blueprints::FactionId;
 use sim_core::ai_strategy::Strategy;
 use sim_core::sim::scenario::MapSource;
@@ -117,11 +117,11 @@ pub struct SoakReport {
 /// Plays and replays one match per seed, on several threads, Blue and Red playing these
 /// strategies. A panic in any match is a failure.
 pub fn run_soak(first_seed: u64, count: u64, threads: usize, map: &MapSource, strategies: [&'static Strategy; 2]) -> SoakReport {
-    run_soak_as(first_seed, count, threads, map, strategies, [FactionId::GARRISON; 2])
+    run_soak_as(first_seed, count, threads, map, [Difficulty::Normal; 2], strategies, [FactionId::GARRISON; 2])
 }
 
-/// `run_soak`, with Blue's and Red's players each of a faction (`data/factions.toml`).
-pub fn run_soak_as(first_seed: u64, count: u64, threads: usize, map: &MapSource, strategies: [&'static Strategy; 2], factions: [FactionId; 2]) -> SoakReport {
+/// `run_soak`, with Blue's and Red's players each at a difficulty and of a faction (`data/factions.toml`).
+pub fn run_soak_as(first_seed: u64, count: u64, threads: usize, map: &MapSource, difficulties: [Difficulty; 2], strategies: [&'static Strategy; 2], factions: [FactionId; 2]) -> SoakReport {
     let next = Arc::new(AtomicU64::new(0));
     let summaries = Arc::new(Mutex::new(Vec::new()));
     let times = Arc::new(Mutex::new(Vec::new()));
@@ -138,7 +138,7 @@ pub fn run_soak_as(first_seed: u64, count: u64, threads: usize, map: &MapSource,
                 let mut last = Instant::now();
                 let mut tally = DomainTally::default();
                 let mut rules = sim_core::invariants::Invariants::new();
-                let record = play_match_as(&map, seed, match_tick_limit(map.per_team(), map.map_units()), strategies, factions, |world| {
+                let record = play_match_as(&map, seed, match_tick_limit(map.per_team(), map.map_units()), difficulties, strategies, factions, |world| {
                     let now = Instant::now();
                     // Ticks that also compute a checksum would inflate the 99th percentile.
                     if !world.current_tick.is_multiple_of(CHECKSUM_INTERVAL) {

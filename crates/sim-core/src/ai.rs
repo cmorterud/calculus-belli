@@ -80,6 +80,7 @@ const AIR_T3_INCOME: i64 = 60;
 /// Strike aircraft set out in groups that start at this size and grow to the largest.
 const FIRST_AIR_WAVE: usize = 6;
 const LARGEST_AIR_WAVE: usize = 16;
+const HARD_LARGEST_AIR_WAVE: usize = 10;
 /// Enemy aircraft seen this recently call for anti-air.
 const AIR_THREAT_TICKS: u32 = 3_000;
 /// Anti-air structures it keeps: this many, plus one for every 20 mass a second, up to the most.
@@ -168,7 +169,20 @@ const DISCHARGE_HEALTH_PERCENT: i32 = 50;
 /// A radar blip this far above the ground or the water is an aircraft, which the army leaves alone.
 const BLIP_GROUND_HEIGHT: i32 = 30;
 
+/// Materiel in store from which Hard counts as rich.
+const RICH_MASS: i32 = 1_000;
+
+/// Mass income from which Hard keeps the greater share of energy that T3 needs.
+const LATE_ENERGY_INCOME: i64 = 40;
+/// The energy income Hard's generators, built and coming, keep up with, for each of mass, before
+/// and after. Normal's 20 with aircraft, with no count of those coming, left energy full and
+/// materiel short for most of a match (2026-12-22).
+const EARLY_ENERGY_SHARE: i64 = 12;
+const LATE_ENERGY_SHARE: i64 = 16;
+
 struct Roster {
+    /// Its faction's units raised in the field, too big for a factory (T4), in the data's order.
+    giants: Vec<BlueprintId>,
     /// Engineers by tier, T1 first.
     engineers: [BlueprintId; 3],
     bot: BlueprintId,
@@ -228,14 +242,19 @@ struct Roster {
 
 impl Roster {
     /// For a player of `faction`: where it does without a unit, what it fields in its place.
-    fn new(world: &SimWorld, strategy: &Strategy, faction: crate::sim::blueprints::FactionId) -> Self {
+    fn new(world: &SimWorld, strategy: &Strategy, faction: crate::sim::blueprints::FactionId, fresh: bool) -> Self {
         let id = |key: &str| world.blueprints.id(key);
         let fielded = |id: BlueprintId| world.blueprints.get(id).fielded_by(faction);
         // The first of these the faction fields.
         let first = |keys: &[&str]| keys.iter().map(|key| id(key)).find(|&unit| fielded(unit)).unwrap_or_else(|| id(keys[0]));
         let mix = |keys: &[String]| keys.iter().map(|key| id(key)).filter(|&unit| fielded(unit)).collect::<Vec<BlueprintId>>();
+        let mut land_mix = [mix(&strategy.land_t1), mix(&strategy.land_t2), mix(&strategy.land_t3)];
+        if fresh {
+            tactics::add_own_units(world, faction, &mut land_mix);
+        }
         Self {
-            land_mix: [mix(&strategy.land_t1), mix(&strategy.land_t2), mix(&strategy.land_t3)],
+            land_mix,
+            giants: world.blueprints.iter().filter(|unit| unit.field_built && unit.fielded_by(faction)).map(|unit| unit.id).collect(),
             engineers: [id("t1_engineer"), id("t2_engineer"), id("t3_engineer")],
             bot: id("t1_light_walker"),
             tank: id("t2_heavy_tank"),
@@ -292,6 +311,8 @@ impl Roster {
         blueprint == self.interceptor || blueprint == self.air_superiority
     }
 }
+
+mod tactics;
 
 /// What the AI's own forces look like this turn.
 #[derive(Default)]
@@ -350,6 +371,9 @@ struct Forces {
     generators: usize,
     generators_building: usize,
     storages: usize,
+    /// Its T4 units, finished or not, by kind, and how many are still being raised.
+    giants: std::collections::BTreeMap<BlueprintId, usize>,
+    giants_building: usize,
     energy_storages: usize,
     point_defenses: usize,
     /// Finished radars that could upgrade, and whether they are, and all radars.
@@ -452,8 +476,8 @@ struct Sighting {
 }
 
 /// How hard the AI plays. The player's opponent is easy unless asked otherwise. AI-vs-AI
-/// matches, the soak among them, always play normally, so that they keep testing all of it.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+/// matches, the soak among them, play normally unless a soak asks otherwise (`--difficulties`).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Difficulty {
     /// A small economy and a small army, slow to react and to climb the tech tree, waiting
     /// twelve minutes before it attacks and then in small waves, and without missiles,
@@ -461,6 +485,8 @@ pub enum Difficulty {
     Easy,
     /// Everything it knows.
     Normal,
+    /// Normal, by the same rules and with nothing extra, playing a finer game (`ai/tactics.rs`).
+    Hard,
 }
 
 impl Difficulty {
@@ -469,6 +495,7 @@ impl Difficulty {
         match name {
             "easy" => Some(Self::Easy),
             "normal" => Some(Self::Normal),
+            "hard" => Some(Self::Hard),
             _ => None,
         }
     }
@@ -505,6 +532,7 @@ impl Difficulty {
                 favours: Favours::Economy,
                 upgrade_alone: false,
                 first_upgrade_tick: 0,
+                finer: false,
             },
             Self::Normal => Skill {
                 think_interval: THINK_INTERVAL,
@@ -535,7 +563,11 @@ impl Difficulty {
                 favours: Favours::Economy,
                 upgrade_alone: false,
                 first_upgrade_tick: 0,
+                finer: false,
             },
+            // Normal's numbers, but for strike aircraft in smaller groups, sooner; the rest of the
+            // difference is how it plays (`tactics`).
+            Self::Hard => Skill { largest_air_wave: HARD_LARGEST_AIR_WAVE, finer: true, ..Self::Normal.skill() },
         }
     }
 }
@@ -588,6 +620,9 @@ struct Skill {
     upgrade_alone: bool,
     /// No factory upgrades before this tick.
     first_upgrade_tick: u32,
+    /// Whether it does what only Hard does (`tactics`): balances energy against materiel, keeps its
+    /// commander safe, builds its faction's own units and T4 ones, and joins its allies' attacks.
+    finer: bool,
 }
 
 /// Which factories a strategy builds before taking more deposits (`Strategy::favours`).
@@ -673,6 +708,8 @@ pub struct AiBrain {
     /// The transport drop under way, and when a transport was last ordered.
     drop: Option<Drop>,
     transport_ordered: Option<u32>,
+    /// The enemies that can fight its army, as last seen, for Hard to weigh a fight by.
+    foes: std::collections::BTreeMap<SimId, tactics::Foe>,
 }
 
 struct NavalPlan {
@@ -724,6 +761,7 @@ impl AiBrain {
             enemy_nuke_seen: false,
             drop: None,
             transport_ordered: None,
+            foes: std::collections::BTreeMap::new(),
         }
     }
 
@@ -814,7 +852,7 @@ impl AiBrain {
             return Vec::new();
         }
         if self.roster.is_none() {
-            self.roster = Some(Roster::new(world, self.strategy, world.faction_of(self.player)));
+            self.roster = Some(Roster::new(world, self.strategy, world.faction_of(self.player), self.skill.finer));
             self.naval_plan = Some(self.plan_naval(world));
             self.land_route = self.plan_land_route(world);
         }
@@ -828,6 +866,9 @@ impl AiBrain {
         self.enemy_nuke_seen |= sightings.iter().any(|enemy| {
             enemy.is_structure && world.unit_entity(enemy.id).and_then(|entity| world.ecs.get::<&Blueprinted>(entity).ok().map(|unit| unit.0 == launcher)).unwrap_or(false)
         });
+        if self.skill.finer {
+            self.remember(world, &sightings);
+        }
         let mut commands = Vec::new();
         self.command_energy(world, &forces, &mut commands);
         self.command_builders(world, &forces, &mut commands);
@@ -844,6 +885,9 @@ impl AiBrain {
         self.command_army(world, &forces, &sightings, &mut commands);
         self.command_air(world, &forces, &sightings, &mut commands);
         self.command_fleet(world, &forces, &sightings, &mut commands);
+        if self.skill.finer {
+            self.guard_commander(world, &forces, &mut commands);
+        }
         if self.skill.missiles {
             self.command_missiles(world, &forces, &sightings, &mut commands);
         }
@@ -856,6 +900,12 @@ impl AiBrain {
     /// An income, a second, as the AI plans with it: all of it, or less when it plays easy.
     const fn planned_income(&self, income: i64) -> i64 {
         income * self.skill.income_share.0 / self.skill.income_share.1
+    }
+
+    /// For Hard: whether materiel is piling up faster than it is spent, so that spending it comes
+    /// before saving energy.
+    fn rich(&self, economy: &crate::sim::production::Economy) -> bool {
+        self.skill.finer && economy.mass * 2 > economy.mass_capacity && economy.mass > Res::from_num(RICH_MASS)
     }
 
     fn roster(&self) -> &Roster {
@@ -887,7 +937,10 @@ impl AiBrain {
             if !finished && unit.is_structure() && unit.mass < Res::from_num(BIG_SITE_MASS) && order.kind == OrderKind::Idle {
                 forces.small_sites.push((id, position));
             }
-            if !finished && unit.is_structure() && unit.mass >= Res::from_num(BIG_SITE_MASS) {
+            if unit.field_built {
+                *forces.giants.entry(blueprint).or_default() += 1;
+            }
+            if !finished && unit.is_placed() && unit.mass >= Res::from_num(BIG_SITE_MASS) {
                 forces.big_sites.push((id, position));
             }
             if finished && unit.factory_kind.is_some() {
@@ -895,6 +948,11 @@ impl AiBrain {
                 if health.current * 3 < health.max * 2 {
                     forces.damaged_factories.push((id, position));
                 }
+            }
+            // A giant still being raised is a site, not a unit yet.
+            if !finished && unit.field_built {
+                forces.giants_building += 1;
+                continue;
             }
             // Ships and submarines are the fleet's, whatever their class.
             if matches!(stats.move_class, MoveClass::Naval | MoveClass::Submarine) && !unit.is_structure() {
@@ -1119,6 +1177,9 @@ impl AiBrain {
         let mut repairs = forces.repairing.clone();
         for &IdleBuilder { id, entity, position } in &forces.idle_builders {
             let is_commander = forces.commander == Some(id);
+            if is_commander && self.skill.finer && (self.commander_threatened(position) || tactics::launch_heard(world, self.team)) {
+                continue;
+            }
             if let Some(lead) = crisis_lead {
                 commands.push(SimCommand::Assist { units: vec![id], target: lead });
                 continue;
@@ -1150,6 +1211,8 @@ impl AiBrain {
                 }
             }
             let plan = self.next_structure(world, forces, entity, position, is_commander, &planned, &new_blueprints);
+            // Once raids are about, Hard's commander builds only at home.
+            let plan = plan.filter(|&(_, cell)| !(is_commander && self.skill.finer && world.current_tick >= tactics::STAY_HOME_TICKS) || tactics::within(cell_center(cell), self.home, COMMANDER_LEASH_UNITS));
             if let Some((blueprint, cell)) = plan {
                 planned.extend(footprint_cells(world, blueprint, cell));
                 new_blueprints.push(blueprint);
@@ -1224,7 +1287,7 @@ impl AiBrain {
         // generator it can: the few that could make bigger ones were busy elsewhere, and energy
         // sat flat for ten minutes while mass doubled.
         let energy_stall = economy.satisfaction < Res::ONE * 9 / 10 && economy.energy < economy.energy_capacity / 5;
-        let generator = generator.filter(|_| generator_tier == wanted_tier || energy_stall);
+        let generator = generator.filter(|_| generator_tier == wanted_tier || (energy_stall && (!self.skill.finer || forces.generators_building == 0)) || self.rich(economy) && generator_tier > 0);
         let factory = (0..2)
             .rev()
             .map(|tier| roster.support_factories[tier])
@@ -1246,6 +1309,16 @@ impl AiBrain {
         // Aircraft cost far more energy for their mass than anything on the ground.
         let ratio = if forces.air_factories.is_empty() { 12 } else { 20 };
         let energy_lags = energy_income < mass_income * ratio;
+        // Hard counts what the generators already on their way will make: in a shortage every idle
+        // builder started one, and energy then sat full for minutes while mass ran short.
+        let enough_coming = self.skill.finer && !forces.energy_crisis && {
+            let made = generator.map_or(0, |generator| per_second(world.blueprints.get(generator).energy_income));
+            let coming = energy_income + made * generators_coming as i64;
+            generators_coming > 0 && coming * 10 >= per_second(economy.energy_demand).max(mass_income * if mass_income < LATE_ENERGY_INCOME { EARLY_ENERGY_SHARE } else { LATE_ENERGY_SHARE }) * 11
+        };
+        // With materiel piling up and no energy to spend it with, energy is all that is short.
+        let starved = self.rich(economy) && (energy_lags || economy.energy < economy.energy_capacity / 2);
+        let (energy_is_low, energy_lags) = (energy_is_low && (starved || !enough_coming), starved || energy_lags && !enough_coming);
         // A free vent near home is the cheapest energy there is.
         if energy_is_low || energy_lags {
             if let Some(cell) = self.vent_site(world, planned) {
@@ -1258,7 +1331,7 @@ impl AiBrain {
         // More at once as income grows: two at a time, while mass income passed 400 a second on
         // islands with T3 extractors, left energy so far behind that naval yards and air
         // factories, which start nothing while it is short, stood idle for half the match.
-        let generators_at_once = 2 + usize::try_from(mass_income / GENERATOR_INCOME_STEP).unwrap_or(0);
+        let generators_at_once = 2 + usize::try_from(mass_income / GENERATOR_INCOME_STEP).unwrap_or(0) + if starved { 3 } else { 0 };
         if let Some(generator) = generator.filter(|_| energy_lags && generators_coming < generators_at_once) {
             if let Some(cell) = self.generator_site(world, forces, generator, planned) {
                 return Some((generator, cell));
@@ -1350,6 +1423,10 @@ impl AiBrain {
             return Some((roster.extractor, cell));
         }
 
+        if let Some(choice) = self.skill.finer.then(|| self.economy_choice(world, forces, builder, planned, planned_blueprints)).flatten() {
+            return Some(choice);
+        }
+
         // With no land route to the enemy, a naval yard and an air factory come before a second
         // land factory: those make engineers, the home guard, and, from T2, hovercraft.
         if !self.land_route {
@@ -1360,7 +1437,8 @@ impl AiBrain {
         let factories_wanted = (((1 + mass_income / 10) * self.skill.land_percent + 50) / 100).max(1) as usize;
         // Two until its headquarters is T2: before that they make only the home guard. After,
         // each new one makes hovercraft.
-        let factories_wanted = factories_wanted.min(self.skill.max_factories).min(if self.land_route || forces.headquarters_tier >= 2 { usize::MAX } else { 2 });
+        let overflowing = self.skill.finer && self.rich(economy);
+        let factories_wanted = factories_wanted.min(self.skill.max_factories + if overflowing { self.skill.max_factories } else { 0 }).min(if self.land_route || forces.headquarters_tier >= 2 { usize::MAX } else { 2 });
         // A second factory goes up even in a stall, so that an upgrade never stops all production.
         if factories_total < factories_wanted && (economy.mass > Res::from_num(150) || factories_total < 2) {
             if let Some(cell) = self.site_near_home(world, factory, 1, planned) {
@@ -1657,12 +1735,17 @@ impl AiBrain {
         // Mobile shields cost a great deal of energy to run, so there are never many, and none
         // are started while energy is short.
         let mobile_shield = self.roster().mobile_shield;
+        // A faction's own, such as the Bulwark, counts as one: a dome and no gun.
+        let is_dome = |id: BlueprintId| {
+            let unit = world.blueprints.get(id);
+            id == mobile_shield || unit.shield.is_some() && unit.weapon.is_none() && !unit.is_structure()
+        };
         let mut mobile_shields = world
             .units
             .iter()
             .filter(|&&(_, entity)| {
                 world.ecs.get::<&UnitStats>(entity).is_ok_and(|stats| stats.owner == self.player)
-                    && world.ecs.get::<&Blueprinted>(entity).is_ok_and(|unit| world.blueprints.base(unit.0) == mobile_shield)
+                    && world.ecs.get::<&Blueprinted>(entity).is_ok_and(|unit| is_dome(world.blueprints.base(unit.0)))
             })
             .count();
         let shields_affordable = economy.energy >= economy.energy_capacity / 2 && energy_income >= mass_income * 12;
@@ -1711,7 +1794,7 @@ impl AiBrain {
                 // stall from spending all the mass, with energy to spare, does not hold it back:
                 // the AI spends every bit of mass it makes, so that kind of stall never ends.
                 let energy_to_spare = economy.satisfaction >= Res::ONE || economy.energy >= economy.energy_capacity / 2;
-                let energy_ready = energy_to_spare && energy_income >= (mass_income * 10).min(UPGRADE_ENERGY_INCOME);
+                let energy_ready = energy_to_spare && (self.rich(&economy) || energy_income >= (mass_income * 10).min(UPGRADE_ENERGY_INCOME));
                 allowed && energy_ready && mass_income >= income
             });
             let roster = self.roster();
@@ -1726,7 +1809,7 @@ impl AiBrain {
             } else if tier == 3 && by_tier[2] < self.skill.tier_engineers.1 {
                 by_tier[2] += 1;
                 roster.engineers[2]
-            } else if upgrade_wanted && !upgrade_under_way {
+            } else if upgrade_wanted && (!upgrade_under_way || self.rich(&economy)) {
                 upgrade_under_way = true;
                 upgrade.expect("just checked")
             } else {
@@ -1763,7 +1846,7 @@ impl AiBrain {
                 mix[self.unit_counter as usize % mix.len()]
                 }
             };
-            let item = if item == mobile_shield {
+            let item = if is_dome(item) {
                 if mobile_shields < MAX_MOBILE_SHIELDS && shields_affordable {
                     mobile_shields += 1;
                     item
@@ -2202,7 +2285,7 @@ impl AiBrain {
                 let into = world.blueprints.get(into);
                 let income = if into.tier == 2 { self.tech(AIR_T2_INCOME) } else { self.tech(AIR_T3_INCOME) };
                 // By now mass always runs short, as the AI spends all it makes, so only energy is checked.
-                world.support_allowed(self.team, into.id) && energy_income >= mass_income * 20 && mass_income >= income
+                world.support_allowed(self.team, into.id) && (self.rich(&economy) || energy_income >= mass_income * 20) && mass_income >= income
             });
             let item = match upgrade.filter(|_| !upgrade_under_way) {
                 Some(into) => {
@@ -2475,7 +2558,8 @@ impl AiBrain {
         // them may go. Holding only once nothing else was left was not enough: on seed 10, with
         // the ships and land units at their roles' speeds, each side kept two Siege Walkers that
         // could not reach the other, and the commanders crossed the lake for 40 minutes.
-        let holds = sudden_death && self.holds_last;
+        // Hard keeps its commander home to the last: its army does the hunting.
+        let holds = sudden_death && (self.holds_last || self.skill.finer && world.current_tick < tactics::LAST_RESORT_TICKS);
         if holds && commander_attacking {
             let on_land = forces.commander.and_then(|id| world.unit_position(id)).is_some_and(|at| world.terrain.height_at(at.xy()) >= world.terrain.water_level());
             if on_land {
@@ -2564,6 +2648,15 @@ impl AiBrain {
             self.gathered = (0, world.current_tick);
             return;
         }
+        // Hard sets out with an ally's attack, so that the two arrive together, rather than wait for
+        // a wave of its own.
+        if self.skill.finer {
+            if let Some(goal) = self.joined_attack(world, movers) {
+                commands.push(SimCommand::AttackMove { units: movers.clone(), goal });
+                self.gathered = (0, world.current_tick);
+                return;
+            }
+        }
         if gathered < self.wave_size && !(stopped_growing && gathered >= self.skill.first_wave) {
             return;
         }
@@ -2622,6 +2715,13 @@ impl AiBrain {
                 commands.push(SimCommand::SetMissileRepeat { silos: vec![launcher.id], repeat: true });
             }
             if launcher.busy || launcher.stock == 0 {
+                continue;
+            }
+            // Hard's goes for the enemy commander, or where it started, which ends the match.
+            let hunted = self.enemy_commander(world).filter(|_| self.skill.finer);
+            if let Some(commander) = hunted {
+                let point = sightings.iter().find(|enemy| enemy.id == commander).map_or(self.enemy_home, |enemy| enemy.position);
+                commands.push(SimCommand::AttackGround { units: vec![launcher.id], point });
                 continue;
             }
             let target = sightings.iter().filter(|enemy| enemy.is_structure).max_by_key(|enemy| (worth(enemy.id), std::cmp::Reverse(enemy.id)));
@@ -2867,15 +2967,19 @@ pub fn play_match_on(map: &MapSource, seed: u64, max_ticks: u32, observe: impl F
 
 /// `play_match_on`, with Blue and Red each playing a strategy, both at Normal.
 pub fn play_match_with(map: &MapSource, seed: u64, max_ticks: u32, strategies: [&'static Strategy; 2], observe: impl FnMut(&SimWorld)) -> MatchRecord {
-    play_match_as(map, seed, max_ticks, strategies, [FactionId::GARRISON; 2], observe)
+    play_match_as(map, seed, max_ticks, [Difficulty::Normal; 2], strategies, [FactionId::GARRISON; 2], observe)
 }
 
-/// `play_match_with`, with Blue's and Red's players each of a faction, as the soak plays them.
-pub fn play_match_as(map: &MapSource, seed: u64, max_ticks: u32, strategies: [&'static Strategy; 2], factions: [FactionId; 2], mut observe: impl FnMut(&SimWorld)) -> MatchRecord {
+/// `play_match_with`, with Blue's and Red's players each at a difficulty and of a faction, as the
+/// soak plays them.
+pub fn play_match_as(map: &MapSource, seed: u64, max_ticks: u32, difficulties: [Difficulty; 2], strategies: [&'static Strategy; 2], factions: [FactionId; 2], mut observe: impl FnMut(&SimWorld)) -> MatchRecord {
     let mut world = map.scenario(seed).with_team_factions(factions).world;
     // An AI for every player, each playing its team's strategy.
     let mut brains: Vec<AiBrain> = (0..world.players.len())
-        .map(|player| AiBrain::for_player(&world, PlayerId(player as u8), seed, Difficulty::Normal, strategies[world.players[player].index()]))
+        .map(|player| {
+            let team = world.players[player].index();
+            AiBrain::for_player(&world, PlayerId(player as u8), seed, difficulties[team], strategies[team])
+        })
         .collect();
     let mut record = MatchRecord { seed, ticks: 0, result: None, checksums: Vec::new(), log: Vec::new(), units_built_peak: 0 };
     while world.current_tick < max_ticks && world.match_result.is_none() {
