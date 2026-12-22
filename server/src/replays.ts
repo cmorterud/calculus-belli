@@ -249,31 +249,33 @@ function page(id: string, facts: ReplayFacts, origin: string, siteName: string):
 <meta name="twitter:description" content="${escape(description)}">
 <meta name="twitter:image" content="${escape(picture)}">
 <link rel="icon" href="/thumbnail.png">
+${SHARED_STYLE}
 <style>
-  :root { color-scheme: dark; --bg: #0b0d0c; --panel: #151916; --line: #2a302b; --text: #d8dcd5; --muted: #9aa197; --strong: #f3f4ef; --brass: #d1a54e; --ink: #1a1408; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 16px/1.5 system-ui, sans-serif; }
-  main { max-width: 720px; margin: 0 auto; padding: 40px 20px; }
-  a.home { color: var(--muted); text-decoration: none; font-size: 14px; }
-  .card { display: grid; grid-template-columns: 200px 1fr; gap: 24px; margin-top: 18px; padding: 22px; background: var(--panel); border: 1px solid var(--line); border-top: 2px solid var(--brass); border-radius: 12px; }
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.5; }
+  a { color: var(--brass-strong); }
+  :focus-visible { outline: 2px solid var(--brass-strong); outline-offset: 2px; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 24px 72px; }
+  .card { display: grid; grid-template-columns: 200px 1fr; gap: 24px; padding: 22px; background: var(--panel); border-radius: var(--radius); }
   .card img { width: 200px; height: 200px; object-fit: cover; image-rendering: pixelated; border-radius: 8px; background: #1b2418; }
-  h1 { margin: 0 0 6px; font-size: 24px; color: var(--strong); }
+  h1 { margin: 0 0 6px; font-size: 32px; line-height: 1.15; font-weight: 600; color: var(--text-strong); }
   .facts { color: var(--muted); font-size: 14.5px; margin: 0 0 14px; }
   .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 18px; }
-  .sides h2 { margin: 0 0 4px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.08em; }
-  .sides ul { margin: 0; padding: 0; list-style: none; color: var(--strong); }
-  .blue h2 { color: #7fb2ff; } .red h2 { color: #ff8f7f; }
+  .sides h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+  .sides ul { margin: 0; padding: 0; list-style: none; color: var(--text-strong); }
+  .blue h2 { color: var(--blue); } .red h2 { color: var(--red); }
   .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
   .button { display: inline-block; padding: 12px 26px; border-radius: 9px; font-weight: 600; text-decoration: none; }
-  .primary { background: var(--brass); color: var(--ink); }
-  .ghost { border: 1px solid var(--line); color: var(--strong); }
+  .primary { background: var(--brass); color: var(--brass-ink); }
+  .primary:hover { background: var(--brass-strong); }
+  .ghost { border: 1px solid var(--line); color: var(--text-strong); }
   .hint { color: var(--muted); font-size: 13px; margin-top: 16px; }
-  kbd { font: 12px ui-monospace, monospace; color: var(--strong); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; }
+  kbd { font: 12px ui-monospace, monospace; color: var(--text-strong); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; }
   @media (max-width: 560px) { .card { grid-template-columns: 1fr; } .card img { width: 100%; height: auto; aspect-ratio: 1; } }
 </style>
 </head>
 <body>
+${header(siteName)}
 <main>
-  <a class="home" href="/">&larr; ${escape(siteName)}</a>
   <div class="card">
     <img src="/${escape(facts.picture)}" alt="The map, ${escape(facts.map)}">
     <div>
@@ -296,9 +298,42 @@ ${COUNTER_TAG}
 </html>`;
 }
 
+/** The colors, lettering and header every page of the site shares (assets/web/site.css). */
+const SHARED_STYLE = `<link rel="stylesheet" href="/site.css">`;
+
+/** The bar along the top, the same as the landing page's (index.html). */
+function header(siteName: string): string {
+  return `<header class="sitebar"><div>
+<a class="brand" href="/"><img src="/thumbnail.png" alt="" width="30" height="30">${escape(siteName)}</a>
+<nav id="site-nav" aria-label="Main" popover><a href="/?tutorial">Tutorial</a><a href="/?campaign">Campaign</a><a href="/#watch">Watch</a><a href="/scenarios/">Scenarios</a><a href="/units/">Units</a></nav>
+<a class="cta" href="/#play">Play</a>
+<button class="menu" type="button" popovertarget="site-nav" aria-label="Menu"><svg width="22" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M1 2h20M1 8h20M1 14h20"/></svg></button>
+</div></header>`;
+}
+
 function notFound(siteName: string): Response {
   return new Response(
-    `<!DOCTYPE html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>No such replay · ${escape(siteName)}</title><meta name="robots" content="noindex"></head><body style="background:#0b0d0c;color:#d8dcd5;font:16px system-ui,sans-serif;padding:40px"><h1>No such replay</h1><p>This link does not lead to a shared replay. <a style="color:#d1a54e" href="/">Go to ${escape(siteName)}</a></p></body></html>`,
+    `<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>No such replay · ${escape(siteName)}</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/thumbnail.png">
+${SHARED_STYLE}
+<style>
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 17px; line-height: 1.5; }
+  main { max-width: 560px; margin: 0 auto; padding: 96px 24px; }
+  h1 { margin: 0 0 10px; font-size: 36px; line-height: 1.15; font-weight: 600; color: var(--text-strong); }
+  main a { color: var(--brass-strong); }
+</style>
+</head>
+<body>
+${header(siteName)}
+<main><h1>No such replay</h1><p>This link does not lead to a shared replay. It may have been cut short when it was copied. <a href="/#watch">Watch another match</a>, or <a href="/">go to ${escape(siteName)}</a>.</p></main>
+</body>
+</html>`,
     { status: 404, headers: { "content-type": "text/html; charset=utf-8" } },
   );
 }

@@ -15,40 +15,39 @@ use crate::sim::grounds::Ground;
 use crate::sim::playtest_scenarios::{Group, PlaytestScenario, Theme};
 use crate::unit_database::{escape, number, seconds};
 
-/// The page's own look, the game's dark panels and blue accent, kept apart from the unit
-/// database's so either can change alone.
+/// The page's own look, on top of what every page shares (`assets/web/site.css`: the colors, the
+/// lettering and the bar along the top).
 const STYLE: &str = r#"
-:root { color-scheme: dark; --bg: #05060a; --panel: #10131b; --panel-raised: #171b26; --line: #262c3a; --text: #c8ccd4; --text-strong: #eef0f4; --muted: #8a91a0; --accent: #3c78ff; --accent-strong: #5b8eff; --accent-fill: #2b5fd9; --accent-fill-hover: #2452c0; --star: #ffc94d;
+:root { --star: #ffc94d;
   --land: #8fbf6a; --air: #7fc4ff; --navy: #4f8dff; --coast: #4fc7b8; --defense: #e0a050; --nuclear: #ff6b5b; }
 * { box-sizing: border-box; }
-.skip { position: absolute; left: 8px; top: -60px; z-index: 5; background: var(--panel-raised); color: var(--text-strong); padding: 8px 14px; border-radius: 8px; }
+.skip { position: absolute; left: 8px; top: -60px; z-index: 30; background: var(--panel-raised); color: var(--text-strong); padding: 8px 14px; border-radius: 8px; }
 .skip:focus { top: 8px; }
 #list:focus { outline: none; }
-body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 system-ui, sans-serif; }
-a { color: var(--accent-strong); }
+body { margin: 0; background: var(--bg); color: var(--text); font: 15px/1.45 var(--font); }
+a { color: var(--brass-strong); }
 code { font-size: 13px; }
-.page { max-width: 1240px; margin: 0 auto; padding: 20px 16px 64px; }
-.top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 16px; }
-.top a.back { text-decoration: none; }
-h1 { color: var(--text-strong); font-size: 28px; margin: 6px 0 2px; }
-.lede { color: var(--muted); margin: 0 0 10px; max-width: 90ch; font-size: 14px; }
-.lede summary { cursor: pointer; color: var(--accent-strong); }
-.bar { position: sticky; top: 0; z-index: 2; background: var(--bg); padding: 10px 0 8px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
+.page { max-width: 1240px; margin: 0 auto; padding: 36px 24px 72px; }
+h1 { color: var(--text-strong); font-size: clamp(30px, 4vw, 42px); line-height: 1.1; font-weight: 600; letter-spacing: -0.01em; margin: 0 0 10px; }
+.intro { margin: 0 0 6px; max-width: 64ch; color: var(--muted); font-size: 17px; }
+.lede { color: var(--muted); margin: 0 0 18px; max-width: 80ch; }
+.lede summary { cursor: pointer; color: var(--brass-strong); }
+.bar { position: sticky; top: calc(var(--bar) + 1px); z-index: 2; background: var(--bg); padding: 10px 0 8px; border-bottom: 1px solid var(--line); display: grid; gap: 8px; }
 .row1 { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; }
 .search { position: relative; flex: 1 1 280px; max-width: 520px; }
 .search input { width: 100%; font: inherit; font-size: 16px; color: var(--text-strong); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 8px 40px 8px 12px; }
-.search input:focus { outline: none; border-color: var(--accent); }
-.search input:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: 2px; }
+.search input:focus { outline: none; border-color: var(--brass); }
+.search input:focus-visible { outline: 2px solid var(--brass-strong); outline-offset: 2px; }
 .search kbd { position: absolute; right: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px; font: 12px/18px system-ui; }
 .chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .chips button { font: inherit; font-size: 13px; color: var(--text); background: var(--panel); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; cursor: pointer; }
 .chips button:hover { border-color: var(--muted); }
-.chips button[aria-pressed="true"] { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; }
+.chips button[aria-pressed="true"] { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); }
 .chips button .n { opacity: .7; margin-left: 4px; font-variant-numeric: tabular-nums; }
-.chips button[aria-pressed="true"] .n { opacity: 1; color: #dfe8ff; }
+.chips button[aria-pressed="true"] .n { opacity: 1; }
 .chips .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
 .fog { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; cursor: pointer; user-select: none; }
-.fog input { accent-color: var(--accent); width: 16px; height: 16px; }
+.fog input { accent-color: var(--brass); width: 16px; height: 16px; }
 .count { color: var(--muted); font-size: 13px; margin-left: auto; }
 .quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr)); gap: 10px; margin-top: 14px; }
 .quick section { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
@@ -63,12 +62,12 @@ h1 { color: var(--text-strong); font-size: 28px; margin: 6px 0 2px; }
 .theme h2 .dot { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 8px; vertical-align: 2px; }
 .theme header p { margin: 0; color: var(--muted); font-size: 13px; }
 .list { display: grid; gap: 4px; }
-.scenario { position: relative; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--tc, var(--line)); border-radius: 8px; scroll-margin-top: 170px; }
-.scenario:target, .scenario.hit { border-color: var(--accent-strong); }
+.scenario { position: relative; min-width: 0; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--tc, var(--line)); border-radius: 8px; scroll-margin-top: 200px; }
+.scenario:target, .scenario.hit { border-color: var(--brass-strong); }
 .scenario > details > summary { list-style: none; display: block; padding: 8px 150px 8px 40px; cursor: pointer; }
 .scenario > details > summary::-webkit-details-marker { display: none; }
 .scenario > details > summary:hover { background: var(--panel-raised); border-radius: 8px; }
-.scenario > details > summary:focus-visible { outline: 2px solid var(--accent-strong); outline-offset: -2px; }
+.scenario > details > summary:focus-visible { outline: 2px solid var(--brass-strong); outline-offset: -2px; }
 .scenario > .star { position: absolute; left: 8px; top: 11px; }
 .star { font: 18px/1 system-ui; color: var(--muted); background: none; border: 0; padding: 2px 4px; cursor: pointer; }
 .star[aria-pressed="true"] { color: var(--star); }
@@ -87,8 +86,8 @@ h1 { color: var(--text-strong); font-size: 28px; margin: 6px 0 2px; }
 .go { display: flex; gap: 6px; align-items: center; }
 .scenario > .go { position: absolute; right: 10px; top: 8px; }
 .go a { text-decoration: none; font-weight: 600; font-size: 14px; border-radius: 7px; padding: 6px 14px; white-space: nowrap; }
-.go a.primary { background: var(--accent-fill); color: #fff; }
-.go a.primary:hover { background: var(--accent-fill-hover); }
+.go a.primary { background: var(--brass); color: var(--brass-ink); }
+.go a.primary:hover { background: var(--brass-strong); }
 .go a.alt { font-size: 12px; font-weight: 500; color: var(--muted); padding: 6px 4px; }
 .go a:focus-visible { outline: 2px solid var(--text-strong); outline-offset: 2px; }
 .more { padding: 2px 14px 14px 44px; }
@@ -108,14 +107,20 @@ h1 { color: var(--text-strong); font-size: 28px; margin: 6px 0 2px; }
 .side .numbers { color: var(--muted); font-size: 13px; font-variant-numeric: tabular-nums; }
 .side .total { margin-top: 6px; color: var(--muted); font-size: 13px; }
 .play { display: flex; flex-wrap: wrap; gap: 8px; }
-.play a { display: inline-block; text-decoration: none; font-weight: 600; border-radius: 8px; padding: 8px 16px; border: 1px solid var(--accent); }
-.play a.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; }
-.play a.primary:hover { background: var(--accent-fill-hover); }
-.play a.secondary { color: var(--accent-strong); }
+.play a { display: inline-block; text-decoration: none; font-weight: 600; border-radius: 8px; padding: 8px 16px; border: 1px solid var(--brass); }
+.play a.primary { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); }
+.play a.primary:hover { background: var(--brass-strong); }
+.play a.secondary { color: var(--brass-strong); }
 .none { display: none; color: var(--muted); padding: 40px 0; text-align: center; }
 .none.shown { display: block; }
-mark { background: #3c78ff55; color: inherit; border-radius: 2px; }
+mark { background: #d1a54e55; color: inherit; border-radius: 2px; }
 @media (max-width: 700px) {
+  /* The search and filters are tall here: they stay, and the site's bar scrolls away. */
+  .sitebar { position: relative; }
+  .bar { top: 0; }
+  .chips { flex-wrap: nowrap; overflow-x: auto; margin: 0 -16px; padding: 3px 16px; scrollbar-width: none; }
+  .chips button { flex: none; }
+  .page { padding: 24px 16px 56px; }
   .scenario > details > summary { padding-right: 10px; }
   .scenario > .go { position: static; padding: 0 10px 8px 40px; }
   .vs { white-space: normal; }
@@ -445,9 +450,10 @@ pub fn page(scenarios: &[PlaytestScenario], db: &BlueprintDb) -> String {
     out.push_str(&site.head(&crate::site::PageMeta { path: "scenarios/", title: "Playtest scenarios", description: &description }));
     out.push_str("<link rel=\"icon\" type=\"image/png\" href=\"thumbnail.png\">\n");
     out.push_str("<!-- Written by the game from data/scenarios.toml and data/units.toml, by src/scenario_page.rs. -->\n");
-    let _ = writeln!(out, "<style>{STYLE}</style>\n</head>\n<body>\n<a class=\"skip\" href=\"#list\">Skip to the scenarios</a>\n<main class=\"page\">");
-    out.push_str("<div class=\"top\"><h1>Playtest scenarios</h1><a class=\"back\" href=\"./\">&larr; Back to the game</a></div>\n");
-    out.push_str("<details class=\"lede\"><summary>The fights the balance harness measures, to play yourself. How they work</summary><p>Each is on flat open ground, open sea, or a shore, the sea in the west and land in the east, as it says. Materiel is valued as the harness values it, energy at the fight's tier's rate. You play Blue, in the west, with only the units listed: no commander, factories, or income. Red's units either attack at once or hold their ground. The bar at the top of the game shows how much of each side's materiel is left, weighted by health, as the harness scores a fight: with fog of war on, Red's is hidden. Reload the page to play a scenario again. <b>Tested</b> marks a fight a balance test checks.</p></details>\n");
+    let _ = writeln!(out, "<link rel=\"stylesheet\" href=\"site.css\">\n<style>{STYLE}</style>\n</head>\n<body>\n<a class=\"skip\" href=\"#list\">Skip to the scenarios</a>");
+    out.push_str(&crate::site::header("scenarios/"));
+    out.push_str("<main class=\"page\">\n<h1>Playtest scenarios</h1>\n<p class=\"intro\">Small set battles, ready to fight. Pick one, press Play, and see if you can win it.</p>\n");
+    out.push_str("<details class=\"lede\"><summary>How they work</summary><p>These are the fights the balance harness measures. Each is on flat open ground, open sea, or a shore, the sea in the west and land in the east, as it says. Materiel is valued as the harness values it, energy at the fight's tier's rate. You play Blue, in the west, with only the units listed: no commander, factories, or income. Red's units either attack at once or hold their ground. The bar at the top of the game shows how much of each side's materiel is left, weighted by health, as the harness scores a fight: with fog of war on, Red's is hidden. Reload the page to play a scenario again. <b>Tested</b> marks a fight a balance test checks.</p></details>\n");
     let tiers: std::collections::BTreeMap<u8, usize> = scenarios.iter().fold(Default::default(), |mut tiers, scenario| {
         *tiers.entry(scenario.tier(db)).or_default() += 1;
         tiers

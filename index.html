@@ -53,6 +53,12 @@
   <link data-trunk rel="copy-file" href="assets/web/graphics-check.js" />
   <!-- trunk builds the game for the browser and wires it in here. It loads while the player
        reads the landing page or sets up a match, and starts only when the address has options (see parse_options). -->
+  <!-- What every page shares: the colors, the lettering and the bar along the top. -->
+  <link rel="stylesheet" href="site.css">
+  <link rel="preload" href="fonts/plex-sans-semibold.woff2" as="font" type="font/woff2" crossorigin>
+  <link data-trunk rel="copy-file" href="assets/web/site.css" />
+  <link data-trunk rel="copy-dir" href="assets/web/fonts" />
+  <link data-trunk rel="copy-dir" href="assets/web/art" />
   <link data-trunk rel="rust" data-bin="sim-engine" data-wasm-opt="3" />
   <link data-trunk rel="copy-dir" href="assets/web/maps" />
   <!-- The units' portraits, for the unit database (?units), which the game writes itself. -->
@@ -67,278 +73,387 @@
        animated WebPs; the landing page plays the sharper MP4s (poster stills in the .jpg files). -->
   <link data-trunk rel="copy-dir" href="docs/media" data-target-path="media" />
   <style>
-    /* The page wears the game's own interface colors (src/hud.rs): dark olive-graphite panels
-       with a steel rim, and brass for what is lit or chosen. */
-    :root {
-      --bg: #0b0d0c;
-      --bg-raised: #111412;
-      --panel: #151916;
-      --panel-raised: #1d221e;
-      --line: #2c332d;
-      --rim: #5f655d;
-      --text: #c9cdc3;
-      --text-strong: #eceee8;
-      --muted: #9da296;
-      --brass: #d1a54e;
-      --brass-strong: #e6bd66;
-      --brass-ink: #1a1408;
-      --materiel: #84d65c;
-      --radius: 10px;
-    }
-    html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+    /* What the pages share (the colors, the lettering and the bar along the top) is in
+       assets/web/site.css. */
+    html, body { margin: 0; height: 100%; overflow: hidden; background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.5; font-family: var(--font); }
     /* The game sizes its drawing to whatever the canvas is given: the whole page. */
     canvas { width: 100% !important; height: 100% !important; display: block; outline: none; }
-    #status { position: absolute; inset: 0; display: grid; place-items: center; text-align: center; padding: 16px; }
-    /* The online waiting room (simOnlineLobby), over the loading page while a match fills. */
-    /* Its own layer: the game rewrites #status's text while it connects. */
-    #lobby-layer { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: var(--bg); }
-    #lobby-layer[hidden] { display: none; }
-    .lobby { width: min(520px, 100%); text-align: left; background: var(--panel); border: 1px solid var(--line); border-top: 2px solid var(--brass); border-radius: var(--radius); padding: 22px 22px 20px; box-sizing: border-box; }
-    .lobby h1 { margin: 0 0 2px; font-size: 22px; color: var(--text-strong); }
-    .lobby .sub { margin: 0 0 16px; color: var(--muted); }
-    .lobby ol { list-style: none; margin: 0 0 16px; padding: 0; display: grid; gap: 6px; }
-    .lobby li { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 10px; padding: 9px 12px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: 8px; }
-    .lobby li .side { font-size: 11.5px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.08em; }
-    .lobby li .side.blue { color: #6fa8ff; }
-    .lobby li .side.red { color: #ff7a6b; }
-    .lobby li .who { color: var(--text-strong); }
-    .lobby li.open .who { color: var(--muted); font-style: italic; }
-    .lobby li .state { font-size: 13px; color: var(--muted); }
-    .lobby li .state.ready { color: var(--materiel); font-weight: 600; }
-    .lobby .invite { display: flex; gap: 8px; margin: 0 0 16px; }
-    .lobby .invite input { flex: 1; min-width: 0; font: 13px ui-monospace, monospace; color: var(--text-strong); background: var(--bg-raised); border: 1px solid var(--line); border-radius: 7px; padding: 9px 10px; }
-    .lobby .invite .button { padding: 9px 14px; font-size: 14px; }
-    .lobby .actions { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-    .lobby .countdown { font-size: 18px; font-weight: 700; color: var(--brass-strong); }
-    .lobby .button.is-ready { background: var(--materiel); }
-    body:has(canvas) #status, body:has(canvas) #landing, html.playing #landing { display: none; }
     [hidden] { display: none !important; }
-    a { color: var(--brass-strong); }
-    select:focus-visible, input:focus-visible, button:focus-visible, a:focus-visible, summary:focus-visible { outline: 2px solid var(--brass-strong); outline-offset: 2px; }
-    kbd { font: 12px ui-monospace, monospace; color: var(--text-strong); background: var(--panel-raised); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; }
+    a { color: var(--brass-strong); text-underline-offset: 3px; }
+    :is(select, input, button, a, summary):focus-visible { outline: 2px solid var(--brass-strong); outline-offset: 2px; }
+    kbd { font: 600 13px var(--font); color: var(--text-strong); background: var(--panel-raised); border: 1px solid var(--rim); border-bottom-width: 2px; border-radius: 5px; padding: 1px 7px; white-space: nowrap; }
     code { font: 13px ui-monospace, monospace; }
+    h1, h2, h3 { color: var(--text-strong); font-weight: 600; text-wrap: balance; }
+    p { text-wrap: pretty; }
 
-    #landing { position: fixed; inset: 0; overflow-y: auto; scroll-behavior: smooth; }
-    .wrap { max-width: 1120px; margin: 0 auto; padding: 0 20px; box-sizing: border-box; }
+    /* While the game loads: a picture of it, what is loading, and something to know. The game
+       writes in #status; its canvas takes the whole page over once it draws. */
+    #loading { position: fixed; inset: 0; display: grid; align-items: end; background: var(--bg) url("art/loading.jpg") center / cover no-repeat; }
+    #loading::before { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(11 13 12 / 0.35), rgb(11 13 12 / 0.55) 45%, rgb(11 13 12 / 0.96) 90%); }
+    .loading-card { position: relative; box-sizing: border-box; width: min(100%, 720px); padding: 0 clamp(20px, 6vw, 72px) clamp(36px, 9vh, 88px); }
+    .loading-card .name { margin: 0 0 6px; color: var(--text); font-weight: 600; }
+    #status { color: var(--text-strong); font-size: clamp(24px, 4vw, 36px); font-weight: 600; line-height: 1.2; overflow-wrap: anywhere; }
+    #status p { margin: 0; }
+    #status[role="alert"] { font-size: 21px; font-weight: 400; line-height: 1.45; }
+    #status[role="alert"] a { display: inline-block; margin-top: 18px; padding: 12px 24px; border-radius: 9px; background: var(--brass); color: var(--brass-ink); font-size: 16px; font-weight: 600; text-decoration: none; }
+    #loading:has(#status[role="alert"]) :is(.loading-bar, .loading-tip) { display: none; }
+    .loading-bar { position: relative; height: 3px; margin: 22px 0 18px; overflow: hidden; border-radius: 2px; background: rgb(236 238 232 / 0.18); }
+    .loading-bar::after { content: ""; position: absolute; inset: 0 auto 0 0; width: 34%; border-radius: 2px; background: var(--brass); animation: sweep 1.5s cubic-bezier(0.5, 0, 0.5, 1) infinite; }
+    @keyframes sweep { from { transform: translateX(-100%); } to { transform: translateX(300%); } }
+    .loading-tip { margin: 0; min-height: 3em; max-width: 56ch; color: var(--text); }
+    .loading-tip strong { color: var(--text-strong); font-weight: 600; }
 
-    /* Top bar: the same on every view, so the way back is always in one place. */
-    .topbar { position: sticky; top: 0; z-index: 10; background: rgb(11 13 12 / 0.86); backdrop-filter: blur(8px); border-bottom: 1px solid var(--line); }
-    .topbar .wrap { display: flex; align-items: center; gap: 8px 22px; min-height: 56px; }
-    .brand { display: flex; align-items: center; gap: 10px; color: var(--text-strong); text-decoration: none; font-weight: 700; letter-spacing: 0.02em; font-size: 17px; margin-right: auto; }
-    .brand img { width: 28px; height: 28px; border-radius: 6px; }
-    .topbar nav { display: flex; flex-wrap: wrap; gap: 4px 18px; }
-    .topbar nav a { color: var(--muted); text-decoration: none; font-size: 14px; padding: 4px 0; border-bottom: 2px solid transparent; }
-    .topbar nav a:hover { color: var(--text-strong); }
-    .topbar nav a[aria-current="page"] { color: var(--text-strong); border-bottom-color: var(--brass); }
-    .topbar .cta { font-weight: 600; font-size: 14px; color: var(--brass-ink); background: var(--brass); border-radius: 7px; padding: 7px 16px; text-decoration: none; }
-    .topbar .cta:hover { background: var(--brass-strong); }
+    /* The online waiting room (simOnlineLobby), over the loading page while a match fills.
+       Its own layer: the game rewrites #status's text while it connects. */
+    #lobby-layer { position: fixed; inset: 0; z-index: 5; display: grid; place-items: center; padding: 16px; background: rgb(11 13 12 / 0.9); }
+    .lobby { width: min(540px, 100%); text-align: left; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 26px; box-sizing: border-box; box-shadow: 0 30px 80px rgb(0 0 0 / 0.6); }
+    .lobby h1 { margin: 0 0 4px; font-size: 24px; }
+    .lobby .sub { margin: 0 0 18px; color: var(--muted); }
+    .lobby ol { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 6px; }
+    .lobby li { display: grid; grid-template-columns: 52px 1fr auto; align-items: center; gap: 10px; padding: 11px 14px; background: var(--bg-raised); border: 1px solid var(--line); border-radius: 8px; }
+    .lobby li .side { font-size: 14px; font-weight: 600; }
+    .lobby li .side.blue { color: var(--blue); }
+    .lobby li .side.red { color: var(--red); }
+    .lobby li .who { color: var(--text-strong); }
+    .lobby li.open .who { color: var(--muted); }
+    .lobby li .state { font-size: 14px; color: var(--muted); }
+    .lobby li .state.ready { color: var(--materiel); font-weight: 600; }
+    .lobby .invite { display: flex; gap: 8px; margin: 0 0 18px; }
+    .lobby .invite input { flex: 1; min-width: 0; font: 14px ui-monospace, monospace; color: var(--text-strong); background: var(--bg-raised); border: 1px solid var(--line); border-radius: 8px; padding: 9px 12px; }
+    .lobby .invite .button { padding: 10px 16px; font-size: 15px; }
+    .lobby .actions { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; }
+    .lobby .countdown { font-size: 18px; font-weight: 600; color: var(--brass-strong); }
+    .lobby .button.is-ready { background: var(--materiel); }
+    body:has(canvas) #loading, body:has(canvas) #landing, html.playing #landing { display: none; }
+
+    #landing { position: fixed; inset: 0; overflow-y: auto; scroll-behavior: smooth; scroll-padding-top: 80px; }
+    .wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; }
+    ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.18s; }
 
     /* Buttons. */
-    .button { display: inline-flex; align-items: center; justify-content: center; gap: 8px; font: inherit; font-weight: 600; font-size: 16px; line-height: 1.2; border-radius: 9px; padding: 13px 26px; cursor: pointer; text-decoration: none; border: 1px solid transparent; box-sizing: border-box; }
+    .button { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-height: 48px; font: 600 16px/1.2 var(--font); border-radius: 9px; padding: 12px 24px; cursor: pointer; text-decoration: none; border: 1px solid transparent; box-sizing: border-box; transition: background 0.15s, border-color 0.15s, transform 0.1s; }
+    .button:active { transform: translateY(1px); }
     .button.primary { color: var(--brass-ink); background: var(--brass); }
     .button.primary:hover { background: var(--brass-strong); }
-    .button.ghost { color: var(--text-strong); background: rgb(29 34 30 / 0.8); border-color: var(--rim); }
-    .button.ghost:hover { border-color: var(--brass); }
-    .button.big { font-size: 18px; padding: 15px 34px; }
-    button.link { font: inherit; color: var(--brass-strong); background: none; border: 0; padding: 0; cursor: pointer; text-align: left; text-decoration: underline; }
+    .button.ghost { color: var(--text-strong); background: rgb(21 25 22 / 0.82); border-color: var(--rim); }
+    .button.ghost:hover { border-color: var(--brass); background: var(--panel-raised); }
+    .button.big { min-height: 56px; font-size: 18px; padding: 14px 32px; }
+    .button.small { min-height: 40px; font-size: 15px; padding: 8px 16px; }
+    .button[aria-disabled="true"], .button:disabled { opacity: 0.5; cursor: default; }
 
+    .hero h1:focus { outline: none; }
     /* Home: the hero. A set piece plays behind the headline. */
-    .hero { position: relative; min-height: min(78vh, 720px); display: grid; align-items: end; overflow: hidden; border-bottom: 1px solid var(--line); }
+    .hero { position: relative; min-height: min(calc(100svh - var(--bar) - 64px), 860px); display: grid; align-items: end; overflow: hidden; background: #17384c; }
     .hero-media { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
-    .hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(11 13 12 / 0.15) 0%, rgb(11 13 12 / 0.35) 45%, rgb(11 13 12 / 0.94) 88%, var(--bg) 100%), linear-gradient(90deg, rgb(11 13 12 / 0.7) 0%, rgb(11 13 12 / 0) 65%); }
-    .hero .wrap { position: relative; z-index: 1; padding-top: 120px; padding-bottom: 44px; width: 100%; }
-    .eyebrow { display: inline-block; font-size: 12.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.12em; color: var(--brass-strong); margin: 0 0 12px; }
-    .hero h1 { margin: 0; max-width: 17ch; font-size: clamp(34px, 5.4vw, 60px); line-height: 1.05; letter-spacing: -0.01em; color: var(--text-strong); text-wrap: balance; }
-    .hero .lede { margin: 16px 0 0; max-width: 54ch; font-size: clamp(16px, 1.6vw, 18.5px); color: var(--text); }
-    .hero .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 28px; }
-    .hero .again { margin: 16px 0 0; font-size: 14px; color: var(--muted); }
-    .motion-toggle { position: absolute; right: 20px; top: 16px; z-index: 2; font: inherit; font-size: 13px; font-weight: 600; color: var(--text-strong); background: rgb(29 34 30 / 0.85); border: 1px solid var(--rim); border-radius: 8px; padding: 6px 12px; cursor: pointer; }
-    .motion-toggle[hidden] { display: none; }
-    .hero .caption { position: absolute; right: 20px; bottom: 14px; z-index: 1; margin: 0; max-width: 40ch; font-size: 12px; color: var(--muted); text-align: right; }
+    .hero::after { content: ""; position: absolute; inset: 0; background: linear-gradient(180deg, rgb(11 13 12 / 0) 35%, rgb(11 13 12 / 0.55) 68%, var(--bg) 100%), linear-gradient(78deg, rgb(11 13 12 / 0.78) 0%, rgb(11 13 12 / 0.42) 38%, rgb(11 13 12 / 0) 66%); }
+    .hero .wrap { position: relative; z-index: 1; padding-top: 140px; padding-bottom: 56px; width: 100%; }
+    .hero h1 { margin: 0; max-width: 11ch; font-size: clamp(46px, 8.2vw, 108px); line-height: 0.96; letter-spacing: -0.025em; }
+    .hero .lede { margin: 22px 0 0; max-width: 50ch; font-size: clamp(17px, 1.5vw, 20px); color: var(--text-strong); }
+    .hero .actions { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 30px; }
+    .hero .under { margin: 18px 0 0; color: var(--text); font-size: 15px; }
+    .hero .under a { color: var(--text-strong); }
+    .motion-toggle { position: absolute; right: 24px; bottom: 24px; z-index: 2; display: inline-flex; align-items: center; min-height: 40px; font: 14px var(--font); color: var(--text-strong); background: rgb(11 13 12 / 0.7); border: 1px solid var(--rim); border-radius: 8px; padding: 0 14px; cursor: pointer; }
+    .motion-toggle:hover { border-color: var(--brass); }
 
-    section.block { padding: 56px 0 8px; }
-    section.block > .wrap > h2, .view-head h1 { margin: 0; color: var(--text-strong); font-size: clamp(24px, 3vw, 32px); letter-spacing: -0.005em; }
-    .section-lede { margin: 8px 0 24px; max-width: 64ch; color: var(--muted); }
+    /* The world tally: four odometers over every match anyone has played. */
+    .tally { border-block: 1px solid var(--line); background: var(--bg-raised); }
+    .tally .wrap { padding-block: 26px 22px; }
+    .tally h2 { margin: 0 0 14px; font-size: 16px; color: var(--muted); font-weight: 400; }
+    .tally .counters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 18px 24px; }
+    .odo { display: flex; font: 600 clamp(24px, 3.2vw, 42px)/1.1 var(--font); color: var(--text-strong); font-variant-numeric: tabular-nums; }
+    .odo .d { display: inline-block; height: 1.1em; overflow: hidden; }
+    .odo .d > span { display: flex; flex-direction: column; transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); }
+    .odo .d > span > span { height: 1.1em; }
+    .tally .what { margin: 4px 0 0; font-size: 15px; color: var(--muted); }
+    .tally .note { margin: 16px 0 0; font-size: 14px; color: var(--muted); }
+    .tally .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
-    /* Home: ways to play. */
-    .ways { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(250px, 100%), 1fr)); gap: 14px; }
-    .way { position: relative; display: flex; flex-direction: column; gap: 6px; padding: 18px 18px 16px; background: var(--panel); border: 1px solid var(--line); border-top: 2px solid var(--rim); border-radius: var(--radius); color: var(--text); text-decoration: none; transition: border-color 0.12s, transform 0.12s, background 0.12s; }
-    a.way:hover { border-color: var(--rim); border-top-color: var(--brass); background: var(--panel-raised); transform: translateY(-2px); }
-    .way .kicker { font-size: 11.5px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.1em; color: var(--brass); }
-    .way strong { font-size: 18px; color: var(--text-strong); }
-    .way span.about { font-size: 14px; color: var(--muted); }
-    .way .go { margin-top: auto; padding-top: 8px; font-size: 14px; font-weight: 600; color: var(--brass-strong); }
-    .way.main { grid-column: span 2; background: linear-gradient(90deg, rgb(21 25 22 / 0.98) 40%, rgb(21 25 22 / 0.55)), url("maps/saddleback.png") right center / 52% auto no-repeat, var(--panel); border-top-color: var(--brass); }
-    @media (max-width: 600px) { .way.main { grid-column: auto; background: var(--panel); } }
+    section.block { padding: clamp(56px, 8vw, 104px) 0 0; }
+    .block h2 { margin: 0; font-size: clamp(30px, 4vw, 46px); line-height: 1.08; letter-spacing: -0.015em; }
+    .block .intro { margin: 12px 0 28px; max-width: 62ch; color: var(--muted); font-size: 17px; }
 
-    /* Home: set pieces. */
-    .gallery { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(420px, 100%), 1fr)); gap: 16px; margin: 0; }
-    .gallery figure { margin: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
-    .gallery video, .gallery img { display: block; width: 100%; aspect-ratio: 16 / 9; object-fit: cover; background: var(--bg-raised); }
-    .gallery figcaption { padding: 12px 16px 14px; font-size: 14px; color: var(--muted); }
-    .gallery figcaption strong { display: block; color: var(--text-strong); font-size: 15.5px; margin-bottom: 2px; }
+    /* Home: where to start. Four pictures to pick from, then everything else in a quieter list. */
+    .starts { display: grid; grid-template-columns: 1.35fr 1fr 1fr; grid-template-rows: repeat(2, minmax(250px, auto)); gap: 16px; }
+    .start { position: relative; display: grid; align-content: end; min-width: 0; min-height: 250px; overflow: hidden; border-radius: var(--radius); color: var(--text); text-decoration: none; background: var(--panel); isolation: isolate; }
+    .start img { position: absolute; inset: 0; z-index: -2; width: 100%; height: 100%; object-fit: cover; transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1); }
+    .start::before { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(180deg, rgb(11 13 12 / 0.05) 20%, rgb(11 13 12 / 0.9) 78%); }
+    .start::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 1px solid rgb(236 238 232 / 0.14); transition: border-color 0.15s; pointer-events: none; }
+    .start:hover img { transform: scale(1.04); }
+    .start:hover::after { border-color: var(--brass); }
+    .start > span { padding: 20px 22px 20px; }
+    .start strong { display: block; color: var(--text-strong); font-size: 23px; line-height: 1.2; font-weight: 600; }
+    .start .about { display: block; margin-top: 6px; font-size: 15px; }
+    .start.lead { grid-row: span 2; }
+    .start.lead strong { font-size: clamp(28px, 3vw, 38px); }
+    .start.lead .about { font-size: 17px; max-width: 40ch; }
+    .start.wide { grid-column: span 2; }
+    .start.learn { background: linear-gradient(150deg, #58763e, #3c4a2b); }
+    .more-ways { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 20px 0 0; padding: 0; list-style: none; gap: 0 24px; }
+    .more-ways a { display: block; height: 100%; box-sizing: border-box; padding: 16px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 15px; text-decoration: none; transition: border-color 0.15s; }
+    .more-ways strong { display: block; color: var(--text-strong); font-size: 17px; font-weight: 600; }
+    .more-ways a:hover { border-top-color: var(--brass); }
+    .more-ways a:hover strong { color: var(--brass-strong); }
 
-    /* Home: what makes it different. */
-    .features { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 28px 36px; margin: 0; padding: 0; list-style: none; }
-    .features li { padding-left: 16px; border-left: 2px solid var(--brass); }
-    .features strong { display: block; color: var(--text-strong); font-size: 16.5px; margin-bottom: 4px; }
-    .features p { margin: 0; color: var(--muted); font-size: 14.5px; }
+    /* Home: the firing solution, worked out live. */
+    .solve { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 28px 56px; align-items: center; }
+    .solve .intro { margin-bottom: 20px; }
+    .solve svg { display: block; width: 100%; height: auto; border-radius: var(--radius); background: linear-gradient(#24566f, #7ba6b4 74%); }
+    .solve svg text { font: 600 15px var(--font); fill: #fff; }
+    .sliders { display: grid; gap: 14px; margin: 0 0 22px; }
+    .sliders label { display: grid; grid-template-columns: 1fr auto; gap: 2px 12px; color: var(--text); font-size: 15px; }
+    .sliders output { color: var(--text-strong); font-weight: 600; font-variant-numeric: tabular-nums; }
+    .sliders input { grid-column: 1 / -1; width: 100%; height: 28px; margin: 0; accent-color: var(--brass); cursor: pointer; }
+    .sums { display: grid; grid-template-columns: repeat(3, auto); justify-content: space-between; gap: 6px 20px; margin: 0; }
+    .sums dt { grid-row: 2; color: var(--muted); font-size: 14px; }
+    .sums dd { grid-row: 1; margin: 0; color: var(--text-strong); font-size: clamp(24px, 2.6vw, 34px); font-weight: 600; font-variant-numeric: tabular-nums; line-height: 1.1; }
 
-    /* Home: maps strip. */
-    .map-strip { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(132px, 45%), 1fr)); gap: 12px; }
-    .map-strip a { display: block; text-decoration: none; color: var(--text-strong); background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; transition: border-color 0.12s; }
-    .map-strip a:hover { border-color: var(--brass); }
-    .map-strip img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; image-rendering: pixelated; background: #1b2418; }
-    .map-strip span { display: block; padding: 8px 10px 10px; font-size: 14px; font-weight: 600; }
-    .map-strip small { display: block; font-weight: 400; color: var(--muted); font-size: 12.5px; }
+    /* Home: the set pieces, one at a time on a big screen, with the others to pick from. */
+    .theater { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 16px; }
+    .screen { position: relative; overflow: hidden; border-radius: var(--radius); background: var(--panel); aspect-ratio: 16 / 9.4; }
+    .screen video, .screen img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+    .screen p { position: absolute; inset: auto 0 0 0; margin: 0; padding: 60px 24px 20px; color: var(--text-strong); background: linear-gradient(rgb(11 13 12 / 0), rgb(11 13 12 / 0.88)); }
+    .reel { display: grid; gap: 10px; align-content: stretch; }
+    .reel button { position: relative; display: grid; align-items: end; min-height: 72px; padding: 0; overflow: hidden; text-align: left; border: 0; border-radius: 10px; background: var(--panel) center / cover no-repeat; color: var(--text-strong); font: 600 16px var(--font); cursor: pointer; }
+    .reel button span { padding: 26px 14px 10px; background: linear-gradient(rgb(11 13 12 / 0), rgb(11 13 12 / 0.88)); }
+    .reel button::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid transparent; transition: border-color 0.15s; }
+    .reel button:hover::after { border-color: var(--rim); }
+    .reel button[aria-pressed="true"]::after { border-color: var(--brass); }
 
-    .keys { display: grid; grid-template-columns: max-content 1fr; gap: 8px 18px; font-size: 14.5px; margin: 0; max-width: 760px; }
-    .keys dt { color: var(--text-strong); font-weight: 600; }
-    .keys dd { margin: 0; color: var(--text); }
+    /* Home: some of the units. */
+    .units { --rows: 8; display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 14px; margin: 0; padding: 0; list-style: none; }
+    .units a { display: block; color: var(--text); font-size: 15px; line-height: 1.3; text-decoration: none; }
+    .units i { display: block; margin-bottom: 9px; aspect-ratio: 1; border-radius: 10px; background: url("portraits.png") calc(var(--i-col) * 100% / 11) calc(var(--i-row) * 100% / var(--rows)) / 1200% auto no-repeat, linear-gradient(#58763e, #6a5c3a); box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1); transition: box-shadow 0.15s; }
+    .units .sea i { background: url("portraits.png") calc(var(--i-col) * 100% / 11) calc(var(--i-row) * 100% / var(--rows)) / 1200% auto no-repeat, linear-gradient(#266ca0, #123a68); }
+    .units .air i { background: url("portraits.png") calc(var(--i-col) * 100% / 11) calc(var(--i-row) * 100% / var(--rows)) / 1200% auto no-repeat, linear-gradient(#4682c8, #a8d0ec); }
+    .units a:hover { color: var(--text-strong); }
+    .units a:hover i { box-shadow: inset 0 0 0 2px var(--brass); }
+    .after { margin: 26px 0 0; }
 
-    .closing { margin: 64px 0 0; padding: 36px 0; text-align: center; border-top: 1px solid var(--line); background: radial-gradient(ellipse at center top, rgb(209 165 78 / 0.09), transparent 70%); }
-    .closing h2 { margin: 0 0 18px; color: var(--text-strong); font-size: 26px; }
+    /* Home: maps. */
+    .map-strip { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 16px; }
+    .map-strip a { position: relative; display: block; overflow: hidden; border-radius: 10px; color: var(--text-strong); text-decoration: none; }
+    .map-strip img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #1b2418; transition: transform 0.5s cubic-bezier(0.2, 0.7, 0.2, 1); }
+    .map-strip a:hover img { transform: scale(1.05); }
+    .map-strip a::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid transparent; transition: border-color 0.15s; }
+    .map-strip a:hover::after { border-color: var(--brass); }
+    .map-strip span { position: absolute; inset: auto 0 0 0; padding: 36px 14px 11px; font-weight: 600; line-height: 1.25; background: linear-gradient(rgb(11 13 12 / 0), rgb(11 13 12 / 0.88)); }
+    .map-strip small { display: block; font-weight: 400; color: var(--text); font-size: 14px; }
+
+    /* Home: controls, and what the game is made of. */
+    .pair { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 56px; }
+    .view-head .touch-note { display: none; margin-top: 12px; padding: 12px 16px; border-radius: 9px; background: var(--panel-raised); color: var(--text-strong); font-size: 16px; }
+    @media (hover: none) and (pointer: coarse) { @media not all and (any-pointer: fine) { .view-head .touch-note { display: block; } } }
+    .keys { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 0 22px; margin: 24px 0 0; }
+    .keys > * { margin: 0; padding: 12px 0; border-top: 1px solid var(--line); }
+    .facts-list { margin: 24px 0 0; padding: 0; list-style: none; }
+    .facts-list li { padding: 14px 0; border-top: 1px solid var(--line); color: var(--muted); }
+    .facts-list strong { display: block; color: var(--text-strong); font-size: 17px; font-weight: 600; }
+
+    .closing { margin: clamp(64px, 9vw, 120px) 0 0; padding: clamp(56px, 8vw, 104px) 0; text-align: center; background: linear-gradient(rgb(11 13 12 / 0.55), rgb(11 13 12 / 0.75)), url("art/online.jpg") center 60% / cover; }
+    .closing h2 { margin: 0 0 24px; font-size: clamp(34px, 5vw, 60px); line-height: 1.05; letter-spacing: -0.02em; }
     .closing .actions { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; }
 
-    footer { border-top: 1px solid var(--line); padding: 24px 0 40px; color: var(--muted); font-size: 13.5px; }
-    footer p { margin: 4px 0; }
+    footer { border-top: 1px solid var(--line); padding: 36px 0 44px; color: var(--muted); font-size: 15px; }
+    footer .wrap { display: grid; grid-template-columns: 1fr 1fr 2fr; gap: 28px 48px; }
+    footer h2 { margin: 0 0 8px; font-size: 15px; }
+    footer ul { margin: 0; padding: 0; list-style: none; }
+    footer li a { display: inline-block; padding: 4px 0; color: var(--muted); text-decoration: none; }
+    footer li a:hover { color: var(--text-strong); text-decoration: underline; }
+    footer p { margin: 0 0 8px; max-width: 70ch; }
+    footer #deployed { grid-column: 1 / -1; font-size: 14px; }
 
-    /* Play and Watch: forms. */
-    .view-head { padding: 34px 0 6px; }
+    /* Play and Watch. */
+    .view-head { padding: 40px 0 24px; }
+    .view-head h1 { margin: 0; font-size: clamp(32px, 4.4vw, 50px); line-height: 1.06; letter-spacing: -0.018em; }
     /* The heading takes focus when a view opens, for screen readers, without a ring. */
     .view-head h1:focus { outline: none; }
-    .crumb { display: inline-block; margin-bottom: 10px; font-size: 14px; color: var(--muted); text-decoration: none; }
-    .crumb:hover { color: var(--text-strong); }
-    .view-head p { margin: 8px 0 0; max-width: 66ch; color: var(--muted); }
-    .setup-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 28px; align-items: start; padding: 18px 0 40px; }
-    .step.replay { margin: 0 0 40px; max-width: calc(100% - 328px); box-sizing: border-box; }
-    .step.replay > .hint { margin: 0 0 14px; max-width: 70ch; }
-    /* The replay vault's list. */
-    .row.vault-tools { align-items: center; gap: 10px 14px; margin: 0 0 10px; }
-    .vault-tools input.text { min-width: 0; flex: 1 1 220px; }
-    .vault-tools select { min-width: 120px; }
-    .vault-tools label.check { display: inline-flex; align-items: center; gap: 6px; font-size: 13.5px; }
-    .vault-list { list-style: none; margin: 0 0 14px; padding: 0; max-height: 460px; overflow-y: auto; border-top: 1px solid var(--line); }
-    .vault-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 12px; padding: 10px 4px; border-bottom: 1px solid var(--line); }
-    .vault-list li.empty { display: block; color: var(--muted); font-size: 14px; }
-    .vault-list .star { font-size: 20px; line-height: 1; background: none; border: 0; padding: 4px; cursor: pointer; color: var(--muted); }
-    .vault-list .star[aria-pressed="true"] { color: var(--brass-strong); }
-    .vault-list .what { min-width: 0; }
-    .vault-list .what strong { color: var(--text-strong); font-size: 15px; }
-    .vault-list .what .tag { margin-left: 8px; font-size: 13px; color: var(--muted); }
-    .vault-list .tag.won { color: #82d28c; }
-    .vault-list .tag.lost { color: #eb8273; }
-    .vault-list .meta { display: block; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .vault-list .stale { display: block; font-size: 12.5px; color: #ebaa64; }
-    .vault-list .shared { display: block; font-size: 12.5px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-    .vault-list .shared:empty { display: none; }
-    .vault-list .shared a { color: var(--brass-strong); }
-    .vault-list .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
-    .vault-list .acts .button { font-size: 14px; padding: 7px 14px; }
-    .vault-list .acts .button[aria-disabled="true"] { opacity: 0.45; pointer-events: none; }
-    .row.vault-foot { align-items: center; gap: 10px 14px; font-size: 13.5px; margin: 0 0 18px; }
-    .vault-foot select { min-width: 0; padding: 6px 8px; }
-    .vault-foot .button { font-size: 14px; padding: 7px 14px; }
-    .step { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 20px 22px; margin: 0 0 16px; min-width: 0; }
-    .step > h2, .step legend, .step > .step-head h2 { display: flex; align-items: baseline; gap: 10px; margin: 0 0 14px; font-size: 17px; color: var(--text-strong); padding: 0; }
-    .step h2 .n { display: inline-grid; place-items: center; width: 24px; height: 24px; border-radius: 50%; background: var(--panel-raised); border: 1px solid var(--rim); color: var(--brass-strong); font-size: 13px; flex: none; }
+    .view-head p { margin: 10px 0 0; max-width: 66ch; color: var(--muted); font-size: 17px; }
+    .setup-layout { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 40px; align-items: start; padding: 0 0 72px; }
+    .step { margin: 0 0 44px; min-width: 0; }
+    .step > h2, .step-head h2 { margin: 0 0 16px; font-size: 23px; line-height: 1.2; }
+    .step-head { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 16px; margin-bottom: 16px; }
+    .step-head h2 { margin: 0; }
     fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
-    .sub { margin-top: 18px; padding-top: 16px; border-top: 1px dashed var(--line); }
-    .sub h3 { margin: 0 0 12px; font-size: 14px; font-weight: 600; color: var(--text-strong); }
+    .sub { margin-top: 18px; padding: 20px; border-radius: var(--radius); background: var(--panel); }
+    .sub h3 { margin: 0 0 16px; font-size: 17px; }
 
-    .maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(150px, 45%), 1fr)); gap: 10px; }
-    .map { position: relative; display: block; cursor: pointer; background: var(--bg-raised); border: 2px solid var(--line); border-radius: 9px; overflow: hidden; transition: border-color 0.12s; }
-    .map:hover { border-color: var(--rim); }
+    /* The picked map, large, over the rest to pick from. */
+    .map-pick { display: grid; grid-template-columns: 260px minmax(0, 1fr); margin: 0 0 14px; overflow: hidden; border-radius: var(--radius); background: var(--panel); }
+    .map-pick img { display: block; width: 100%; height: 100%; min-height: 240px; aspect-ratio: 1; object-fit: cover; background: #1b2418; }
+    .map-pick > div { padding: 22px 26px; align-self: center; }
+    .map-pick strong { display: block; color: var(--text-strong); font-size: 28px; line-height: 1.15; font-weight: 600; }
+    .map-pick .facts { display: block; margin: 4px 0 12px; color: var(--brass-strong); }
+    .map-pick p { margin: 0; }
+    .maps { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 10px; }
+    .map { position: relative; display: block; cursor: pointer; border-radius: 9px; overflow: hidden; }
     .map input { position: absolute; opacity: 0; pointer-events: none; }
-    .map:has(input:checked) { border-color: var(--brass); box-shadow: 0 0 0 3px rgb(209 165 78 / 0.22); }
-    .map:has(input:checked)::after { content: "\2713"; position: absolute; top: 6px; right: 6px; display: grid; place-items: center; width: 22px; height: 22px; border-radius: 50%; background: var(--brass); color: var(--brass-ink); font-size: 13px; font-weight: 700; }
+    .map img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; background: #1b2418; }
+    .map::after { content: ""; position: absolute; inset: 0; border-radius: inherit; border: 2px solid transparent; transition: border-color 0.15s; pointer-events: none; }
+    .map:hover::after { border-color: var(--rim); }
+    .map:has(input:checked)::after { border: 3px solid var(--brass); }
     .map:has(input:focus-visible) { outline: 2px solid var(--brass-strong); outline-offset: 2px; }
-    .map img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; image-rendering: pixelated; background: #1b2418; }
-    .map .text { display: block; padding: 8px 10px 10px; }
-    .map strong { display: block; color: var(--text-strong); font-size: 14.5px; }
-    .map .facts { display: block; color: var(--muted); font-size: 12.5px; line-height: 1.35; }
-    .map .about { display: none; }
-    .map-detail { margin: 14px 0 0; padding: 12px 14px; background: var(--bg-raised); border-left: 2px solid var(--brass); border-radius: 0 8px 8px 0; font-size: 14.5px; }
-    .map-detail strong { color: var(--text-strong); }
+    .map .text { position: absolute; inset: auto 0 0 0; padding: 26px 9px 8px; background: linear-gradient(rgb(11 13 12 / 0), rgb(11 13 12 / 0.9)); }
+    .map strong { display: block; color: var(--text-strong); font-size: 14px; line-height: 1.2; font-weight: 600; }
+    .map .facts, .map .about { display: none; }
 
-    .row { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 16px 24px; }
-    .field { display: grid; align-content: start; gap: 6px; }
-    .field > label, .field > .label { font-size: 13px; font-weight: 600; color: var(--text); }
-    select, input[type=number], input.text { font: inherit; color: var(--text-strong); background: var(--panel-raised); border: 1px solid var(--line); border-radius: 7px; padding: 9px 10px; min-width: 170px; }
+    .fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px 32px; align-items: start; }
+    .field { display: grid; align-content: start; gap: 8px; min-width: 0; grid-template-columns: minmax(0, 1fr); }
+    .field.all { grid-column: 1 / -1; }
+    .field > label, .field > .label { font-weight: 600; color: var(--text-strong); }
+    select, input[type=number], input.text { font: 16px var(--font); color: var(--text-strong); background-color: var(--panel-raised); border: 1px solid var(--line); border-radius: 9px; min-height: 46px; padding: 8px 14px; width: 100%; box-sizing: border-box; min-width: 0; }
+    select { appearance: none; padding-right: 38px; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%239da296' stroke-width='2'%3E%3Cpath d='m1 1 5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 14px center; cursor: pointer; }
     select:hover, input[type=number]:hover, input.text:hover { border-color: var(--rim); }
-    input[type=file] { font: inherit; font-size: 14px; color: var(--text); max-width: 100%; }
-    .field { min-width: 0; grid-template-columns: minmax(0, 1fr); }
-    .hint { font-size: 12.5px; color: var(--muted); }
-    .field .hint { max-width: 32ch; }
-    details summary { cursor: pointer; color: var(--text); font-weight: 600; font-size: 14.5px; }
-    details .row { margin-top: 14px; }
+    ::placeholder { color: var(--muted); opacity: 1; }
+    .hint { font-size: 14px; color: var(--muted); line-height: 1.45; }
+    .hint:empty { display: none; }
+    p.hint { margin: 0; }
+    .with-button { display: flex; gap: 8px; }
+
+    /* A short choice as buttons side by side: made by the script below from a select, which stays
+       the field the form sends. */
+    .choice { display: flex; gap: 4px; padding: 4px; border-radius: 10px; background: var(--panel-raised); }
+    .choice label { position: relative; flex: 1 1 0; display: grid; place-items: center; min-height: 40px; padding: 0 10px; border-radius: 7px; color: var(--text); font-size: 15px; text-align: center; line-height: 1.2; cursor: pointer; transition: background 0.15s, color 0.15s; }
+    .choice label:hover { color: var(--text-strong); background: rgb(236 238 232 / 0.07); }
+    .choice input { position: absolute; inset: 0; opacity: 0; margin: 0; cursor: pointer; }
+    .choice label:has(:checked) { background: var(--brass); color: var(--brass-ink); font-weight: 600; }
+    .choice label:has(:focus-visible) { outline: 2px solid var(--brass-strong); outline-offset: 2px; }
+    .choice label:has(:disabled) { opacity: 0.4; cursor: default; }
+    .choice.cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; padding: 0; background: none; }
+    .choice.cards label { display: block; place-items: normal; padding: 16px 18px; border-radius: var(--radius); background: var(--panel); box-shadow: inset 0 0 0 1px var(--line); text-align: left; line-height: 1.4; }
+    .choice.cards label:hover { box-shadow: inset 0 0 0 1px var(--rim); }
+    .choice.cards label strong { display: block; color: var(--text-strong); font-size: 18px; font-weight: 600; }
+    .choice.cards label:has(:checked) { color: var(--text); background: var(--panel-raised); box-shadow: inset 0 0 0 2px var(--brass); font-weight: 400; }
+
+    details.fold { border-top: 1px solid var(--line); }
+    details.fold:last-of-type { border-bottom: 1px solid var(--line); }
+    details.fold > summary { display: flex; align-items: center; gap: 14px; min-height: 60px; cursor: pointer; color: var(--text-strong); font-size: 18px; font-weight: 600; list-style: none; }
+    details.fold > summary::-webkit-details-marker { display: none; }
+    details.fold > summary::after { content: ""; flex: none; width: 9px; height: 9px; margin: -4px 6px 0 0; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(45deg); transition: transform 0.15s; }
+    details.fold[open] > summary::after { transform: rotate(225deg); margin-top: 6px; }
+    details.fold > summary .now { flex: 1; min-width: 0; color: var(--muted); font-size: 15px; font-weight: 400; text-align: right; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    details.fold > .fields { padding: 8px 0 28px; }
 
     /* The match so far, and the button that starts it: beside the form, or along the bottom on a phone. */
-    .summary { position: sticky; top: 76px; background: var(--panel); border: 1px solid var(--line); border-top: 2px solid var(--brass); border-radius: var(--radius); padding: 18px; }
-    .summary h2 { margin: 0 0 12px; font-size: 13px; text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); }
-    .summary dl { display: grid; grid-template-columns: max-content 1fr; gap: 6px 12px; margin: 0 0 18px; font-size: 14px; }
+    .summary { position: sticky; top: calc(var(--bar) + 24px); background: var(--panel); border-radius: var(--radius); padding: 24px; }
+    .summary h2 { margin: 0 0 14px; font-size: 20px; }
+    .summary dl { display: grid; grid-template-columns: max-content minmax(0, 1fr); gap: 8px 16px; margin: 0 0 22px; font-size: 15px; }
     .summary dt { color: var(--muted); }
-    .summary dd { margin: 0; color: var(--text-strong); }
+    .summary dd { margin: 0; color: var(--text-strong); text-align: right; }
     .summary .button { width: 100%; }
-    .summary .hint { display: block; margin-top: 12px; }
+    .summary .hint { display: block; margin-top: 14px; }
     .summary-line { display: none; }
 
+    .see { display: grid; grid-template-columns: 220px minmax(0, 1fr); gap: 28px; align-items: start; }
+    .see > img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: var(--radius); background: #1b2418; }
+
+    /* The replay vault's list. */
+    .replays { padding: 44px 0 72px; border-top: 1px solid var(--line); scroll-margin-top: 70px; }
+    .replays .intro { margin: 0 0 20px; max-width: 70ch; color: var(--muted); }
+    .vault-tools { display: grid; grid-template-columns: minmax(0, 1fr) 160px auto; align-items: center; gap: 10px 14px; margin: 0 0 10px; }
+    .check { display: inline-flex; align-items: center; gap: 8px; min-height: 44px; font-size: 15px; cursor: pointer; }
+    .check input { width: 18px; height: 18px; accent-color: var(--brass); }
+    .vault-list { list-style: none; margin: 0 0 14px; padding: 0; max-height: 560px; overflow-y: auto; }
+    .vault-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 14px 4px; border-top: 1px solid var(--line); }
+    .vault-list li.empty { display: grid; grid-template-columns: 1fr; justify-items: center; gap: 14px; padding: 48px 20px; border: 0; border-radius: var(--radius); background: var(--panel); color: var(--muted); text-align: center; }
+    .vault-list .star { width: 44px; height: 44px; font-size: 22px; line-height: 1; background: none; border: 0; padding: 0; cursor: pointer; color: var(--muted); }
+    .vault-list .star[aria-pressed="true"] { color: var(--brass-strong); }
+    .vault-list .what { min-width: 0; }
+    .vault-list .what strong { color: var(--text-strong); font-size: 17px; font-weight: 600; }
+    .vault-list .what .tag { margin-left: 10px; font-size: 14px; color: var(--muted); }
+    .vault-list .what .tag.won { color: #82d28c; }
+    .vault-list .what .tag.lost { color: #eb8273; }
+    .vault-list :is(.meta, .shared) { display: block; font-size: 14px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .vault-list .stale { display: block; font-size: 14px; color: #ebaa64; }
+    .vault-list .shared:empty { display: none; }
+    .vault-list .acts { display: flex; gap: 6px; flex-wrap: wrap; justify-content: flex-end; }
+    .vault-list .acts .button { min-height: 40px; font-size: 15px; padding: 7px 14px; }
+    .vault-list .acts .button[aria-disabled="true"] { pointer-events: none; }
+    .vault-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 12px; font-size: 15px; margin: 0 0 24px; }
+    .vault-foot select { width: 100px; }
+    .drop { position: relative; display: grid; justify-items: center; gap: 4px; padding: 30px 20px; border: 2px dashed var(--line); border-radius: var(--radius); text-align: center; transition: border-color 0.15s, background 0.15s; }
+    .drop:hover, .drop.over { border-color: var(--brass); background: var(--panel); }
+    .drop:has(:focus-visible) { outline: 2px solid var(--brass-strong); outline-offset: 2px; }
+    .drop input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+    .drop label { color: var(--text-strong); font-weight: 600; font-size: 17px; }
+
+    @media (max-width: 1080px) {
+      .setup-layout { grid-template-columns: minmax(0, 1fr) 280px; gap: 28px; }
+      .fields { gap: 22px; }
+      .units { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .more-ways { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .theater { grid-template-columns: minmax(0, 1fr); }
+      .reel { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+      .reel button { min-height: 92px; }
+    }
     @media (max-width: 860px) {
-      .setup-layout { grid-template-columns: minmax(0, 1fr); }
-      .step.replay { max-width: none; }
+      .wrap { padding: 0 16px; }
+      .starts { grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: none; }
+      .start.lead, .start.wide { grid-column: 1 / -1; grid-row: auto; }
+      .start.lead { min-height: 320px; }
+      .solve, .pair { grid-template-columns: minmax(0, 1fr); gap: 32px; }
+      .setup-layout { grid-template-columns: minmax(0, 1fr); padding-bottom: 24px; }
       /* Room under the footer for the bar along the bottom. */
       #landing:has(#view-play:not([hidden]), #view-watch:not([hidden])) footer { padding-bottom: 120px; }
-      .summary { position: fixed; z-index: 20; top: auto; left: 0; right: 0; bottom: 0; border-radius: 0; border-left: 0; border-right: 0; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 14px; background: rgb(21 25 22 / 0.97); backdrop-filter: blur(8px); }
+      .summary { position: fixed; z-index: 15; top: auto; left: 0; right: 0; bottom: 0; border-radius: 0; border-top: 1px solid var(--line); padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: 14px; }
       .summary h2, .summary dl, .summary .hint { display: none; }
-      .summary-line { display: block; flex: 1; min-width: 0; font-size: 13.5px; color: var(--text); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-      .summary .button { width: auto; flex: none; padding: 12px 22px; }
-      .topbar nav { display: none; }
+      .summary-line { display: block; flex: 1; min-width: 0; font-size: 15px; line-height: 1.35; color: var(--text); }
+      .summary .button { width: auto; flex: none; min-height: 50px; padding: 12px 22px; font-size: 17px; }
+      footer .wrap { grid-template-columns: 1fr 1fr; }
+      footer #accessibility { grid-column: 1 / -1; }
+      .tally .counters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .map-strip { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
     }
     @media (max-width: 600px) {
-      .hero { min-height: 0; }
-      .hero .wrap { padding-top: 200px; }
-      .hero .caption { display: none; }
+      .hero { min-height: min(calc(100svh - var(--bar)), 860px); }
+      .hero .wrap { padding-top: 200px; padding-bottom: 84px; }
+      .hero::after { background: linear-gradient(180deg, rgb(11 13 12 / 0) 12%, rgb(11 13 12 / 0.72) 52%, var(--bg) 100%); }
       .hero .actions .button { flex: 1 1 100%; }
-      select, input[type=number], input.text { min-width: 0; width: 100%; box-sizing: border-box; }
-      .row .field { flex: 1 1 140px; }
-      .keys { grid-template-columns: 1fr; gap: 2px; }
-      .keys dd { margin-bottom: 8px; }
+      .motion-toggle { right: 16px; bottom: 20px; }
+      .starts { grid-template-columns: minmax(0, 1fr); }
+      .start { min-height: 210px; }
+      .map-strip, .reel { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+      .more-ways { grid-template-columns: minmax(0, 1fr); }
+      .screen { aspect-ratio: 4 / 3; }
+      .screen p { padding: 50px 16px 14px; font-size: 15px; }
+      .units { gap: 14px 10px; }
+      .units a { font-size: 13px; }
+      .fields, .see, .choice.cards { grid-template-columns: minmax(0, 1fr); }
+      .see > img { max-height: 180px; }
+      .map-pick { grid-template-columns: minmax(0, 1fr); }
+      .map-pick img { height: 190px; min-height: 0; aspect-ratio: auto; }
+      .map-pick > div { padding: 16px 18px 20px; }
+      .maps { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+      .keys { gap: 0 14px; }
+      .solve svg text { font-size: 28px; }
+      .vault-tools { grid-template-columns: minmax(0, 1fr) 130px; }
+      .vault-list li { grid-template-columns: auto minmax(0, 1fr); }
+      .vault-list .acts { grid-column: 1 / -1; justify-content: stretch; }
+      .vault-list .acts .button { flex: 1; }
+      footer .wrap { gap: 24px; }
     }
-    /* The world tally: four odometers over every match anyone has played. */
-    .tally { padding: 30px 0 6px; }
-    .tally .kicker { margin: 0 0 12px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.12em; color: var(--brass); }
-    .tally .counters { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; }
-    .tally .counter { background: var(--panel); border: 1px solid var(--line); border-top: 2px solid var(--brass); border-radius: var(--radius); padding: 14px 16px 12px; }
-    .odo { display: flex; font: 700 clamp(20px, 2.6vw, 30px)/1 ui-monospace, "SF Mono", Menlo, Consolas, monospace; color: var(--brass-strong); font-variant-numeric: tabular-nums; }
-    .odo .d { display: inline-block; height: 1em; overflow: hidden; }
-    .odo .d > span { display: flex; flex-direction: column; transition: transform 0.7s cubic-bezier(0.2, 0.7, 0.2, 1); }
-    .odo .d > span > span { height: 1em; }
-    .odo .sep { opacity: 0.55; }
-    .tally .what { margin: 8px 0 0; font-size: 13.5px; color: var(--muted); }
-    .tally .note { margin: 10px 0 0; font-size: 13px; color: var(--muted); }
-    .tally .said { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-    @media (max-width: 860px) { .tally .counters { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
     @media (prefers-reduced-motion: reduce) {
       #landing { scroll-behavior: auto; }
-      a.way:hover { transform: none; }
-      .odo .d > span { transition: none; }
+      *, *::before, *::after { transition: none !important; }
+      .start:hover img, .map-strip a:hover img { transform: none; }
+      .loading-bar::after { animation: none; width: 100%; opacity: 0.5; }
+      ::view-transition-old(root), ::view-transition-new(root) { animation: none; }
     }
   </style>
 </head>
 <body>
   <div id="landing">
-    <header class="topbar">
-      <div class="wrap">
-        <a class="brand" href="#" data-view-link="home"><img src="thumbnail.png" alt="" width="28" height="28">__SITE_NAME__</a>
-        <nav aria-label="Main">
-          <a href="#play" data-view-link="play">Play</a>
+    <header class="sitebar">
+      <div>
+        <a class="brand" href="#" data-view-link="home"><img src="thumbnail.png" alt="" width="30" height="30">__SITE_NAME__</a>
+        <nav id="site-nav" aria-label="Main" popover>
           <a href="?tutorial">Tutorial</a>
           <a href="?campaign">Campaign</a>
           <a href="#watch" data-view-link="watch">Watch</a>
-          <a href="units/" data-local-href="?units">Unit database</a>
-          <a href="https://github.com/cmorterud/calculus-belli">Source</a>
+          <a href="scenarios/" data-local-href="?scenarios">Scenarios</a>
+          <a href="units/" data-local-href="?units">Units</a>
         </nav>
-        <a class="cta" href="#play" id="topbar-play">Play</a>
+        <a class="cta" href="#play" data-view-link="play">Play</a>
+        <button class="menu" type="button" popovertarget="site-nav" aria-label="Menu"><svg width="22" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M1 2h20M1 8h20M1 14h20"/></svg></button>
       </div>
     </header>
 
@@ -351,22 +466,22 @@
           <img src="media/torpedo_swarm.webp" alt="">
         </video>
         <div class="wrap">
-          <p class="eyebrow"><i>Calculemus</i> &middot; free &middot; in your browser &middot; nothing to install</p>
-          <h1>Every shot simulated.</h1>
-          <p class="lede">A real-time strategy game built on a real war simulation: shells fly true arcs, turrets solve for lead and aircraft carry their momentum, across land, sea and air. Build an economy, out-produce your opponent, and destroy their commander to win. Every unit's cost comes from a mathematical model, not guesswork.</p>
+          <h1 tabindex="-1">Every shot simulated.</h1>
+          <p class="lede">A real-time strategy game built on a real war simulation. Build an economy, command thousands of units on land, at sea and in the air, and destroy the enemy commander. Free, in your browser, nothing to install.</p>
+          <!-- What the two buttons offer depends on who is looking (the script's heroActions):
+               a first visit, someone back for another match, or a phone. -->
           <div class="actions">
-            <a class="button primary big" href="#play">Set up a match</a>
-            <a class="button ghost big" href="?tutorial">New here? Play the tutorial</a>
+            <a class="button primary big" id="hero-main" href="?map=skirmish&amp;teams=1v1&amp;ai=easy">Play now</a>
+            <a class="button ghost big" id="hero-second" href="?tutorial">Learn to play</a>
           </div>
-          <p class="again" id="play-again" hidden>Or <a id="play-again-link" href="#">play again: <span id="play-again-text"></span></a></p>
+          <p class="under" id="hero-under">Play now starts a match against the easy AI. Or <a href="#play">set up your own</a>.</p>
         </div>
         <button type="button" class="motion-toggle" id="motion-toggle" hidden>Pause animations</button>
-        <p class="caption">Hundreds of torpedo bombers fall on an escorted fleet from every side. Played and filmed by the game itself.</p>
       </section>
 
       <section class="tally" id="world-tally" aria-labelledby="tally-heading" hidden>
         <div class="wrap">
-          <h2 class="kicker" id="tally-heading">Across every match ever played</h2>
+          <h2 id="tally-heading">Across every match ever played</h2>
           <div class="counters">
             <div class="counter"><div class="odo" data-kind="built" aria-hidden="true"></div><p class="what">units built</p></div>
             <div class="counter"><div class="odo" data-kind="destroyed" aria-hidden="true"></div><p class="what">units destroyed</p></div>
@@ -374,129 +489,124 @@
             <div class="counter"><div class="odo" data-kind="missiles" aria-hidden="true"></div><p class="what">strategic missiles launched</p></div>
           </div>
           <p class="said" id="tally-said"></p>
-          <p class="note">Every match played here adds to these as it is played, yours too. Turn it off in the game's menu, under Sharing.</p>
+          <p class="note">Your matches count too, as you play them. You can turn that off in the game's menu, under Sharing.</p>
         </div>
       </section>
 
       <section class="block" aria-labelledby="ways-heading">
         <div class="wrap">
-          <h2 id="ways-heading">Ways to play</h2>
-          <p class="section-lede">Fight the AI, learn the ropes, play a scripted mission, watch two AIs fight it out, or dig into the numbers.</p>
-          <div class="ways">
-            <a class="way main" href="#play">
-              <span class="kicker">Skirmish</span>
-              <strong>Play against the AI</strong>
-              <span class="about">Pick a map, or generate one, or bring your own map file. Choose how hard the AI plays and how, with allies up to 4v4.</span>
-              <span class="go">Set up a match &rarr;</span>
+          <h2 id="ways-heading">Choose your first battle</h2>
+          <p class="intro">New to strategy games? Start with the tutorial. Otherwise pick a map and go.</p>
+          <div class="starts">
+            <a class="start lead" href="#play">
+              <img src="art/skirmish.jpg" alt="" loading="lazy">
+              <span><strong>Skirmish</strong><span class="about">You against the AI, alone or with allies, up to 4v4. Nine maps, or generate your own.</span></span>
             </a>
-            <a class="way" href="#play=online">
-              <span class="kicker">Online</span>
-              <strong>Play a friend</strong>
-              <span class="about">Set up a match and send the invite link. Your friend opens it, picks a name and joins your waiting room; drop out and you get back in where you left off.</span>
-              <span class="go">Invite a friend &rarr;</span>
+            <a class="start" href="?tutorial">
+              <img src="art/lessons.jpg" alt="" loading="lazy">
+              <span><strong>Tutorial</strong><span class="about">Six short lessons: the controls, an economy, and which units beat which.</span></span>
             </a>
-            <a class="way" href="?tutorial">
-              <span class="kicker">Learn</span>
-              <strong>Tutorial</strong>
-              <span class="about">Six short lessons: the controls, building an economy, what things cost and why, and which units beat which.</span>
-              <span class="go">Start lesson one &rarr;</span>
+            <a class="start" href="?campaign">
+              <img src="art/campaign.jpg" alt="" loading="lazy">
+              <span><strong>Campaign: The Narrows</strong><span class="about">Hold the crossings, take the far bank, break the garrison.</span></span>
             </a>
-            <a class="way" href="?campaign">
-              <span class="kicker">Campaign</span>
-              <strong>Mission 1: The Narrows</strong>
-              <span class="about">A scripted mission with both bases already standing. Hold the crossings against the Accord's waves, take the far bank, and break their garrison, guided objective by objective.</span>
-              <span class="go">Start the mission &rarr;</span>
-            </a>
-            <a class="way" href="#watch">
-              <span class="kicker">Spectate</span>
-              <strong>Watch an AI match or a replay</strong>
-              <span class="about">Two AIs play each other, or a saved match plays again. Speed it up to 16x, and see everything or only one side's sight.</span>
-              <span class="go">Pick a match &rarr;</span>
-            </a>
-            <a class="way" href="?battle">
-              <span class="kicker">Spectacle</span>
-              <strong>A 5,000-unit battle</strong>
-              <span class="about">The engine's stress test: two armies of thousands, with every shell flying a real arc.</span>
-              <span class="go">Watch it &rarr;</span>
-            </a>
-            <a class="way" href="?map=playtest">
-              <span class="kicker">Sandbox</span>
-              <strong>Playtest sandbox</strong>
-              <span class="about">Every unit in the game, to build and try against each other.</span>
-              <span class="go">Open the sandbox &rarr;</span>
-            </a>
-            <a class="way" href="scenarios/" data-local-href="?scenarios">
-              <span class="kicker">Challenge</span>
-              <strong>Playtest scenarios</strong>
-              <span class="about">The fights the balance tests check, set up for you to play yourself.</span>
-              <span class="go">Pick a scenario &rarr;</span>
-            </a>
-            <a class="way" href="units/" data-local-href="?units">
-              <span class="kicker">Reference</span>
-              <strong>Unit database</strong>
-              <span class="about">Every stat of every unit, written by the game from the data it plays with. Compare any two side by side.</span>
-              <span class="go">Look them up &rarr;</span>
+            <a class="start wide" href="#play=online">
+              <img src="art/online.jpg" alt="" loading="lazy">
+              <span><strong>Play a friend</strong><span class="about">Send a link. They open it, and you both land in the same waiting room.</span></span>
             </a>
           </div>
+          <ul class="more-ways">
+            <li><a href="#watch"><strong>Watch a match</strong>Two AIs fight it out, or replay one of yours.</a></li>
+            <li><a href="scenarios/" data-local-href="?scenarios"><strong>Scenarios</strong>Dozens of small set battles to try and win.</a></li>
+            <li><a href="?map=playtest"><strong>Sandbox</strong>Every unit in the game, free to build and test.</a></li>
+            <li><a href="?battle"><strong>5,000-unit battle</strong>Two huge armies collide. Sit back and watch.</a></li>
+          </ul>
+        </div>
+      </section>
+
+      <!-- The sum the game's guns do for each shell (combat::lead_point), to play with: where a
+           target moving at a steady speed will be once the shell gets there. The arc is as high,
+           for its length, as the game's artillery fires (combat::ARC_PERMILLE). -->
+      <section class="block" aria-labelledby="solve-heading">
+        <div class="wrap solve">
+          <div>
+            <h2 id="solve-heading">Every shell leads its target.</h2>
+            <p class="intro">A gun works out where its target is going to be, and fires there. Change the target's speed and watch the gun solve it. A shell can still miss: turn at the right moment and it lands where you would have been.</p>
+            <div class="sliders">
+              <label for="solve-target">Target speed <output id="solve-target-out" for="solve-target"></output>
+                <input id="solve-target" type="range" min="-90" max="90" step="5" value="70"></label>
+              <label for="solve-shell">Shell speed <output id="solve-shell-out" for="solve-shell"></output>
+                <input id="solve-shell" type="range" min="160" max="480" step="10" value="240"></label>
+            </div>
+            <dl class="sums">
+              <dt>flight time</dt><dd id="solve-time"></dd>
+              <dt>aims ahead by</dt><dd id="solve-lead"></dd>
+              <dt>target distance</dt><dd id="solve-distance"></dd>
+            </dl>
+          </div>
+          <svg id="solve-picture" viewBox="0 0 800 460" role="img" aria-label="A gun fires a shell in a high arc at a moving tank, aiming ahead of it so that they meet">
+            <path d="M0 342Q120 318 260 340T520 336T800 326V460H0Z" fill="#6f8a4c"/>
+            <path d="M0 384H800V460H0Z" fill="#58713c"/>
+            <path d="M0 384H800" stroke="#8aa562" stroke-width="2"/>
+            <path id="solve-old" fill="none" stroke="#fff" stroke-opacity="0.45" stroke-width="2" stroke-dasharray="3 8" stroke-linecap="round"/>
+            <path id="solve-arc" fill="none" stroke="#ffe0a0" stroke-width="3" stroke-dasharray="10 7" stroke-linecap="round"/>
+            <g id="solve-aim"><circle r="19" cy="-14" fill="none" stroke="#ffe0a0" stroke-width="3"/><path d="M0-42V-26M0-2V14M-28-14H-12M12-14H28" stroke="#ffe0a0" stroke-width="3"/><text y="44" text-anchor="middle">aims here</text></g>
+            <text id="solve-was" y="428" text-anchor="middle" fill-opacity="0.8">was here</text>
+            <g transform="translate(70 384)">
+              <path d="M-34 0-24-17H24L34 0Z" fill="#23282a"/><path d="M-22-17-16-36H16L22-17Z" fill="#3c78ff"/><path d="M-16-36H16L18-29H-18Z" fill="#7fa6ff"/>
+              <g id="solve-barrel" transform="translate(0 -30)"><path d="M0-5H48V5H0Z" fill="#464d50"/><path d="M42-7H52V7H42Z" fill="#23282a"/></g>
+            </g>
+            <g id="solve-tank"><g id="solve-tank-way"><path d="M-30-3-26-15H26L30-3Q28 2 22 2H-22Q-28 2-30-3Z" fill="#23282a"/><path d="M-24-15-18-24H20L25-15Z" fill="#e04a3a"/><path d="M-10-24-7-34H10L13-24Z" fill="#c23a2c"/><path d="M10-32H38V-27H10Z" fill="#464d50"/></g></g>
+            <circle id="solve-shot" r="6" fill="#fff3d0"/>
+            <g id="solve-burst" opacity="0"><circle r="34" fill="#ff9d3a"/><circle r="21" fill="#ffe08a"/></g>
+          </svg>
         </div>
       </section>
 
       <section class="block" aria-labelledby="gallery-heading">
         <div class="wrap">
           <h2 id="gallery-heading">See it in action</h2>
-          <p class="section-lede">Staged set pieces, played by the engine on the game's own maps and filmed by a camera that follows the fighting.</p>
-          <div class="gallery">
-            <figure>
-              <video muted loop playsinline preload="none" poster="media/battle_at_the_pass.jpg" aria-label="A horde of tanks storms a land bridge into Heavy Walkers under their shields, with gunships and fighter-bombers overhead" data-set-piece>
+          <p class="intro">Staged battles, played and filmed by the game itself.</p>
+          <div class="theater">
+            <div class="screen">
+              <video id="theater" muted loop playsinline preload="none" poster="media/battle_at_the_pass.jpg" aria-label="A horde of tanks storms a land bridge into heavy walkers under their shields, with gunships overhead" data-set-piece>
                 <source src="media/battle_at_the_pass.mp4" type="video/mp4">
-                <img src="media/battle_at_the_pass.webp" loading="lazy" alt="A horde of tanks storms a land bridge into Heavy Walkers under their shields, with gunships and fighter-bombers overhead">
+                <img src="media/battle_at_the_pass.webp" loading="lazy" alt="A horde of tanks storms a land bridge into heavy walkers under their shields, with gunships overhead">
               </video>
-              <figcaption><strong>Battle at the pass</strong>A horde of tanks storms a land bridge into heavy walkers under their shields, with gunships overhead.</figcaption>
-            </figure>
-            <figure>
-              <video muted loop playsinline preload="none" poster="media/fleet_against_air.jpg" aria-label="Fighters dogfight over a T3 fleet while heavy gunships fan out on its cruisers through the flak" data-set-piece>
-                <source src="media/fleet_against_air.mp4" type="video/mp4">
-                <img src="media/fleet_against_air.webp" loading="lazy" alt="Fighters dogfight over a T3 fleet while heavy gunships fan out on its cruisers through the flak">
-              </video>
-              <figcaption><strong>Fleet against air</strong>Fighters dogfight over a fleet while heavy gunships go for its cruisers through the flak.</figcaption>
-            </figure>
-            <figure>
-              <video muted loop playsinline preload="none" poster="media/coastal_assault.jpg" aria-label="A fleet storms a defended island: hovercraft run up the beach under gunships while cruisers and a battleship shell the shore" data-set-piece>
-                <source src="media/coastal_assault.mp4" type="video/mp4">
-                <img src="media/coastal_assault.webp" loading="lazy" alt="A fleet storms a defended island: hovercraft run up the beach under gunships while cruisers and a battleship shell the shore">
-              </video>
-              <figcaption><strong>Coastal assault</strong>Hovercraft run up the beach under gunships, while cruisers and a battleship shell the shore.</figcaption>
-            </figure>
-            <figure>
-              <video muted loop playsinline preload="none" poster="media/strategic_strike.jpg" aria-label="A strategic missile flattens a shielded base in the hills, and the army waiting behind it rolls in through the smoke" data-set-piece>
-                <source src="media/strategic_strike.mp4" type="video/mp4">
-                <img src="media/strategic_strike.webp" loading="lazy" alt="A strategic missile flattens a shielded base in the hills, and the army waiting behind it rolls in through the smoke">
-              </video>
-              <figcaption><strong>Strategic strike</strong>A strategic missile flattens a shielded base, and the army waiting behind it rolls in through the smoke.</figcaption>
-            </figure>
+              <p id="theater-about" aria-live="polite">A horde of tanks storms a land bridge into heavy walkers under their shields, with gunships overhead.</p>
+            </div>
+            <div class="reel" id="reel" role="group" aria-label="Pick a battle">
+              <button type="button" aria-pressed="true" data-piece="battle_at_the_pass" data-about="A horde of tanks storms a land bridge into heavy walkers under their shields, with gunships overhead." style="background-image: url('art/skirmish.jpg')"><span>Battle at the pass</span></button>
+              <button type="button" aria-pressed="false" data-piece="fleet_against_air" data-about="Fighters dogfight over a fleet while heavy gunships go for its cruisers through the flak." style="background-image: url('art/online.jpg')"><span>Fleet against air</span></button>
+              <button type="button" aria-pressed="false" data-piece="coastal_assault" data-about="Hovercraft run up the beach under gunships, while cruisers and a battleship shell the shore." style="background-image: url('media/coastal_assault.jpg')"><span>Coastal assault</span></button>
+              <button type="button" aria-pressed="false" data-piece="strategic_strike" data-about="A strategic missile flattens a shielded base, and the army waiting behind it rolls in through the smoke." style="background-image: url('art/strike.jpg')"><span>Strategic strike</span></button>
+            </div>
           </div>
         </div>
       </section>
 
-      <section class="block" aria-labelledby="features-heading">
+      <section class="block" aria-labelledby="units-heading">
         <div class="wrap">
-          <h2 id="features-heading">What makes it different</h2>
-          <p class="section-lede">An original game, written from scratch in Rust, and free under the GPL.</p>
-          <ul class="features">
-            <li><strong>Balance you can read</strong><p>A few dozen targets, such as "a tank destroys a copy of itself in 14 seconds", and a model works out every unit's cost from them. A harness fights every pair at equal cost to check the math. <a href="https://github.com/cmorterud/calculus-belli/blob/main/docs/how-balance-works.md">How balance works</a></p></li>
-            <li><strong>Big battles</strong><p>Tested to 5,000 units and 2,000 shells in flight at once, each shell on a real arc, leading its target.</p></li>
-            <li><strong>Land, sea and air</strong><p>Tanks and walkers, fleets with shield domes and submarines, bombers and fighters, artillery, shields and strategic missiles.</p></li>
-            <li><strong>The same seed, the same match</strong><p>Fixed-point maths and no floating point in the simulation, so a match replays exactly on any machine. Any AI match can be watched again from its seed.</p></li>
-            <li><strong>Made entirely in code</strong><p>No art or audio files: every sound is synthesized, every unit is built from simple shapes, and the game draws its own portraits and maps.</p></li>
-            <li><strong>Every number on show</strong><p>The unit database lists every stat of every unit, straight from the data the game plays with.</p></li>
+          <h2 id="units-heading">Know your army</h2>
+          <p class="intro">Tanks, walkers, submarines, battleships, bombers, shields and strategic missiles, for two factions. Every number the game plays with is open to read, and any two units compare side by side.</p>
+          <ul class="units">
+            <li><a href="units/#command_rig" data-local-href="?units#command_rig" style="--i-col: 0; --i-row: 0"><i></i>Command Rig</a></li>
+            <li><a href="units/#t1_medium_tank" data-local-href="?units#t1_medium_tank" style="--i-col: 10; --i-row: 6"><i></i>Medium Tank</a></li>
+            <li><a href="units/#t3_heavy_walker" data-local-href="?units#t3_heavy_walker" style="--i-col: 3; --i-row: 7"><i></i>Heavy Walker</a></li>
+            <li><a href="units/#t3_mobile_artillery" data-local-href="?units#t3_mobile_artillery" style="--i-col: 9; --i-row: 4"><i></i>Mobile Heavy Artillery</a></li>
+            <li class="sea"><a href="units/#t3_battleship" data-local-href="?units#t3_battleship" style="--i-col: 8; --i-row: 5"><i></i>Battleship</a></li>
+            <li class="sea"><a href="units/#t2_destroyer" data-local-href="?units#t2_destroyer" style="--i-col: 6; --i-row: 5"><i></i>Destroyer</a></li>
+            <li class="air"><a href="units/#t3_strategic_bomber" data-local-href="?units#t3_strategic_bomber" style="--i-col: 4; --i-row: 3"><i></i>Strategic Bomber</a></li>
+            <li class="air"><a href="units/#t3_heavy_gunship" data-local-href="?units#t3_heavy_gunship" style="--i-col: 5; --i-row: 3"><i></i>Heavy Gunship</a></li>
           </ul>
+          <p class="after"><a class="button ghost" href="units/" data-local-href="?units">See every unit</a></p>
         </div>
       </section>
 
       <section class="block" aria-labelledby="maps-heading">
         <div class="wrap">
-          <h2 id="maps-heading">Maps</h2>
-          <p class="section-lede">Nine to pick from, from a quick 1v1 to a 4v4 war across the sea. Or generate a new one, or play a map file of your own. Pick one to play it.</p>
+          <h2 id="maps-heading">Pick your ground</h2>
+          <p class="intro">From a quick duel in the hills to a 4v4 war across the sea.</p>
           <div class="map-strip">
             <a href="#play=skirmish"><img src="maps/skirmish.png" alt="" loading="lazy"><span>Skirmish<small>10 km &middot; 1v1</small></span></a>
             <a href="#play=highland"><img src="maps/highland.png" alt="" loading="lazy"><span>Highland<small>10 km &middot; 1v1</small></span></a>
@@ -512,25 +622,36 @@
         </div>
       </section>
 
-      <section class="block" aria-labelledby="controls-heading">
-        <div class="wrap">
-          <h2 id="controls-heading">Controls</h2>
-          <p class="section-lede">Plays best with a mouse and keyboard, in a browser with WebGPU or WebGL2. The browser's back button returns here.</p>
-          <dl class="keys">
-            <dt>Space</dt><dd>Select your commander, then pick a structure from the bottom bar and left-click to place it</dd>
-            <dt>Left-click, drag</dt><dd>Select units</dd>
-            <dt>Right-click</dt><dd>Move, attack, assist, or reclaim</dd>
-            <dt>Scroll</dt><dd>Zoom, from the ground to the whole map</dd>
-            <dt>Arrow keys</dt><dd>Pan the view</dd>
-            <dt>Letter keys</dt><dd>The key in the corner of each button. Hover over a button for what it does</dd>
-            <dt>F1</dt><dd>With a screen reader: reads out your materiel, energy, selection and latest alert. Turn on alerts read aloud in Esc &gt; Settings &gt; Sound</dd>
-          </dl>
+      <section class="block" aria-label="Controls and what makes it different">
+        <div class="wrap pair">
+          <div>
+            <h2 id="controls-heading">Controls</h2>
+            <dl class="keys">
+              <dt><kbd>Left-click</kbd></dt><dd>Select a unit, or drag a box round several</dd>
+              <dt><kbd>Right-click</kbd></dt><dd>Move, attack, assist or reclaim</dd>
+              <dt><kbd>Space</kbd></dt><dd>Select your commander, then build from the bottom bar</dd>
+              <dt><kbd>Scroll</kbd></dt><dd>Zoom from the ground to the whole map</dd>
+              <dt><kbd>Arrow keys</kbd></dt><dd>Move the view</dd>
+              <dt><kbd>Esc</kbd></dt><dd>Menu, settings and every other key</dd>
+              <dt><kbd>F1</kbd></dt><dd>With a screen reader: hear your resources, selection and latest alert. Turn on spoken alerts under Settings, Sound</dd>
+            </dl>
+          </div>
+          <div>
+            <h2 id="features-heading">What makes it different</h2>
+            <ul class="facts-list">
+              <li><strong>Battles at full size</strong>Tested to 5,000 units and 2,000 shells in the air at once.</li>
+              <li><strong>Costs you can check</strong>A model works out what every unit costs from a few dozen plain targets, such as how long one tank takes to destroy another. <a href="https://github.com/cmorterud/calculus-belli/blob/main/docs/how-balance-works.md">How balance works</a></li>
+              <li><strong>The same match, every time</strong>A replay plays out exactly as it went, on any machine.</li>
+              <li><strong>Made entirely in code</strong>No art or audio files. The game draws its own units and maps, and synthesizes every sound.</li>
+              <li><strong>Free and open</strong>An original game, written from scratch in Rust. <a href="https://github.com/cmorterud/calculus-belli">Read the source</a></li>
+            </ul>
+          </div>
         </div>
       </section>
 
       <section class="closing">
         <div class="wrap">
-          <h2>Ready to command?</h2>
+          <h2>Take command.</h2>
           <div class="actions">
             <a class="button primary big" href="#play">Set up a match</a>
             <a class="button ghost big" href="?tutorial">Play the tutorial</a>
@@ -544,15 +665,19 @@
     <main id="view-play" data-view="play" data-title="Set up a match | __SITE_NAME__" hidden>
       <div class="wrap">
         <div class="view-head">
-          <a class="crumb" href="#">&larr; Home</a>
           <h1 tabindex="-1">Set up a match</h1>
-          <p>Pick a map and who you play against, then start. New to the game? <a href="?tutorial">The tutorial</a> teaches it in six short lessons, and <a href="?campaign">the campaign</a> puts it to work in a scripted mission.</p>
+          <p>Pick a map and an opponent, then start. New here? <a href="?tutorial">The tutorial</a> takes you through the game first.</p>
+          <p class="touch-note">This device has no mouse. You need one, and a keyboard, to play.</p>
         </div>
 
         <form id="setup" method="get" class="setup-layout">
           <div>
             <section class="step" aria-labelledby="map-heading">
-              <h2 id="map-heading"><span class="n">1</span>Map</h2>
+              <div class="step-head"><h2 id="map-heading">Map</h2><button class="button ghost small" type="button" id="map-any">Surprise me</button></div>
+              <div class="map-pick" id="map-detail" aria-live="polite">
+                <img id="map-detail-picture" src="maps/skirmish.png" alt="">
+                <div><strong id="map-detail-name"></strong><span class="facts" id="map-detail-facts"></span><p id="map-detail-about"></p></div>
+              </div>
               <fieldset class="maps" aria-labelledby="map-heading">
                 <label class="map">
                   <input type="radio" name="map" value="skirmish" data-teams="1v1" checked>
@@ -654,11 +779,10 @@
                   </span>
                 </label>
               </fieldset>
-              <p class="map-detail" id="map-detail" aria-live="polite"></p>
 
               <fieldset id="file-options" class="sub" hidden disabled aria-labelledby="file-heading">
                 <h3 id="file-heading">The map file</h3>
-                <div class="row">
+                <div class="fields">
                   <div class="field">
                     <label for="map-file-input">File</label>
                     <input id="map-file-input" type="file" accept=".toml,text/plain" aria-describedby="map-file-hint">
@@ -673,7 +797,7 @@
 
               <fieldset id="generate-options" class="sub" hidden disabled aria-labelledby="generate-heading">
                 <h3 id="generate-heading">The map to generate</h3>
-                <div class="row">
+                <div class="fields">
                   <div class="field">
                     <label for="kind">Kind</label>
                     <select id="kind" name="kind">
@@ -746,9 +870,9 @@
               </fieldset>
             </section>
 
-            <section class="step" aria-labelledby="opponents-heading">
-              <h2 id="opponents-heading"><span class="n">2</span>Players and opponents</h2>
-              <div class="row">
+            <section class="step" aria-labelledby="players-heading">
+              <h2 id="players-heading">Opponent</h2>
+              <div class="fields">
                 <div class="field">
                   <label for="opponent">Play against</label>
                   <!-- No name: it decides how the match starts, and is not an option of its own. -->
@@ -758,21 +882,21 @@
                   </select>
                   <span class="hint" id="opponent-hint"></span>
                 </div>
-                <div class="field" id="player-name-field" hidden>
-                  <label for="player-name">Your name</label>
-                  <input class="text" id="player-name" name="name" maxlength="32" autocomplete="nickname" placeholder="Commander" disabled>
-                </div>
                 <div class="field">
                   <label for="teams">Players</label>
                   <!-- Only those the map has starts for: its data-teams, or for a generated map,
                        what its Starts hold. -->
                   <select id="teams" name="teams" aria-describedby="teams-hint">
                     <option value="1v1" selected>1v1</option>
-                    <option value="2v2">2v2, with an AI ally</option>
-                    <option value="3v3">3v3, with two AI allies</option>
-                    <option value="4v4">4v4, with three AI allies</option>
+                    <option value="2v2">2v2</option>
+                    <option value="3v3">3v3</option>
+                    <option value="4v4">4v4</option>
                   </select>
                   <span class="hint" id="teams-hint"></span>
+                </div>
+                <div class="field" id="player-name-field" hidden>
+                  <label for="player-name">Your name</label>
+                  <input class="text" id="player-name" name="name" maxlength="32" autocomplete="nickname" placeholder="Commander" disabled>
                 </div>
                 <div class="field" data-ai-only>
                   <label for="ai">Difficulty</label>
@@ -794,16 +918,21 @@
                   </select>
                   <span class="hint" id="strategy-hint">What the AI plays. Turtle never attacks; Naval needs a map with water.</span>
                 </div>
-                <!-- Each side's faction (data/factions.toml), sent as ?factions=yours,the-AI's. The
-                     Survey Directorate's units are tougher, hit softer and move slower than the
-                     Garrison Corps', at the same strength and cost. -->
-                <div class="field" data-ai-only>
+              </div>
+            </section>
+
+            <!-- Each side's faction (data/factions.toml), sent as ?factions=yours,the-AI's. The
+                 Survey Directorate's units are tougher, hit softer and move slower than the
+                 Garrison Corps', at the same strength and cost. -->
+            <section class="step" aria-labelledby="factions-heading" data-ai-only>
+              <h2 id="factions-heading">Factions</h2>
+              <div class="fields">
+                <div class="field all" data-ai-only>
                   <label for="my-faction">Your faction</label>
-                  <select id="my-faction" aria-describedby="faction-hint">
-                    <option value="garrison" selected>Garrison Corps</option>
-                    <option value="directorate">Survey Directorate</option>
+                  <select id="my-faction" data-cards>
+                    <option value="garrison" data-about="Quicker fights: units that hit harder and move faster." selected>Garrison Corps</option>
+                    <option value="directorate" data-about="Longer fights: tougher, slower units that hit softer. Same strength, same cost.">Survey Directorate</option>
                   </select>
-                  <span class="hint" id="faction-hint">Survey Directorate: tougher, slower units that hit softer, for longer fights. Same strength and cost.</span>
                 </div>
                 <div class="field" data-ai-only>
                   <label for="ai-faction">AI faction</label>
@@ -813,6 +942,12 @@
                   </select>
                 </div>
                 <input type="hidden" name="factions" id="factions" value="">
+              </div>
+            </section>
+
+            <details class="fold">
+              <summary>Rules<span class="now" id="now-rules"></span></summary>
+              <div class="fields">
                 <div class="field">
                   <label for="fog">Fog of war</label>
                   <select id="fog" name="fog" aria-describedby="fog-hint">
@@ -821,12 +956,16 @@
                   </select>
                   <span class="hint" id="fog-hint">Off shows the whole map to everyone, the AI included.</span>
                 </div>
+                  <div class="field">
+                    <label for="seed">Seed</label>
+                    <input id="seed" name="seed" type="number" min="0" step="1" inputmode="numeric" placeholder="Default">
+                    <span class="hint">Leave it empty, or type a number: the same seed plays out the same way.</span>
+                  </div>
               </div>
-            </section>
-
-            <section class="step" aria-labelledby="graphics-heading">
-              <h2 id="graphics-heading"><span class="n">3</span>Graphics</h2>
-              <div class="row">
+            </details>
+            <details class="fold">
+              <summary>Graphics<span class="now" id="now-graphics"></span></summary>
+              <div class="fields">
                 <div class="field">
                   <label for="quality">Land and sea detail</label>
                   <select id="quality" name="quality" aria-describedby="quality-hint">
@@ -836,12 +975,12 @@
                   <span class="hint" id="quality-hint">Low runs on any laptop. High is for a stronger graphics card.</span>
                 </div>
                 <div class="field">
-                  <label for="bloom">HDR bloom</label>
+                  <label for="bloom">Glow (HDR bloom)</label>
                   <select id="bloom" name="bloom" aria-describedby="bloom-hint">
                     <option value="off" selected>Off</option>
                     <option value="on">On</option>
                   </select>
-                  <span class="hint" id="bloom-hint">A soft glow around fire, explosions and lights. Costs the graphics card more. <kbd>F8</kbd> switches it in the game.</span>
+                  <span class="hint" id="bloom-hint">A soft glow around fire and lights. Takes a stronger graphics card. <kbd>F8</kbd> switches it in a match.</span>
                 </div>
                 <div class="field">
                   <label for="entrance">Match opening</label>
@@ -852,17 +991,7 @@
                   <span class="hint" id="entrance-hint">Planetfall: your commander comes down from orbit in a drop pod, about seven seconds. Any key or click skips it.</span>
                 </div>
               </div>
-              <details class="sub">
-                <summary>More options</summary>
-                <div class="row">
-                  <div class="field">
-                    <label for="seed">Seed</label>
-                    <input id="seed" name="seed" type="number" min="0" step="1" inputmode="numeric" placeholder="Default">
-                    <span class="hint">The same seed plays out the same way.</span>
-                  </div>
-                </div>
-              </details>
-            </section>
+            </details>
           </div>
 
           <aside class="summary" aria-labelledby="summary-heading">
@@ -873,11 +1002,10 @@
               <dt>AI</dt><dd id="sum-ai"></dd>
               <dt>Factions</dt><dd id="sum-factions"></dd>
               <dt>Fog</dt><dd id="sum-fog"></dd>
-              <dt>Graphics</dt><dd id="sum-graphics"></dd>
             </dl>
             <span class="summary-line" id="sum-line" aria-hidden="true"></span>
             <button class="button primary big" type="submit">Start match</button>
-            <span class="hint" id="sum-hint">You play Blue. The browser's back button returns to this page, with your choices kept.</span>
+            <span class="hint" id="sum-hint">You play Blue. Your browser's back button brings you back here.</span>
           </aside>
         </form>
       </div>
@@ -887,12 +1015,11 @@
     <main id="view-join" data-view="join" data-title="Join a match | __SITE_NAME__" hidden>
       <div class="wrap">
         <div class="view-head">
-          <a class="crumb" href="#">&larr; Home</a>
           <h1 tabindex="-1">Join a match</h1>
           <p id="join-about">Looking up the match&hellip;</p>
         </div>
-        <form id="join-form" class="step" style="max-width: 560px">
-          <div class="row">
+        <form id="join-form" class="step sub" style="max-width: 640px">
+          <div class="fields">
             <div class="field">
               <label for="join-name">Your name</label>
               <input class="text" id="join-name" name="name" maxlength="32" autocomplete="nickname" placeholder="Commander">
@@ -917,17 +1044,18 @@
     <main id="view-watch" data-view="watch" data-title="Watch a match | __SITE_NAME__" hidden>
       <div class="wrap">
         <div class="view-head">
-          <a class="crumb" href="#">&larr; Home</a>
-          <h1 tabindex="-1">Watch an AI match</h1>
-          <p>Two AIs play each other, the same match the game's soak test plays for a map and seed, so a seed always plays out the same way. See everything, or only what one side sees, as if playing as them.</p>
+          <h1 tabindex="-1">Watch a match</h1>
+          <p>Two AIs play each other from first tank to last commander. Or <a href="#watch=replays">replay one of your own matches</a>, or <a href="?battle">see 5,000 units fight at once</a>.</p>
         </div>
 
         <form id="watch-form" method="get" class="setup-layout">
           <input type="hidden" name="watch" value="1">
           <div>
-            <section class="step" aria-labelledby="watch-heading">
-              <h2 id="watch-heading"><span class="n">1</span>The match</h2>
-              <div class="row">
+            <section class="step see" aria-labelledby="watch-heading">
+              <img id="watch-picture" src="maps/skirmish.png" alt="">
+              <div>
+                <h2 id="watch-heading" style="margin-top: 0">AI against AI</h2>
+                <div class="fields">
                 <div class="field">
                   <label for="watch-map">Map</label>
                   <select id="watch-map" name="map">
@@ -954,24 +1082,25 @@
                 </div>
                 <div class="field">
                   <label for="watch-seed">Seed</label>
-                  <input id="watch-seed" name="seed" type="number" min="1" step="1" inputmode="numeric" value="1" required aria-describedby="watch-seed-hint">
-                  <span class="hint" id="watch-seed-hint">The soak plays seeds 1&ndash;200 on Skirmish, 1&ndash;120 on the others, 1&ndash;60 of each 2v2 and of the 3v3, and 1&ndash;20 of the 4v4.</span>
+                  <div class="with-button"><input id="watch-seed" name="seed" type="number" min="1" step="1" inputmode="numeric" value="1" required aria-describedby="watch-seed-hint"><button class="button ghost small" type="button" id="watch-any">Random</button></div>
+                  <span class="hint" id="watch-seed-hint">Each number is a different match, and always plays out the same way.</span>
                 </div>
-              </div>
-            </section>
-            <section class="step" aria-labelledby="watch-view-heading">
-              <h2 id="watch-view-heading"><span class="n">2</span>How to watch</h2>
-              <div class="row">
                 <div class="field">
                   <label for="watch-view">See</label>
                   <select id="watch-view" name="view">
                     <option value="all" selected>Everything</option>
-                    <option value="blue">Blue's sight</option>
-                    <option value="red">Red's sight</option>
+                    <option value="blue">As Blue</option>
+                    <option value="red">As Red</option>
                   </select>
                 </div>
+                </div>
+              </div>
+            </section>
+            <details class="fold">
+              <summary>Graphics<span class="now" id="now-watch-graphics"></span></summary>
+              <div class="fields">
                 <div class="field">
-                  <label for="watch-bloom">HDR bloom</label>
+                  <label for="watch-bloom">Glow (HDR bloom)</label>
                   <select id="watch-bloom" name="bloom">
                     <option value="off" selected>Off</option>
                     <option value="on">On</option>
@@ -985,13 +1114,12 @@
                   </select>
                 </div>
               </div>
-              <p class="hint">In the match: <kbd>V</kbd> switches whose sight, <kbd>-</kbd> and <kbd>=</kbd> change the speed up to 16x, <kbd>Space</kbd> pauses, <kbd>F8</kbd> switches HDR bloom, <kbd>Esc</kbd> opens the menu and settings, and in a team match <kbd>F9</kbd> switches between each player in their own color and allies in one shared color.</p>
-            </section>
-            <p class="hint">Or watch <a href="?battle">a 5,000-unit battle</a>, the engine's stress test.</p>
+            </details>
+            <p class="hint" style="margin-top: 18px">During the match, <kbd>V</kbd> switches sides, <kbd>-</kbd> and <kbd>=</kbd> change the speed, up to 16x, and <kbd>Space</kbd> pauses.</p>
           </div>
 
           <aside class="summary" aria-labelledby="watch-summary-heading">
-            <h2 id="watch-summary-heading">The match</h2>
+            <h2 id="watch-summary-heading">This match</h2>
             <dl>
               <dt>Map</dt><dd id="wsum-map"></dd>
               <dt>Players</dt><dd id="wsum-teams"></dd>
@@ -1005,10 +1133,10 @@
 
         <!-- The replay vault (src/replay_vault.rs): every match played in this browser, kept in
              IndexedDB by simVaultPut below. A replay file picked starts at once. -->
-        <section class="step replay" id="replay" aria-labelledby="replay-heading">
+        <section class="replays" id="replay" aria-labelledby="replay-heading">
           <h2 id="replay-heading">Your replays</h2>
-          <p class="hint">Every match you play here is kept in this browser once it has run 30 seconds, and plays again exactly as it went. Star the ones to keep for good: past the limit below, the oldest unstarred go. <kbd>Ctrl</kbd>+<kbd>S</kbd> stars the match you are in, or keeps an AI match you are watching. Share uploads one and copies a link that plays it in any browser.</p>
-          <div class="row vault-tools" role="search">
+          <p class="intro">Every match you play is kept in this browser and plays again exactly as it went. Star the ones you want to keep for good, or share one with a link.</p>
+          <div class="vault-tools" id="vault-tools" role="search">
             <input class="text" id="vault-search" type="search" placeholder="Search maps, players, seeds" aria-label="Search your replays">
             <select id="vault-show" aria-label="Which replays">
               <option value="all">All</option>
@@ -1017,24 +1145,23 @@
               <option value="lost">Lost</option>
               <option value="watched">Watched</option>
             </select>
-            <label class="check"><input type="checkbox" id="vault-playable"> Only ones this version plays</label>
+            <label class="check"><input type="checkbox" id="vault-playable"> Hide ones that no longer play</label>
           </div>
           <p class="hint" id="vault-count" aria-live="polite"></p>
           <ol class="vault-list" id="vault-list"></ol>
-          <div class="row vault-foot">
-            <label for="vault-keep">Keep</label>
+          <div class="vault-foot" id="vault-foot">
+            <label for="vault-keep">Keep the last</label>
             <select id="vault-keep">
               <option>20</option><option>50</option><option>100</option><option>250</option><option>1000</option>
             </select>
-            <span>unstarred replays</span>
-            <button class="button ghost" type="button" id="vault-clear-stale" hidden></button>
+            <span>matches, and every starred one</span>
+            <button class="button ghost small" type="button" id="vault-clear-stale" hidden></button>
           </div>
-          <p class="hint">Or open a replay file. A replay on the web plays from its address too: add <code>?replay=</code> and the file's address to this page's.</p>
-          <form id="replay-form" class="row">
-            <div class="field">
-              <label for="replay-file">Replay file</label>
+          <form id="replay-form">
+            <div class="drop" id="replay-drop">
+              <label for="replay-file">Open a replay file</label>
+              <span class="hint" id="replay-hint" role="status">Choose a .simreplay file, or drop one here.</span>
               <input id="replay-file" type="file" accept=".simreplay,application/gzip,application/json" aria-describedby="replay-hint">
-              <span class="hint" id="replay-hint">Watch it as an AI match: <kbd>V</kbd> switches whose sight, <kbd>-</kbd> and <kbd>=</kbd> the speed.</span>
             </div>
           </form>
         </section>
@@ -1043,15 +1170,31 @@
 
     <footer>
       <div class="wrap">
-        <p>__SITE_NAME__ is free and open source, under the GPL. <a href="https://github.com/cmorterud/calculus-belli">Source on GitHub</a> &middot; <a href="https://github.com/cmorterud/calculus-belli/blob/main/docs/how-balance-works.md">How balance works</a></p>
-        <p id="accessibility"><strong>Accessibility.</strong> This site aims to meet WCAG 2.1 AA. Screen readers can read the in-match menus, in the browser and on the desktop. The known gap is the battlefield itself, which is a picture. If anything here gets in your way, write to <a href="mailto:contact@calculusbelli.com">contact@calculusbelli.com</a>.</p>
+        <nav aria-labelledby="footer-play">
+          <h2 id="footer-play">Play</h2>
+          <ul><li><a href="#play">Set up a match</a></li><li><a href="?tutorial">Tutorial</a></li><li><a href="?campaign">Campaign</a></li><li><a href="scenarios/" data-local-href="?scenarios">Scenarios</a></li><li><a href="#watch">Watch and replays</a></li></ul>
+        </nav>
+        <nav aria-labelledby="footer-more">
+          <h2 id="footer-more">More</h2>
+          <ul><li><a href="units/" data-local-href="?units">Unit database</a></li><li><a href="https://github.com/cmorterud/calculus-belli/blob/main/docs/how-balance-works.md">How balance works</a></li><li><a href="https://github.com/cmorterud/calculus-belli">Source on GitHub</a></li><li><a href="mailto:contact@calculusbelli.com">Contact</a></li></ul>
+        </nav>
+        <div id="accessibility">
+          <h2>Accessibility</h2>
+          <p>This site aims to meet WCAG 2.1 AA. Screen readers can read the in-match menus, in the browser and on the desktop. The known gap is the battlefield itself, which is a picture. If anything here gets in your way, write to <a href="mailto:contact@calculusbelli.com">contact@calculusbelli.com</a>.</p>
+          <p>__SITE_NAME__ is free and open source, under the GPL.</p>
+        </div>
         <p id="deployed" hidden>This is <span id="deployed-release" hidden><a id="deployed-release-link"></a>, </span>the game as of commit <a id="deployed-link"><code id="deployed-commit"></code></a><span id="deployed-date"></span>.</p>
       </div>
     </footer>
   </div>
 
-  <div id="status" hidden>
-    <p>Loading __SITE_NAME__&hellip;<br><small>Needs a browser with WebGPU or WebGL2.</small></p>
+  <div id="loading" hidden>
+    <div class="loading-card">
+      <p class="name">__SITE_NAME__</p>
+      <div id="status"><p>Loading __SITE_NAME__&hellip;</p></div>
+      <div class="loading-bar" aria-hidden="true"></div>
+      <p class="loading-tip" id="loading-tip">Needs a browser with WebGPU or WebGL2.</p>
+    </div>
   </div>
   <div id="lobby-layer" hidden>
     <section id="lobby" class="lobby" aria-live="polite">
@@ -1088,10 +1231,10 @@
       for (const link of document.querySelectorAll('[data-local-href]')) link.href = link.dataset.localHref;
     }
     document.getElementById('landing').hidden = playing;
-    document.getElementById('status').hidden = !playing;
-    const loadingLines = { units: 'Loading the unit database', replay: 'Loading the replay', tutorial: 'Loading the tutorial', campaign: 'Loading the campaign', scenarios: 'Loading the playtest scenarios', online: 'Loading the online match' };
+    document.getElementById('loading').hidden = !playing;
+    const loadingLines = { battle: 'Mustering 5,000 units', scenario: 'Setting up the scenario', units: 'Loading the unit database', replay: 'Loading the replay', tutorial: 'Loading the tutorial', campaign: 'Loading the campaign', scenarios: 'Loading the playtest scenarios', online: 'Loading the online match' };
     for (const [param, line] of Object.entries(loadingLines)) {
-      if (new URLSearchParams(location.search).has(param)) document.querySelector('#status p').firstChild.textContent = `${line}…`;
+      if (new URLSearchParams(location.search).has(param)) document.querySelector('#status p').textContent = `${line}…`;
     }
     // Which commit this is, once the web build has written it in.
     const commit = document.querySelector('meta[name="deployed-commit"]').content;
@@ -1144,6 +1287,34 @@
       stillwater: 'Stillwater', scattered_isles: 'Scattered Isles', caldera: 'Caldera', sunken_road: 'Sunken Road',
       lantern_atoll: 'Lantern Atoll', generate: 'Generate a map', file: 'Your map file',
     };
+    // While a match loads: which one, and something to know while it does.
+    if (playing) {
+      const asked = new URLSearchParams(location.search);
+      const map = mapNames[asked.get('map')];
+      if (map && !['generate', 'file'].includes(asked.get('map')) && !['online', 'replay'].some((other) => asked.has(other))) {
+        document.querySelector('#status p').textContent = `Preparing ${map}${asked.has('teams') ? `, ${asked.get('teams')}` : ''}…`;
+        const picture = document.getElementById('loading');
+        if (asked.has('watch')) picture.querySelector('.name').textContent = 'AI against AI';
+      }
+      const tips = [
+        ['Space', 'selects your commander, who builds your first factory.'],
+        ['Right-click', 'does the sensible thing: move, attack, assist or reclaim.'],
+        ['Scroll out', 'to see the whole map, then scroll in anywhere to jump there.'],
+        ['Hover over a button', 'to see what it does and which key presses it.'],
+        ['Lose your commander', 'and you lose the match. So does your enemy.'],
+        ['Esc', 'opens the menu, with settings for sound, graphics and keys.'],
+      ];
+      const tip = document.getElementById('loading-tip');
+      let next = Math.floor(Math.random() * tips.length);
+      const showTip = () => {
+        const [lead, rest] = tips[next++ % tips.length];
+        const strong = document.createElement('strong');
+        strong.textContent = lead;
+        tip.replaceChildren(strong, ` ${rest}`);
+      };
+      showTip();
+      const turning = setInterval(() => { if (document.querySelector('canvas')) clearInterval(turning); else showTip(); }, 5000);
+    }
     const showMapFile = () => {
       const text = storedMapFile();
       const radio = document.getElementById('map-file');
@@ -1340,6 +1511,7 @@
         document.getElementById('vault-count').textContent = `This browser will not keep replays: ${error}`;
         return;
       }
+      for (const id of ['vault-tools', 'vault-foot']) document.getElementById(id).hidden = !entries.length;
       const units = currentUnits();
       const words = document.getElementById('vault-search').value.toLowerCase().split(/\s+/).filter(Boolean);
       const show = document.getElementById('vault-show').value;
@@ -1357,7 +1529,8 @@
       document.getElementById('vault-count').textContent = entries.length ? `${shown.length} of ${entries.length} kept, ${starred} starred.` : '';
       vaultList.replaceChildren();
       if (!shown.length) {
-        vaultList.append(element('li', { className: 'empty', textContent: entries.length ? 'Nothing matches.' : 'No replays yet. Every match you play is kept here once it has run 30 seconds.' }));
+        vaultList.append(element('li', { className: 'empty', textContent: entries.length ? 'Nothing matches. Try fewer words, or show all.' : 'No replays yet. Play a match for 30 seconds or more and it will be waiting here.' }));
+        if (!entries.length) vaultList.firstChild.append(element('a', { className: 'button primary small', href: '#play', textContent: 'Set up a match' }));
       }
       for (const entry of shown) {
         const outcome = outcomeOf(entry);
@@ -1459,6 +1632,9 @@
       document.getElementById(id).addEventListener('input', showVault);
     }
     if (!playing) showVault();
+    const drop = document.getElementById('replay-drop');
+    for (const kind of ['dragenter', 'dragover']) drop.addEventListener(kind, () => drop.classList.add('over'));
+    for (const kind of ['dragleave', 'drop']) drop.addEventListener(kind, () => drop.classList.remove('over'));
     document.getElementById('replay-file').addEventListener('change', async (event) => {
       const file = event.target.files[0];
       if (!file) return;
@@ -1481,7 +1657,7 @@
       const teams = document.getElementById('teams').value;
       const ai = document.getElementById('opponent').value === 'online' ? 'None: friends online' : `${selectedText('ai')}, ${selectedText('strategy')}`;
       const factions = document.getElementById('opponent').value === 'online' ? 'Garrison Corps' : `${selectedText('my-faction')} against ${selectedText('ai-faction')}`;
-      return { map: mapName, teams, ai, factions, fog: selectedText('fog'), graphics: `${selectedText('quality')} detail, bloom ${selectedText('bloom').toLowerCase()}` };
+      return { map: mapName, teams, ai, factions, fog: selectedText('fog'), seed: document.getElementById('seed').value, graphics: `${selectedText('quality')} detail, bloom ${selectedText('bloom').toLowerCase()}` };
     };
     const syncSummary = () => {
       const match = describeSetup();
@@ -1490,34 +1666,119 @@
       document.getElementById('sum-ai').textContent = match.ai;
       document.getElementById('sum-factions').textContent = match.factions;
       document.getElementById('sum-fog').textContent = match.fog;
-      document.getElementById('sum-graphics').textContent = match.graphics;
-      document.getElementById('sum-line').textContent = `${match.map} · ${match.teams} · ${match.ai} AI`;
+      document.getElementById('sum-line').textContent = online() ? `${match.map}, ${match.teams}, friends online` : `${match.map}, ${match.teams}, ${selectedText('ai')} AI`;
+      document.getElementById('now-rules').textContent = `Fog of war ${match.fog.toLowerCase()}${match.seed ? `, seed ${match.seed}` : ''}`;
+      document.getElementById('now-graphics').textContent = match.graphics;
+      document.getElementById('now-watch-graphics').textContent = `Bloom ${selectedText('watch-bloom').toLowerCase()}`;
       const about = chosenMap().closest('.map');
+      // Only when the map changes, so that a screen reader reads it out once.
       const detail = document.getElementById('map-detail');
-      detail.replaceChildren();
-      const name = document.createElement('strong');
-      name.textContent = `${about.querySelector('strong').textContent}. `;
-      detail.append(name, ...[...about.querySelector('.about').childNodes].map((node) => node.cloneNode(true)));
+      if (detail.dataset.map !== `${match.map}`) {
+        detail.dataset.map = match.map;
+        document.getElementById('map-detail-picture').src = about.querySelector('img').getAttribute('src');
+        document.getElementById('map-detail-name').textContent = about.querySelector('strong').textContent;
+        document.getElementById('map-detail-facts').textContent = about.querySelector('.facts').textContent;
+        document.getElementById('map-detail-about').replaceChildren(...[...about.querySelector('.about').childNodes].map((node) => node.cloneNode(true)));
+      }
       const watch = document.getElementById('watch-form');
+      const picture = `maps/${watch.elements.map.value}.png`;
+      if (document.getElementById('watch-picture').getAttribute('src') !== picture) document.getElementById('watch-picture').src = picture;
       document.getElementById('wsum-map').textContent = selectedText('watch-map');
       document.getElementById('wsum-teams').textContent = watch.elements.teams.value;
       document.getElementById('wsum-seed').textContent = watch.elements.seed.value || '1';
       document.getElementById('wsum-view').textContent = selectedText('watch-view');
-      document.getElementById('wsum-line').textContent = `${selectedText('watch-map')} · ${watch.elements.teams.value} · seed ${watch.elements.seed.value || 1}`;
+      document.getElementById('wsum-line').textContent = `${selectedText('watch-map')}, ${watch.elements.teams.value}, seed ${watch.elements.seed.value || 1}`;
     };
 
-    // The last match set up here, to start again from the home page in one click.
+    // The two buttons over the hero, for who is looking. A first visit: play at once, or learn
+    // how. Someone back for more: the last match set up here again, or a new one. On a phone or
+    // tablet with no mouse, which the game cannot be played with: send it to a computer, or watch.
     const lastMatchKey = 'sim-engine-last-match';
-    const showPlayAgain = () => {
+    const heroActions = () => {
+      const main = document.getElementById('hero-main');
+      const second = document.getElementById('hero-second');
+      const under = document.getElementById('hero-under');
+      if (matchMedia('(hover: none) and (pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches) {
+        main.textContent = 'Send to my computer';
+        main.setAttribute('role', 'button');
+        main.href = '#';
+        main.onclick = async (event) => {
+          event.preventDefault();
+          const address = location.origin + location.pathname;
+          try {
+            if (navigator.share) await navigator.share({ title: document.title, url: address });
+            else {
+              await navigator.clipboard.writeText(address);
+              main.textContent = 'Link copied';
+            }
+          } catch (error) {
+            if (error.name !== 'AbortError') under.textContent = `Open ${address} on a computer to play.`;
+          }
+        };
+        second.textContent = 'Watch a match';
+        second.href = '#watch';
+        under.textContent = 'You need a mouse and keyboard to play. You can still watch, and read up on every unit.';
+        return;
+      }
       try {
         const last = JSON.parse(storage.get(lastMatchKey) || 'null');
         if (!last || typeof last.query !== 'string' || !last.query.startsWith('?')) return;
-        document.getElementById('play-again-link').href = last.query;
-        document.getElementById('play-again-text').textContent = last.text;
-        document.getElementById('play-again').hidden = false;
-      } catch { /* Nothing kept, or something unreadable: no line. */ }
+        main.textContent = 'Play again';
+        main.href = last.query;
+        second.textContent = 'Set up a new match';
+        second.href = '#play';
+        const lessons = document.createElement('a');
+        lessons.href = '?tutorial';
+        lessons.textContent = 'Back to the tutorial';
+        under.replaceChildren(`Last time: ${last.text}. `, lessons);
+      } catch { /* Nothing kept, or something unreadable: as for a first visit. */ }
     };
-    showPlayAgain();
+    heroActions();
+
+    // A short choice (a select of a few options) shows as buttons side by side, as radios the
+    // arrow keys move between. The select stays, hidden: it is the field the form sends and the
+    // rest of this script reads. The radios belong to no form (form=""), so none of them is sent.
+    const choices = [...document.querySelectorAll('#setup select, #watch-form select, #join-form select')].filter((select) => select.options.length <= 4 && select.id !== 'ai-faction').map((select) => {
+      const group = document.createElement('div');
+      const label = document.querySelector(`label[for="${select.id}"]`);
+      const name = document.createElement('span');
+      name.className = 'label';
+      name.id = `${select.id}-label`;
+      name.textContent = label.textContent;
+      label.replaceWith(name);
+      group.className = 'cards' in select.dataset ? 'choice cards' : 'choice';
+      group.setAttribute('role', 'radiogroup');
+      group.setAttribute('aria-labelledby', name.id);
+      if (select.hasAttribute('aria-describedby')) group.setAttribute('aria-describedby', select.getAttribute('aria-describedby'));
+      const radios = [...select.options].map((option) => {
+        const radio = document.createElement('input');
+        radio.type = 'radio';
+        radio.name = `choice-${select.id}`;
+        radio.value = option.value;
+        radio.setAttribute('form', '');
+        const face = document.createElement('label');
+        const text = document.createElement(option.dataset.about ? 'strong' : 'span');
+        face.append(radio, text, option.dataset.about || '');
+        radio.addEventListener('change', (event) => {
+          event.stopPropagation();
+          select.value = option.value;
+          select.dispatchEvent(new Event('change', { bubbles: true }));
+        });
+        group.append(face);
+        return { option, radio, face, text };
+      });
+      select.hidden = true;
+      select.after(group);
+      return () => {
+        for (const { option, radio, face, text } of radios) {
+          if (text.textContent !== option.textContent) text.textContent = option.textContent;
+          radio.checked = option.selected;
+          radio.disabled = option.disabled || select.disabled;
+          face.hidden = option.hidden;
+        }
+      };
+    });
+    const syncChoices = () => { for (const sync of choices) sync(); };
 
     // Leave out empty fields, so that a blank seed means the default one.
     setup.addEventListener('submit', (event) => {
@@ -1580,15 +1841,13 @@
     };
     // The map decides how many can play on it: only the matches it has starts for are offered
     // (a map's data-teams; a generated map holds a 2v2 with 4 starts, and a 4v4 with 8). One it
-    // cannot hold is hidden (greyed out where a browser cannot hide one), and a choice it
+    // cannot hold is greyed out, and a choice it
     // cannot hold steps down to the largest it can.
     showMapFile();
     const fitPlayers = (select, hint, name, teams) => {
       const allowed = [...select.options].filter((option) => teams.includes(option.value));
       for (const option of select.options) {
-        const fits = allowed.includes(option);
-        option.hidden = !fits;
-        option.disabled = !fits;
+        option.disabled = !allowed.includes(option);
       }
       if (!allowed.some((option) => option.selected)) {
         const below = allowed.filter((option) => option.index < select.selectedIndex);
@@ -1596,7 +1855,7 @@
       }
       const most = Math.max(...teams.map((match) => Number(match.split('v')[0]) * 2));
       const list = teams.length === 1 ? `${teams[0]} only` : `${teams.slice(0, -1).join(', ')} or ${teams[teams.length - 1]}`;
-      hint.textContent = `${name} has starts for ${most} players: ${list}.`;
+      hint.textContent = teams.length === 1 ? `${name} holds ${list}.` : `${name} holds up to ${most} players. ${select.dataset.note ?? ''}`;
     };
     const syncPlayers = () => {
       const map = chosenMap();
@@ -1621,20 +1880,31 @@
       name.disabled = !friends;
       if (friends && !name.value) name.value = storage.get(nameKey) || '';
       const labels = friends
-        ? { '1v1': '1v1, two players', '2v2': '2v2, four players', '3v3': '3v3, six players', '4v4': '4v4, eight players' }
-        : { '1v1': '1v1', '2v2': '2v2, with an AI ally', '3v3': '3v3, with two AI allies', '4v4': '4v4, with three AI allies' };
-      for (const option of document.getElementById('teams').options) option.textContent = labels[option.value];
+        ? 'Every seat is a person, so a 2v2 needs four of you.'
+        : 'Any allies you have are AIs too.';
+      document.getElementById('teams').dataset.note = labels;
       document.getElementById('opponent-hint').textContent = friends ? 'You host; send your friends the invite link from the waiting room.' : '';
       document.getElementById('sum-hint').textContent = friends
         ? 'You host and play Blue. Starting opens the waiting room with an invite link to send.'
-        : "You play Blue. The browser's back button returns to this page, with your choices kept.";
+        : "You play Blue. Your browser's back button brings you back here.";
       setup.querySelector('button[type="submit"]').textContent = friends ? 'Open a waiting room' : 'Start match';
     };
+    // One of the game's own maps, or a match nobody picked, at random.
+    document.getElementById('map-any').addEventListener('click', () => {
+      const others = [...setup.querySelectorAll('input[name="map"]')].filter((radio) => !radio.checked && !['generate', 'file'].includes(radio.value));
+      others[Math.floor(Math.random() * others.length)].checked = true;
+      syncAll();
+    });
+    document.getElementById('watch-any').addEventListener('click', () => {
+      document.getElementById('watch-seed').value = 1 + Math.floor(Math.random() * 9999);
+      syncAll();
+    });
     const syncAll = () => {
       syncOpponent();
       syncGenerate();
       syncPlayers();
       syncSummary();
+      syncChoices();
     };
     for (const form of [setup, document.getElementById('watch-form')]) {
       form.addEventListener('change', syncAll);
@@ -1645,6 +1915,18 @@
     // The views. Each has its own address (#play, #watch), so that the back button, a bookmark
     // and a shared link all work, and its own title.
     const views = [...document.querySelectorAll('[data-view]')];
+    // Where each view was scrolled to, and whether a link was followed (rather than Back).
+    const left = new Map();
+    let followed = false;
+    let shownBefore = false;
+    document.getElementById('landing').addEventListener('scroll', () => { left.set(views.find((view) => !view.hidden), document.getElementById('landing').scrollTop); }, { passive: true });
+    document.addEventListener('click', (event) => {
+      const link = event.target.closest('a[href^="#"]');
+      if (!link) return;
+      followed = true;
+      // A link to the view already open goes to its top.
+      if (link.hash === location.hash) showView();
+    });
     const showView = () => {
       const [wanted, argument] = decodeURIComponent(location.hash.slice(1)).split('=');
       const view = views.find((candidate) => candidate.dataset.view === wanted) || views[0];
@@ -1653,7 +1935,8 @@
         if (link.dataset.viewLink === view.dataset.view && view !== views[0]) link.setAttribute('aria-current', 'page');
         else link.removeAttribute('aria-current');
       }
-      document.getElementById('topbar-play').hidden = view.dataset.view === 'play';
+      const nav = document.getElementById('site-nav');
+      if (nav.hidePopover && nav.matches(':popover-open')) nav.hidePopover();
       document.title = view.dataset.title;
       // #play=<map> arrives with that map picked; #play=online, set up for friends online.
       const radio = view.dataset.view === 'play' && argument && setup.querySelector(`input[name="map"][value="${CSS.escape(argument)}"]`);
@@ -1666,11 +1949,15 @@
         syncAll();
       }
       if (view.dataset.view === 'join') showJoin(argument || '');
+      // The top of the view, or, on the way back to it, where it was left.
       const landing = document.getElementById('landing');
       landing.style.scrollBehavior = 'auto';
-      landing.scrollTop = 0;
+      landing.scrollTop = followed ? 0 : left.get(view) || 0;
+      if (view.dataset.view === 'watch' && argument === 'replays') document.getElementById('replay').scrollIntoView();
       landing.style.scrollBehavior = '';
-      if (view !== views[0]) view.querySelector('h1')?.focus({ preventScroll: true });
+      if (view !== views[0] || shownBefore) view.querySelector('h1')?.focus({ preventScroll: true });
+      followed = false;
+      shownBefore = true;
     };
     // An invite link: what the match is, and Join, which starts the game in its waiting room.
     const mapLabel = (map) => {
@@ -1882,14 +2169,17 @@
       setInterval(tally.tick, 1000);
     }
 
-    window.addEventListener('hashchange', showView);
+    window.addEventListener('hashchange', () => {
+      if (document.startViewTransition && !matchMedia('(prefers-reduced-motion: reduce)').matches) document.startViewTransition(showView);
+      else showView();
+    });
     showView();
 
     // Coming back with the back button restores the form; re-enable what submitting disabled.
     window.addEventListener('pageshow', () => {
       for (const field of setup.elements) field.disabled = false;
       syncAll();
-      showPlayAgain();
+      heroActions();
     });
   </script>
   <script>
@@ -1911,6 +2201,28 @@
         }
       }
       const videos = document.querySelectorAll('video[data-set-piece]');
+      // The big screen: a button for each battle puts it on.
+      for (const button of document.querySelectorAll('#reel button')) {
+        button.addEventListener('click', () => {
+          for (const other of document.querySelectorAll('#reel button')) other.setAttribute('aria-pressed', String(other === button));
+          const { piece, about } = button.dataset;
+          document.getElementById('theater-about').textContent = about;
+          const video = document.getElementById('theater');
+          if (video) {
+            video.poster = `media/${piece}.jpg`;
+            video.setAttribute('aria-label', about);
+            video.querySelector('source').src = `media/${piece}.mp4`;
+            video.load();
+            update(video);
+          } else {
+            const img = document.querySelector('.screen img');
+            img.alt = about;
+            img.dataset.moving = `media/${piece}.webp`;
+            img.dataset.still = `media/${piece}.jpg`;
+            all();
+          }
+        });
+      }
       const still = matchMedia('(prefers-reduced-motion: reduce)');
       // Anyone can stop the moving pictures from the page itself (WCAG 2.2.2), and the choice is
       // kept for their next visit.
@@ -1930,8 +2242,93 @@
         }
       }, { rootMargin: '200px 0px' });
       for (const video of videos) watcher.observe(video);
+      // The firing solution: the gun and the target, over and over, from the sliders' speeds.
+      const solve = (() => {
+        const at = (id) => document.getElementById(`solve-${id}`);
+        const gun = 70;
+        const ground = 384;
+        const muzzle = 354;
+        const arc = 0.4;
+        const picture = at('picture');
+        let shot = null;
+        let started = 0;
+        let running = false;
+        let seen = false;
+        const height = (from, share) => muzzle - 4 * arc * from * share * (1 - share) + (ground - 14 - muzzle) * share;
+        const path = (range) => `M${gun} ${muzzle}Q${gun + range / 2} ${(muzzle + ground - 14) / 2 - 2 * arc * range} ${gun + range} ${ground - 14}`;
+        const aim = () => {
+          const target = Number(at('target').value);
+          const shell = Number(at('shell').value);
+          const start = target > 0 ? 330 : target < 0 ? 720 : 560;
+          const distance = start - gun;
+          // The shell covers the distance and whatever the target adds to it in the same time.
+          const time = distance / (shell - target);
+          const lead = target * time;
+          shot = { target, shell, start, time, range: distance + lead };
+          at('target-out').textContent = target === 0 ? 'standing still' : `${Math.abs(target)} ${target > 0 ? 'away' : 'closing'}`;
+          at('target').setAttribute('aria-valuetext', at('target-out').textContent);
+          at('shell-out').textContent = shell;
+          at('time').textContent = `${time.toFixed(1)} s`;
+          at('lead').textContent = Math.round(Math.abs(lead));
+          at('distance').textContent = distance;
+          at('arc').setAttribute('d', path(shot.range));
+          at('old').setAttribute('d', path(distance));
+          at('old').style.display = at('was').style.display = Math.abs(lead) < 45 ? 'none' : '';
+          at('was').setAttribute('x', start);
+          at('aim').setAttribute('transform', `translate(${gun + shot.range} ${ground})`);
+          at('barrel').setAttribute('transform', `translate(0 -30) rotate(${-Math.atan(4 * arc) * 180 / Math.PI})`);
+          at('tank-way').setAttribute('transform', target < 0 || target === 0 ? 'scale(-1 1)' : '');
+        };
+        const draw = (time) => {
+          const share = Math.min(time / shot.time, 1);
+          const after = time - shot.time;
+          at('tank').setAttribute('transform', `translate(${shot.start + shot.target * Math.min(time, shot.time)} ${ground})`);
+          at('tank').style.opacity = after > 0.25 ? 0 : 1;
+          at('shot').setAttribute('cx', gun + shot.range * share);
+          at('shot').setAttribute('cy', height(shot.range, share));
+          at('shot').style.opacity = after > 0 ? 0 : 1;
+          at('burst').setAttribute('transform', `translate(${gun + shot.range} ${ground - 14}) scale(${0.4 + Math.min(Math.max(after, 0) * 3, 1)})`);
+          at('burst').setAttribute('opacity', after > 0 ? Math.max(0, 1 - after / 0.7) : 0);
+        };
+        const frame = (now) => {
+          if (!running) return;
+          let time = (now - started) / 1000;
+          if (time > shot.time + 1.1) {
+            started = now;
+            time = 0;
+          }
+          draw(time);
+          requestAnimationFrame(frame);
+        };
+        // Moving only while it is looked at; otherwise a still, with the shell on its way.
+        const run = () => {
+          const want = seen && !still.matches && !paused && !document.hidden && !document.getElementById('landing').hidden;
+          if (want && !running) {
+            running = true;
+            started = performance.now();
+            requestAnimationFrame(frame);
+          } else if (!want) {
+            running = false;
+            draw(shot.time * 0.55);
+          }
+        };
+        for (const id of ['target', 'shell']) {
+          at(id).addEventListener('input', () => {
+            aim();
+            started = performance.now();
+            if (!running) draw(shot.time * 0.55);
+          });
+        }
+        aim();
+        new IntersectionObserver(([entry]) => {
+          seen = entry.isIntersecting;
+          run();
+        }).observe(picture);
+        return run;
+      })();
       const all = () => {
         videos.forEach(update);
+        solve();
         for (const img of pictures) img.src = (paused || still.matches) ? img.dataset.still : img.dataset.moving;
         toggle.hidden = still.matches;
         toggle.textContent = paused ? 'Play animations' : 'Pause animations';

@@ -199,16 +199,36 @@ fn json(text: &str) -> String {
     out
 }
 
+/// The bar along the top of the pages the game writes, the same as the landing page's
+/// (index.html), with the page it is on (`units/` or `scenarios/`) marked. Styled by
+/// `assets/web/site.css`.
+pub fn header(current: &str) -> String {
+    const LINKS: [(&str, &str, &str); 5] = [("?tutorial", "", "Tutorial"), ("?campaign", "", "Campaign"), ("./#watch", "", "Watch"), ("?scenarios", "scenarios/", "Scenarios"), ("?units", "units/", "Units")];
+    let mut out = format!(
+        "<header class=\"sitebar\"><div>\n<a class=\"brand\" href=\"./\"><img src=\"thumbnail.png\" alt=\"\" width=\"30\" height=\"30\">{}</a>\n<nav id=\"site-nav\" aria-label=\"Main\" popover>",
+        escape(&site().name)
+    );
+    for (address, page, name) in LINKS {
+        let mark = if !page.is_empty() && page == current { " aria-current=\"page\"" } else { "" };
+        let _ = write!(out, "<a href=\"{address}\"{mark}>{name}</a>");
+    }
+    out.push_str("</nav>\n<a class=\"cta\" href=\"./#play\">Play</a>\n<button class=\"menu\" type=\"button\" popovertarget=\"site-nav\" aria-label=\"Menu\"><svg width=\"22\" height=\"16\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M1 2h20M1 8h20M1 14h20\"/></svg></button>\n</div></header>\n");
+    out
+}
+
 /// A page the game writes (`?units`, `?scenarios`) moved into its own folder of the site
 /// (`units/`, `scenarios/`), where it is plain HTML a search engine reads without running the
 /// game: its links back into the site, the game's addresses and its pictures, go up a folder.
 pub fn into_folder(html: &str) -> String {
-    html.replace("href=\"./\"", "href=\"../\"")
+    html.replace("href=\"./", "href=\"../")
+        .replace("href=\"?units\"", "href=\"../units/\"")
+        .replace("href=\"?scenarios\"", "href=\"../scenarios/\"")
         .replace("href=\"?units#", "href=\"../units/#")
         .replace("href=\"?", "href=\"../?")
         .replace("\"?scenario=", "\"../?scenario=")
         .replace("'?scenario=' +", "'../?scenario=' +")
-        .replace("href=\"thumbnail.png\"", "href=\"../thumbnail.png\"")
+        .replace("href=\"site.css\"", "href=\"../site.css\"")
+        .replace("=\"thumbnail.png\"", "=\"../thumbnail.png\"")
         .replace("url(\"portraits", "url(\"../portraits")
 }
 
@@ -261,6 +281,41 @@ mod tests {
         assert!(site.counter_tag().contains("src=\"//gc.zgo.at/count.js\""));
     }
 
+    /// What a link reads as, for each link between two marks in a page.
+    fn link_names(html: &str, from: &str, to: &str) -> Vec<String> {
+        let part = html.split(from).nth(1).and_then(|rest| rest.split(to).next()).unwrap_or_else(|| panic!("the page has {from}"));
+        part.split("<a ").skip(1).map(|link| link.split("</a>").next().unwrap().rsplit('>').next().unwrap().to_string()).collect()
+    }
+
+    #[test]
+    fn every_page_has_the_landing_pages_header() {
+        let landing = link_names(include_str!("../index.html"), "<nav id=\"site-nav\"", "</nav>");
+        for page in ["units/", "scenarios/"] {
+            let header = header(page);
+            assert_eq!(link_names(&header, "<nav id=\"site-nav\"", "</nav>"), landing);
+            assert_eq!(header.matches("aria-current").count(), 1);
+        }
+    }
+
+    #[test]
+    fn the_landing_pages_portraits_are_the_units_they_name() {
+        // The sheet is 12 portraits wide (assets/portraits.txt lists them after its size).
+        let index = include_str!("../assets/portraits.txt");
+        let keys: Vec<&str> = index.lines().skip(1).filter(|line| !line.trim().is_empty()).collect();
+        let landing = include_str!("../index.html");
+        let rows = format!(".units {{ --rows: {};", keys.len().div_ceil(12) - 1);
+        assert!(landing.contains(&rows), "the portrait sheet has {} rows: index.html should say \"{rows}\"", keys.len().div_ceil(12));
+        let mut shown = 0;
+        for link in landing.split("<a href=\"units/#").skip(1) {
+            let key = link.split('"').next().unwrap();
+            let Some(style) = link.split('>').next().unwrap().split("style=\"").nth(1) else { continue };
+            let at = keys.iter().position(|unit| unit.trim() == key).unwrap_or_else(|| panic!("{key} has a portrait"));
+            assert_eq!(style.trim_end_matches('"'), format!("--i-col: {}; --i-row: {}", at % 12, at / 12), "{key}'s portrait");
+            shown += 1;
+        }
+        assert_eq!(shown, 8);
+    }
+
     #[test]
     fn pages_moved_into_a_folder_link_back_up() {
         let page = "<a href=\"./\">x</a><a href=\"?scenario=a&amp;fog=on\">y</a><a href=\"?units#tank\">z</a> url(\"portraits.png\") url(\"portraits-directorate.png\") \"?scenario=\" + id '?scenario=' + id";
@@ -273,7 +328,7 @@ mod tests {
         let db = crate::sim::blueprints::BlueprintDb::standard();
         for page in [crate::unit_database::page(&db), crate::scenario_page::page(&crate::sim::playtest_scenarios::all(), &db)] {
             let moved = into_folder(&page);
-            for stray in ["href=\"?", "\"?scenario=", "'?scenario=", "url(\"portraits", "href=\"./\""] {
+            for stray in ["href=\"?", "\"?scenario=", "'?scenario=", "url(\"portraits", "href=\"./", "=\"thumbnail.png", "=\"site.css"] {
                 assert!(!moved.contains(stray), "a moved page still links {stray}");
             }
         }

@@ -42,19 +42,20 @@ red = [
     { unit = "t3_battlecruiser", count = 1, at = [9000, 5900] },
 ]
 order = [{ tick = 0, side = "blue", kind = "spread_attack", at = [8900, 5800] }]
-start = 48
-end = 140
+start = 78
+end = 152
 speed = 0.6
 camera = [
     # Low behind the swarm as it fans out over the island and the first islets.
     { tick = 40, look_at = [500, 0, 430], follow = { side = "blue" }, yaw = 80, pitch = 24 },
-    { tick = 85, look_at = [650, 0, 470], follow = { side = "blue" }, yaw = 95, pitch = 26 },
-    # Cut: at the fleet, looking back into the wave as it comes in.
-    { tick = 86, look_at = [80, 0, 330], follow = { side = "fight" }, yaw = 265, pitch = 24, cut = true },
+    { tick = 95, look_at = [650, 0, 470], follow = { side = "blue" }, yaw = 95, pitch = 26 },
+    # Cut: at the fleet, looking back into the wave as it comes in. Any sooner and the fight's
+    # middle is still over the island, with the camera inside its hill.
+    { tick = 96, look_at = [80, 0, 330], follow = { side = "fight" }, yaw = 265, pitch = 24, cut = true },
     { tick = 118, look_at = [40, -40, 360], follow = { side = "fight" }, yaw = 250, pitch = 27 },
     # Cut: above, as the torpedoes run in and the flak bursts.
     { tick = 119, look_at = [0, 0, 520], follow = { side = "fight" }, yaw = 300, pitch = 46, cut = true },
-    { tick = 150, look_at = [0, 0, 460], follow = { side = "fight" }, yaw = 330, pitch = 42 },
+    { tick = 160, look_at = [0, 0, 460], follow = { side = "fight" }, yaw = 330, pitch = 42 },
 ]
 
 # Two armies meet on the land bridge across the river: a horde of tanks fanning out across the
