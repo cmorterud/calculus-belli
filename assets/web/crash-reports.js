@@ -108,11 +108,12 @@
   const ignored = /Using exceptions for control flow|ResizeObserver loop|^Script error/;
   // A publish takes the last build's files with it, and for a minute or so after one the site can
   // still hand out the last build's page, whose game is then gone. Loading the page again finds
-  // the new one. It tries for a minute, then says so and reports it.
+  // the new one, and helps as well with a download that was cut short. It tries for a minute,
+  // then says so and reports it.
   const TRIES = 6;
   const WAIT_MS = 10_000;
   const GAME_FILE = /\/sim-engine-[0-9a-f]+(_bg\.wasm|\.js)$/;
-  const WITHOUT_ITS_GAME = /failed to fetch Wasm|Failed to fetch dynamically imported module/i;
+  const WITHOUT_ITS_GAME = /failed to fetch Wasm|Failed to fetch dynamically imported module|WebAssembly\.(instantiate|compile)/i;
   let missing = false;
   const gameMissing = (message, where) => {
     // The landing page does without the game, which it leaves to the page that a match opens.
@@ -128,7 +129,7 @@
     }
     if (tries < TRIES) {
       const status = document.querySelector('#status p');
-      if (status) status.textContent = 'A new version of the game is coming out. Trying again in a few seconds…';
+      if (status) status.textContent = 'The game did not download. Trying again in a few seconds…';
       setTimeout(() => location.reload(), WAIT_MS);
     } else {
       const sent = report('script', message, where);
