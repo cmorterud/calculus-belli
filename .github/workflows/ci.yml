@@ -487,7 +487,18 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/browser-smoke"
           "$RUNNER_TEMP/browser-smoke/bin/python" -m pip install playwright==1.62.0
-          "$RUNNER_TEMP/browser-smoke/bin/python" -m playwright install --with-deps --only-shell chromium webkit
+          playwright="$RUNNER_TEMP/browser-smoke/bin/playwright"
+          # Their 140 MB of packages take under a minute, unless the runner's own Ubuntu mirror
+          # crawls: it once held this job to its limit (issue 293). So an attempt that takes four
+          # minutes is given up, and the next asks Ubuntu's main archive. What has arrived is kept.
+          for attempt in 1 2 3; do
+            sudo timeout --kill-after=10 240 "$playwright" install-deps chromium webkit && break
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            echo "Installing the browsers' packages failed or was too slow; trying another mirror."
+            sudo sed -i '/azure\.archive/d' /etc/apt/apt-mirrors.txt
+            sudo dpkg --configure -a
+          done
+          "$playwright" install --only-shell chromium webkit
 
       - name: Smoke-test browser startup and redraw
         run: |
