@@ -2314,7 +2314,7 @@ pub fn scenario_score(ctx: &egui::Context, snapshot: &SimSnapshot, blueprints: &
     });
 }
 
-/// Nothing in the game takes typing. Without this, Tab would give a button keyboard focus,
+/// Nothing in the game takes typing but the chat box, which skips this while open. Without this, Tab would give a button keyboard focus,
 /// and it would then swallow every key, so that hotkeys seem to stop working.
 pub fn release_keyboard_focus(ctx: &egui::Context) {
     ctx.memory_mut(|memory| {

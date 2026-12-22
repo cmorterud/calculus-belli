@@ -10,7 +10,8 @@
 use std::time::{Duration, Instant};
 
 use sim_engine::math::fp::{Fp, Vec2Fp};
-use sim_engine::net::protocol::{build_version, MatchSettings};
+use sim_engine::net::protocol::{build_version, MarkKind, MatchSettings};
+use sim_engine::net::talk::{Heard, Said};
 use sim_engine::net::{Connecting, Join, OnlineMatch, Step, Waiting};
 use sim_engine::replay::MapRef;
 use sim_engine::sim::commands::SimCommand;
@@ -88,13 +89,26 @@ fn two_players_stay_in_step_through_the_relay() {
         }
         std::thread::sleep(Duration::from_millis(5));
     }
+    // The guest pings and the host answers in chat: each hears both, themselves included.
+    let mark = Said::Mark { kind: MarkKind::Attack, at: [640.0, 320.0] };
+    players[1].online.talk().say(false, mark.clone());
+    players[0].online.talk().say(false, Said::Text("on my way".into()));
+    let mut heard = [Vec::new(), Vec::new()];
     // Give the relay time to compare the last checksums.
     let settle = Instant::now();
     while settle.elapsed() < Duration::from_millis(500) {
         for player in &mut players {
             player.online.poll(player.world.current_tick);
         }
+        for (player, heard) in players.iter().zip(&mut heard) {
+            heard.extend(player.online.talk().take_heard());
+        }
         std::thread::sleep(Duration::from_millis(20));
+    }
+    for heard in &heard {
+        assert_eq!(heard.len(), 2, "{heard:?}");
+        assert!(heard.contains(&Heard { slot: 1, team: false, said: mark.clone() }), "{heard:?}");
+        assert!(heard.contains(&Heard { slot: 0, team: false, said: Said::Text("on my way".into()) }), "{heard:?}");
     }
     let [a, b] = [&players[0], &players[1]];
     assert_eq!(a.world.compute_checksum(), b.world.compute_checksum(), "both machines play the same match");

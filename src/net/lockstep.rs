@@ -10,6 +10,7 @@ use std::time::Duration;
 use web_time::Instant;
 
 use super::protocol::{ClientMessage, PlayerInfo, ServerMessage};
+use super::talk::{Heard, Said};
 use crate::sim::commands::{PlayerCommand, SimCommand};
 use crate::sim::world::SimWorld;
 
@@ -42,12 +43,14 @@ pub struct Lockstep {
     known_until: u32,
     hash_every: u32,
     outbox: Vec<ClientMessage>,
+    /// Chat and pings that have come in, for `OnlineMatch` to hand on.
+    pub heard: Vec<Heard>,
     pub status: OnlineStatus,
 }
 
 impl Lockstep {
     pub fn new(hash_every: u32) -> Self {
-        Self { turns: BTreeMap::new(), known_until: 0, hash_every: hash_every.max(1), outbox: Vec::new(), status: OnlineStatus::default() }
+        Self { turns: BTreeMap::new(), known_until: 0, hash_every: hash_every.max(1), outbox: Vec::new(), heard: Vec::new(), status: OnlineStatus::default() }
     }
 
     /// Takes in one message from the relay.
@@ -75,6 +78,8 @@ impl Lockstep {
             }
             ServerMessage::Resumed => self.status.paused_for.clear(),
             ServerMessage::Rematch { match_id, asked } => self.status.rematch = Some((match_id, asked)),
+            ServerMessage::Chat { slot, team, text } => self.heard.push(Heard { slot, team, said: Said::Text(text) }),
+            ServerMessage::Mark { slot, team, kind, at } => self.heard.push(Heard { slot, team, said: Said::Mark { kind, at: at.map(f64::from) } }),
             ServerMessage::Countdown { .. } => {}
             ServerMessage::Pong { .. } => {}
         }

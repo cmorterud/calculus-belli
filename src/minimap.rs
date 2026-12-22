@@ -308,20 +308,31 @@ impl Minimap {
     }
 }
 
-/// The battlefield alerts' pings (`crate::alerts::Alerts::pings`): a ring that grows out from
-/// each place and fades, red for an attack, pale otherwise, drawn over the minimap as it last
-/// drew.
-pub fn draw_pings(ctx: &egui::Context, heights: &HeightField, pings: impl Iterator<Item = ([f64; 2], f32, bool)>) {
+/// A battlefield alert's ping: red for an attack, pale otherwise.
+pub const fn alert_ping_color(urgent: bool) -> Color32 {
+    if urgent { Color32::from_rgb(255, 90, 70) } else { Color32::from_rgb(235, 225, 190) }
+}
+
+/// The world point under the pointer, if it is on the minimap.
+pub fn pointed_at(ctx: &egui::Context, heights: &HeightField) -> Option<[f64; 2]> {
+    let rect = ctx.data(|data| data.get_temp::<Rect>(egui::Id::new(MAP_RECT)))?;
+    let spot = ctx.pointer_latest_pos().filter(|spot| rect.contains(*spot))?;
+    Some(from_minimap(rect, (heights.samples() - 1) as f64 * heights.cell_units(), spot))
+}
+
+/// Pings, the battlefield alerts' (`crate::alerts::Alerts::pings`) and the players' own
+/// (`crate::chat`): a ring that grows out from each place and fades, in the color given, drawn
+/// over the minimap as it last drew.
+pub fn draw_pings(ctx: &egui::Context, heights: &HeightField, pings: impl Iterator<Item = ([f64; 2], f32, Color32)>) {
     let Some(rect) = ctx.data(|data| data.get_temp::<Rect>(egui::Id::new(MAP_RECT))) else {
         return;
     };
     let map_size = (heights.samples() - 1) as f64 * heights.cell_units();
     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::new("alert pings"))).with_clip_rect(rect);
     let mut any = false;
-    for (at, progress, urgent) in pings {
+    for (at, progress, color) in pings {
         any = true;
         let center = to_minimap(rect, map_size, at);
-        let color = if urgent { Color32::from_rgb(255, 90, 70) } else { Color32::from_rgb(235, 225, 190) };
         // Two rings, one after the other, each growing from a dot to its full size.
         for wave in [0.0, 0.35] {
             let grown = ((progress * 1.6 - wave) / 0.65).clamp(0.0, 1.0);

@@ -1,5 +1,8 @@
 // The messages between the game and the relay, as JSON text over one WebSocket per player.
-// The Rust side is src/net/protocol.rs; keep the two in step and bump PROTOCOL when they change.
+// The Rust side is src/net/protocol.rs; keep the two in step, and bump PROTOCOL
+// when a change would break a match between an old build and a new one. A message that either side
+// can ignore without harm, such as chat, needs no bump: a bump turns away players mid-match whose
+// page loaded before the relay was updated.
 //
 // Orders are opaque here: the relay never reads a command, it only stamps it with the slot of the
 // player who sent it and the turn it lands in. Every client applies a turn's commands in the
@@ -49,6 +52,16 @@ export interface PlayerCommand {
   command: unknown;
 }
 
+/** What a ping on the map says. */
+export const MARK_KINDS = ["look", "attack", "help"] as const;
+export type MarkKind = (typeof MARK_KINDS)[number];
+
+/** The longest chat line, in characters. */
+export const MAX_CHAT_CHARS = 200;
+/** The most chat lines and pings together that one player may send in TALK_WINDOW_MS. */
+export const MAX_TALK = 8;
+export const TALK_WINDOW_MS = 10_000;
+
 export type ClientMessage =
   | { t: "hello"; protocol: number; version: string; name: string; token?: string }
   | { t: "orders"; commands: unknown[] }
@@ -56,6 +69,10 @@ export type ClientMessage =
   | { t: "ready"; ready: boolean }
   /** Asks for a rematch: the same players and map, sides swapped, a new seed. */
   | { t: "rematch" }
+  /** A line of chat, to the sender's team or to everyone. */
+  | { t: "chat"; team: boolean; text: string }
+  /** A ping on the map, in whole world units, to the sender's team or to everyone. */
+  | { t: "mark"; team: boolean; kind: MarkKind; at: [number, number] }
   | { t: "leave" }
   | { t: "ping"; id: number };
 
@@ -76,7 +93,10 @@ export type ServerMessage =
   /** The match starts in this many seconds, or (null) the countdown stopped. */
   | { t: "countdown"; seconds: number | null }
   /** A rematch exists, with the same seats (and tokens) as this match; `asked` are the players who asked. */
-  | { t: "rematch"; match_id: string; asked: number[] };
+  | { t: "rematch"; match_id: string; asked: number[] }
+  /** Chat and pings, sent to the sender too, so that everyone sees them in the same order. */
+  | { t: "chat"; slot: number; team: boolean; text: string }
+  | { t: "mark"; slot: number; team: boolean; kind: MarkKind; at: [number, number] };
 
 /** The most commands one player may send in a turn, and the largest message accepted. */
 export const MAX_COMMANDS_PER_TURN = 256;

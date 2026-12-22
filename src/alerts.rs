@@ -222,6 +222,15 @@ impl Alerts {
         Some(self.places[index])
     }
 
+    /// Makes a place the first that Tab goes to: an alert's, or another player's ping.
+    pub fn note_place(&mut self, at: [f64; 2]) {
+        self.places.push(at);
+        if self.places.len() > JUMP_HISTORY {
+            self.places.remove(0);
+        }
+        self.jumped = 0;
+    }
+
     /// Whether its kind is cooling down there. An attack still going on there keeps it cooling,
     /// and keeps its line up, so that a fight is one alert however long it lasts, and only a
     /// new one after a quiet spell alerts again.
@@ -252,11 +261,7 @@ impl Alerts {
             self.cooling.push((kind, at, kind.cooldown()));
         }
         if let Some(at) = at {
-            self.places.push(at);
-            if self.places.len() > JUMP_HISTORY {
-                self.places.remove(0);
-            }
-            self.jumped = 0;
+            self.note_place(at);
         }
         let merging = self.feed.iter_mut().rev().find(|alert| {
             alert.kind == kind

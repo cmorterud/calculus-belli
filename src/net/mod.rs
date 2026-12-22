@@ -9,6 +9,7 @@
 pub mod lockstep;
 pub mod protocol;
 pub mod socket;
+pub mod talk;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
@@ -64,6 +65,8 @@ pub struct OnlineMatch {
     reconnect: Option<Reconnect>,
     /// Set by whoever shows the match's end, to ask the relay for a rematch.
     rematch_wanted: Arc<AtomicBool>,
+    /// Chat and pings, shared with whoever shows them.
+    talk: talk::Talk,
 }
 
 /// Getting a lost connection back.
@@ -228,6 +231,7 @@ impl Connecting {
                         leaving: false,
                         reconnect: None,
                         rematch_wanted: Arc::default(),
+                        talk: talk::Talk::default(),
                     };
                     return Ok(Step::Started(Box::new(online)));
                 }
@@ -280,6 +284,11 @@ impl OnlineMatch {
         Arc::clone(&self.rematch_wanted)
     }
 
+    /// A handle on the match's chat and pings.
+    pub fn talk(&self) -> talk::Talk {
+        self.talk.clone()
+    }
+
     /// Reads what has come in and sends what is waiting. A lost connection is opened again
     /// here, a few times a second at first; the relay then sends the turns missed meanwhile.
     pub fn poll(&mut self, tick: u32) {
@@ -307,6 +316,9 @@ impl OnlineMatch {
         }
         if self.rematch_wanted.swap(false, Ordering::Relaxed) {
             self.lockstep.send(ClientMessage::Rematch);
+        }
+        for message in self.talk.exchange(&mut self.lockstep.heard) {
+            self.lockstep.send(message);
         }
         let outbox = self.lockstep.take_outbox();
         // Orders given while the connection is down are dropped rather than sent late.
