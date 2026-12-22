@@ -785,6 +785,17 @@ pub fn stat_source(key: &str, family: crate::stat_sources::Family) -> Option<Opt
     let spec = specs().iter().find(|spec| spec.id == key)?;
     let gun_sight = spec.domain == "land" && spec.weapons.iter().all(|weapon| weapon.job == "surface" && weapon.kind == "gun");
     let rule = |text: &str| Some(format!("rule: {text} (experimentals::derive, from data/experimentals.toml)"));
+    if spec.domain == "air" {
+        return Some(match family {
+            Family::Health | Family::Damage => rule("the strength at which its cost, at T4's prices, breaks the T3 position with a SAM beside each point defense (balance::siege) within its share of [siege] seconds_max at T3, split by [model] time_to_kill_tier at T4 on land"),
+            Family::Body => rule("the T3 Strategic Bomber's radius grown with the square root of its cost's share"),
+            Family::Range | Family::Timing => rule("the T3 Strategic Bomber's bomb, run and reload, as many bombs as keep each to its, dropped one a tick in a stick"),
+            Family::Speed => rule("the designer's multiple of the T3 Strategic Bomber's speed"),
+            Family::Turning => rule("the T3 Strategic Bomber's flight, its slowest the same share of its top speed"),
+            Family::Sensors => rule("the T3 Strategic Bomber's sight and radar"),
+            Family::Economy | Family::Special => None,
+        });
+    }
     Some(match family {
         Family::Health | Family::Damage if spec.role == "artillery" => rule("the strength at which its cost breaks the T3 position within its share of [siege] seconds_max at T3, split by [model] time_to_kill_tier at T4 and its role"),
         Family::Health | Family::Damage => rule("the strength that beats an equal cost of its domain's T3 line keeping [counters] winner_survivors, split by [model] time_to_kill_tier at T4 and its role"),
