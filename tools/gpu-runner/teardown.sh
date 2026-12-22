@@ -11,9 +11,11 @@ if [ -n "${RUNNER_ID:-}" ]; then
   # Gone already after a finished job; still registered if the VM never picked one up.
   gh api -X DELETE "repos/$REPO/actions/runners/$RUNNER_ID" 2>/dev/null || true
 fi
-left=$(az resource list -g "$RG" --tag gpu-runner="$NAME" --query "length(@)" -o tsv)
-if [ "${left:-0}" != 0 ]; then
-  echo "::error::$left Azure resources for $NAME are still there; the sweep will retry."
+# By a query, as `az resource list` takes a tag or a resource group but not both. If Azure does not
+# answer, that is a failure too: it must never read as nothing left.
+left=$(az resource list -g "$RG" --query "length([?tags.\"gpu-runner\"=='$NAME'])" -o tsv)
+if [ "${left:-unknown}" != 0 ]; then
+  echo "::error::Azure resources for $NAME still there: ${left:-unknown}. The sweep will try again."
   exit 1
 fi
 echo "Deleted $NAME."
