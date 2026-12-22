@@ -10,7 +10,7 @@ pub const SIDE: u32 = if cfg!(target_arch = "wasm32") { 1024 } else { 2048 };
 pub const FORMAT: wgpu::TextureFormat = wgpu::TextureFormat::Depth32Float;
 
 /// Towards the sun, as the shaders light everything (`LIGHT` in shaders.wgsl).
-pub const TOWARD_SUN: [f64; 3] = [0.449, -0.249, 0.858];
+pub const TOWARD_SUN: [f64; 3] = [0.699, -0.311, 0.644];
 
 /// How far round the camera's focus the map reaches, as a share of the camera's altitude, and
 /// within what bounds, in world units.

@@ -906,8 +906,10 @@ mod tests {
             let different = distance("t1_medium_tank", "t3_heavy_walker");
             // Under half as far apart until 2026-12-12, when the Garrison's hull went from pale
             // grey-blue to dark gunmetal and every Garrison portrait lost a little contrast
-            // (the tank and walker from about 0.08 to 0.079 by picture).
-            assert!(same_model * 1.9 < different, "by {by:?}, two support docks ({same_model:.4}) are far more alike than a tank and a walker ({different:.4})");
+            // (the tank and walker from about 0.08 to 0.079 by picture). And from 1.9 times on
+            // 2026-12-22, when hulls grew lighter against their team's paint (0.073, and the docks
+            // 0.040).
+            assert!(same_model * 1.75 < different, "by {by:?}, two support docks ({same_model:.4}) are far more alike than a tank and a walker ({different:.4})");
             assert!(different < 1.0);
         }
     }
