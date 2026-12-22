@@ -58,7 +58,7 @@ The idea is to have few free numbers and to solve for them, not to search for th
    which settles in a few rounds, since outcomes are near-linear in log price. Then counters, by
    the stat that makes them (flak damage against aircraft, artillery's least range), not price.
    One tier at a time: T1 land, then freeze it; T2 against the frozen T1; then T3, air, naval,
-   and experimentals, so that each step is a small problem.
+   and T4 units, so that each step is a small problem.
 5. **Whole matches, for the few global knobs.** Economy rates, build power, and upgrade costs
    show only in full matches, so AI strategy variants (T2 rush, T1 spam, air-heavy, naval-heavy)
    play soaks on CI, and a sample-efficient search (Bayesian optimization or CMA-ES over fewer
@@ -69,7 +69,7 @@ The idea is to have few free numbers and to solve for them, not to search for th
 
 Checked by CI once the harness exists:
 
-* Every unit loses to something cheaper than itself; experimentals lose to an equal-cost answer.
+* Every unit loses to something cheaper than itself; T4 units lose to an equal-cost answer.
 * No unit is beaten by another of its tier on every axis at once.
 * Tier efficiency and fight lengths stay in their bands.
 * The duel matrix matches the counter matrix, and soaks meet the pace and strategy targets.
@@ -354,11 +354,11 @@ out close and why: evidence about the process, not a target.
   Strategic Interceptor 0.79, today's costs written down; and each missile defense a share of the
   missile it stops, today's (`defense_over_missile`). Nothing moves. The Missile Submarine is left
   for the design owner.
-* 2026-11-27: T4 constants, for experimentals (`balance::MAX_TIER`): a time to kill 1.45 of T1's,
+* 2026-11-27: T4 constants (`balance::MAX_TIER`): a time to kill 1.45 of T1's,
   continuing the steps; a closing share of 0.48; tier efficiency 1.0; T3's energy price; and, in
   the air, T3's base until a T4 anti-air unit exists. A unit made T4 is measured against T3's line.
   No unit is T4 yet, so nothing moves. The size and overkill prices and the equal-cost-answer check
-  wait for the first experimental.
+  wait for the first T4 unit.
 * 2026-11-27: structure reach priced as a unit's is (the design owner's pick), at a closing share
   of its own (`[price_list] structure_closing_share`, `balance::derive_structure_closing_share`,
   `--balance-derive structures`), and over `immobile` as the rest of a structure's list is. It
@@ -735,7 +735,7 @@ out close and why: evidence about the process, not a target.
 - Pass 9, the inherited rules (2026-11-29, the design owner's pick, "take it, nuke rings too";
   `[inherited]`, tests/inherited_rules_test.rs). A rule where a fight or a tier sets one, and the
   design owner's own number, written down, where nothing does. A strategic missile's inner ring
-  destroys every unit and structure short of an experimental, the battleship's 90,314 (from
+  destroys every unit and structure short of a T4 unit, the battleship's 90,314 (from
   70,000; the battleship no longer lives through it), and its outer ring every T1 land unit, the
   Discharge's floor, the Mobile Anti-Air's 615 (from 500); blasts pass through shields, and the
   rings' sizes, 600 and 800, are the design owner's. A unit ranks by destroying T1's twice its own
@@ -755,7 +755,7 @@ out close and why: evidence about the process, not a target.
   today's value; reloads a rule sets stay with their rules. Nothing in play changes. 236 unit
   families are not derived yet.
 
-- Experimentals from the model (2026-12-05; src/experimentals.rs, docs/adding-an-experimental.md).
+- T4 units from the model (2026-12-05; src/experimentals.rs, docs/adding-a-t4-unit.md).
   The designer writes an entry in data/experimentals.toml (domain, role, cost, speed over the T3
   line, weapon jobs, answer) and `--balance-derive experimental <key>` works out the rest at T4.
   Its strength is solved so that it beats an equal cost of its domain's T3 line unit keeping
@@ -763,7 +763,7 @@ out close and why: evidence about the process, not a target.
   beat it at equal cost. Its guns fire at the T3 line's reload from as many turrets as keep each
   shot to the anchor's health, and from T4 each turret passes over a target its others already
   have (the design owner's pick, as missile defenses spread over a volley): measured on a test
-  experimental, a single turret's overkill let an equal cost of Medium Tanks win keeping 0.54; with
+  T4 unit, a single turret's overkill let an equal cost of Medium Tanks win keeping 0.54; with
   spread fire it beats them. Radius is the ground an equal cost of its T3 line stands on. No unit
   is T4 yet, so nothing moves.
 
