@@ -55,6 +55,16 @@ NO_DRAWING = """
     }
 """
 
+# WebKit on Ubuntu 26.04 crashes in the system's sound library (GStreamer, which Safari does not
+# use) as soon as the game's sound starts, so there the sound plays into nothing. Chromium has it.
+NO_SOUND = """
+    window.AudioContext = function () {
+        const context = new OfflineAudioContext(2, 48000, 48000);
+        context.resume = context.suspend = context.close = async () => {};
+        return context;
+    };
+"""
+
 
 class QuietHandler(SimpleHTTPRequestHandler):
     def log_message(self, *args):
@@ -76,23 +86,23 @@ def measure(frames):
 
 
 def launch(playwright, name):
-    """The browser, and what to ask the game to draw with."""
+    """The browser, what to ask the game to draw with, and what to run on the page before it."""
     if name == "webkit":
         # Nothing asked for: the game must pick WebGL2 here by itself.
-        return playwright.webkit.launch(), ""
+        return playwright.webkit.launch(), "", NO_DRAWING + NO_SOUND
     browser = playwright.chromium.launch(
         executable_path=os.environ.get("CHROMIUM_PATH"),
         args=["--use-angle=swiftshader", "--enable-unsafe-swiftshader"],
     )
-    return browser, "&gpu=webgl"
+    return browser, "&gpu=webgl", NO_DRAWING
 
 
-def play(browser, graphics, url, query, settle, seconds):
+def play(browser, graphics, before, url, query, settle, seconds):
     """Yields the measures of one stretch of a match after another."""
     page = browser.new_page(viewport={"width": 1280, "height": 800}, device_scale_factor=1)
     errors = []
     page.on("pageerror", lambda error: errors.append(str(error)))
-    page.add_init_script(NO_DRAWING)
+    page.add_init_script(before)
     try:
         page.goto(f"{url}/?{query}{graphics}", wait_until="domcontentloaded")
         # The match under way, by the moment of it that the frames show.
@@ -126,9 +136,8 @@ def main():
         Thread(target=server.serve_forever, daemon=True).start()
         with sync_playwright() as playwright:
             for name, query, settle in MATCHES:
-                # A browser for each match: WebKit on Linux crashed on the second match in one.
-                browser, graphics = launch(playwright, options.browser)
-                stretches = play(browser, graphics, f"http://127.0.0.1:{server.server_port}", query, settle, options.seconds)
+                browser, graphics, before = launch(playwright, options.browser)
+                stretches = play(browser, graphics, before, f"http://127.0.0.1:{server.server_port}", query, settle, options.seconds)
                 # Something else on a shared machine can disturb one stretch. The game's own
                 # stutter is in the next as well.
                 for attempt in range(1 if options.report_only else 3):
