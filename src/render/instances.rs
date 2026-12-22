@@ -286,7 +286,7 @@ pub(super) fn own_shape(faction: FactionId, shape: Shape) -> Shape {
 /// engineers' yellow tools and a shield's blue emitter.
 pub(super) fn own_look(faction: FactionId, look: &UnitLook) -> UnitLook {
     let own = |shape: Shape| own_shape(faction, shape);
-    let keeps_tint = matches!(look.shape, Shape::Engineer | Shape::EngineerT2 | Shape::EngineerT3 | Shape::ShieldEmitter);
+    let keeps_tint = matches!(look.shape, Shape::Engineer | Shape::EngineerT2 | Shape::EngineerT3 | Shape::ShieldEmitter | Shape::EscortCorvette);
     UnitLook {
         shape: own(look.shape),
         base: look.base.map(own),
@@ -3377,6 +3377,46 @@ mod tests {
         }
     }
 
+    /// The Breakers' wings say the same as everyone's by their angle, but forward: a fighter's
+    /// sweep forward as far as the others' sweep back, and bombers' stay straight.
+    #[test]
+    fn breakers_fighters_sweep_their_wings_forward() {
+        for (key, forward) in [
+            ("t1_interceptor", 40.0..=90.0),
+            ("t3_air_superiority", 40.0..=90.0),
+            ("t2_fighter_bomber", 20.0..=35.0),
+            ("t1_bomber", 0.0..=15.0),
+            ("t2_torpedo_bomber", 0.0..=15.0),
+            ("t3_strategic_bomber", 0.0..=15.0),
+        ] {
+            let wing = unit_look(key).shape.breakers_shape().main_wing().unwrap_or_else(|| panic!("the Breakers' {key} has a main wing"));
+            let sweep = wing.sweep_degrees();
+            assert!(forward.contains(&sweep.abs()) && (sweep < 0.0 || *forward.start() == 0.0), "the Breakers' {key}'s wing sweeps {sweep:.0} degrees back, not {forward:?} forward");
+        }
+    }
+
+    /// The Breakers' ships and missile defenses: each ship is told from the others from above by
+    /// its length and how slender it is, as the shared ones are, and shows every missile defense
+    /// mount it carries.
+    #[test]
+    fn breakers_ships_have_footprints_of_their_own_and_every_missile_defense_mount() {
+        let db = BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let set = super::super::meshes::MeshSet::build();
+        let mut ships = Vec::new();
+        for unit in db.iter().filter(|unit| unit.movement == MoveClass::Naval && !unit.is_structure() && unit.fielded_by(BREAKERS)) {
+            let look = own_look(BREAKERS, &looks[usize::from(unit.id.0)]);
+            let carried = unit.missile_defense.filter(|defense| !defense.strategic).map_or(0, |defense| usize::from(defense.mounts));
+            assert_eq!(super::super::meshes::missile_defense_mounts(look.shape).len(), carried, "{}", unit.key);
+            ships.push((unit.key.clone(), footprint(&set, &look)));
+        }
+        for (index, (first, a)) in ships.iter().enumerate() {
+            for (second, b) in &ships[index + 1..] {
+                assert!(footprints_apart(*a, *b), "the Breakers' {first} and {second} look alike from above: {a:?} and {b:?}");
+            }
+        }
+    }
+
     /// The strategic bomber is the largest aircraft with wings, from tip to tip and nose to
     /// tail, as drawn: larger than the heavy gunship. Transports are left out: they are drawn
     /// big enough to hold their loads (2026-12-19), and the heavy one is bigger.
@@ -3627,23 +3667,22 @@ mod tests {
         assert!(base.shape(Shape::Halo).is_empty(), "structures carry no halo");
     }
 
-    /// Every land unit the Breakers' Union fields is drawn from its own models, in bare titanium
+    /// Every unit the Breakers' Union fields is drawn from its own models, in bare titanium
     /// with its pink drive light; engineers and shields keep the lights that say what they do,
     /// and nothing of theirs floats a halo.
     #[test]
-    fn breakers_land_units_are_their_own_models_in_titanium_and_pink() {
+    fn breakers_units_are_their_own_models_in_titanium_and_pink() {
         let db = BlueprintDb::standard();
         assert_eq!(db.find_faction("breakers"), Some(BREAKERS), "data/factions.toml numbers the Breakers as the renderer does");
         let looks = unit_looks(&db);
-        let land = db.iter().filter(|unit| {
+        let fielded = db.iter().filter(|unit| {
             unit.class != crate::sim::blueprints::UnitClass::Ammo
                 && !unit.is_structure()
-                && !unit.is_air()
-                && !matches!(unit.movement, MoveClass::Naval | MoveClass::Submarine)
-                && !crate::experimentals::is_experimental(&unit.key)
                 && unit.fielded_by(BREAKERS)
+                // Rampart is still the Garrison's model.
+                && unit.key != "rampart"
         });
-        for blueprint in land {
+        for blueprint in fielded {
             let shared = unit_look(&blueprint.key);
             for part in shared.base.into_iter().chain([shared.shape]).chain(shared.turrets.into_iter().flatten().map(|mount| mount.shape)) {
                 assert_ne!(part.breakers_shape(), part, "the Breakers' {} has its own {part:?}", blueprint.key);
@@ -3656,7 +3695,7 @@ mod tests {
             let body = out.shape(shared.shape.breakers_shape())[0];
             assert_eq!(body.hull[..3], bytes(BREAKERS_TITANIUM)[..3], "{}", blueprint.key);
             assert!(out.shape(Shape::Halo).is_empty());
-            let says_something = blueprint.key.contains("engineer") || blueprint.key.contains("shield");
+            let says_something = blueprint.key.contains("engineer") || blueprint.key.contains("shield") || blueprint.key == "t2_escort_corvette";
             assert_eq!(own_look(BREAKERS, &looks[usize::from(blueprint.id.0)]).tint == Some(BREAKERS_DRIVE), !says_something, "{}", blueprint.key);
         }
     }
@@ -3774,10 +3813,10 @@ mod tests {
         }
     }
 
-    /// The Breakers' land units wear the team's color on both halves, enough that whose each one
-    /// is reads from the camera: a tenth, between the Garrison's floor and the Directorate's.
+    /// The Breakers' units wear the team's color on both halves, enough that whose each one is
+    /// reads from the camera: a tenth, between the Garrison's floor and the Directorate's.
     #[test]
-    fn breakers_land_units_show_their_team_color() {
+    fn breakers_units_show_their_team_color() {
         use super::super::meshes::tests::view;
         let db = BlueprintDb::standard();
         let set = super::super::meshes::MeshSet::build();
