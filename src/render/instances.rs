@@ -76,6 +76,13 @@ const ROUND_GLOW: [f32; 3] = [1.00, 0.55, 0.18];
 const SURVEY_CORE: [f32; 3] = [0.90, 0.96, 1.00];
 pub(super) const SURVEY_TRACER_GLOW: [f32; 3] = [0.42, 0.72, 1.00];
 const SURVEY_ROUND_GLOW: [f32; 3] = [0.50, 0.78, 1.00];
+/// A Breakers' Union round: a white-hot needle off its rails in a pink glow, its color the
+/// drive light's, and the wake its heavy rounds draw behind them.
+const BREAKERS_CORE: [f32; 3] = [1.00, 0.93, 0.97];
+pub(super) const BREAKERS_TRACER_GLOW: [f32; 3] = [1.00, 0.36, 0.68];
+/// How much longer than another faction's a rail gun's streak is drawn, and how much thinner.
+const NEEDLE_LONG: f32 = 1.7;
+const NEEDLE_THIN: f32 = 0.7;
 /// An artillery round at T2, in units: this long and this thick, and more or less by tier.
 const ROUND_LENGTH: f32 = 6.0;
 const ROUND_WIDTH: f32 = 2.0;
@@ -296,6 +303,13 @@ pub(super) fn own_look(faction: FactionId, look: &UnitLook) -> UnitLook {
         ..*look
     }
 }
+
+/// How bright a Breakers' unit's drive light is while it stands, a share of its full; the speed,
+/// in world units a second, that it is at its full from; and how far towards white it goes as the
+/// unit fires.
+const DRIVE_BANKED: f32 = 0.66;
+const DRIVE_FULL_SPEED: f64 = 25.0;
+const DRIVE_SPARK: f32 = 0.6;
 
 /// The bit of a part's marks that says it is a vehicle's or ship's, which wears its number.
 pub const MARKS_MOBILE: u32 = 1 << 8;
@@ -996,6 +1010,19 @@ impl Motion {
         tilt
     }
 
+    /// A Breakers' unit's drive light this frame: banked low while it stands, at its full as it
+    /// goes, and white for a moment as its rails take the charge. A structure's never banks.
+    fn drive_light(&self, unit: &UnitView, light: [f32; 3]) -> [f32; 3] {
+        let pace = if unit.is_structure {
+            1.0
+        } else {
+            let speed = self.rides.get(&unit.id).map(Ride::speed).or_else(|| self.flights.get(&unit.id).map(Flight::speed));
+            speed.map(|speed| (speed.abs() / DRIVE_FULL_SPEED).min(1.0)).or_else(|| self.strides.get(&unit.id).map(|stride| stride.pace)).unwrap_or(0.0) as f32
+        };
+        let banked = light.map(|channel| channel * (DRIVE_BANKED + (1.0 - DRIVE_BANKED) * pace));
+        mix(banked, [1.0; 3], self.recoil(unit.id) * DRIVE_SPARK)
+    }
+
     /// How a vehicle's hull sits this frame, at `center` facing `heading`, `length` long: the
     /// turn that lays it on the ground and rocks it, about the middle of its underside, and
     /// how far its tracks have crawled.
@@ -1019,7 +1046,9 @@ impl Motion {
         } else {
             ground
         };
-        let footing = Footing { at: center, heading, length, ground, bottom, shot, afloat, hovers: hovers || glides };
+        // A Breakers' vehicle runs nose down, its drive pushing from behind, and leans into its turns.
+        let rakes = look.moves == Moves::Drives && unit.faction == BREAKERS;
+        let footing = Footing { at: center, heading, length, ground, bottom, shot, afloat, hovers: hovers || glides, rakes };
         let time = self.time;
         let seat = self.rides.entry(unit.id).or_insert_with(|| Ride::new(&footing, time)).update(&footing, time);
         let pivot = if afloat { center } else { [center[0], center[1], bottom] };
@@ -1029,6 +1058,9 @@ impl Motion {
             // Up and down with the water about the level it floats at.
             let level = self.water.unwrap_or(0.0);
             tilt.lift = (f64::from(seat.heave) - level).clamp(-2.0, 2.0);
+        }
+        if rakes {
+            tilt.lift += f64::from(seat.heave);
         }
         if hovers {
             // And bobbing on its cushion, each a little apart from the next.
@@ -1273,14 +1305,39 @@ impl ShotLook {
     }
 }
 
+/// Whose guns a shot comes from, which decides what it burns like, how its gun flashes, and how
+/// it strikes.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+pub enum Gunnery {
+    /// Powder: orange fire and smoke.
+    #[default]
+    Powder,
+    /// The Survey Directorate's fields: rounds that burn blue-white, clean flashes with little
+    /// smoke, and a blue-white pop where they strike.
+    Field,
+    /// The Breakers' Union's rails: long thin needles in a pink glow, a flash that arcs off the
+    /// ends of the rails, and a spray of sparks where they strike.
+    Rail,
+}
+
+impl Gunnery {
+    pub fn of(faction: FactionId) -> Self {
+        if faction == DIRECTORATE {
+            Self::Field
+        } else if faction == BREAKERS {
+            Self::Rail
+        } else {
+            Self::Powder
+        }
+    }
+}
+
 /// A shot's look and how big it is drawn.
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct ShotStyle {
     pub look: ShotLook,
     pub scale: f32,
-    /// Fired by a Survey Directorate unit, whose rounds burn blue-white rather than orange,
-    /// its guns flash clean with little smoke, and its rounds pop in a blue-white flash.
-    pub survey: bool,
+    pub gunnery: Gunnery,
 }
 
 /// Shells with a blast reaching at least this far, in units, from a gun out of sight, are taken
@@ -1310,12 +1367,12 @@ impl ShotStyle {
             ShotLook::Artillery | ShotLook::Bomb => shooter.map_or(1.0, |shooter| shooter.shot_scale),
             _ => 1.0,
         };
-        Self { look, scale, survey: false }
+        Self { look, scale, gunnery: Gunnery::Powder }
     }
 
     /// This look as `faction` fires it.
     pub fn of_faction(self, faction: FactionId) -> Self {
-        Self { survey: style(faction) == STYLE_SURVEY, ..self }
+        Self { gunnery: Gunnery::of(faction), ..self }
     }
 
     /// A shell's look from its blast alone, for one whose gun is not in sight.
@@ -1329,7 +1386,7 @@ impl ShotStyle {
         } else {
             ShotLook::Cannon
         };
-        Self { look, scale: 1.0, survey: false }
+        Self { look, scale: 1.0, gunnery: Gunnery::Powder }
     }
 }
 
@@ -2059,7 +2116,10 @@ pub fn build_unit_instances(
             };
             let tint = look.and_then(|look| look.tint);
             let hull = hull_color(unit.faction);
-            let glow = glowing(tint.unwrap_or(color));
+            let mut glow = glowing(tint.unwrap_or(color));
+            if unit.faction == BREAKERS && tint == Some(BREAKERS_DRIVE) {
+                glow = motion.drive_light(unit, glow);
+            }
             let shape = look.map_or(Shape::Cube, |look| look.shape);
             let size = (f64::from(unit.radius) * RAW_TO_WORLD * 2.0) as f32;
             let mut center = interpolate(from, now, alpha);
@@ -2510,7 +2570,15 @@ pub fn build_unit_instances(
                 let riding = look.and_then(|look| match look.moves {
                     Moves::Drives | Moves::Sails | Moves::Dives | Moves::Hovers => Some(motion.ride(unit, look, center, body, drawn)),
                     Moves::Flies | Moves::Hangs => Some((motion.flight(unit, look, center, body), [0.0; 2])),
-                    _ if striding.is_some() => striding.map(|(legs, (phase, pace))| (Motion::gait(legs, phase, pace, center, body, drawn), [0.0; 2])),
+                    _ if striding.is_some() => striding.map(|(legs, (phase, pace))| {
+                        let gait = Motion::gait(legs, phase, pace, center, body, drawn);
+                        if unit.faction != BREAKERS {
+                            return (gait, [0.0; 2]);
+                        }
+                        // A Breakers' walker leans forward into its run.
+                        let foot = [center[0], center[1], center[2] - f64::from(drawn) * 0.5];
+                        (gait.then(&Tilt::about(foot, [body[1], -body[0], 0.0], -ride::WALKER_RAKE * pace)), [0.0; 2])
+                    }),
                     _ => None,
                 });
                 let tilted = |mut part: UnitInstanceRaw| {
@@ -2856,27 +2924,43 @@ pub fn build_projectile_instances(
             ProjectileKind::Shell => {
                 let shot = shot(projectile);
                 let direction = flight(from, now);
-                // A Directorate round burns blue-white, a Garrison one orange.
-                let (core, base_glow) = if shot.survey { (SURVEY_CORE, SURVEY_ROUND_GLOW) } else { (TRACER, ROUND_GLOW) };
+                // A Directorate round burns blue-white, a Breakers' one pink, a Garrison one orange.
+                let (core, base_glow) = match shot.gunnery {
+                    Gunnery::Powder => (TRACER, ROUND_GLOW),
+                    Gunnery::Field => (SURVEY_CORE, SURVEY_ROUND_GLOW),
+                    Gunnery::Rail => (BREAKERS_CORE, BREAKERS_TRACER_GLOW),
+                };
+                let rail = shot.gunnery == Gunnery::Rail;
+                let streak_glow = |powder: [f32; 3]| match shot.gunnery {
+                    Gunnery::Powder => powder,
+                    Gunnery::Field => SURVEY_TRACER_GLOW,
+                    Gunnery::Rail => BREAKERS_TRACER_GLOW,
+                };
                 let round = |length: f32, width: f32| tracer_instance(center, direction, length, width, base_glow, TRACER_ICON_PX, eye);
                 // A gun's round is a white-hot streak in a glow of its color, smeared along its
                 // flight as the eye smears it, the faster the longer.
                 let mut streak = |width: f32, color: [f32; 3], solid: &mut Vec<(Shape, UnitInstanceRaw)>| {
-                    let length = (width * TRACER_LENGTH_SHARE).max(step * STREAK_SMEAR);
+                    let (long, thin) = if rail { (NEEDLE_LONG, NEEDLE_THIN) } else { (1.0, 1.0) };
+                    let (length, width) = ((width * TRACER_LENGTH_SHARE).max(step * STREAK_SMEAR) * long, width * thin);
                     solid.push((Shape::Shell, tracer_instance(center, direction, length, width * STREAK_CORE, core, TRACER_ICON_PX, eye)));
                     glow(center, direction, length * 1.3, width * STREAK_HALO, color, 0.6);
                 };
                 match shot.look {
-                    ShotLook::Tracer => streak(TRACER_WIDTH * 0.75, if shot.survey { SURVEY_TRACER_GLOW } else { TRACER_GLOW }, &mut solid),
+                    ShotLook::Tracer => streak(TRACER_WIDTH * 0.75, streak_glow(TRACER_GLOW), &mut solid),
                     ShotLook::Cannon => {
                         let splash = (f64::from(projectile.splash) * RAW_TO_WORLD) as f32;
-                        streak((TRACER_WIDTH + splash * 0.03).min(TRACER_MAX_WIDTH), if shot.survey { SURVEY_TRACER_GLOW } else { SHELL }, &mut solid);
+                        streak((TRACER_WIDTH + splash * 0.03).min(TRACER_MAX_WIDTH), streak_glow(SHELL), &mut solid);
                     }
                     // A dark round with a glowing base, the bigger the gun the bigger the round.
                     ShotLook::Artillery | ShotLook::HeavyGun => {
                         let (length, width) = (ROUND_LENGTH * shot.scale, ROUND_WIDTH * shot.scale);
                         solid.push((Shape::Round, round(length, width)));
                         glow(behind(center, direction, length * 0.55), direction, width * 2.6, width * 2.2, base_glow, 0.7);
+                        if rail {
+                            // A heavy slug off the rails draws a long wake of light behind it.
+                            let wake = (length * 2.5).max(step * STREAK_SMEAR * NEEDLE_LONG);
+                            glow(behind(center, direction, length * 0.5 + wake * 0.5), direction, wake, width * 1.2, base_glow, 0.55);
+                        }
                     }
                     ShotLook::Bomb => solid.push((Shape::Round, round(ROUND_LENGTH * 0.9 * shot.scale, ROUND_WIDTH * 1.6 * shot.scale))),
                     ShotLook::Flak => {

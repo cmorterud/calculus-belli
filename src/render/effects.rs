@@ -7,7 +7,7 @@
 use std::collections::{BTreeMap, VecDeque};
 
 use super::instances::{
-    merge_by_id, painted, InstanceBatches, Launch, Moves, ShotLook, ShotStyle, UnitLook, RAW_TO_WORLD, STRUCTURE_SHARE,
+    merge_by_id, painted, Gunnery, InstanceBatches, Launch, Moves, ShotLook, ShotStyle, UnitLook, RAW_TO_WORLD, STRUCTURE_SHARE,
 };
 use super::meshes::Shape;
 use crate::sim::components::{SimId, WreckKind};
@@ -471,6 +471,12 @@ const SURVEY_LANCE: f32 = 1.3;
 const SURVEY_HAZE: [f32; 3] = [0.84, 0.88, 0.93];
 const SURVEY_SPARK: [f32; 3] = [0.72, 0.88, 1.0];
 const SURVEY_POP: f32 = 1.4;
+/// A Breakers' rail gun's flash: near white, a lance this many times as long as a Garrison gun's
+/// flash, with arcs of its drive's pink off the ends of the rails; and its rounds' sparks.
+const RAIL_FLASH: [f32; 3] = [1.0, 0.90, 0.96];
+const RAIL_ARC: [f32; 3] = [1.0, 0.42, 0.74];
+const RAIL_LANCE: f32 = 1.1;
+const RAIL_SPARK: [f32; 3] = [1.0, 0.68, 0.86];
 /// Gunsmoke: pale grey from a gun, near white from a rocket, dark from flak.
 const GUNSMOKE: [f32; 3] = [0.62, 0.61, 0.58];
 const GUNSMOKE_OLD: [f32; 3] = [0.70, 0.70, 0.68];
@@ -560,7 +566,25 @@ impl Effects {
                     // An artillery installation's long gun goes off far bigger than its bore.
                     let installation = launch.blast.map_or(0.0, |(strength, _)| strength);
                     let flash = flash * (1.0 + 0.35 * installation);
-                    if style.survey {
+                    if style.gunnery == Gunnery::Rail {
+                        // A rail gun has no powder to burn: a short lance of light as the slug leaves,
+                        // and an arc leaping off the end of each rail, up and out to either side.
+                        let ahead = glam::Vec3::from(direction);
+                        let side = ahead.cross(glam::Vec3::Z).try_normalize().unwrap_or(glam::Vec3::X);
+                        self.add_flash(Flash { at, direction, length: bore * flash * RAIL_LANCE, width: bore * flash * 0.2, born: time, life: flash_life * 0.7, color: RAIL_FLASH });
+                        for (index, across) in [-1.0_f32, 1.0].into_iter().enumerate() {
+                            let kink = 0.35 + 0.5 * noise(seed ^ (0x71 + index as u64)) as f32;
+                            let arc = (side * across + ahead * kink + glam::Vec3::Z * (0.5 - kink * 0.4)).normalize_or_zero();
+                            let root = std::array::from_fn(|axis| at[axis] + f64::from(side[axis] * across * bore * 0.45));
+                            self.add_flash(Flash { at: root, direction: arc.to_array(), length: bore * flash * (0.4 + 0.3 * noise(seed ^ (0x91 + index as u64)) as f32), width: bore * flash * 0.11, born: time, life: flash_life * 1.6, color: RAIL_ARC });
+                        }
+                        self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: flash_life * 1.8, size: bore * flash * 0.75, growth: 0.4, height_share: 1.0, color: RAIL_FLASH, fade_to: RAIL_ARC, dense: false });
+                        if let Some((strength, foot)) = launch.blast {
+                            self.muzzle_blast(at, along, bore, strength * 0.6, foot, time, seed);
+                        }
+                        continue;
+                    }
+                    if style.gunnery == Gunnery::Field {
                         // A Directorate gun fires clean: a long, thin lance of blue-white light,
                         // a bright point at the muzzle, and only a breath of haze after.
                         self.add_flash(Flash { at, direction, length: bore * flash * SURVEY_LANCE, width: bore * flash * 0.3, born: time, life: flash_life * 0.8, color: SURVEY_FLASH });
@@ -932,7 +956,17 @@ impl Effects {
     fn burst(&mut self, at: [f64; 3], style: ShotStyle, size: f32, on_water: bool, time: f64, seed: u64) {
         // A Directorate round goes off in a blue-white pop of light first, wider than its fire,
         // and one with no blast is that pop alone, with no fire.
-        if style.survey && style.look != ShotLook::Torpedo {
+        if style.gunnery == Gunnery::Rail && matches!(style.look, ShotLook::Tracer | ShotLook::Cannon | ShotLook::HeavyGun) {
+            // A slug off the rails strikes as metal: a hard spray of sparks up out of the hit, and
+            // no fire of its own from a light one.
+            self.sparks(at, glam::Vec3::NEG_Z, (size * 0.12).clamp(0.6, 2.2), Gunnery::Rail, time, seed ^ 0x5b);
+            self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: BLAST_FLASH_LIFE * 1.2, size: size * BLAST_FLASH, growth: 0.3, height_share: 1.0, color: RAIL_FLASH, fade_to: RAIL_ARC, dense: false });
+            if style.look == ShotLook::Tracer {
+                self.kick_up(at, size, on_water, time);
+                return;
+            }
+        }
+        if style.gunnery == Gunnery::Field && style.look != ShotLook::Torpedo {
             self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: BLAST_FLASH_LIFE * 1.6, size: size * BLAST_FLASH * SURVEY_POP, growth: 0.5, height_share: 1.0, color: SURVEY_FLASH, fade_to: SURVEY_GLOW, dense: false });
             if style.look == ShotLook::Tracer {
                 self.add(Puff { shape: Shape::Fireball, at, rise: 0.0, born: time, life: 0.18, size: size / FIREBALL_PEAK * 0.8, growth: FIREBALL_GROWTH, height_share: 1.0, color: SURVEY_FLASH, fade_to: SURVEY_GLOW, dense: false });
@@ -992,7 +1026,7 @@ impl Effects {
 
     /// Sparks off armor where a shell traveling along `travel` struck at `at`: a few short,
     /// bright streaks thrown back and out from the hit, gone in a moment, bigger for a bigger gun.
-    pub(super) fn sparks(&mut self, at: [f64; 3], travel: glam::Vec3, scale: f32, survey: bool, time: f64, seed: u64) {
+    pub(super) fn sparks(&mut self, at: [f64; 3], travel: glam::Vec3, scale: f32, gunnery: Gunnery, time: f64, seed: u64) {
         let back = -travel;
         let side = back.any_orthonormal_vector();
         let up = back.cross(side);
@@ -1008,7 +1042,11 @@ impl Effects {
                 width: 0.8 * scale.max(0.6),
                 born: time,
                 life: 0.15 + 0.15 * noise(seed ^ 0x4),
-                color: if survey { SURVEY_SPARK } else { SPARK },
+                color: match gunnery {
+                    Gunnery::Powder => SPARK,
+                    Gunnery::Field => SURVEY_SPARK,
+                    Gunnery::Rail => RAIL_SPARK,
+                },
             });
         }
     }
@@ -1205,7 +1243,7 @@ impl Effects {
                 if struck_unit {
                     let before = raw_point(last_seen.x, last_seen.y, last_seen.z);
                     let travel = glam::Vec3::from(std::array::from_fn(|axis| (at[axis] - before[axis]) as f32)).try_normalize().unwrap_or(glam::Vec3::NEG_Z);
-                    self.sparks(at, travel, style.scale, style.survey, time, seed);
+                    self.sparks(at, travel, style.scale, style.gunnery, time, seed);
                 }
             }
             match projectile.kind {
@@ -2596,7 +2634,7 @@ mod tests {
         effects.trail(&before, &after, 1.0, &[], None, 0.05);
         assert!(count(&mut effects, 0.05, Shape::Fireball) > 0, "a flame at its tail");
         let mut effects = land("t2_artillery", None);
-        effects.shots = vec![(SimId(7), ShotStyle { look: ShotLook::Artillery, scale: 1.0, survey: false })];
+        effects.shots = vec![(SimId(7), ShotStyle { look: ShotLook::Artillery, scale: 1.0, gunnery: Gunnery::Powder })];
         let (mut before, mut after) = (snapshot(1), snapshot(2));
         before.projectiles = vec![shell(7, ProjectileKind::Shell)];
         let mut moved = shell(7, ProjectileKind::Shell);
@@ -2622,10 +2660,10 @@ mod tests {
     /// smoke than a Garrison gun's; and its round strikes in a blue-white pop of light.
     #[test]
     fn a_directorate_gun_flashes_blue_white_and_its_rounds_pop() {
-        let fire = |survey: bool| {
+        let fire = |gunnery: Gunnery| {
             let mut effects = Effects::new();
             let shot = launch(ProjectileKind::Shell, 4096 * 3);
-            effects.shots.push((shot.projectile.id, ShotStyle { look: ShotLook::Cannon, scale: 1.0, survey }));
+            effects.shots.push((shot.projectile.id, ShotStyle { look: ShotLook::Cannon, scale: 1.0, gunnery }));
             effects.muzzle(&[shot], 1.0, None);
             let mut out = InstanceBatches::default();
             effects.build(1.0, [0.0; 3], &mut out);
@@ -2633,19 +2671,41 @@ mod tests {
             let smoke: f32 = effects.drifts.iter().map(|drift| drift.opacity * drift.size).sum();
             (flash.hull, smoke)
         };
-        let (garrison, garrison_smoke) = fire(false);
-        let (survey, survey_smoke) = fire(true);
+        let (garrison, garrison_smoke) = fire(Gunnery::Powder);
+        let (survey, survey_smoke) = fire(Gunnery::Field);
         assert!(survey[2] > survey[0] && garrison[0] > garrison[2], "blue-white against white-hot: {survey:?} {garrison:?}");
         assert!(survey_smoke < garrison_smoke * 0.5, "far less smoke: {survey_smoke} against {garrison_smoke}");
-        let pops = |survey: bool| {
+        let pops = |gunnery: Gunnery| {
             let mut effects = Effects::new();
-            effects.burst([0.0, 0.0, 5.0], ShotStyle { look: ShotLook::Tracer, scale: 1.0, survey }, 3.0, false, 1.0, 7);
+            effects.burst([0.0, 0.0, 5.0], ShotStyle { look: ShotLook::Tracer, scale: 1.0, gunnery }, 3.0, false, 1.0, 7);
             let mut out = InstanceBatches::default();
             effects.build(1.02, [0.0; 3], &mut out);
             out.shape(Shape::Fireball).iter().map(|puff| puff.hull).collect::<Vec<_>>()
         };
-        assert!(pops(true).iter().all(|color| color[2] >= color[0]), "a Directorate round strikes blue-white");
-        assert!(pops(false).iter().any(|color| color[0] > color[2]), "a Garrison round strikes in fire");
+        assert!(pops(Gunnery::Field).iter().all(|color| color[2] >= color[0]), "a Directorate round strikes blue-white");
+        assert!(pops(Gunnery::Powder).iter().any(|color| color[0] > color[2]), "a Garrison round strikes in fire");
+    }
+
+    /// A Breakers' rail gun burns no powder: a pale lance with a pink arc off each rail, and no
+    /// smoke; and its light rounds strike as a spray of pink sparks, with no fire.
+    #[test]
+    fn a_breakers_gun_arcs_and_its_rounds_spark() {
+        let mut effects = Effects::new();
+        let shot = launch(ProjectileKind::Shell, 4096 * 3);
+        effects.shots.push((shot.projectile.id, ShotStyle { look: ShotLook::Cannon, scale: 1.0, gunnery: Gunnery::Rail }));
+        effects.muzzle(&[shot], 1.0, None);
+        assert_eq!(effects.flashes.len(), 3, "a lance and two arcs");
+        let across: Vec<f32> = effects.flashes.iter().skip(1).map(|arc| glam::Vec3::from(arc.direction).dot(glam::Vec3::from(shot.direction).cross(glam::Vec3::Z))).collect();
+        assert!(across[0] * across[1] < 0.0, "one to each side: {across:?}");
+        assert!(effects.flashes[1].color[0] > effects.flashes[1].color[1] && effects.flashes[1].color[2] > effects.flashes[1].color[1], "pink");
+        assert!(effects.drifts.is_empty(), "no powder smoke");
+        let mut effects = Effects::new();
+        effects.burst([0.0, 0.0, 5.0], ShotStyle { look: ShotLook::Tracer, scale: 1.0, gunnery: Gunnery::Rail }, 3.0, false, 1.0, 7);
+        assert_eq!(effects.flashes.len(), SPARKS as usize, "a spray of sparks");
+        assert!(effects.flashes.iter().all(|spark| spark.direction[2] > 0.0), "up out of the hit");
+        let mut out = InstanceBatches::default();
+        effects.build(1.02, [0.0; 3], &mut out);
+        assert!(out.shape(Shape::Fireball).is_empty(), "and no fire");
     }
 
     fn launch(kind: ProjectileKind, splash: i32) -> Launch {
@@ -2721,7 +2781,7 @@ mod tests {
             ShotStyle {
                 look: ShotLook::Bomb,
                 scale: 1.0,
-                survey: false,
+                gunnery: Gunnery::Powder,
             },
         ));
         bomb.bore = 0.0;
