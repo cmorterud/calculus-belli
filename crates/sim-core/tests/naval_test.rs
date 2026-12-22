@@ -753,8 +753,9 @@ fn every_laser_hits_within_the_tick_it_fires_and_only_what_it_is_aimed_at() {
     assert!(armed.iter().any(|unit| unit.key == "t3_battlecruiser"), "the battlecruiser has lasers");
     for ship in armed {
         let lasers: Vec<_> = ship.weapon.iter().chain(&ship.extra_weapons).filter(|weapon| weapon.kind == WeaponKind::Laser).collect();
-        let damage = i64::from(lasers[0].damage.to_num::<i32>());
-        assert!(lasers.iter().all(|laser| i64::from(laser.damage.to_num::<i32>()) == damage && laser.splash_radius == Fp::ZERO && laser.spread == Fp::ZERO), "{}'s lasers", ship.key);
+        // Kept exact: a beam's damage need not be whole.
+        let damage = lasers[0].damage;
+        assert!(lasers.iter().all(|laser| laser.damage == damage && laser.splash_radius == Fp::ZERO && laser.spread == Fp::ZERO), "{}'s lasers", ship.key);
         let reach = lasers.iter().map(|laser| laser.range.to_num::<i32>()).min().unwrap();
         let mut world = lake_world();
         let shooter = spawn(&mut world, &ship.key, Team::Blue, point(1_700, 4_000));
@@ -763,12 +764,12 @@ fn every_laser_hits_within_the_tick_it_fires_and_only_what_it_is_aimed_at() {
         let ticks = 400;
         let mut fired = 0;
         for tick in 0..ticks {
-            let before: Vec<i64> = targets.iter().map(|&target| health_of(&world, target)).collect();
+            let before: Vec<Fp> = targets.iter().map(|&target| world.unit_health(target).unwrap()).collect();
             world.advance_tick(&[]);
             let beams = beams_landed(&world, shooter);
-            let drops: Vec<i64> = targets.iter().zip(&before).map(|(&target, &before)| before - health_of(&world, target)).collect();
-            assert_eq!(drops.iter().sum::<i64>(), beams.len() as i64 * damage, "{}: tick {tick}, {} beams landed and the targets lost {drops:?}", ship.key, beams.len());
-            assert!(drops.iter().all(|drop| drop % damage == 0), "{}: each target is hit by whole beams, not by a blast: {drops:?}", ship.key);
+            let drops: Vec<Fp> = targets.iter().zip(&before).map(|(&target, &before)| before - world.unit_health(target).unwrap()).collect();
+            assert_eq!(drops.iter().copied().sum::<Fp>(), damage * beams.len() as i32, "{}: tick {tick}, {} beams landed and the targets lost {drops:?}", ship.key, beams.len());
+            assert!(drops.iter().all(|&drop| (0..=beams.len() as i32).any(|count| drop == damage * count)), "{}: each target is hit by whole beams, not by a blast: {drops:?}", ship.key);
             for beam in &beams {
                 assert!(beam.from.is_some(), "a beam says where it was fired from, for drawing");
                 let on_target = targets.iter().any(|&target| {
