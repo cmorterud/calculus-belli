@@ -23,7 +23,8 @@ mod profile;
 pub use profile::{Profile, FEATURES as PROFILE_FEATURES, PARTS as PROFILE_PARTS};
 use profile::Skip;
 use super::climate::Climate;
-use super::detail::detail_levels;
+use super::detail::{detail_levels, DetailLevel};
+use super::ground::{field_levels, pattern_levels};
 use super::land::LandField;
 use super::shore::{smooth_coast, ShoreField};
 use super::relief::{relief_area, relief_levels, ReliefLevel};
@@ -354,6 +355,9 @@ pub struct Renderer {
     wave_sampler: wgpu::Sampler,
     land_view: wgpu::TextureView,
     detail_view: wgpu::TextureView,
+    /// The ground's patterns from play height, and where each kind of ground lies (ground.rs).
+    pattern_view: wgpu::TextureView,
+    field_view: wgpu::TextureView,
     /// The shaders' tile of random values for smooth noise (`noise_texels`).
     noise_view: wgpu::TextureView,
     relief_texture: wgpu::Texture,
@@ -541,6 +545,11 @@ impl Renderer {
         }
         self.bloom_on = true;
         true
+    }
+
+    /// Turns every shadow off or on again, for pictures that must tell a unit from its shadow.
+    pub const fn set_shadows(&mut self, on: bool) {
+        self.skip = if on { Skip::NONE } else { Skip::SHADOWS };
     }
 
     pub const fn bloom(&self) -> bool {
@@ -869,14 +878,37 @@ impl Renderer {
                     },
                     count: None,
                 },
+                // The ground's patterns and where each kind of it lies, tiled with the waves' sampler.
+                wgpu::BindGroupLayoutEntry {
+                    binding: 14,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
+                wgpu::BindGroupLayoutEntry {
+                    binding: 15,
+                    visibility: wgpu::ShaderStages::FRAGMENT,
+                    ty: wgpu::BindingType::Texture {
+                        sample_type: wgpu::TextureSampleType::Float { filterable: true },
+                        view_dimension: wgpu::TextureViewDimension::D2,
+                        multisampled: false,
+                    },
+                    count: None,
+                },
             ],
         });
         let shore_view = r8_texture(&device, &queue, "shore", 1, &[0]);
         let noise_view = r8_texture(&device, &queue, "noise", NOISE_SIDE, &noise_texels());
         let levels = wave_levels();
         let wave_view = rgba_texture(&device, &queue, "waves", &levels.iter().map(|level| (level.side, level.texels.as_slice())).collect::<Vec<_>>());
-        let levels = detail_levels();
-        let detail_view = rgba_texture(&device, &queue, "ground detail", &levels.iter().map(|level| (level.side, level.texels.as_slice())).collect::<Vec<_>>());
+        let tiled = |label: &str, levels: &[DetailLevel]| rgba_texture(&device, &queue, label, &levels.iter().map(|level| (level.side, level.texels.as_slice())).collect::<Vec<_>>());
+        let detail_view = tiled("ground detail", &detail_levels());
+        let pattern_view = tiled("ground patterns", &pattern_levels(super::land::SUN_DIRECTION));
+        let field_view = tiled("kinds of ground", &field_levels());
         // Fully lit and open, until the map's own is baked.
         let land_view = rgba_texture(&device, &queue, "land", &[(1, &[255, 255, 0, 255])]);
         let started = Instant::now();
@@ -937,6 +969,8 @@ impl Renderer {
                 wave_sampler: &wave_sampler,
                 land: &land_view,
                 detail: &detail_view,
+                patterns: &pattern_view,
+                fields: &field_view,
                 relief: &relief_view,
                 block_levels: &block_level_view,
                 strays: &stray_view,
@@ -1027,6 +1061,8 @@ impl Renderer {
             wave_sampler,
             land_view,
             detail_view,
+            pattern_view,
+            field_view,
             noise_view,
             relief_texture,
             relief_view,
@@ -1218,9 +1254,9 @@ impl Renderer {
             };
             // Those small on screen are drawn from the shape's far model, if it has one: a few
             // boxes in place of hundreds of triangles that would each cover less than a pixel.
-            // (Scars, smoke, and domes are drawn their own ways, and never as dots.)
+            // (Scars, fire, smoke, and domes are drawn their own ways, and never as dots.)
             // Farther than a few dozen pixels across, the shape's fine parts are left out.
-            let drawn_own_way = matches!(shape, Shape::Dome | Shape::Scar | Shape::Smoke | Shape::Flare);
+            let drawn_own_way = matches!(shape, Shape::Dome | Shape::Scar | Shape::Smoke | Shape::Flare | Shape::Fireball | Shape::MuzzleFlash);
             let has_far = self.far_indices[shape as usize] != self.shape_indices[shape as usize] && !drawn_own_way;
             let has_mid = self.mid_indices[shape as usize] != self.shape_indices[shape as usize] && !drawn_own_way;
             let far = |part: &UnitInstanceRaw| has_far && is_small(part);
@@ -1368,7 +1404,7 @@ impl Renderer {
         }
         pass.set_pipeline(&pipelines.unit);
         for ((indices, instances), shape) in self.shape_indices.iter().zip(&self.shape_instances).zip(Shape::ALL) {
-            if !instances.is_empty() && !matches!(shape, Shape::Dome | Shape::Scar | Shape::Smoke | Shape::Flare) && !skip.has(Skip::NEAR) && skip.draws(shape) {
+            if !instances.is_empty() && !matches!(shape, Shape::Dome | Shape::Scar | Shape::Smoke | Shape::Flare | Shape::Fireball | Shape::MuzzleFlash) && !skip.has(Skip::NEAR) && skip.draws(shape) {
                 pass.draw_indexed(indices.clone(), 0, instances.clone());
             }
         }
@@ -1396,6 +1432,14 @@ impl Renderer {
         if !scars.is_empty() && !self.block_plan.water.is_empty() && !skip.has(Skip::WAKES) {
             pass.set_pipeline(&pipelines.wake);
             pass.draw_indexed(self.shape_indices[Shape::Scar as usize].clone(), 0, scars.clone());
+        }
+        // Fire first, so that smoke rolls over it.
+        for shape in [Shape::Fireball, Shape::MuzzleFlash] {
+            let fire = &self.shape_instances[shape as usize];
+            if !fire.is_empty() && !skip.has(Skip::SMOKE) {
+                pass.set_pipeline(&pipelines.fire);
+                pass.draw_indexed(self.shape_indices[shape as usize].clone(), 0, fire.clone());
+            }
         }
         let smoke = &self.shape_instances[Shape::Smoke as usize];
         if !smoke.is_empty() && !skip.has(Skip::SMOKE) {
@@ -1588,6 +1632,7 @@ struct ScenePipelines {
     dome: wgpu::RenderPipeline,
     water: wgpu::RenderPipeline,
     smoke: wgpu::RenderPipeline,
+    fire: wgpu::RenderPipeline,
     flare: wgpu::RenderPipeline,
     /// The sky, and the dark round the map, wherever nothing else was drawn.
     sky: wgpu::RenderPipeline,
@@ -1610,7 +1655,7 @@ impl ScenePipelines {
             write_mask: wgpu::ColorWrites::ALL,
         })];
 
-        let mesh_attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 9 => Uint32, 10 => Float32x3];
+        let mesh_attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 9 => Uint32, 10 => Float32x3, 12 => Snorm16x2];
         let instance_attributes = wgpu::vertex_attr_array![
             2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Unorm8x4, 8 => Unorm8x4, 11 => Uint32
         ];
@@ -1871,8 +1916,9 @@ impl ScenePipelines {
             multiview: None,
         });
 
-        // Smoke: lit like the units, but see-through, over everything solid.
-        let smoke_pipeline = device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
+        // Smoke: lit like the units, but see-through, over everything solid; and fire, which
+        // lights itself.
+        let [smoke_pipeline, fire_pipeline] = ["fs_smoke", "fs_fire"].map(|entry_point| device.create_render_pipeline(&wgpu::RenderPipelineDescriptor {
             label: Some("smoke"),
             layout: Some(layout),
             vertex: wgpu::VertexState {
@@ -1894,7 +1940,7 @@ impl ScenePipelines {
             },
             fragment: Some(wgpu::FragmentState {
                 module: shader,
-                entry_point: "fs_smoke",
+                entry_point,
                 compilation_options: wgpu::PipelineCompilationOptions::default(),
                 targets: &blended,
             }),
@@ -1902,7 +1948,7 @@ impl ScenePipelines {
             depth_stencil: depth(false, wgpu::CompareFunction::Greater),
             multisample,
             multiview: None,
-        });
+        }));
         // Light from fire, shots and sparks: added onto what is behind it, never hiding it.
         let added = [Some(wgpu::ColorTargetState {
             format,
@@ -1977,6 +2023,7 @@ impl ScenePipelines {
             dome: dome_pipeline,
             water: water_pipeline,
             smoke: smoke_pipeline,
+            fire: fire_pipeline,
             flare: flare_pipeline,
             sky: sky_pipeline,
         }
@@ -2113,13 +2160,15 @@ struct Bindings<'a> {
     wave_sampler: &'a wgpu::Sampler,
     land: &'a wgpu::TextureView,
     detail: &'a wgpu::TextureView,
+    patterns: &'a wgpu::TextureView,
+    fields: &'a wgpu::TextureView,
     relief: &'a wgpu::TextureView,
     block_levels: &'a wgpu::TextureView,
     strays: &'a wgpu::TextureView,
     noise: &'a wgpu::TextureView,
 }
 
-fn bind_group_entries<'a>(bindings: &Bindings<'a>) -> [wgpu::BindGroupEntry<'a>; 14] {
+fn bind_group_entries<'a>(bindings: &Bindings<'a>) -> [wgpu::BindGroupEntry<'a>; 16] {
     [
         wgpu::BindGroupEntry { binding: 0, resource: bindings.globals.as_entire_binding() },
         wgpu::BindGroupEntry { binding: 1, resource: wgpu::BindingResource::TextureView(bindings.heights) },
@@ -2135,6 +2184,8 @@ fn bind_group_entries<'a>(bindings: &Bindings<'a>) -> [wgpu::BindGroupEntry<'a>;
         wgpu::BindGroupEntry { binding: 11, resource: wgpu::BindingResource::TextureView(bindings.block_levels) },
         wgpu::BindGroupEntry { binding: 12, resource: wgpu::BindingResource::TextureView(bindings.strays) },
         wgpu::BindGroupEntry { binding: 13, resource: wgpu::BindingResource::TextureView(bindings.noise) },
+        wgpu::BindGroupEntry { binding: 14, resource: wgpu::BindingResource::TextureView(bindings.patterns) },
+        wgpu::BindGroupEntry { binding: 15, resource: wgpu::BindingResource::TextureView(bindings.fields) },
     ]
 }
 
@@ -2153,6 +2204,8 @@ fn make_bind_group(device: &wgpu::Device, layout: &wgpu::BindGroupLayout, render
             wave_sampler: &renderer.wave_sampler,
             land: &renderer.land_view,
             detail: &renderer.detail_view,
+            patterns: &renderer.pattern_view,
+            fields: &renderer.field_view,
             relief: &renderer.relief_view,
             block_levels: &renderer.block_level_view,
             strays: &renderer.stray_view,
@@ -2195,7 +2248,7 @@ fn encode_bmp(pixels: &[u8], width: u32, height: u32, stride: u32, rgba_input: b
 /// What draws units into the sun's shadow map: their depth only, seen from the sun, pushed a
 /// little further away by their slope so that faces do not shadow themselves.
 fn sun_depth_pipeline(device: &wgpu::Device, layout: &wgpu::PipelineLayout, shader: &wgpu::ShaderModule) -> wgpu::RenderPipeline {
-    let mesh_attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 9 => Uint32, 10 => Float32x3];
+    let mesh_attributes = wgpu::vertex_attr_array![0 => Float32x3, 1 => Float32x3, 9 => Uint32, 10 => Float32x3, 12 => Snorm16x2];
     let instance_attributes = wgpu::vertex_attr_array![
         2 => Float32x4, 3 => Float32x4, 4 => Float32x4, 5 => Float32x4, 6 => Float32x4, 7 => Unorm8x4, 8 => Unorm8x4, 11 => Uint32
     ];
