@@ -8,8 +8,10 @@ use sim_engine::render::pipeline::{FrameScene, Renderer, UiFrame};
 
 use web_time::Instant;
 
-/// Frames ignored at the start of a test run, while shaders and buffers warm up.
-pub const WARMUP_FRAMES: usize = 120;
+/// Frames ignored at the start of a test run, while shaders and buffers warm up. A machine too
+/// slow to draw that many warms up for this share of the run instead, so that it still measures.
+const WARMUP_FRAMES: usize = 120;
+const WARMUP_SHARE: f64 = 0.2;
 
 /// At 60 Hz, a frame interval this long means a vsync was missed. Intervals near
 /// the nominal 16.67 ms carry timestamp jitter, so they cannot be compared directly.
@@ -33,6 +35,11 @@ pub struct Autotest {
 }
 
 impl Autotest {
+    /// Whether frames count yet, `frames` into the run and `fraction` of the way through it.
+    pub fn is_warm(frames: usize, fraction: Option<f64>) -> bool {
+        frames > WARMUP_FRAMES || fraction.is_some_and(|fraction| fraction >= WARMUP_SHARE)
+    }
+
     pub fn new(seconds: u32, capture_dir: Option<PathBuf>, look_at: Option<[f64; 3]>) -> Self {
         Self {
             duration: Duration::from_secs(u64::from(seconds)),
@@ -116,4 +123,22 @@ pub fn capture(renderer: &mut Renderer, scene: &FrameScene<'_>, ui: Option<&UiFr
     }
     let stem = path.file_stem().map_or_else(String::new, |stem| stem.to_string_lossy().into_owned());
     renderer.capture(scene, ui, &path.with_file_name(format!("{stem}_bloom.bmp")))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_slow_machine_still_measures_frames() {
+        assert!(!Autotest::is_warm(120, Some(0.03)));
+        assert!(Autotest::is_warm(121, Some(0.03)));
+        assert!(Autotest::is_warm(20, Some(0.2)), "20 frames in a fifth of the run is all there will be");
+    }
+
+    #[test]
+    fn the_zoom_sweep_goes_out_and_back() {
+        let at = |progress| Autotest::altitude_at(progress, 100.0, 10_000.0).round();
+        assert_eq!([at(0.0), at(0.25), at(0.5), at(1.0)], [100.0, 1_000.0, 10_000.0, 100.0]);
+    }
 }

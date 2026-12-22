@@ -20,7 +20,7 @@ use sim_engine::sim::world::{PlanStep, PlanStepKind, SensorRangeView, ShieldView
 use web_time::Instant;
 use winit::event_loop::ActiveEventLoop;
 
-use super::autotest::{Autotest, WARMUP_FRAMES, capture};
+use super::autotest::{Autotest, capture};
 use super::game::Game;
 use super::hearing::entrance_sound;
 use super::interface::{Asked, Shown};
@@ -83,7 +83,7 @@ impl Game {
         self.draw(ui_frame, progress, target);
         self.frames_seen += 1;
         if let Some(test) = self.autotest.as_mut() {
-            if self.frames_seen > WARMUP_FRAMES {
+            if Autotest::is_warm(self.frames_seen, progress) {
                 test.frame_times.push(frame_time);
                 test.work_times.push(frame_time.saturating_sub(previous_acquire));
                 test.frames_by_altitude.push((self.camera.altitude(), frame_time));
