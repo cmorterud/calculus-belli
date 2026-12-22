@@ -33,6 +33,7 @@ const TICKS_PER_SECOND: u32 = 10;
 struct Seen {
     id: SimId,
     team: Team,
+    /// The unit as the data names it, whichever faction's copy it is.
     blueprint: BlueprintId,
     x: i64,
     y: i64,
@@ -57,7 +58,7 @@ fn look(world: &SimWorld) -> Vec<Seen> {
             let finished = world.ecs.get::<&crate::sim::components::Construction>(entity).is_err();
             let unit = world.blueprints.get(blueprint);
             let fighter = !stats.is_structure && !commanders.contains(&id) && unit.builds.is_empty() && unit.weapon.is_some() && unit.transport.is_none();
-            Some(Seen { id, team: stats.team, blueprint, x: position.x.to_num::<i64>(), y: position.y.to_num::<i64>(), structure: stats.is_structure, finished, idle, fighter, air: unit.flight.is_some() })
+            Some(Seen { id, team: stats.team, blueprint: unit.base, x: position.x.to_num::<i64>(), y: position.y.to_num::<i64>(), structure: stats.is_structure, finished, idle, fighter, air: unit.flight.is_some() })
         })
         .collect()
 }
@@ -85,6 +86,10 @@ pub struct Director {
     done: BTreeMap<String, u32>,
     /// For each beat, the tick it next may happen, for those that repeat.
     next_due: Vec<u32>,
+    /// Objectives a beat has failed, and the tick.
+    failed: BTreeMap<String, u32>,
+    /// The tick each objective was given, by position.
+    given: Vec<u32>,
     status: Arc<CampaignStatus>,
 }
 
@@ -128,7 +133,7 @@ impl Director {
             objectives: level.objective.iter().map(|_| (ObjectiveState::Hidden, None)).collect(),
             ..CampaignStatus::default()
         };
-        let mut director = Self { level, tags, filled, sent: BTreeSet::new(), done: BTreeMap::new(), next_due: vec![0; level.beat.len()], status: Arc::new(status) };
+        let mut director = Self { level, tags, filled, sent: BTreeSet::new(), done: BTreeMap::new(), next_due: vec![0; level.beat.len()], failed: BTreeMap::new(), given: vec![0; level.objective.len()], status: Arc::new(status) };
         director.update(world);
         director
     }
@@ -142,9 +147,14 @@ impl Director {
         Arc::clone(&self.status)
     }
 
+    /// The units the tag names that are still alive, as of the last look.
+    pub fn tagged_units(&self, tag: &str) -> &[SimId] {
+        self.tags.get(tag).map_or(&[], Vec::as_slice)
+    }
+
     /// How many units the tag names that are still alive, as of the last look.
     pub fn tagged(&self, tag: &str) -> usize {
-        self.tags.get(tag).map_or(0, Vec::len)
+        self.tagged_units(tag).len()
     }
 
     fn is_done(&self, id: &str) -> bool {
@@ -169,7 +179,8 @@ impl Director {
             }
             let due = if let Some(area) = &when.enter {
                 let area = level.area(area).expect("checked by problems");
-                seen.iter().any(|unit| unit.team == Team::Blue && inside(unit, area.at, area.radius))
+                let tagged = when.tag.as_ref().map(|tag| self.tags.get(tag).map_or(&[][..], Vec::as_slice));
+                seen.iter().any(|unit| tagged.map_or(unit.team == Team::Blue, |ids| ids.contains(&unit.id)) && inside(unit, area.at, area.radius))
             } else if let Some(at) = when.at {
                 tick >= at * TICKS_PER_SECOND
             } else if let Some(after) = &when.after {
@@ -211,6 +222,11 @@ impl Director {
             }
             for id in &beat.complete {
                 self.done.entry(id.clone()).or_insert(tick);
+            }
+            for id in &beat.fail {
+                if !self.done.contains_key(id) {
+                    self.failed.entry(id.clone()).or_insert(tick);
+                }
             }
             for queue in &beat.queue {
                 for &factory in self.tags.get(&queue.factory).map_or(&[][..], Vec::as_slice) {
@@ -320,8 +336,13 @@ impl Director {
             let (state, _) = status.objectives[index];
             if state == ObjectiveState::Hidden && objective.after.as_deref().is_none_or(|after| self.is_done(after)) {
                 status.objectives[index].0 = ObjectiveState::Active;
+                self.given[index] = tick;
             }
             if status.objectives[index].0 != ObjectiveState::Active {
+                continue;
+            }
+            if let Some(&failed) = self.failed.get(&objective.id) {
+                status.objectives[index] = (ObjectiveState::Failed(failed), None);
                 continue;
             }
             let area = objective.area.as_deref().and_then(|id| level.area(id));
@@ -343,6 +364,11 @@ impl Director {
                     (have >= count, (count > 1).then(|| format!("{} of {count} there", have.min(count))))
                 }
                 Goal::Event => (self.is_done(&objective.id), None),
+                Goal::Hold => {
+                    let until = self.given[index] + objective.seconds.unwrap_or(0) * TICKS_PER_SECOND;
+                    let left = until.saturating_sub(tick).div_ceil(TICKS_PER_SECOND);
+                    (left == 0, Some(format!("{}:{:02} to go", left / 60, left % 60)))
+                }
             };
             status.objectives[index].1 = note;
             if complete {
@@ -351,8 +377,10 @@ impl Director {
             }
         }
         let all_primaries = level.objective.iter().zip(&status.objectives).all(|(objective, (state, _))| objective.kind != Kind::Primary || matches!(state, ObjectiveState::Done(_)));
+        let failed_primary = level.objective.iter().zip(&status.objectives).any(|(objective, (state, _))| objective.kind == Kind::Primary && matches!(state, ObjectiveState::Failed(_)));
         status.outcome = match world.match_result {
             Some(MatchResult::Winner(Team::Red) | MatchResult::Draw) => Some((Outcome::Lost, tick)),
+            _ if failed_primary => Some((Outcome::Lost, tick)),
             _ if all_primaries => Some((Outcome::Won, tick)),
             _ => None,
         };

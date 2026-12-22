@@ -74,6 +74,8 @@ pub struct Speaker {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Side {
+    /// Its faction, by id (`data/factions.toml`): the Garrison Corps if not given.
+    pub faction: Option<String>,
     /// Where its commander stands. Without one, the side cannot be beaten by losing it, and it
     /// is tagged `commander` for the script.
     pub commander: Option<[i32; 2]>,
@@ -144,6 +146,8 @@ pub enum Goal {
     Reach,
     /// A beat completes it (`Beat::complete`).
     Event,
+    /// `seconds` pass from when it is given, with no beat failing it (`Beat::fail`).
+    Hold,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -161,6 +165,7 @@ pub struct Objective {
     #[serde(default)]
     pub units: Vec<String>,
     pub count: Option<u32>,
+    pub seconds: Option<u32>,
     #[serde(default)]
     pub in_area: bool,
     /// When it is given: once the objective or beat with this id is done. At the start if not.
@@ -183,8 +188,10 @@ pub struct When {
     pub after: Option<String>,
     #[serde(default)]
     pub delay: u32,
-    /// Once any of the player's units stands in this area.
+    /// Once any of the player's units stands in this area, or any unit tagged `tag`, if given,
+    /// whoever's it is.
     pub enter: Option<String>,
+    pub tag: Option<String>,
     /// Once every unit tagged this is destroyed.
     pub lost: Option<String>,
     /// Every this many seconds, the first at `from` seconds, the last before the objective or
@@ -270,6 +277,10 @@ pub struct Beat {
     /// Objectives of the `event` kind that this beat completes.
     #[serde(default)]
     pub complete: Vec<String>,
+    /// Objectives that this beat fails, if they are not done. Failing a primary one loses the
+    /// level.
+    #[serde(default)]
+    pub fail: Vec<String>,
 }
 
 #[derive(Deserialize)]
@@ -328,6 +339,8 @@ pub enum ObjectiveState {
     Active,
     /// Done, on this tick.
     Done(u32),
+    /// Failed, on this tick: it can no longer be done.
+    Failed(u32),
 }
 
 /// How the level stands, as the script sees it: for the player's interface.
@@ -382,7 +395,10 @@ impl Level {
                 problems.push(what(format!("{context}: no unit {key}")));
             }
         };
-        for (side, groups) in [("blue", &self.blue.units), ("red", &self.red.units)] {
+        for (side, faction, groups) in [("blue", &self.blue.faction, &self.blue.units), ("red", &self.red.faction, &self.red.units)] {
+            if faction.as_deref().is_some_and(|key| !db.factions().iter().any(|faction| faction.key == key)) {
+                problems.push(what(format!("{side}: no faction {}", faction.as_deref().unwrap_or_default())));
+            }
             for group in groups {
                 unit(&group.unit, &mut problems, side);
                 if group.count == 0 {
@@ -428,6 +444,7 @@ impl Level {
             match objective.goal {
                 Goal::Destroy if objective.tag.is_none() => problems.push(what(format!("{context}: destroy needs a tag"))),
                 Goal::Have if objective.units.is_empty() => problems.push(what(format!("{context}: have needs units"))),
+                Goal::Hold if objective.seconds.is_none() => problems.push(what(format!("{context}: hold needs seconds"))),
                 Goal::Reach if objective.area.is_none() => problems.push(what(format!("{context}: reach needs an area"))),
                 _ => {}
             }
@@ -452,6 +469,10 @@ impl Level {
             done(&when.until, &mut problems, &context);
             area(&when.enter, &mut problems, &context);
             tag(&when.lost, &mut problems, &context);
+            tag(&when.tag, &mut problems, &context);
+            if when.tag.is_some() && when.enter.is_none() {
+                problems.push(what(format!("{context}: tag goes with enter")));
+            }
             for line in &beat.say {
                 if !speakers.contains(line.who.as_str()) {
                     problems.push(what(format!("{context}: no speaker {}", line.who)));
@@ -492,6 +513,11 @@ impl Level {
                     problems.push(what(format!("{context}: completes {id}, which is no event objective")));
                 }
             }
+            for id in &beat.fail {
+                if !self.objective.iter().any(|objective| &objective.id == id) {
+                    problems.push(what(format!("{context}: fails {id}, which is no objective")));
+                }
+            }
         }
         problems
     }
@@ -511,6 +537,13 @@ impl Level {
         world.deposits.extend(self.deposits.iter().map(|&[x, y]| (x, y)));
         world.vents.clone_from(&map.vents);
         spawn_map_scenery(&mut world, map);
+        // Factions before units: each side fields its own copies of them.
+        for (team, side) in [(Team::Blue, &self.blue), (Team::Red, &self.red)] {
+            if let Some(key) = &side.faction {
+                let faction = world.blueprints.factions().iter().find(|faction| &faction.key == key).unwrap_or_else(|| panic!("{}: no faction {key}", self.id)).id;
+                world.set_faction(world.first_player(team), faction);
+            }
+        }
         let commander = world.blueprints.id("command_rig");
         for (team, side) in [(Team::Blue, &self.blue), (Team::Red, &self.red)] {
             if let Some([x, y]) = side.commander {

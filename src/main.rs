@@ -1329,6 +1329,39 @@ fn online_match_end_window(ctx: &egui::Context, result: sim_engine::sim::world::
     });
 }
 
+/// Leaves for another campaign level, on another map: the page loads again at its address, or
+/// the desktop game starts again with it.
+fn open_campaign_level(level: usize) {
+    let id = &sim_engine::sim::campaign::all()[level].id;
+    #[cfg(target_arch = "wasm32")]
+    if let Some(window) = web_sys::window() {
+        if let Ok(url) = web_sys::Url::new(&window.location().href().unwrap_or_default()) {
+            url.search_params().set("campaign", id);
+            let _ = window.location().set_href(&url.href());
+        }
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        // The same options, with this level instead of the last.
+        let mut args: Vec<String> = Vec::new();
+        let mut given = std::env::args().skip(1);
+        while let Some(arg) = given.next() {
+            match arg.as_str() {
+                "--campaign" => {}
+                "--level" => {
+                    given.next();
+                }
+                _ => args.push(arg),
+            }
+        }
+        args.extend(["--campaign".to_string(), "--level".to_string(), id.clone()]);
+        match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(&args).spawn()) {
+            Ok(_) => std::process::exit(0),
+            Err(error) => eprintln!("cannot open the mission: {error}; start it with --campaign --level {id}"),
+        }
+    }
+}
+
 /// Goes into the rematch's waiting room, ready: the page loads again with its join link, or the
 /// desktop game starts again joining it. Either way the saved seat's token seats this player.
 fn join_rematch(end: &OnlineEnd, match_id: &str) {
@@ -4793,6 +4826,10 @@ async fn run_windowed(mut seed: u64, mut options: Options, mut map_source: MapSo
                                         camera.look_at(f64::from(x), f64::from(y), f64::from(altitude));
                                     }
                                     actions.push(UiAction::Restart);
+                                }
+                                sim_engine::campaign_panel::CampaignAction::Play(level) => {
+                                    report_vault(keep_in_vault(&mut session, VaultSave::Now));
+                                    open_campaign_level(level);
                                 }
                                 sim_engine::campaign_panel::CampaignAction::LookAt(at) => actions.push(UiAction::CenterCamera(at)),
                             }
