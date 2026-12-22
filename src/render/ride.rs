@@ -63,6 +63,14 @@ pub const GLIDE_BOB: f64 = 0.025;
 pub const GLIDE_BOB_HZ: f64 = 0.45;
 pub const GLIDE_DRIFT: f64 = 0.02;
 pub const GLIDE_DRIFT_HZ: [f64; 2] = [0.23, 0.17];
+/// How a Breakers' vehicle rakes: how far it tips its nose down for each world unit a second it
+/// goes forward, and the most, in radians, its tail lifted to keep its nose off the ground; how
+/// much harder it leans into its turns than others lean out; and how far its walkers lean forward
+/// at a run.
+const RAKE: f64 = 0.0014;
+const MOST_RAKE: f64 = 0.045;
+const RAKE_LEAN: f32 = 1.6;
+pub const WALKER_RAKE: f32 = 0.1;
 /// How far a submarine tips its nose to dive or surface, at most, in radians.
 const MOST_DIVE: f64 = 0.3;
 
@@ -123,7 +131,7 @@ pub struct Ride {
     treads: [f64; 2],
     /// Smoothed climb, in world units a second, for a submarine's dive.
     climb: f64,
-    /// How high the water has lifted it.
+    /// How high the water, or its rake, has lifted it.
     heave: f64,
 }
 
@@ -158,6 +166,8 @@ pub struct Footing {
     pub afloat: bool,
     /// Whether it rides a cushion of air, leaning into its turns rather than out of them.
     pub hovers: bool,
+    /// Whether it runs nose down and leans into its turns, as the Breakers' Union's do.
+    pub rakes: bool,
 }
 
 /// Where to sample the ground for a vehicle: ahead, behind, right, and left of its middle.
@@ -183,6 +193,11 @@ impl Ride {
             climb: 0.0,
             heave: 0.0,
         }
+    }
+
+    /// How fast it goes forward, smoothed, in world units a second.
+    pub fn speed(&self) -> f64 {
+        self.speed
     }
 
     /// Moves the ride on to `time`, with the vehicle at `footing`.
@@ -218,11 +233,16 @@ impl Ride {
             let squat = if footing.afloat {
                 (self.speed * BOW_LIFT).clamp(-MOST_BOW_LIFT, MOST_BOW_LIFT) + self.climb.atan2(self.speed.abs().max(1.0)).clamp(-MOST_DIVE, MOST_DIVE)
             } else {
-                (accel * SQUAT).clamp(-MOST_SWAY, MOST_SWAY)
+                let rake = if footing.rakes { (self.speed * RAKE).clamp(0.0, MOST_RAKE) } else { 0.0 };
+                (accel * SQUAT).clamp(-MOST_SWAY, MOST_SWAY) - rake
             } as f32;
             let heel = if footing.afloat { SHIP_HEEL } else { LEAN };
             let lean = (-self.speed * self.turning * heel).clamp(-MOST_SWAY, MOST_SWAY) as f32;
-            let lean = if footing.hovers { -lean * HOVER_LEAN } else { lean };
+            let lean = match (footing.hovers, footing.rakes) {
+                (true, _) => -lean * HOVER_LEAN,
+                (_, true) => -lean * RAKE_LEAN,
+                _ => lean,
+            };
             let kick = if footing.afloat { KICK * SHIP_KICK } else { KICK };
             if let Some((at, aim, weight)) = footing.shot.filter(|(at, _, _)| *at > self.shot) {
                 self.shot = at;
@@ -243,6 +263,8 @@ impl Ride {
             if footing.afloat {
                 let under = footing.ground.map_or(0.0, |heights| heights.iter().sum::<f64>() * 0.25);
                 self.heave += (under - self.heave) * (seconds / 0.4).min(1.0);
+            } else if footing.rakes {
+                self.heave = length * 0.35 * (self.speed * RAKE).clamp(0.0, MOST_RAKE);
             }
         }
         Seat { pitch: self.pitch.angle, roll: self.roll.angle, heave: self.heave as f32, treads: self.treads.map(|tread| tread as f32) }
@@ -321,6 +343,11 @@ impl Flight {
         Self { at: aloft.at, heading: aloft.heading, time, speed: 0.0, climb: 0.0, turning: 0.0, fastest: 1.0, bank: Spring::default(), pitch: Spring::default() }
     }
 
+    /// How fast it flies along the ground, smoothed, in world units a second.
+    pub fn speed(&self) -> f64 {
+        self.speed
+    }
+
     pub fn update(&mut self, aloft: &Aloft, time: f64) -> Attitude {
         let seconds = (time - self.time).clamp(0.0, LONGEST_STEP);
         self.time = time;
@@ -380,7 +407,27 @@ mod tests {
     use super::*;
 
     fn flat(at: [f64; 3], heading: [f32; 2]) -> Footing {
-        Footing { at, heading, length: 20.0, ground: Some([0.0; 4]), bottom: 0.0, shot: None, afloat: false, hovers: false }
+        Footing { at, heading, length: 20.0, ground: Some([0.0; 4]), bottom: 0.0, shot: None, afloat: false, hovers: false, rakes: false }
+    }
+
+    /// A Breakers' vehicle runs nose down with its tail lifted, and leans into a turn, where
+    /// another drives level and leans out.
+    #[test]
+    fn a_breakers_vehicle_runs_nose_down_and_leans_into_its_turns() {
+        let run = |rakes: bool, turning: f64| {
+            let place = |time: f64| {
+                let angle = turning * time;
+                let at = if turning == 0.0 { [0.0, 40.0 * time, 0.0] } else { [40.0 / turning * (angle.cos() - 1.0), 40.0 / turning * angle.sin(), 0.0] };
+                Footing { rakes, ..flat(at, [-angle.sin() as f32, angle.cos() as f32]) }
+            };
+            let mut ride = Ride::new(&place(0.0), 0.0);
+            (1..=180).map(|frame| f64::from(frame) / 60.0).fold(Seat::default(), |_, time| ride.update(&place(time), time))
+        };
+        let (raked, level) = (run(true, 0.0), run(false, 0.0));
+        assert!(raked.pitch < -0.03 && raked.heave > 0.0, "nose down, tail up: {raked:?}");
+        assert!(level.pitch.abs() < 0.005 && level.heave == 0.0, "level: {level:?}");
+        let (into, out) = (run(true, 0.8), run(false, 0.8));
+        assert!(into.roll * out.roll < 0.0 && out.roll.abs() > 0.005, "into its turn {into:?}, out of it {out:?}");
     }
 
     #[test]
@@ -549,7 +596,7 @@ mod tests {
                 let at = [500.0, 500.0, 0.0];
                 let heading = [1.0_f32, 0.0];
                 let points = ground_points(at, heading, length);
-                Footing { at, heading, length, ground: Some(points.map(|point| swell_height(point, time))), bottom: -10.0, shot: None, afloat: true, hovers: false }
+                Footing { at, heading, length, ground: Some(points.map(|point| swell_height(point, time))), bottom: -10.0, shot: None, afloat: true, hovers: false, rakes: false }
             };
             let mut ride = Ride::new(&footing(0.0), 0.0);
             (1..1200).map(|frame| f64::from(frame) / 60.0).map(|time| ride.update(&footing(time), time).roll.abs()).fold(0.0_f32, f32::max)
