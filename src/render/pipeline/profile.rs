@@ -8,7 +8,7 @@
 //! (Apple's, and most phones') every extra pass writes the whole picture out and reads it back,
 //! which would cost more than some of the parts. Adding parts keeps the one pass the game draws.
 
-use web_time::Instant;
+use web_time::{Duration, Instant};
 
 use super::{FrameScene, Quality, Renderer, Shape};
 
@@ -71,6 +71,9 @@ pub const PARTS: [(&str, Skip); 8] = [
 /// The features turned off one at a time, with their names in the table.
 pub const FEATURES: [&str; 3] = ["-scenery", "-lowq", "-bloom"];
 
+/// How long the whole frame is drawn for before anything is timed.
+const WARM_UP: Duration = Duration::from_secs(1);
+
 /// One view's profile, in milliseconds of wall-clock time a frame: the median of the frames
 /// drawn, each submitted and waited for.
 pub struct Profile {
@@ -119,6 +122,13 @@ impl Renderer {
             median(&mut times)
         };
 
+        // A card that has been idle, as it is while the match before this view plays, runs slowly
+        // for a quarter of a second or more until its clock comes up: on a T4 that doubled the
+        // first times taken, and the whole frame's is the first.
+        let started = Instant::now();
+        while started.elapsed() < WARM_UP {
+            time(self, Skip::NONE);
+        }
         let frame = time(self, Skip::NONE);
         let everything = PARTS.iter().fold(Skip::NONE, |skip, (_, part)| skip.with(*part));
         let empty = time(self, everything);

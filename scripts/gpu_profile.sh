@@ -22,13 +22,27 @@ fi
 chmod +x "$main" "$branch"
 mkdir -p "$out"
 
+# On the T4 the game crashes as it exits, after everything is timed and the table is out. The
+# table comes last, so a row for every view that was profiled means that nothing is missing.
+finished() {
+  local profiled rows
+  profiled=$(grep -c '^polish: .* profiled$' "$1" || true)
+  rows=$(sed -n '/^| view |/,$p' "$1" | grep -c '^| [a-z]' || true)
+  # The table's own heading is one of its rows.
+  [ "$profiled" -gt 0 ] && [ "$rows" -eq $((profiled + 1)) ] || return 1
+  echo "::warning::The game crashed as it exited, after its last time was taken. The times are complete."
+}
+
+# The full pictures are too big to keep, whether or not the timing works out.
+trap 'find "$out" -name "*.bmp" -delete' EXIT
+
 builds=(branch)
 if "$main" --help | grep -q -- --no-window; then builds=(main branch); else echo "::notice::Main cannot draw without a window yet, so only the branch is timed."; fi
 for round in 1 2; do
   for build in "${builds[@]}"; do
     log="$out/$build-$round.txt"
     echo "Round $round: $build"
-    RUST_LOG=info "${!build}" --polish "$out/pictures/$build" "${args[@]}" > "$log" 2>&1 || { tail -40 "$log"; exit 1; }
+    RUST_LOG=info "${!build}" --polish "$out/pictures/$build" "${args[@]}" > "$log" 2>&1 || finished "$log" || { tail -40 "$log"; exit 1; }
     # Drawing in software would time the processor, and pass for a very slow card.
     if grep -m1 "adapter:" "$log" | grep -qi "device_type: Cpu"; then echo "::error::It drew in software, not on a graphics card."; exit 1; fi
   done
@@ -38,5 +52,4 @@ grep -m1 -o 'adapter: .*' "$out/branch-1.txt"
 if command -v ffmpeg > /dev/null; then
   for picture in "$out"/pictures/*/*/*.bmp; do ffmpeg -loglevel error -y -i "$picture" -q:v 3 "${picture%.bmp}.jpg" < /dev/null; done
 fi
-find "$out/pictures" -name '*.bmp' -delete
 python3 "$here/gpu_compare.py" "$out" > "$out/summary.md"
