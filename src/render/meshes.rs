@@ -623,10 +623,70 @@ pub enum Shape {
     BreakersFieldRigLegs,
     /// A light gun on a mount, of two rails.
     BreakersPintleGun,
+    /// The Breakers' frigate. Each of their ships is one hull split at the bow round its drive line.
+    BreakersFrigate,
+    /// The destroyer, long and lean.
+    BreakersDestroyer,
+    /// The cruiser, missile cells down both prongs and radar panels out over its sides.
+    BreakersCruiser,
+    /// The battleship, the broadest.
+    BreakersBattleship,
+    /// The battlecruiser, a long needle with a lit spine.
+    BreakersBattlecruiser,
+    /// The attack submarine, a torpedo tube in each point of its bow.
+    BreakersSubmarine,
+    /// The missile submarine, two casings either side of a lit keel.
+    BreakersMissileSubmarine,
+    /// The escort corvette, its shield's emitter held in two claws.
+    BreakersEscortCorvette,
+    /// The torpedo boat, split almost from end to end.
+    BreakersTorpedoBoat,
+    /// The Dreadnought (T4), twin cliffs of tower round a core as tall.
+    BreakersDreadnought,
+    /// Its turret, of four rail guns.
+    BreakersDreadnoughtTurret,
+    /// The battleship's turret, of two rail guns.
+    BreakersNavalTurret,
+    /// A deck gun, of one.
+    BreakersDeckGun,
+    /// A ship's anti-air guns, a pair of raised rail guns.
+    BreakersShipAntiAir,
+    /// A ship's anti-air missiles, two boxes of two.
+    BreakersShipSam,
+    /// The battlecruiser's laser, hung between two prongs.
+    BreakersLaserTurret,
+    /// The interceptor. Each of their aircraft is two booms with the core slung in the open between.
+    BreakersAircraft,
+    /// The air scout, its radar disc parted down the middle.
+    BreakersScout,
+    /// The attack bomber, its bomb racked in the open.
+    BreakersBomber,
+    /// The air superiority fighter, the longest blades.
+    BreakersAirSuperiority,
+    /// The fighter-bomber.
+    BreakersFighterBomber,
+    /// The torpedo bomber, its torpedo hung between two booms set wide.
+    BreakersTorpedoBomber,
+    /// The strategic bomber, two fuselages under one straight wing.
+    BreakersStrategicBomber,
+    /// The spy plane, a tuning fork.
+    BreakersSpyPlane,
+    /// The gunship, two slabs of armor under a pair of open rotors.
+    BreakersGunship,
+    /// The heavy gunship, under two pairs.
+    BreakersHeavyGunship,
+    /// The transports: open frames with the load hung between two rails.
+    BreakersTransport,
+    BreakersTransportT2,
+    BreakersTransportT3,
+    /// The gunships' and transports' gun under the nose.
+    BreakersChinTurret,
+    /// Their guns against aircraft, on the back.
+    BreakersDorsalTurret,
 }
 
 impl Shape {
-    pub const ALL: [Self; 287] = [
+    pub const ALL: [Self; 318] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -914,6 +974,37 @@ impl Shape {
         Self::BreakersFieldRig,
         Self::BreakersFieldRigLegs,
         Self::BreakersPintleGun,
+        Self::BreakersFrigate,
+        Self::BreakersDestroyer,
+        Self::BreakersCruiser,
+        Self::BreakersBattleship,
+        Self::BreakersBattlecruiser,
+        Self::BreakersSubmarine,
+        Self::BreakersMissileSubmarine,
+        Self::BreakersEscortCorvette,
+        Self::BreakersTorpedoBoat,
+        Self::BreakersDreadnought,
+        Self::BreakersDreadnoughtTurret,
+        Self::BreakersNavalTurret,
+        Self::BreakersDeckGun,
+        Self::BreakersShipAntiAir,
+        Self::BreakersShipSam,
+        Self::BreakersLaserTurret,
+        Self::BreakersAircraft,
+        Self::BreakersScout,
+        Self::BreakersBomber,
+        Self::BreakersAirSuperiority,
+        Self::BreakersFighterBomber,
+        Self::BreakersTorpedoBomber,
+        Self::BreakersStrategicBomber,
+        Self::BreakersSpyPlane,
+        Self::BreakersGunship,
+        Self::BreakersHeavyGunship,
+        Self::BreakersTransport,
+        Self::BreakersTransportT2,
+        Self::BreakersTransportT3,
+        Self::BreakersChinTurret,
+        Self::BreakersDorsalTurret,
     ];
     pub const COUNT: usize = Self::ALL.len();
 
@@ -928,6 +1019,13 @@ impl Shape {
             Self::Bomber => wing(0.12, 0.5, [-0.06, 0.2], [0.0, 0.14], [0.03, 0.008], 0.02),
             Self::TorpedoBomber => wing(0.05, 0.5, [-0.06, 0.12], [-0.03, 0.07], [0.025, 0.008], 0.03),
             Self::StrategicBomber => wing(0.08, 0.5, [-0.12, 0.13], [-0.04, 0.07], [0.03, 0.008], 0.0),
+            // The Breakers' sweep forward as far as the others' sweep back.
+            Self::BreakersAircraft => wing(0.09, 0.5, [-0.4, -0.12], [0.14, 0.26], [0.02, 0.006], -0.005),
+            Self::BreakersAirSuperiority => wing(0.11, 0.42, [-0.42, -0.08], [0.07, 0.2], [0.02, 0.006], 0.0),
+            Self::BreakersFighterBomber => wing(0.12, 0.48, [-0.3, 0.03], [0.02, 0.19], [0.022, 0.006], -0.01),
+            Self::BreakersBomber => wing(0.16, 0.5, [-0.08, 0.18], [-0.02, 0.14], [0.028, 0.008], 0.02),
+            Self::BreakersTorpedoBomber => wing(0.17, 0.5, [-0.06, 0.12], [-0.03, 0.09], [0.022, 0.008], 0.01),
+            Self::BreakersStrategicBomber => wing(0.17, 0.5, [-0.12, 0.13], [-0.03, 0.09], [0.028, 0.008], 0.0),
             _ => None,
         }
     }
@@ -1040,7 +1138,26 @@ impl Shape {
             | Self::SurveyChinTurret
             | Self::SurveyDorsalTurret
             | Self::SurveyShipAntiAir
-            | Self::SurveyShipSam => wear::SEAMS,
+            | Self::SurveyShipSam
+            | Self::BreakersNavalTurret
+            | Self::BreakersDeckGun
+            | Self::BreakersShipAntiAir
+            | Self::BreakersShipSam
+            | Self::BreakersAircraft
+            | Self::BreakersScout
+            | Self::BreakersBomber
+            | Self::BreakersAirSuperiority
+            | Self::BreakersFighterBomber
+            | Self::BreakersTorpedoBomber
+            | Self::BreakersStrategicBomber
+            | Self::BreakersSpyPlane
+            | Self::BreakersGunship
+            | Self::BreakersHeavyGunship
+            | Self::BreakersTransport
+            | Self::BreakersTransportT2
+            | Self::BreakersTransportT3
+            | Self::BreakersChinTurret
+            | Self::BreakersDorsalTurret => wear::SEAMS,
             _ if self.leaves_wake() => wear::SEA,
             _ => wear::GROUND,
         }
@@ -1087,10 +1204,10 @@ impl Shape {
     /// How many turns a second the shape's spinning parts make, if it has any.
     pub const fn spin_rate(self) -> Option<f32> {
         match self {
-            Self::Gunship | Self::SurveyGunship => Some(2.2),
-            Self::Transport | Self::TransportT2 | Self::SurveyTransport | Self::SurveyTransportT2 => Some(1.8),
-            Self::TransportT3 | Self::SurveyTransportT3 => Some(1.5),
-            Self::HeavyGunship | Self::SurveyHeavyGunship => Some(1.7),
+            Self::Gunship | Self::SurveyGunship | Self::BreakersGunship => Some(2.2),
+            Self::Transport | Self::TransportT2 | Self::SurveyTransport | Self::SurveyTransportT2 | Self::BreakersTransport | Self::BreakersTransportT2 => Some(1.8),
+            Self::TransportT3 | Self::SurveyTransportT3 | Self::BreakersTransportT3 => Some(1.5),
+            Self::HeavyGunship | Self::SurveyHeavyGunship | Self::BreakersHeavyGunship => Some(1.7),
             Self::Radar | Self::RadarT2 => Some(0.25),
             Self::AirFactoryT3 => Some(0.3),
             // Cranes run along their rails and back while a factory builds.
@@ -1132,6 +1249,7 @@ impl Shape {
             Self::Frigate | Self::Destroyer | Self::Cruiser | Self::Battleship | Self::Battlecruiser | Self::Submarine | Self::MissileSubmarine | Self::EscortCorvette | Self::TorpedoBoat
                 | Self::SurveyFrigate | Self::SurveyDestroyer | Self::SurveyCruiser | Self::SurveyBattleship | Self::SurveyBattlecruiser | Self::SurveySubmarine | Self::SurveyMissileSubmarine | Self::SurveyEscortCorvette | Self::SurveyTorpedoBoat | Self::SurveyFathom
                 | Self::Dreadnought | Self::SurveyMeridian
+                | Self::BreakersFrigate | Self::BreakersDestroyer | Self::BreakersCruiser | Self::BreakersBattleship | Self::BreakersBattlecruiser | Self::BreakersSubmarine | Self::BreakersMissileSubmarine | Self::BreakersEscortCorvette | Self::BreakersTorpedoBoat | Self::BreakersDreadnought
         )
     }
 
@@ -1247,7 +1365,7 @@ impl Shape {
     }
 
     /// The shape the Breakers' Union draws in place of a shared one: its own models, where it
-    /// has them. So far its land units; its ships, aircraft and structures are the shared ones.
+    /// has them. So far its units; its structures are the shared ones.
     pub const fn breakers_shape(self) -> Self {
         match self {
             Self::HeavyTankHull => Self::BreakersHeavyTankHull,
@@ -1284,6 +1402,37 @@ impl Shape {
             Self::FieldRig => Self::BreakersFieldRig,
             Self::FieldRigLegs => Self::BreakersFieldRigLegs,
             Self::PintleGun => Self::BreakersPintleGun,
+            Self::Frigate => Self::BreakersFrigate,
+            Self::Destroyer => Self::BreakersDestroyer,
+            Self::Cruiser => Self::BreakersCruiser,
+            Self::Battleship => Self::BreakersBattleship,
+            Self::Battlecruiser => Self::BreakersBattlecruiser,
+            Self::Submarine => Self::BreakersSubmarine,
+            Self::MissileSubmarine => Self::BreakersMissileSubmarine,
+            Self::EscortCorvette => Self::BreakersEscortCorvette,
+            Self::TorpedoBoat => Self::BreakersTorpedoBoat,
+            Self::Dreadnought => Self::BreakersDreadnought,
+            Self::DreadnoughtTurret => Self::BreakersDreadnoughtTurret,
+            Self::NavalTurret => Self::BreakersNavalTurret,
+            Self::DeckGun => Self::BreakersDeckGun,
+            Self::ShipAntiAir => Self::BreakersShipAntiAir,
+            Self::ShipSam => Self::BreakersShipSam,
+            Self::LaserTurret => Self::BreakersLaserTurret,
+            Self::Aircraft => Self::BreakersAircraft,
+            Self::Scout => Self::BreakersScout,
+            Self::Bomber => Self::BreakersBomber,
+            Self::AirSuperiority => Self::BreakersAirSuperiority,
+            Self::FighterBomber => Self::BreakersFighterBomber,
+            Self::TorpedoBomber => Self::BreakersTorpedoBomber,
+            Self::StrategicBomber => Self::BreakersStrategicBomber,
+            Self::SpyPlane => Self::BreakersSpyPlane,
+            Self::Gunship => Self::BreakersGunship,
+            Self::HeavyGunship => Self::BreakersHeavyGunship,
+            Self::Transport => Self::BreakersTransport,
+            Self::TransportT2 => Self::BreakersTransportT2,
+            Self::TransportT3 => Self::BreakersTransportT3,
+            Self::ChinTurret => Self::BreakersChinTurret,
+            Self::DorsalTurret => Self::BreakersDorsalTurret,
             other => other,
         }
     }
@@ -1291,7 +1440,7 @@ impl Shape {
     /// Whether the shape is a laser's turret, whose beam leaves its lens and which flashes as
     /// its own laser fires.
     pub const fn is_laser_turret(self) -> bool {
-        matches!(self, Self::LaserTurret | Self::SurveyLaserTurret | Self::SurveyMeridianLaser)
+        matches!(self, Self::LaserTurret | Self::SurveyLaserTurret | Self::SurveyMeridianLaser | Self::BreakersLaserTurret)
     }
 
     pub fn stride_share(self) -> f32 {
@@ -2541,6 +2690,159 @@ impl MeshBuilder {
             });
             self.paint(Material::Glow);
             self.moving(motion::PULSE | motion::FOREARM, elbow, |mesh| mesh.frustum([x, tip_y], [tip_z, 0.3], [0.026, 0.056], 6));
+        }
+    }
+
+    /// A Breakers' ship: one hull split at the bow like a tuning fork (never floats at its
+    /// sides), its drive line lit in the slot. `stern` and `half` are its half widths at the
+    /// stern and amidships, `split` how far forward the hull runs before it parts, `slot` half
+    /// the gap, and `shoulder` where each prong's side turns in towards its point. The deck is at
+    /// -0.2, and -0.16 on the prongs, as on every ship (`hull`).
+    fn breakers_hull(&mut self, [stern, half]: [f32; 2], split: f32, slot: f32, [shoulder_x, shoulder_y]: [f32; 2]) {
+        self.paint(Material::Metal);
+        self.prism(&[[-stern * 0.8, -0.47], [stern * 0.8, -0.47], [half * 0.86, -0.32], [half * 0.86, split], [-half * 0.86, split], [-half * 0.86, -0.32]], [-0.5, -0.38], [0.75, 1.0]);
+        self.paint(Material::Hull);
+        self.prism(&[[-stern, -0.5], [stern, -0.5], [half, -0.37], [half, split], [-half, split], [-half, -0.37]], [-0.4, -0.2], [0.86, 1.0]);
+        // Well back into the hull, so that no gap shows along the side where the two meet.
+        let (back, root) = (split - 0.02, split - 0.09);
+        self.halves(|mesh, side| {
+            mesh.paint(Material::Metal);
+            mesh.half(side, &[[slot, root], [half * 0.86, root], [half * 0.86, back], [shoulder_x * 0.86, shoulder_y], [slot + 0.008, 0.47], [slot, 0.47]], [-0.5, -0.37], [0.85, 1.0]);
+            mesh.paint(Material::Hull);
+            mesh.half(side, &[[slot, root], [half, root], [half, back], [shoulder_x, shoulder_y], [slot + 0.012, 0.5], [slot, 0.5]], [-0.39, -0.16], [0.9, 1.0]);
+            mesh.paint(Material::Trim);
+            mesh.half(side, &[[stern * 0.8, -0.46], [stern * 0.98, -0.47], [half * 1.03, -0.36], [half * 1.03, back], [half * 0.76, back]], [-0.215, -0.188], [1.0, 1.0]);
+            mesh.half(side, &[[half * 0.76, back], [half * 1.03, back], [shoulder_x * 1.03, shoulder_y], [slot + 0.02, 0.455], [slot + 0.02, 0.4]], [-0.175, -0.148], [1.0, 1.0]);
+        });
+        self.paint(Material::Glow);
+        self.block([-slot, split - 0.005, -0.32], [slot, 0.45, -0.205]);
+        self.paint(Material::Metal);
+        for along in [0.35_f32, 0.8] {
+            let y = split + (0.5 - split) * along;
+            self.beam([-slot * 1.4, y, -0.19], [slot * 1.4, y, -0.19], 0.012, 0.014);
+        }
+    }
+
+    /// A Breakers' tower in two halves leaning apart, from `inner` to `outer` out, along `y`, and
+    /// from `z[0]` up to `z[1]`, each capped in the team's color.
+    fn breakers_tower(&mut self, [inner, outer]: [f32; 2], [back, front]: [f32; 2], z: [f32; 2]) {
+        let (wide, long) = (outer - inner, front - back);
+        let outline = [[inner, back + long * 0.1], [inner + wide * 0.7, back], [outer, back + long * 0.45], [inner + wide * 0.65, back + long * 0.82], [inner, front]];
+        let middle = outline.iter().fold([0.0_f32; 2], |sum, point| [sum[0] + point[0] * 0.2, sum[1] + point[1] * 0.2]);
+        let cap = outline.map(|[x, y]| [middle[0] + (x - middle[0]) * 0.62, middle[1] + (y - middle[1]) * 0.62]);
+        self.halves(|mesh, side| {
+            mesh.paint(Material::Hull);
+            mesh.half(side, &outline, z, [1.0, 0.78]);
+            mesh.paint(Material::Trim);
+            mesh.half(side, &cap, [z[1] - 0.004, z[1] + 0.012], [1.0, 0.94]);
+        });
+    }
+
+    /// A Breakers' mast: two legs `half` apart at `foot` leaning together to a point `height`
+    /// up, with a yard across it.
+    fn breakers_mast(&mut self, half: f32, [y, foot]: [f32; 2], height: f32, thick: f32) {
+        self.paint(Material::Metal);
+        let across = foot + (height - foot) * 0.62;
+        self.halves(|mesh, side| mesh.beam([half * side, y, foot], [0.0, y - (height - foot) * 0.12, height], thick, thick));
+        let yard = half * 1.15;
+        let y = y - (height - foot) * 0.075;
+        self.beam([-yard, y, across], [yard, y, across], thick * 0.9, thick * 0.9);
+    }
+
+    /// The two halves of a Breakers' gun house about guns out to `inner`, `radius` across on a
+    /// gunmetal ring, from `z[0]` to `z[1]`.
+    fn breakers_gun_house(&mut self, inner: f32, radius: f32, z: [f32; 2]) {
+        self.paint(Material::Metal);
+        self.frustum([0.0, 0.0], [z[0], z[0] + (z[1] - z[0]) * 0.3], [radius * 0.8, radius * 0.72], 8);
+        self.breakers_cheeks(inner, radius, [-radius * 1.05, radius * 0.85], [z[0] + (z[1] - z[0]) * 0.2, z[1]]);
+    }
+
+    /// One boom of a Breakers' aircraft, on its `side`: a blade from `inner` to `outer` out and
+    /// along `y`, broadest aft, that runs forward to a point at the inside, with the team's
+    /// color along its back, a lit drive at its stern, and drive light down the side that faces
+    /// the gap.
+    fn breakers_boom(&mut self, side: f32, [inner, outer]: [f32; 2], [back, front]: [f32; 2], [low, high]: [f32; 2]) {
+        let (wide, long, middle) = (outer - inner, front - back, (low + high) * 0.5);
+        let outline = [[inner, back + long * 0.05], [inner + wide * 0.65, back + long * 0.02], [outer, back + long * 0.2], [inner + wide * 0.7, back + long * 0.68], [inner + wide * 0.12, front], [inner, front]];
+        self.paint(Material::Hull);
+        self.half(side, &outline, [low, middle], [0.82, 1.0]);
+        self.half(side, &outline, [middle, high], [1.0, 0.8]);
+        self.paint(Material::Trim);
+        self.half(side, &[[inner + wide * 0.2, back + long * 0.17], [inner + wide * 0.62, back + long * 0.15], [inner + wide * 0.72, back + long * 0.3], [inner + wide * 0.5, back + long * 0.62], [inner + wide * 0.2, back + long * 0.74]], [high - 0.004, high + 0.008], [1.0, 0.95]);
+        self.paint(Material::Glow);
+        let nozzle = (inner + wide * 0.34) * side;
+        let bore = [wide * 0.17, (high - low) * 0.22];
+        self.beam([nozzle, back + long * 0.018, middle], [nozzle, back + long * 0.08, middle], bore[0], bore[1]);
+        self.beam([inner * side, back + long * 0.5, middle], [inner * side, back + long * 0.92, middle], 0.007, (high - low) * 0.16);
+    }
+
+    /// A pair of fins leaning out from `x` either side, from `y` at their feet at height `z` up
+    /// by `rise`, raked back.
+    fn breakers_fins(&mut self, x: f32, [back, front]: [f32; 2], z: f32, rise: f32) {
+        self.paint(Material::Hull);
+        self.halves(|mesh, side| {
+            let fin = |thick: f32| {
+                let (foot, tip) = (x * side + thick, (x + rise * 0.45) * side + thick);
+                [Vec3::new(foot, back, z), Vec3::new(foot, front, z), Vec3::new(tip, back + (front - back) * 0.35, z + rise), Vec3::new(tip, (back - (front - back) * 0.3).max(-0.5), z + rise)]
+            };
+            mesh.cuboid(fin(-0.007), fin(0.007));
+        });
+    }
+
+    /// A Breakers' open rotor at `at`, `radius` across and at height `z`: no duct, a lit hub and
+    /// three raked blades in the team's color, which turn.
+    fn breakers_rotor(&mut self, [x, y]: [f32; 2], radius: f32, z: f32) {
+        self.moving(motion::SPIN, [x, y, 0.0], |mesh| {
+            mesh.paint(Material::Metal);
+            mesh.frustum([x, y], [z - 0.06, z], [radius * 0.24, radius * 0.2], 6);
+            mesh.paint(Material::Glow);
+            mesh.frustum([x, y], [z, z + 0.022], [radius * 0.17, radius * 0.1], 6);
+            mesh.paint(Material::Trim);
+            for blade in 0..3 {
+                let angle = blade as f32 / 3.0 * std::f32::consts::TAU;
+                let at = |angle: f32, out: f32| [x + angle.cos() * out, y + angle.sin() * out, z - 0.012];
+                mesh.beam(at(angle, radius * 0.16), at(angle + 0.32, radius * 0.96), radius * 0.13, 0.006);
+            }
+        });
+    }
+
+    /// A bomb or a torpedo slung at `at`, `long` and `radius` through, with a team-colored nose.
+    fn breakers_store(&mut self, [x, y, z]: [f32; 3], long: f32, radius: f32) {
+        self.paint(Material::Metal);
+        self.body(x, &[[y - long * 0.5, radius * 0.3, radius * 0.3, z], [y - long * 0.4, radius, radius, z], [y + long * 0.3, radius, radius, z]], 6);
+        self.paint(Material::Trim);
+        self.body(x, &[[y + long * 0.3, radius, radius, z], [y + long * 0.5, radius * 0.2, radius * 0.2, z]], 6);
+    }
+
+    /// A Breakers' transport: two rails the length of it with open cross frames between, that
+    /// its load hangs from, a cockpit parted across their front ends, and an open rotor of
+    /// `radius` outside each at every one of `rotors` along it.
+    fn breakers_transport(&mut self, rotors: &[f32], radius: f32) {
+        let out = 0.49 - radius;
+        self.halves(|mesh, side| {
+            mesh.paint(Material::Hull);
+            let rail = [[0.09, -0.46], [0.14, -0.49], [0.17, -0.4], [0.165, 0.3], [0.09, 0.3]];
+            mesh.half(side, &rail, [-0.08, 0.08], [0.9, 0.9]);
+            mesh.half(side, &[[0.02, 0.27], [0.165, 0.27], [0.15, 0.37], [0.07, 0.49], [0.02, 0.49]], [-0.1, 0.0], [0.85, 1.0]);
+            mesh.half(side, &[[0.02, 0.27], [0.165, 0.27], [0.15, 0.37], [0.07, 0.49], [0.02, 0.49]], [0.0, 0.08], [1.0, 0.75]);
+            mesh.paint(Material::Trim);
+            mesh.half(side, &[[0.1, -0.42], [0.14, -0.43], [0.158, -0.36], [0.155, 0.24], [0.1, 0.24]], [0.076, 0.092], [1.0, 0.98]);
+            mesh.paint(Material::Glass);
+            mesh.half(side, &[[0.035, 0.36], [0.12, 0.35], [0.075, 0.44], [0.035, 0.45]], [0.074, 0.088], [1.0, 0.85]);
+            mesh.paint(Material::Glow);
+            mesh.beam([0.13 * side, -0.488, 0.0], [0.13 * side, -0.45, 0.0], 0.015, 0.03);
+            mesh.beam([0.092 * side, -0.38, -0.05], [0.092 * side, 0.26, -0.05], 0.008, 0.016);
+            for &y in rotors {
+                mesh.paint(Material::Metal);
+                mesh.beam([0.15 * side, y - 0.05, 0.03], [out * side, y, 0.05], 0.02, 0.018);
+                mesh.beam([0.15 * side, y + 0.05, 0.03], [out * side, y, 0.05], 0.02, 0.018);
+                mesh.breakers_rotor([out * side, y], radius, 0.13);
+            }
+        });
+        self.breakers_core([0.0, 0.05], [-0.4, 0.3], 0.035, 5);
+        self.paint(Material::Metal);
+        for y in [-0.4_f32, -0.2, 0.0, 0.2] {
+            self.beam([-0.13, y, 0.03], [0.13, y, 0.03], 0.014, 0.022);
         }
     }
 
@@ -4296,6 +4598,594 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
                 mesh.half(side, &[[0.085, -0.12], [0.14, -0.13], [0.175, -0.02], [0.13, 0.08], [0.085, 0.11]], [0.19, 0.215], [1.0, 0.95]);
             });
             mesh.breakers_rails([0.0, -0.04, 0.12], [0.0, 0.49, 0.12], 0.05, 0.022);
+        }
+        // The Breakers' ships: one hull each, split at the bow like a tuning fork with the drive
+        // line lit in the slot, towers in two leaning halves round a standing core, and rail guns.
+        // The guns stand where the shared ships' do, down the middle.
+        Shape::BreakersFrigate => {
+            mesh.breakers_hull([0.1, 0.12], 0.08, 0.026, [0.1, 0.29]);
+            mesh.breakers_tower([0.024, 0.08], [-0.24, 0.06], [-0.2, -0.03]);
+            mesh.breakers_core([0.0, -0.11], [-0.24, 0.02], 0.026, 3);
+            mesh.paint(Material::Metal);
+            mesh.block([-0.05, -0.19, -0.05], [0.05, -0.09, -0.02]);
+            mesh.frustum([0.0, 0.2], [-0.2, -0.16], [0.045, 0.04], 8);
+            mesh.breakers_mast(0.04, [0.02, -0.03], 0.36, 0.009);
+            // A helipad on the stern, its ring broken in two.
+            mesh.halves(|mesh, side| {
+                mesh.paint(Material::Trim);
+                mesh.half(side, &[[0.012, -0.45], [0.06, -0.43], [0.085, -0.36], [0.06, -0.29], [0.012, -0.27]], [-0.2, -0.186], [1.0, 1.0]);
+            });
+        }
+        Shape::BreakersDestroyer => {
+            // Long and lean, its fork the deepest of the small ships'.
+            mesh.breakers_hull([0.056, 0.082], 0.1, 0.02, [0.068, 0.31]);
+            mesh.breakers_tower([0.02, 0.066], [-0.22, 0.08], [-0.2, -0.03]);
+            mesh.breakers_core([0.0, -0.11], [-0.3, 0.06], 0.024, 4);
+            mesh.paint(Material::Metal);
+            mesh.block([-0.045, -0.08, -0.06], [0.045, 0.0, -0.03]);
+            mesh.frustum([0.0, 0.28], [-0.2, -0.16], [0.038, 0.034], 8);
+            mesh.breakers_mast(0.036, [0.05, -0.03], 0.4, 0.008);
+            // Two raked drive stacks astern of the tower, and torpedo tubes outside them.
+            mesh.halves(|mesh, side| {
+                mesh.paint(Material::Hull);
+                mesh.beam([0.04 * side, -0.2, -0.18], [0.048 * side, -0.29, 0.07], 0.014, 0.034);
+                mesh.paint(Material::Glow);
+                mesh.beam([0.048 * side, -0.288, 0.066], [0.0485 * side, -0.293, 0.08], 0.009, 0.026);
+                mesh.paint(Material::Metal);
+                mesh.beam([0.06 * side, -0.34, -0.17], [0.06 * side, -0.23, -0.17], 0.011, 0.011);
+            });
+        }
+        Shape::BreakersCruiser => {
+            // Its missiles stand in cells down both prongs of a broad fork, and two raked radar
+            // panels stand out over its sides: the fleet's anti-air at a glance.
+            mesh.breakers_hull([0.098, 0.128], 0.08, 0.028, [0.112, 0.3]);
+            mesh.breakers_tower([0.024, 0.095], [-0.25, 0.08], [-0.2, 0.0]);
+            mesh.breakers_core([0.0, -0.06], [-0.24, 0.05], 0.034, 4);
+            mesh.paint(Material::Metal);
+            mesh.frustum([0.0, 0.36], [-0.2, -0.16], [0.045, 0.04], 8);
+            mesh.halves(|mesh, side| {
+                for y in [0.13_f32, 0.2, 0.27] {
+                    let x = (0.07 - (y - 0.13) * 0.08) * side;
+                    mesh.paint(Material::Metal);
+                    mesh.block([x - 0.024, y - 0.026, -0.16], [x + 0.024, y + 0.026, -0.142]);
+                    mesh.paint(Material::Glow);
+                    mesh.block([x - 0.013, y - 0.015, -0.142], [x + 0.013, y + 0.015, -0.137]);
+                    mesh.launcher_mouth([x, y, -0.137], 0.024);
+                }
+                // The radar panels, on arms, faced in the team's color.
+                mesh.paint(Material::Metal);
+                mesh.beam([0.08 * side, -0.06, -0.12], [0.17 * side, -0.05, -0.02], 0.014, 0.014);
+                let panel = |out: f32, thick: f32| {
+                    let x = |x: f32| (x + thick) * side;
+                    [Vec3::new(x(0.13 + out), -0.13, -0.1), Vec3::new(x(0.13 + out), 0.06, -0.1), Vec3::new(x(0.18 + out), 0.02, 0.1), Vec3::new(x(0.18 + out), -0.16, 0.1)]
+                };
+                mesh.paint(Material::Hull);
+                mesh.cuboid(panel(0.0, 0.0), panel(0.012, 0.0));
+                mesh.paint(Material::Trim);
+                mesh.cuboid(panel(0.012, 0.0), panel(0.02, 0.0));
+            });
+            for foot in missile_defense_mounts(Shape::BreakersCruiser) {
+                mesh.missile_defense_mount(*foot, MISSILE_DEFENSE_WIDTH / 40.0);
+            }
+            mesh.breakers_mast(0.05, [0.02, 0.0], 0.44, 0.01);
+        }
+        Shape::BreakersBattleship => {
+            // The broadest fork, a gun over its slot and one behind, and a tall tower in two
+            // tiers with the core standing between.
+            mesh.breakers_hull([0.13, 0.166], 0.2, 0.034, [0.146, 0.37]);
+            mesh.breakers_tower([0.03, 0.115], [-0.25, 0.04], [-0.2, -0.04]);
+            mesh.breakers_tower([0.026, 0.085], [-0.2, 0.02], [-0.04, 0.08]);
+            mesh.breakers_core([0.0, -0.02], [-0.27, 0.03], 0.04, 5);
+            mesh.paint(Material::Metal);
+            mesh.beam([-0.06, -0.06, 0.06], [0.06, -0.06, 0.06], 0.02, 0.012);
+            mesh.frustum([0.0, 0.304], [-0.2, -0.16], [0.09, 0.085], 10);
+            mesh.frustum([0.0, 0.109], [-0.2, -0.11], [0.088, 0.083], 10);
+            mesh.frustum([0.0, -0.337], [-0.21, -0.196], [0.088, 0.085], 10);
+            for foot in missile_defense_mounts(Shape::BreakersBattleship) {
+                mesh.missile_defense_mount(*foot, MISSILE_DEFENSE_WIDTH / 92.0);
+            }
+            mesh.breakers_mast(0.055, [0.0, 0.08], 0.46, 0.009);
+        }
+        Shape::BreakersBattlecruiser => {
+            // A long needle of a hull, split more than a third of its length, a lit spine down
+            // the middle that feeds both of its lasers.
+            mesh.breakers_hull([0.062, 0.088], 0.12, 0.018, [0.074, 0.35]);
+            mesh.breakers_core([0.0, -0.12], [-0.27, 0.2], 0.03, 7);
+            mesh.breakers_tower([0.026, 0.08], [-0.24, 0.12], [-0.2, 0.03]);
+            mesh.halves(|mesh, side| {
+                // Raked blades over the tower, and a drive stack each behind.
+                mesh.paint(Material::Hull);
+                mesh.beam([0.05 * side, 0.03, 0.02], [0.035 * side, -0.03, 0.2], 0.01, 0.036);
+                mesh.beam([0.045 * side, -0.2, -0.1], [0.052 * side, -0.27, 0.1], 0.012, 0.03);
+                mesh.paint(Material::Glow);
+                mesh.beam([0.052 * side, -0.268, 0.096], [0.0523 * side, -0.272, 0.108], 0.008, 0.022);
+                // Its torpedoes: a pair of tubes under a hood on a sponson out from each side.
+                mesh.paint(Material::Hull);
+                mesh.half(side, &[[0.075, -0.13], [0.12, -0.1], [0.138, -0.03], [0.11, 0.07], [0.075, 0.08]], [-0.3, -0.17], [0.85, 0.95]);
+                mesh.paint(Material::Trim);
+                mesh.half(side, &[[0.082, -0.1], [0.115, -0.08], [0.128, -0.03], [0.108, 0.02], [0.082, 0.03]], [-0.172, -0.145], [1.0, 0.8]);
+                mesh.paint(Material::Metal);
+                for x in [0.092_f32, 0.115] {
+                    mesh.beam([x * side, 0.0, -0.158], [x * side, 0.085, -0.158], 0.009, 0.009);
+                }
+            });
+            mesh.paint(Material::Metal);
+            mesh.block([-0.034, -0.15, -0.0], [0.034, -0.07, 0.03]);
+            for foot in missile_defense_mounts(Shape::BreakersBattlecruiser) {
+                mesh.missile_defense_mount(*foot, MISSILE_DEFENSE_WIDTH / 86.0);
+            }
+            mesh.breakers_mast(0.035, [-0.02, 0.18], 0.45, 0.007);
+            mesh.frustum([0.0, 27.0 / 86.0], [-0.2, -0.158], [0.08, 0.075], 8);
+            mesh.frustum([0.0, -31.0 / 86.0], [-0.21, -0.198], [0.08, 0.075], 8);
+        }
+        Shape::BreakersSubmarine => {
+            // Low and dark, its bow a claw with a torpedo tube in each point, and its sail two
+            // raked fins with the core between.
+            let body = [[-0.024, -0.5], [0.024, -0.5], [0.078, -0.36], [0.088, 0.16], [-0.088, 0.16], [-0.078, -0.36]];
+            mesh.paint(Material::Hull);
+            mesh.prism(&body, [-0.5, -0.36], [0.55, 1.0]);
+            mesh.prism(&body, [-0.36, -0.25], [1.0, 0.72]);
+            mesh.halves(|mesh, side| {
+                mesh.paint(Material::Hull);
+                let claw = [[0.016, 0.1], [0.086, 0.1], [0.076, 0.28], [0.034, 0.45], [0.016, 0.45]];
+                mesh.half(side, &claw, [-0.46, -0.35], [0.7, 1.0]);
+                mesh.half(side, &claw, [-0.35, -0.26], [1.0, 0.78]);
+                mesh.paint(Material::Trim);
+                mesh.half(side, &[[0.03, -0.34], [0.052, -0.35], [0.062, -0.2], [0.062, 0.0], [0.03, 0.0]], [-0.256, -0.24], [1.0, 1.0]);
+                mesh.half(side, &[[0.03, 0.13], [0.066, 0.13], [0.06, 0.26], [0.034, 0.36], [0.03, 0.36]], [-0.268, -0.248], [1.0, 1.0]);
+                // The sail's fins, and planes at the bow and the stern.
+                let sail = |thick: f32| {
+                    let (foot, tip) = (0.03 * side + thick, 0.044 * side + thick);
+                    [Vec3::new(foot, -0.02, -0.26), Vec3::new(foot, 0.2, -0.26), Vec3::new(tip, 0.09, -0.06), Vec3::new(tip, -0.05, -0.06)]
+                };
+                mesh.cuboid(sail(-0.008), sail(0.008));
+                mesh.paint(Material::Hull);
+                mesh.half(side, &[[0.06, 0.18], [0.18, 0.27], [0.18, 0.32], [0.06, 0.29]], [-0.345, -0.33], [1.0, 1.0]);
+                mesh.half(side, &[[0.03, -0.42], [0.15, -0.49], [0.15, -0.44], [0.03, -0.32]], [-0.385, -0.37], [1.0, 1.0]);
+                mesh.paint(Material::Metal);
+                mesh.body(0.032 * side, &[[0.38, 0.017, 0.017, -0.33], [0.47, 0.017, 0.017, -0.33]], 6);
+                mesh.launcher_mouth([0.032 * side, 0.47, -0.33], 0.016);
+            });
+            mesh.breakers_core([0.0, -0.21], [-0.03, 0.15], 0.018, 2);
+            mesh.paint(Material::Glow);
+            mesh.block([-0.016, 0.155, -0.4], [0.016, 0.36, -0.32]);
+            mesh.paint(Material::Metal);
+            mesh.frustum([0.0, 0.29], [-0.3, -0.25], [0.034, 0.03], 8);
+        }
+        Shape::BreakersMissileSubmarine => {
+            // Two long missile casings either side of a lit keel, wider than the hull under them.
+            let body = [[-0.024, -0.5], [0.024, -0.5], [0.07, -0.38], [0.08, 0.24], [0.03, 0.44], [-0.03, 0.44], [-0.08, 0.24], [-0.07, -0.38]];
+            mesh.paint(Material::Hull);
+            mesh.prism(&body, [-0.5, -0.3], [0.55, 1.0]);
+            mesh.halves(|mesh, side| {
+                mesh.paint(Material::Hull);
+                mesh.half(side, &[[0.022, -0.44], [0.1, -0.46], [0.132, -0.36], [0.132, 0.05], [0.07, 0.32], [0.022, 0.5]], [-0.36, -0.2], [0.85, 0.96]);
+                mesh.paint(Material::Trim);
+                mesh.half(side, &[[0.096, -0.38], [0.122, -0.35], [0.122, 0.04], [0.096, 0.12]], [-0.204, -0.188], [1.0, 1.0]);
+                let sail = |thick: f32| {
+                    let (foot, tip) = (0.032 * side + thick, 0.05 * side + thick);
+                    [Vec3::new(foot, 0.14, -0.21), Vec3::new(foot, 0.35, -0.21), Vec3::new(tip, 0.25, -0.02), Vec3::new(tip, 0.12, -0.02)]
+                };
+                mesh.cuboid(sail(-0.008), sail(0.008));
+                mesh.paint(Material::Hull);
+                mesh.half(side, &[[0.03, -0.44], [0.13, -0.5], [0.13, -0.46], [0.03, -0.36]], [-0.4, -0.385], [1.0, 1.0]);
+            });
+            mesh.breakers_core([0.0, -0.17], [0.13, 0.3], 0.018, 2);
+            mesh.paint(Material::Glow);
+            mesh.block([-0.022, -0.44, -0.3], [0.022, 0.38, -0.235]);
+            // Its nuclear missiles: a great hatch across both casings for each it can keep. Its
+            // cruise missiles: small hatches forward of them.
+            for y in [-0.35_f32, -0.23, -0.11] {
+                mesh.paint(Material::Metal);
+                mesh.prism(&[[-0.075, y - 0.03], [-0.045, y - 0.05], [0.045, y - 0.05], [0.075, y - 0.03], [0.075, y + 0.03], [0.045, y + 0.05], [-0.045, y + 0.05], [-0.075, y + 0.03]], [-0.21, -0.19], [1.0, 0.95]);
+                mesh.paint(Material::Glow);
+                mesh.halves(|mesh, side| mesh.half(side, &[[0.008, y - 0.034], [0.046, y - 0.03], [0.054, y], [0.046, y + 0.03], [0.008, y + 0.034]], [-0.19, -0.184], [1.0, 1.0]));
+                mesh.launcher_mouth([0.0, y, -0.184], 0.05);
+            }
+            mesh.paint(Material::Glow);
+            mesh.weapon = 1;
+            for y in [-0.02_f32, 0.045] {
+                for x in [-0.055_f32, 0.055] {
+                    mesh.block([x - 0.022, y - 0.022, -0.2], [x + 0.022, y + 0.022, -0.19]);
+                    mesh.launcher_mouth([x, y, -0.19], 0.024);
+                }
+            }
+        }
+        Shape::BreakersEscortCorvette => {
+            // Decks flared out from one slim hull, clear of the water, and its shield's emitter
+            // high in the grip of two claws.
+            mesh.breakers_hull([0.07, 0.09], 0.12, 0.022, [0.076, 0.31]);
+            mesh.halves(|mesh, side| {
+                mesh.paint(Material::Hull);
+                mesh.half(side, &[[0.06, -0.38], [0.2, -0.43], [0.255, -0.29], [0.24, 0.0], [0.17, 0.2], [0.06, 0.1]], [-0.3, -0.205], [0.7, 1.0]);
+                mesh.paint(Material::Trim);
+                mesh.half(side, &[[0.12, -0.34], [0.195, -0.37], [0.236, -0.26], [0.223, -0.02], [0.165, 0.13], [0.12, 0.08]], [-0.21, -0.188], [1.0, 1.0]);
+                // The claws.
+                mesh.paint(Material::Hull);
+                mesh.beam([0.06 * side, -0.13, -0.16], [0.15 * side, -0.13, 0.16], 0.022, 0.04);
+                mesh.paint(Material::Trim);
+                mesh.beam([0.15 * side, -0.13, 0.15], [0.1 * side, -0.13, 0.42], 0.018, 0.036);
+            });
+            mesh.breakers_tower([0.02, 0.066], [-0.28, 0.1], [-0.2, -0.06]);
+            mesh.paint(Material::Metal);
+            mesh.frustum([0.0, -0.13], [-0.2, 0.16], [0.035, 0.02], 8);
+            mesh.paint(Material::Glow);
+            mesh.ball([0.0, -0.13, 0.27], 0.11, 12, 6);
+        }
+        Shape::BreakersTorpedoBoat => {
+            // The shortest and the broadest, split almost from end to end: two raked blades with
+            // a torpedo rail down each, and the drive between them.
+            mesh.breakers_hull([0.18, 0.21], -0.12, 0.05, [0.17, 0.12]);
+            mesh.breakers_tower([0.045, 0.12], [-0.4, -0.1], [-0.2, -0.03]);
+            mesh.breakers_core([0.0, -0.13], [-0.42, -0.1], 0.045, 3);
+            mesh.halves(|mesh, side| {
+                mesh.paint(Material::Metal);
+                mesh.body(0.165 * side, &[[-0.46, 0.028, 0.028, -0.16], [-0.18, 0.028, 0.028, -0.16]], 6);
+                mesh.paint(Material::Glow);
+                mesh.block([0.1 * side - 0.035, -0.5, -0.32], [0.1 * side + 0.035, -0.485, -0.26]);
+            });
+            mesh.breakers_mast(0.07, [-0.2, -0.03], 0.24, 0.012);
+        }
+        Shape::BreakersDreadnought => {
+            // Two hulls' worth of ship on one keel: a great fork forward, twin cliffs of tower
+            // with a core as tall as they are between them, and drive stacks raked away astern.
+            mesh.breakers_hull([0.122, 0.154], 0.17, 0.034, [0.138, 0.37]);
+            mesh.breakers_core([0.0, -0.06], [-0.24, 0.14], 0.045, 7);
+            mesh.breakers_tower([0.034, 0.125], [-0.18, 0.16], [-0.2, -0.09]);
+            mesh.breakers_tower([0.03, 0.1], [-0.15, 0.13], [-0.09, 0.02]);
+            mesh.breakers_tower([0.026, 0.074], [-0.08, 0.1], [0.02, 0.13]);
+            mesh.paint(Material::Metal);
+            for (y, z) in [(-0.02_f32, -0.0_f32), (0.05, 0.06), (0.03, 0.12)] {
+                mesh.beam([-0.06, y, z], [0.06, y, z], 0.012, 0.01);
+            }
+            mesh.block([-0.095, -0.125, -0.02], [0.095, -0.075, 0.0]);
+            mesh.halves(|mesh, side| {
+                // Bridge glass along each inner tier, and sponsons for the guns beside the tower.
+                mesh.paint(Material::Glass);
+                mesh.beam([0.035 * side, 0.095, 0.08], [0.062 * side, 0.05, 0.08], 0.006, 0.012);
+                mesh.paint(Material::Hull);
+                mesh.half(side, &[[0.11, -0.13], [0.15, -0.12], [0.165, -0.08], [0.165, 0.09], [0.14, 0.14], [0.11, 0.14]], [-0.2, -0.13], [0.9, 1.0]);
+                // Three drive stacks a side, each shorter than the last, lit within.
+                for (index, y) in [-0.17_f32, -0.215, -0.26].into_iter().enumerate() {
+                    let top = 0.12 - index as f32 * 0.06;
+                    mesh.paint(Material::Hull);
+                    mesh.beam([0.055 * side, y, -0.2], [0.075 * side, y - 0.03, top], 0.018, 0.017);
+                    mesh.paint(Material::Glow);
+                    mesh.beam([0.075 * side, y - 0.0295, top - 0.004], [0.0757 * side, y - 0.031, top + 0.01], 0.011, 0.01);
+                }
+                // Armor plates standing off the sides along the waist, lit behind.
+                for y in [-0.28_f32, -0.16, -0.04, 0.08] {
+                    mesh.paint(Material::Hull);
+                    mesh.half(side, &[[0.15, y - 0.05], [0.164, y - 0.045], [0.164, y + 0.03], [0.15, y + 0.05]], [-0.35, -0.23], [1.0, 1.0]);
+                }
+                // Clamps across the fork.
+                mesh.paint(Material::Metal);
+                mesh.beam([0.03 * side, 0.4, -0.15], [0.08 * side, 0.37, -0.15], 0.012, 0.01);
+            });
+            mesh.breakers_mast(0.045, [0.02, 0.13], 0.47, 0.007);
+            mesh.paint(Material::Metal);
+            mesh.frustum([0.0, 0.3], [-0.2, -0.12], [0.1, 0.095], 10);
+            mesh.frustum([0.0, -0.34], [-0.21, -0.16], [0.1, 0.095], 10);
+        }
+        Shape::BreakersDreadnoughtTurret => {
+            // Four guns side by side, eight rails, between two great cheeks.
+            mesh.breakers_gun_house(0.062, 0.122, [0.0, 0.1]);
+            mesh.paint(Material::Metal);
+            mesh.bevel([-0.066, -0.09, 0.02], [0.066, 0.02, 0.085], 0.01);
+            mesh.paint(Material::Trim);
+            mesh.prism(&[[-0.045, -0.075], [0.045, -0.075], [0.05, -0.01], [-0.05, -0.01]], [0.084, 0.094], [1.0, 0.95]);
+            for x in [-0.048_f32, -0.016, 0.016, 0.048] {
+                mesh.breakers_rails([x, 0.0, 0.055], [x, 0.215, 0.055], 0.0095, 0.0052);
+            }
+        }
+        Shape::BreakersNavalTurret => {
+            mesh.breakers_gun_house(0.052, 0.1, [0.0, 0.09]);
+            mesh.paint(Material::Metal);
+            mesh.block([-0.056, -0.075, 0.02], [0.056, 0.015, 0.07]);
+            mesh.paint(Material::Trim);
+            mesh.prism(&[[-0.04, -0.064], [0.04, -0.064], [0.045, -0.006], [-0.045, -0.006]], [0.069, 0.079], [1.0, 0.95]);
+            for x in [-0.029_f32, 0.029] {
+                mesh.breakers_rails([x, 0.0, 0.05], [x, 0.155, 0.05], 0.0145, 0.0075);
+            }
+        }
+        // Drawn as large as its ship (`TurretMount::scale`), where it stands on the deck.
+        Shape::BreakersDeckGun => {
+            mesh.breakers_gun_house(0.044, 0.105, [0.0, 0.15]);
+            mesh.breakers_core([0.0, 0.07], [-0.1, 0.02], 0.034, 2);
+            mesh.breakers_rails([0.0, 0.0, 0.075], [0.0, 0.27, 0.075], 0.026, 0.013);
+        }
+        Shape::BreakersShipAntiAir => {
+            // Two raised guns with the core between their cheeks: an H from above, as every
+            // faction's is.
+            mesh.paint(Material::Metal);
+            mesh.frustum([0.0, -0.03], [0.0, 0.05], [0.17, 0.15], 8);
+            mesh.breakers_core([0.0, 0.13], [-0.18, 0.1], 0.06, 2);
+            mesh.halves(|mesh, side| {
+                mesh.paint(Material::Hull);
+                mesh.half(side, &[[0.075, -0.2], [0.15, -0.22], [0.23, -0.08], [0.19, 0.06], [0.075, 0.1]], [0.03, 0.22], [1.0, 0.85]);
+                mesh.paint(Material::Trim);
+                mesh.half(side, &[[0.09, -0.16], [0.145, -0.17], [0.2, -0.07], [0.17, 0.02], [0.09, 0.05]], [0.215, 0.235], [1.0, 0.95]);
+                mesh.breakers_rails([0.15 * side, -0.1, 0.2], [0.15 * side, 0.35, 0.46], 0.034, 0.016);
+            });
+        }
+        Shape::BreakersShipSam => {
+            // Two boxes of two missiles, tilted up over the core.
+            mesh.paint(Material::Metal);
+            mesh.frustum([0.0, -0.04], [0.0, 0.08], [0.16, 0.13], 8);
+            mesh.breakers_core([0.0, 0.16], [-0.2, 0.12], 0.05, 2);
+            let (back, front) = (Vec3::new(0.0, -0.22, 0.13), Vec3::new(0.0, 0.2, 0.36));
+            let along = (front - back).normalize();
+            let up = Vec3::X.cross(along).normalize();
+            mesh.halves(|mesh, side| {
+                let out = |at: Vec3, x: f32| (at + Vec3::X * x * side).to_array();
+                mesh.paint(Material::Hull);
+                mesh.beam(out(back, 0.175), out(front, 0.175), 0.11, 0.065);
+                mesh.paint(Material::Trim);
+                mesh.beam(out(back + along * 0.05 + up * 0.066, 0.175), out(front - along * 0.08 + up * 0.066, 0.175), 0.085, 0.01);
+                for x in [0.12_f32, 0.23] {
+                    mesh.paint(Material::Metal);
+                    mesh.beam(out(front, x), out(front + along * 0.015, x), 0.045, 0.045);
+                    mesh.paint(Material::Glow);
+                    mesh.beam(out(front + along * 0.015, x), out(front + along * 0.04, x), 0.026, 0.026);
+                    mesh.launcher_mouth(out(front + along * 0.04, x), 0.04);
+                }
+            });
+        }
+        Shape::BreakersLaserTurret => {
+            // Its emitter hangs between two long prongs that run out past it, the lens
+            // (`LASER_LENS`) at their points.
+            mesh.breakers_gun_house(0.034, 0.088, [0.0, 0.1]);
+            mesh.breakers_core([0.0, 0.07], [-0.075, 0.05], 0.028, 2);
+            mesh.halves(|mesh, side| {
+                mesh.paint(Material::Hull);
+                mesh.half(side, &[[0.026, 0.02], [0.046, 0.02], [0.044, 0.12], [0.03, 0.205], [0.026, 0.205]], [0.07, 0.108], [1.0, 1.0]);
+            });
+            mesh.paint(Material::Metal);
+            for y in [0.09_f32, 0.13, 0.17] {
+                mesh.beam([-0.03, y, 0.09], [0.03, y, 0.09], 0.005, 0.012);
+            }
+            mesh.paint(Material::Glow);
+            mesh.beam([0.0, 0.05, 0.09], [0.0, LASER_LENS[0] - 0.01, 0.09], 0.008, 0.008);
+            mesh.block([-0.02, LASER_LENS[0] - 0.0125, LASER_LENS[1] - 0.02], [0.02, LASER_LENS[0] + 0.0125, LASER_LENS[1] + 0.02]);
+            mesh.flash([0.0, LASER_LENS[0] + 0.0225, LASER_LENS[1]], 0.035);
+        }
+        // The Breakers' aircraft: two booms with open air between, the core slung in the gap.
+        // A wing's angle still says what each is for, but a Breakers' fighter sweeps its wings
+        // forward where the others' sweep back; bombers keep theirs straight.
+        Shape::BreakersAircraft => {
+            mesh.halves(|mesh, side| mesh.breakers_boom(side, [0.035, 0.12], [-0.46, 0.5], [-0.04, 0.035]));
+            mesh.breakers_core([0.0, 0.0], [-0.34, -0.06], 0.036, 3);
+            mesh.paint(Material::Metal);
+            mesh.beam([-0.05, 0.06, 0.0], [0.05, 0.06, 0.0], 0.014, 0.018);
+            mesh.paint(Material::Hull);
+            mesh.main_wing(shape, Some((Material::Trim, 0.4)));
+            mesh.breakers_fins(0.085, [-0.42, -0.26], 0.02, 0.2);
+            mesh.halves(|mesh, side| {
+                let x = 0.115 * side;
+                mesh.breakers_rails([x, 0.02, -0.03], [x, 0.33, -0.03], 0.014, 0.006);
+            });
+        }
+        Shape::BreakersScout => {
+            // Two needles far apart on one long, straight, narrow wing, with a radar disc parted
+            // down the middle over them.
+            mesh.halves(|mesh, side| {
+                mesh.breakers_boom(side, [0.055, 0.105], [-0.5, 0.48], [-0.025, 0.025]);
+                mesh.paint(Material::Metal);
+                mesh.beam([0.075 * side, -0.14, 0.02], [0.085 * side, -0.18, 0.13], 0.008, 0.025);
+                mesh.paint(Material::Trim);
+                mesh.half(side, &[[0.014, -0.33], [0.07, -0.32], [0.14, -0.26], [0.17, -0.17], [0.14, -0.08], [0.07, -0.02], [0.014, -0.01]], [0.125, 0.15], [1.0, 0.95]);
+            });
+            mesh.paint(Material::Hull);
+            mesh.wings(0.09, 0.5, [-0.02, 0.09], [0.03, 0.08], [0.012, 0.005], 0.0);
+            mesh.breakers_core([0.0, 0.0], [-0.1, 0.14], 0.03, 2);
+            mesh.paint(Material::Metal);
+            for y in [-0.36_f32, -0.02, 0.08] {
+                mesh.beam([-0.07, y, 0.0], [0.07, y, 0.0], 0.01, 0.01);
+            }
+            mesh.breakers_fins(0.08, [-0.48, -0.38], 0.01, 0.12);
+        }
+        Shape::BreakersBomber => {
+            // Two deep booms with its bombs racked in the open between them.
+            mesh.halves(|mesh, side| {
+                mesh.breakers_boom(side, [0.06, 0.185], [-0.5, 0.46], [-0.09, 0.075]);
+                mesh.paint(Material::Metal);
+                mesh.body(0.33 * side, &[[-0.12, 0.04, 0.034, -0.02], [0.08, 0.05, 0.044, -0.02], [0.24, 0.02, 0.03, -0.02]], 6);
+                mesh.paint(Material::Glow);
+                mesh.body(0.33 * side, &[[-0.17, 0.03, 0.026, -0.02], [-0.12, 0.04, 0.034, -0.02]], 6);
+            });
+            mesh.breakers_core([0.0, 0.02], [-0.34, -0.12], 0.055, 3);
+            mesh.breakers_store([0.0, 0.08, -0.04], 0.24, 0.045);
+            mesh.launcher_mouth([0.0, 0.05, -0.12], 0.06);
+            mesh.paint(Material::Metal);
+            for y in [-0.02_f32, 0.16] {
+                mesh.beam([-0.08, y, 0.03], [0.08, y, 0.03], 0.016, 0.02);
+            }
+            mesh.paint(Material::Hull);
+            mesh.main_wing(shape, Some((Material::Trim, 0.25)));
+            mesh.breakers_fins(0.13, [-0.46, -0.28], 0.04, 0.22);
+        }
+        Shape::BreakersAirSuperiority => {
+            // The longest blades, a fork of open air between them, and small foreplanes.
+            mesh.halves(|mesh, side| {
+                mesh.breakers_boom(side, [0.045, 0.14], [-0.48, 0.5], [-0.04, 0.035]);
+                let x = 0.105 * side;
+                mesh.breakers_rails([x, 0.08, -0.035], [x, 0.36, -0.035], 0.013, 0.006);
+            });
+            mesh.breakers_core([0.0, 0.0], [-0.38, -0.06], 0.044, 4);
+            mesh.paint(Material::Metal);
+            for y in [-0.01_f32, 0.12] {
+                mesh.beam([-0.06, y, 0.0], [0.06, y, 0.0], 0.012, 0.03);
+            }
+            mesh.paint(Material::Hull);
+            mesh.main_wing(shape, Some((Material::Trim, 0.4)));
+            mesh.wings(0.07, 0.19, [0.2, 0.29], [0.28, 0.33], [0.009, 0.004], 0.0);
+            mesh.breakers_fins(0.1, [-0.44, -0.27], 0.02, 0.18);
+        }
+        Shape::BreakersFighterBomber => {
+            // Between the two: wings swept forward half as far, and bombs under them.
+            mesh.halves(|mesh, side| {
+                mesh.breakers_boom(side, [0.045, 0.145], [-0.48, 0.48], [-0.055, 0.05]);
+                for x in [0.22_f32, 0.33] {
+                    mesh.breakers_store([x * side, -0.06 + (x - 0.22) * 0.5, -0.055], 0.22, 0.026);
+                }
+            });
+            mesh.launcher_mouth([0.0, -0.05, -0.07], 0.04);
+            mesh.breakers_core([0.0, 0.0], [-0.36, -0.04], 0.044, 3);
+            mesh.paint(Material::Metal);
+            mesh.beam([-0.06, 0.1, 0.0], [0.06, 0.1, 0.0], 0.014, 0.03);
+            mesh.paint(Material::Hull);
+            mesh.main_wing(shape, Some((Material::Trim, 0.35)));
+            mesh.breakers_fins(0.11, [-0.46, -0.28], 0.03, 0.18);
+            mesh.weapon = 1;
+            mesh.halves(|mesh, side| mesh.breakers_rails([0.12 * side, 0.12, 0.0], [0.12 * side, 0.4, 0.0], 0.014, 0.006));
+        }
+        Shape::BreakersTorpedoBomber => {
+            // Its torpedo hangs whole in the open between two booms set wide apart.
+            mesh.halves(|mesh, side| {
+                mesh.breakers_boom(side, [0.11, 0.2], [-0.5, 0.42], [-0.035, 0.045]);
+                mesh.paint(Material::Hull);
+                mesh.beam([0.12 * side, 0.12, 0.02], [0.0, 0.17, 0.05], 0.022, 0.02);
+            });
+            mesh.breakers_store([0.0, -0.05, -0.06], 0.72, 0.042);
+            mesh.launcher_mouth([0.0, 0.0, -0.1], 0.04);
+            mesh.breakers_core([0.0, 0.035], [-0.2, 0.12], 0.034, 3);
+            mesh.paint(Material::Metal);
+            mesh.beam([-0.14, -0.14, 0.02], [0.14, -0.14, 0.02], 0.018, 0.014);
+            mesh.paint(Material::Hull);
+            mesh.main_wing(shape, Some((Material::Trim, 0.35)));
+            mesh.breakers_fins(0.16, [-0.48, -0.36], 0.02, 0.14);
+            mesh.paint(Material::Trim);
+            mesh.halves(|mesh, side| mesh.half(side, &[[0.0, -0.47], [0.15, -0.49], [0.15, -0.42], [0.0, -0.4]], [0.02, 0.035], [1.0, 1.0]));
+        }
+        Shape::BreakersStrategicBomber => {
+            // Two whole fuselages under one great straight wing, the bomb bay hung between.
+            mesh.halves(|mesh, side| {
+                mesh.breakers_boom(side, [0.1, 0.2], [-0.5, 0.5], [-0.06, 0.06]);
+                for (x, y) in [(0.29_f32, 0.06_f32), (0.4, 0.05)] {
+                    mesh.paint(Material::Metal);
+                    mesh.beam([x * side, y - 0.13, -0.035], [x * side, y + 0.14, -0.035], 0.026, 0.024);
+                    mesh.paint(Material::Glow);
+                    mesh.beam([x * side, y - 0.165, -0.035], [x * side, y - 0.125, -0.035], 0.018, 0.016);
+                }
+            });
+            mesh.breakers_core([0.0, 0.01], [-0.3, 0.2], 0.05, 6);
+            mesh.paint(Material::Panel);
+            mesh.block([-0.055, -0.2, -0.085], [0.055, 0.16, -0.045]);
+            mesh.launcher_mouth([0.0, -0.02, -0.095], 0.04);
+            mesh.paint(Material::Metal);
+            for y in [-0.24_f32, -0.02, 0.16] {
+                mesh.beam([-0.13, y, -0.02], [0.13, y, -0.02], 0.018, 0.022);
+            }
+            mesh.paint(Material::Hull);
+            mesh.main_wing(shape, Some((Material::Trim, 0.3)));
+            mesh.breakers_fins(0.15, [-0.46, -0.32], 0.03, 0.17);
+            // A tailplane joins the two, with its guns against aircraft on it, facing aft.
+            mesh.wings(0.0, 0.15, [-0.44, -0.36], [-0.46, -0.38], [0.012, 0.01], 0.03);
+            mesh.dorsal_turret([0.0, -0.4, 0.04], 0.03, true, Material::Trim);
+        }
+        Shape::BreakersSpyPlane => {
+            // A tuning fork: two thin blades almost touching, and little else.
+            mesh.halves(|mesh, side| {
+                mesh.breakers_boom(side, [0.02, 0.1], [-0.5, 0.5], [-0.025, 0.022]);
+                mesh.paint(Material::Hull);
+                mesh.half(side, &[[0.08, -0.4], [0.27, -0.2], [0.29, -0.06], [0.27, -0.08], [0.08, -0.22]], [-0.008, 0.008], [1.0, 1.0]);
+                mesh.paint(Material::Trim);
+                mesh.half(side, &[[0.2, -0.274], [0.274, -0.2], [0.292, -0.055], [0.268, -0.076], [0.2, -0.128]], [-0.011, 0.011], [1.0, 1.0]);
+            });
+            mesh.breakers_core([0.0, 0.0], [-0.42, -0.02], 0.024, 5);
+            mesh.breakers_fins(0.07, [-0.46, -0.34], 0.01, 0.12);
+        }
+        Shape::BreakersGunship => {
+            // Two slabs of armor either side of its core, under a pair of open rotors.
+            mesh.halves(|mesh, side| {
+                mesh.paint(Material::Hull);
+                let slab = [[0.045, -0.4], [0.1, -0.46], [0.15, -0.16], [0.14, 0.18], [0.07, 0.48], [0.045, 0.48]];
+                mesh.half(side, &slab, [-0.24, -0.12], [0.8, 1.0]);
+                mesh.half(side, &slab, [-0.12, 0.0], [1.0, 0.8]);
+                mesh.paint(Material::Trim);
+                mesh.half(side, &[[0.06, -0.28], [0.095, -0.3], [0.12, -0.14], [0.11, 0.12], [0.06, 0.26]], [-0.004, 0.01], [1.0, 0.95]);
+                mesh.paint(Material::Metal);
+                mesh.beam([0.12 * side, -0.02, -0.06], [0.3 * side, 0.02, 0.04], 0.03, 0.018);
+                mesh.beam([0.12 * side, 0.06, -0.17], [0.23 * side, 0.08, -0.17], 0.02, 0.012);
+                mesh.paint(Material::Hull);
+                mesh.beam([0.23 * side, -0.02, -0.19], [0.23 * side, 0.17, -0.19], 0.036, 0.03);
+                mesh.paint(Material::Glow);
+                mesh.beam([0.085 * side, -0.445, -0.12], [0.085 * side, -0.42, -0.12], 0.02, 0.04);
+                mesh.breakers_rotor([0.3 * side, 0.02], 0.195, 0.1);
+            });
+            mesh.breakers_core([0.0, -0.09], [-0.32, 0.2], 0.05, 4);
+            mesh.paint(Material::Metal);
+            mesh.block([-0.055, 0.25, -0.24], [0.055, 0.39, -0.15]);
+            mesh.breakers_fins(0.09, [-0.44, -0.3], -0.02, 0.13);
+        }
+        Shape::BreakersHeavyGunship => {
+            // The same, broader and longer, under two pairs of rotors.
+            mesh.halves(|mesh, side| {
+                mesh.paint(Material::Hull);
+                let slab = [[0.05, -0.44], [0.13, -0.49], [0.18, -0.2], [0.18, 0.18], [0.09, 0.49], [0.05, 0.49]];
+                mesh.half(side, &slab, [-0.28, -0.14], [0.8, 1.0]);
+                mesh.half(side, &slab, [-0.14, 0.0], [1.0, 0.82]);
+                mesh.paint(Material::Trim);
+                mesh.half(side, &[[0.07, -0.34], [0.12, -0.36], [0.15, -0.18], [0.148, 0.15], [0.07, 0.31]], [-0.004, 0.012], [1.0, 0.95]);
+                for y in [-0.25_f32, 0.25] {
+                    mesh.paint(Material::Metal);
+                    mesh.beam([0.14 * side, y * 0.8, -0.07], [0.31 * side, y, 0.05], 0.03, 0.02);
+                    mesh.breakers_rotor([0.31 * side, y], 0.18, 0.12);
+                }
+                mesh.paint(Material::Hull);
+                mesh.beam([0.17 * side, 0.0, -0.18], [0.26 * side, 0.02, -0.19], 0.05, 0.014);
+                mesh.beam([0.27 * side, -0.12, -0.21], [0.27 * side, 0.15, -0.21], 0.036, 0.036);
+                mesh.paint(Material::Glow);
+                mesh.beam([0.1 * side, -0.478, -0.14], [0.1 * side, -0.44, -0.14], 0.02, 0.036);
+            });
+            mesh.breakers_core([0.0, -0.1], [-0.38, 0.24], 0.06, 6);
+            mesh.paint(Material::Metal);
+            mesh.block([-0.06, 0.23, -0.26], [0.06, 0.37, -0.16]);
+            mesh.frustum([0.0, -0.02], [-0.06, 0.02], [0.075, 0.065], 8);
+        }
+        // The Breakers' transports are open frames: two long rails with their load hung between
+        // them, and open rotors outside, two for each tech level.
+        Shape::BreakersTransport => mesh.breakers_transport(&[0.0], 0.16),
+        Shape::BreakersTransportT2 => {
+            mesh.breakers_transport(&[-0.25, 0.22], 0.14);
+            mesh.paint(Material::Metal);
+            mesh.block([-0.1, 0.29, -0.08], [0.1, 0.39, 0.0]);
+        }
+        Shape::BreakersTransportT3 => {
+            mesh.breakers_transport(&[-0.32, 0.0, 0.32], 0.125);
+            mesh.paint(Material::Metal);
+            mesh.block([-0.1, 0.31, -0.08], [0.1, 0.41, 0.0]);
+            mesh.block([-0.1, 0.09, 0.07], [0.1, 0.19, 0.13]);
+            // Its shield: an emitter aft, held up in two claws.
+            mesh.halves(|mesh, side| {
+                mesh.paint(Material::Hull);
+                mesh.beam([0.1 * side, -0.22, 0.09], [0.085 * side, -0.22, 0.24], 0.012, 0.025);
+            });
+            mesh.paint(Material::Glow);
+            mesh.ball([0.0, -0.22, 0.2], 0.06, 10, 5);
+        }
+        Shape::BreakersChinTurret => {
+            mesh.paint(Material::Metal);
+            mesh.frustum([0.0, 0.0], [-0.08, 0.0], [0.1, 0.12], 6);
+            mesh.halves(|mesh, side| {
+                mesh.paint(Material::Trim);
+                mesh.half(side, &[[0.06, -0.15], [0.12, -0.16], [0.18, -0.04], [0.14, 0.1], [0.06, 0.15]], [-0.34, -0.07], [0.8, 1.0]);
+                mesh.breakers_rails([0.09 * side, 0.02, -0.22], [0.09 * side, 0.46, -0.22], 0.036, 0.018);
+            });
+            mesh.paint(Material::Glow);
+            mesh.ball([0.0, 0.0, -0.19], 0.075, 8, 4);
+        }
+        Shape::BreakersDorsalTurret => {
+            mesh.paint(Material::Metal);
+            mesh.frustum([0.0, 0.0], [0.0, 0.06], [0.2, 0.18], 8);
+            mesh.halves(|mesh, side| {
+                mesh.paint(Material::Hull);
+                mesh.half(side, &[[0.05, -0.18], [0.13, -0.2], [0.2, -0.04], [0.15, 0.1], [0.05, 0.15]], [0.05, 0.2], [1.0, 0.82]);
+                mesh.paint(Material::Trim);
+                mesh.half(side, &[[0.065, -0.13], [0.12, -0.14], [0.165, -0.04], [0.13, 0.06], [0.065, 0.09]], [0.195, 0.215], [1.0, 0.95]);
+                mesh.breakers_rails([0.08 * side, 0.04, 0.13], [0.08 * side, 0.46, 0.3], 0.03, 0.014);
+            });
+            mesh.breakers_core([0.0, 0.13], [-0.16, 0.04], 0.04, 2);
         }
         Shape::Footing => {
             mesh.paint(Material::Panel);
@@ -7876,6 +8766,37 @@ const fn occlusion_ground(shape: Shape) -> Option<bool> {
         | Shape::DreadnoughtTurret
         | Shape::SurveyMeridian
         | Shape::SurveyMeridianLaser
+        | Shape::BreakersFrigate
+        | Shape::BreakersDestroyer
+        | Shape::BreakersCruiser
+        | Shape::BreakersBattleship
+        | Shape::BreakersBattlecruiser
+        | Shape::BreakersSubmarine
+        | Shape::BreakersMissileSubmarine
+        | Shape::BreakersEscortCorvette
+        | Shape::BreakersTorpedoBoat
+        | Shape::BreakersDreadnought
+        | Shape::BreakersDreadnoughtTurret
+        | Shape::BreakersNavalTurret
+        | Shape::BreakersDeckGun
+        | Shape::BreakersShipAntiAir
+        | Shape::BreakersShipSam
+        | Shape::BreakersLaserTurret
+        | Shape::BreakersAircraft
+        | Shape::BreakersScout
+        | Shape::BreakersBomber
+        | Shape::BreakersAirSuperiority
+        | Shape::BreakersFighterBomber
+        | Shape::BreakersTorpedoBomber
+        | Shape::BreakersStrategicBomber
+        | Shape::BreakersSpyPlane
+        | Shape::BreakersGunship
+        | Shape::BreakersHeavyGunship
+        | Shape::BreakersTransport
+        | Shape::BreakersTransportT2
+        | Shape::BreakersTransportT3
+        | Shape::BreakersChinTurret
+        | Shape::BreakersDorsalTurret
         | Shape::Gull => Some(false),
         _ => Some(true),
     }
@@ -8235,9 +9156,9 @@ pub(super) const LASER_LENS: [f32; 2] = [0.2125, 0.09];
 /// stops missiles twice as often as a ship with one.
 pub(super) const fn missile_defense_mounts(shape: Shape) -> &'static [[f32; 3]] {
     match shape {
-        Shape::Cruiser | Shape::SurveyCruiser => &[[-0.05, -0.165, 0.0], [0.05, -0.165, 0.0]],
-        Shape::Battleship | Shape::SurveyBattleship => &[[-0.05, -0.135, 0.08], [0.05, -0.135, 0.08]],
-        Shape::Battlecruiser | Shape::SurveyBattlecruiser => &[[0.0, -0.11, 0.03]],
+        Shape::Cruiser | Shape::SurveyCruiser | Shape::BreakersCruiser => &[[-0.05, -0.165, 0.0], [0.05, -0.165, 0.0]],
+        Shape::Battleship | Shape::SurveyBattleship | Shape::BreakersBattleship => &[[-0.05, -0.135, 0.08], [0.05, -0.135, 0.08]],
+        Shape::Battlecruiser | Shape::SurveyBattlecruiser | Shape::BreakersBattlecruiser => &[[0.0, -0.11, 0.03]],
         _ => &[],
     }
 }
