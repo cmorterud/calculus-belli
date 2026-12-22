@@ -158,6 +158,9 @@ and `assets/fonts/IBMPlexSans-SemiBold.ttf`), by IBM, unmodified from IBM's own 
 SIL Open Font License 1.1 (`assets/fonts/OFL.txt`), which allows it to be bundled with the game.
 Symbols that Plex lacks fall back to the fonts egui ships with.
 
+Shared replays' pictures are drawn on the server by resvg (`@resvg/resvg-wasm`), by yisibl and the
+resvg authors, unmodified from npm, under the Mozilla Public License 2.0. It is not in this repository.
+
 ## Maps from other games
 
 None. Until 2026-11-15, `src/map_import.rs` read maps made for *Forged Alliance* from a folder the

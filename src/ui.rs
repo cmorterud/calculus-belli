@@ -224,6 +224,8 @@ pub enum UiAction {
     WatchSeed(u64),
     /// Save the match so far as a replay.
     SaveReplay,
+    /// Keep the match in the replay vault, upload it, and give a link that plays it in a browser.
+    ShareReplay,
     /// Go to this tick of the replay being watched.
     Seek(u32),
     /// Watch through this player's team's eyes, with their economy; `None` for everything.
