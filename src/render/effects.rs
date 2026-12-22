@@ -2608,7 +2608,8 @@ mod tests {
         flak.build(0.3, [0.0; 3], &mut out);
         assert!(out.shape(Shape::Smoke).iter().any(|puff| puff.color[0] < 0.2), "black smoke");
         let mut torpedo = land("t1_torpedo_launcher", Some(5.0));
-        assert!(scars(&mut torpedo, 1.0).is_empty(), "no crater from a torpedo");
+        let torpedo_marks = scars(&mut torpedo, 1.0);
+        assert!(torpedo_marks.iter().all(|mark| mark.color[0] > 4.5), "a ring of foam from a torpedo, and no crater: {torpedo_marks:?}");
         let spray = |effects: &mut Effects| {
             let mut out = InstanceBatches::default();
             effects.build(0.3, [0.0; 3], &mut out);

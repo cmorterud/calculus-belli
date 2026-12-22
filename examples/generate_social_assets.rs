@@ -599,7 +599,7 @@ fn generate_social_preview(assets_dir: &Path, atlas: &UnitAtlas, output_path: &P
     let draw_ui = |ctx: &egui::Context| {
         egui::CentralPanel::default().frame(egui::Frame::none().fill(Color32::TRANSPARENT)).show(ctx, |ui| {
             let painter = ui.painter();
-            let font_bold = |size: f32| FontId::new(size, egui::FontFamily::Name("bold".into()));
+            let font_bold = |size: f32| FontId::new(size, sim_engine::hud::strong_family());
 
             // Category tag
             painter.text(
@@ -832,7 +832,7 @@ fn generate_thumbnail(atlas: &UnitAtlas, output_path: &Path) -> Result<(), Box<d
     let draw_ui = |ctx: &egui::Context| {
         egui::CentralPanel::default().frame(egui::Frame::none().fill(Color32::TRANSPARENT)).show(ctx, |ui| {
             let painter = ui.painter();
-            let font_bold = |size: f32| FontId::new(size, egui::FontFamily::Name("bold".into()));
+            let font_bold = |size: f32| FontId::new(size, sim_engine::hud::strong_family());
 
             let plate_rect = Rect::from_min_size(Pos2::new(48.0, 404.0), Vec2::new(w as f32 - 96.0, 72.0));
             painter.rect(
@@ -881,7 +881,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let preview_out = web_assets_dir.join("social-preview.png");
     let thumb_out = web_assets_dir.join("thumbnail.png");
 
-    println!("Generating sim-engine social preview and thumbnail...");
+    println!("Generating the social preview and thumbnail...");
     let atlas = UnitAtlas::load(&std::env::args().nth(1).map_or_else(|| assets_dir.join("portraits.png"), PathBuf::from))?;
     generate_social_preview(&assets_dir, &atlas, &preview_out)?;
     generate_thumbnail(&atlas, &thumb_out)?;

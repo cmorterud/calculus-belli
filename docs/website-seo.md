@@ -24,8 +24,22 @@ in `assets/web/site.css`. The header is written in three places that have to lis
 the landing page's) and `header` in `server/src/replays.ts` (shared replays).
 
 To rename the game on the web: change `name` in `data/site.toml`, run
-`cargo run --release --example generate_social_assets` for a new preview picture, and commit.
+`scripts/site_media.sh card` for a new preview picture, and commit.
 If the address changes too (a domain of its own), change `url`.
+
+## Pictures and videos
+
+They all show the game, so remake them when its look, its units' models or a map changes:
+
+- the battles (`docs/media`): start the CI workflow by hand with `set-pieces`, which films them and
+  opens a pull request. The stills on the cards and the loading screen (`assets/web/art`) are
+  moments from those videos, and come in the same pull request;
+- the maps (`assets/web/maps`): `scripts/site_media.sh maps`;
+- the link preview picture and the icon: `scripts/site_media.sh card`.
+
+The unit database draws its pictures from the game's own unit portraits, so it needs nothing.
+If a battle's cameras or timing change (`data/set_pieces.toml`), look at the stills again: the
+moments they are cut at are in `scripts/site_media.sh`.
 
 ## What the published site has
 
