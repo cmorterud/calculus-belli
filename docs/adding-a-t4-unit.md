@@ -47,7 +47,13 @@ Its strength is solved, not chosen: it is as strong as it needs to be to beat an
 
 A siege T4 unit (`role = "artillery"`) is solved differently, because artillery is for breaking defended positions, not winning field fights: it is as strong as it needs to be for its cost to break the T3 position (three Heavy Point Defenses under a Heavy Shield, shields kept up) as fast as an equal cost of artillery must, within `[siege] seconds_max` at T3 (120 s) scaled by the position's cost over its own. It outranges that position, so it loses nothing doing it; give it a field answer, such as `t3_heavy_walker`, that catches it in the open.
 
-## 3. Check it
+## 3. Let engineers build it
+
+A T4 unit is too large for any factory, so engineers raise it where it will stand. The block the model writes says `field_built = true`; add the unit's id to the `builds` list of each builder that should raise it (Rampart is on `command_rig` and `t3_engineer`). Only T3 builders and the commander can start one. It shows on the builder bar under **T** (T4 units).
+
+While it is being raised it is a site: it cannot move or fire, it blocks the ground under it like a structure (a square as wide as the unit), and it can be shot. Once finished, the ground is freed and it takes orders like any unit.
+
+## 4. Check it
 
 `tests/experimentals_test.rs` fails if a block in `data/units.toml` is not what the model works out today, so a T4 unit can never drift from its entry.
 
