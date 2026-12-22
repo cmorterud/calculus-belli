@@ -202,6 +202,8 @@ struct Roster {
     destroyer: BlueprintId,
     cruiser: BlueprintId,
     escort_corvette: BlueprintId,
+    /// The last ship of a T2 fleet's six: each faction's own, where it has one.
+    own_ship: BlueprintId,
     battleship: BlueprintId,
     battlecruiser: BlueprintId,
     energy_storage: BlueprintId,
@@ -263,6 +265,9 @@ impl Roster {
             cruiser: id("t2_cruiser"),
             // The Survey Directorate has no Escort Corvette: a cruiser carries anti-air in its place.
             escort_corvette: first(&["t2_escort_corvette", "t2_cruiser"]),
+            // The Breakers' Union sends a Cutter along in its place at T2, and a cruiser at T3, where
+            // the fleet needs the anti-air.
+            own_ship: first(&["t2_escort_corvette", "t2_cutter", "t2_cruiser"]),
             battleship: id("t3_battleship"),
             battlecruiser: id("t3_battlecruiser"),
             // The Survey Directorate hunts submarines with the Fathom.
@@ -1971,7 +1976,7 @@ impl AiBrain {
                     let turn = (self.unit_counter % 6) as usize;
                     match tier {
                         1 => [roster.frigate, roster.frigate, roster.submarine][turn % 3],
-                        2 => [roster.destroyer, roster.torpedo_boat, roster.cruiser, roster.destroyer, roster.frigate, roster.escort_corvette][turn],
+                        2 => [roster.destroyer, roster.torpedo_boat, roster.cruiser, roster.destroyer, roster.frigate, roster.own_ship][turn],
                         // `[domains.forces] t3_fleet`, in this order: escorts seven-tenths of its
                         // cost, since they carry its anti-air and anti-torpedo charges, and
                         // capital ships without them are torpedo bombers' prey (2026-11-24).

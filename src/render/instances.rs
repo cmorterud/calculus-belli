@@ -1666,6 +1666,11 @@ pub fn unit_look(key: &str) -> UnitLook {
             ..look(Shape::TorpedoLauncherT2, Some([0.14, 0.55, 0.44]), 0.8)
         },
         // A gun forward and one aft, and its anti-air gun behind the bridge.
+        "t2_cutter" => UnitLook {
+            length: 38.0,
+            turrets: mounts([deck_gun(0, [0.0, 0.1, -0.16], false, 0.075)]),
+            ..look(Shape::BreakersCutter, Some([0.70, 0.66, 0.60]), 0.5)
+        },
         "t2_destroyer" => UnitLook {
             length: 46.0,
             turrets: mounts([

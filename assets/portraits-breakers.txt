@@ -90,6 +90,7 @@ t3_heavy_walker
 t3_siege_walker
 t3_shear
 t2_torpedo_boat
+t2_cutter
 t2_fathom
 t3_heavy_point_defense
 t3_heavy_shield
