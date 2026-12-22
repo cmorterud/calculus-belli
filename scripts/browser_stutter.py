@@ -9,7 +9,7 @@ out and uploads for each frame. What this cannot see is a graphics card that is 
 picture (docs/frame-budget.md is for that), or a browser that is slow to put it on the screen, as
 Safari was with WebGPU (2026-12-21). So in WebKit it also checks that the game picks WebGL2.
 
-The game writes down each frame (`log_frame` in src/main.rs), and three things count as stutter:
+The game writes down each frame (`log_frame` in src/app/page.rs), and three things count as stutter:
 
 - slow: the page worked far longer on a frame than it usually does, long enough to miss one on
   many computers, as when it redid the whole map's ground ten times a second (2026-12-21);

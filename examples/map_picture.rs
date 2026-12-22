@@ -17,7 +17,7 @@ use sim_engine::sim::components::WreckKind;
 use sim_engine::sim::config::TERRAIN_CELL_UNITS;
 use sim_engine::sim::scenario::MapData;
 
-/// The seed the game starts the skirmish map from, as in main.rs.
+/// The seed the game starts the skirmish map from, as in src/app/options.rs.
 const DEFAULT_SEED: u64 = 0x5EED_2026;
 
 /// The generated skirmish map, in the form a bundled map takes: its ground, its walls as blocked
