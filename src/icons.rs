@@ -85,6 +85,8 @@ pub enum Icon {
     /// The light, grenadier, and siege walkers.
     Walker,
     HeavyWalker,
+    /// A T3 walker made to run: in, shoot what is left alone, and out.
+    Raider,
     Scout,
     Fighter,
     Bomber,
@@ -211,6 +213,8 @@ pub enum Extra {
     Armed,
     /// A small chevron over the mark: it also fires at aircraft (the fighter-bomber).
     AlsoAntiAir,
+    /// A small chevron under the mark: it is built to run (the Shear).
+    Swift,
 }
 
 /// The groups a builder's bar is laid out in, in order, with a divider between each.
@@ -228,7 +232,7 @@ pub enum BarGroup {
 }
 
 impl Icon {
-    pub const ALL: [Self; 59] = [
+    pub const ALL: [Self; 60] = [
         Self::Commander,
         Self::FieldRig,
         Self::Engineer,
@@ -242,6 +246,7 @@ impl Icon {
         Self::LandScout,
         Self::Walker,
         Self::HeavyWalker,
+        Self::Raider,
         Self::Scout,
         Self::Fighter,
         Self::Bomber,
@@ -306,6 +311,7 @@ impl Icon {
             // The grenadier lobs its grenades, but plays as the walkers' gun at T2.
             "t1_light_walker" | "t2_grenadier_walker" | "t3_siege_walker" => Self::Walker,
             "t3_heavy_walker" => Self::HeavyWalker,
+            "t3_shear" => Self::Raider,
             "t1_air_scout" | "t3_spy_plane" => Self::Scout,
             "t1_interceptor" | "t3_air_superiority" => Self::Fighter,
             "t1_bomber" | "t3_strategic_bomber" => Self::Bomber,
@@ -369,7 +375,7 @@ impl Icon {
     pub const fn frame(self) -> Frame {
         match self {
             Self::Commander | Self::FieldRig => Frame::Commander,
-            Self::Walker | Self::HeavyWalker => Frame::Bot,
+            Self::Walker | Self::HeavyWalker | Self::Raider => Frame::Bot,
             Self::Engineer | Self::CombatEngineer | Self::Tank | Self::AssaultHovercraft | Self::Artillery | Self::MobileMissile | Self::MobileAntiAir | Self::MobileShield | Self::LandScout | Self::Unknown => Frame::Vehicle,
             Self::Scout | Self::Fighter => Frame::Fighter,
             Self::Bomber | Self::FighterBomber | Self::TorpedoBomber => Frame::Bomber,
@@ -388,7 +394,7 @@ impl Icon {
             Self::Commander => Mark::Star,
             Self::FieldRig | Self::RigYard => Mark::HollowStar,
             Self::Engineer | Self::CombatEngineer => Mark::Build,
-            Self::Tank | Self::AssaultHovercraft | Self::Walker | Self::HeavyWalker | Self::Gunship | Self::Warship | Self::GunSubmarine | Self::PointDefense => Mark::Gun,
+            Self::Tank | Self::AssaultHovercraft | Self::Walker | Self::HeavyWalker | Self::Raider | Self::Gunship | Self::Warship | Self::GunSubmarine | Self::PointDefense => Mark::Gun,
             Self::Artillery | Self::Battleship | Self::ArtilleryInstallation => Mark::Artillery,
             Self::MobileAntiAir | Self::Fighter | Self::AntiAirTurret => Mark::AntiAir,
             Self::TorpedoBomber | Self::TorpedoBoat | Self::Submarine | Self::TorpedoLauncher => Mark::Torpedo,
@@ -420,6 +426,7 @@ impl Icon {
         };
         let extra = match self {
             Self::HeavyWalker => Some(Extra::Dome),
+            Self::Raider => Some(Extra::Swift),
             Self::AssaultHovercraft => Some(Extra::Wave),
             Self::CombatEngineer => Some(Extra::Armed),
             Self::FighterBomber => Some(Extra::AlsoAntiAir),
@@ -1322,6 +1329,7 @@ fn draw_mark(out: &mut Vec<Shape>, center: Pos2, size: f32, mark: Mark, extra: O
         Some(Extra::Wave) => out.push(wave(0.98)),
         Some(Extra::Armed) => out.push(dot(0.86, 0.72, 0.3)),
         Some(Extra::AlsoAntiAir) => out.push(thin(&[(-0.55, -0.8), (0.0, -1.25), (0.55, -0.8)])),
+        Some(Extra::Swift) => out.push(thin(&[(-0.6, 1.1), (0.0, 0.7), (0.6, 1.1)])),
         None => {}
     }
 }

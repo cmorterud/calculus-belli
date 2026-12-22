@@ -119,7 +119,7 @@ pub fn build_slot(key: &str) -> Option<(Bar, usize)> {
         "t1_light_artillery" | "t2_mobile_missile_launcher" | "t3_mobile_artillery" | "t1_bomber" | "t2_fighter_bomber" | "t3_strategic_bomber" | "t2_cruiser" | "t3_battlecruiser" => (Factory, 2),
         "t1_mobile_aa" | "t2_mobile_flak" | "t3_azimuth" | "t2_gunship" | "t3_heavy_gunship" | "t1_attack_sub" | "t2_escort_corvette" | "t3_missile_sub" => (Factory, 3),
         "t1_medium_tank" | "t2_heavy_tank" | "t3_siege_walker" | "t2_torpedo_boat" | "t2_fathom" | "t1_air_scout" | "t3_spy_plane" => (Factory, 4),
-        "t1_land_scout" | "t2_mobile_shield" | "t3_bulwark" | "t1_light_transport" | "t2_transport" | "t3_heavy_transport" => (Factory, 5),
+        "t1_land_scout" | "t2_mobile_shield" | "t3_bulwark" | "t3_shear" | "t1_light_transport" | "t2_transport" | "t3_heavy_transport" => (Factory, 5),
         "t2_assault_hovercraft" => (Factory, 6),
         "t2_combat_engineer" => (Factory, 7),
         _ => return None,
