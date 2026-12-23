@@ -273,6 +273,8 @@ fn main() {
         // its turrets, funnels, domes, and towers.
         unit.facing = if ships.contains(&unit.blueprint) { [raw(0.85), raw(-0.53)] } else { [raw(0.55), raw(-0.83)] };
         unit.aim = unit.facing;
+        // Its other turrets at rest, facing the way it does, or astern for one mounted so.
+        unit.extra_aims = Default::default();
         unit.faction = faction;
     }
     let cell = TERRAIN_CELL_UNITS;

@@ -396,7 +396,7 @@ pub fn artillery(mesh: &mut MeshBuilder) {
 
 /// The Garrison's siege T4 (data/experimentals.toml): a plated gun platform on four
 /// track units, two a side, fore and aft, under faceted skirts, wider than it is long,
-/// its deck a field of barbettes for six twin howitzers (`Shape::RampartGun`), with
+/// its deck a field of barbettes for six huge howitzers (`Shape::RampartGun`), with
 /// stowed siege jacks at its corners, a ram across its nose and its engines aft.
 pub fn rampart_hull(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Metal);
@@ -523,9 +523,9 @@ pub fn rampart_citadel(mesh: &mut MeshBuilder) {
     }
 }
 
-/// A heavy twin howitzer in an angular house, as wide as a heavy tank: a sloped face,
-/// the team's color on its roof, a sighting cupola, and two long barrels with muzzle
-/// brakes, raised to lob, which kick back as they fire.
+/// A huge howitzer in an angular house, as wide as a heavy tank: a sloped face, the team's
+/// color on its roof, a sighting cupola, and one long barrel as thick as a tank's turret under
+/// a recoil cylinder, with a heavy muzzle brake, raised to lob, which kicks back as it fires.
 pub fn rampart_gun(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Metal);
     mesh.frustum([0.0, -0.01], [0.0, 0.022], [0.076, 0.072], 10);
@@ -545,17 +545,21 @@ pub fn rampart_gun(mesh: &mut MeshBuilder) {
         mesh.block([x - 0.006, -0.07, 0.035], [x + 0.006, 0.0, 0.07]);
     }
     mesh.paint(Material::Hull);
-    mesh.block([-0.058, 0.06, 0.03], [0.058, 0.09, 0.08]);
+    mesh.block([-0.058, 0.06, 0.03], [0.058, 0.09, 0.085]);
     mesh.paint(Material::Metal);
-    for x in [-0.03_f32, 0.03] {
-        let (pivot, tip) = ([x, 0.07, 0.055], [x, 0.3, 0.135]);
-        mesh.moving(motion::RECOIL, pivot, |mesh| {
-            mesh.beam(pivot, tip, 0.016, 0.016);
-            mesh.beam([x, 0.26, 0.121], [x, 0.29, 0.1315], 0.024, 0.022);
-            mesh.beam([x, 0.09, 0.062], [x, 0.16, 0.086], 0.022, 0.022);
-        });
-        mesh.flash([x, 0.305, 0.137], 0.035);
-    }
+    let pivot = [0.0, 0.06, 0.055];
+    // A round of the barrel at `y`, `half` as wide, along its slope up from the pivot, or `up` over it.
+    let round = |y: f32, half: f32, up: f32| [y, half, half, 0.055 + (y - 0.06) * (0.095 / 0.27) + up];
+    mesh.moving(motion::RECOIL, pivot, |mesh| {
+        mesh.body(0.0, &[round(0.06, 0.027, 0.0), round(0.33, 0.023, 0.0)], 8);
+        // A sleeve at the breech, a band down the barrel, and the muzzle brake.
+        mesh.body(0.0, &[round(0.08, 0.04, 0.0), round(0.17, 0.036, 0.0)], 8);
+        mesh.body(0.0, &[round(0.215, 0.031, 0.0), round(0.23, 0.031, 0.0)], 8);
+        mesh.body(0.0, &[round(0.285, 0.034, 0.0), round(0.322, 0.037, 0.0)], 8);
+        // The recoil cylinder over it.
+        mesh.body(0.0, &[round(0.08, 0.014, 0.042), round(0.21, 0.014, 0.036)], 6);
+    });
+    mesh.flash([0.0, 0.335, 0.152], 0.045);
 }
 
 /// A team-colored turret with a sloped front, a long gun, and a sensor with a glowing eye.
