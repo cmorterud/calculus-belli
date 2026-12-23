@@ -133,8 +133,39 @@ impl MeshBuilder {
         }
     }
 
-    /// A ring lying flat about the middle, floating free, from `reach[0]` out to `reach[1]` and
-    /// from `z[0]` to `z[1]`: what a rig that floats has in place of legs.
+    /// One of the three legs of a Survey Directorate rig: a round ceramic pillar from `hip` down to
+    /// a flat foot at `foot`, `thick` through, with a band of light at its knee. One either side
+    /// forward and one behind, which steps with the left; each leans from its hip with its foot
+    /// level, as the Breakers' four do (`motion::TROT`).
+    pub(super) fn survey_pillar(&mut self, hip: [f32; 3], foot: [f32; 2], thick: f32) {
+        const SIDES: usize = 10;
+        let sole = [foot[0], foot[1], -0.47];
+        let ring = |t: f32, radius: f32| -> Vec<Vec3> {
+            let at = |axis: usize| hip[axis] + (sole[axis] - hip[axis]) * t;
+            (0..SIDES)
+                .map(|index| {
+                    let (sin, cos) = (0.3 + index as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
+                    Vec3::new(at(0) + cos * radius, at(1) + sin * radius, at(2))
+                })
+                .collect()
+        };
+        self.moving(motion::SWING | motion::TROT, hip, |mesh| {
+            // Swelling to the knee and drawn in to the ankle, all one skin.
+            for (material, [from, to], [wide, narrow]) in [(Material::Hull, [0.0, 0.42], [0.8, 1.1]), (Material::Glow, [0.42, 0.47], [0.95, 0.95]), (Material::Hull, [0.47, 0.9], [1.1, 0.6]), (Material::Metal, [0.9, 1.0], [0.6, 0.7])] {
+                mesh.paint(material);
+                let (top, bottom) = (ring(from, thick * wide), ring(to, thick * narrow));
+                let middle = top.iter().chain(&bottom).copied().sum::<Vec3>() / (SIDES * 2) as f32;
+                for index in 0..SIDES {
+                    let next = (index + 1) % SIDES;
+                    mesh.face(&[top[index], top[next], bottom[next], bottom[index]], middle);
+                }
+            }
+            mesh.frustum(foot, [-0.5, -0.465], [thick * 1.4, thick], 12);
+        });
+    }
+
+    /// A ring lying flat about the middle, from `reach[0]` out to `reach[1]` and
+    /// from `z[0]` to `z[1]`: what the commander's legs hang from.
     pub(super) fn survey_orbit(&mut self, reach: [f32; 2], z: [f32; 2], segments: usize, material: Material) {
         self.circled(segments, material, |cos, sin| [[reach[0], z[0]], [reach[1], z[0]], [reach[1], z[1]], [reach[0], z[1]]].map(|[out, up]| Vec3::new(cos * out, sin * out, up)));
     }

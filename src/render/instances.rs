@@ -20,10 +20,8 @@ const MOST_STRIDES_A_SECOND: f64 = 2.5;
 const PACE_SECONDS: f64 = 0.3;
 /// How far a walker's body sways towards the leg it stands on, in radians, at full pace.
 const WALK_SWAY: f32 = 0.035;
-/// How far a walker on four legs rises at the middle of each step, as a share of its size.
+/// How far a rig on three or four legs rises at the middle of each step, as a share of its size.
 const TROT_RISE: f32 = 0.02;
-/// How far a floating rig tips its way as it goes, in radians, at full pace.
-const FLOAT_LEAN: f32 = 0.2;
 /// How quickly working lights pulse, in pulses a second, and how far they dip.
 const WORK_PULSES: f64 = 0.8;
 const WORK_DIP: f64 = 0.25;
@@ -1015,18 +1013,6 @@ impl Motion {
         tilt
     }
 
-    /// How a rig that floats hangs this frame: upright whatever the ground under it, clear of it
-    /// and bobbing slowly, and tipped its way by how much it is going, `pace`.
-    fn float(&self, id: SimId, pace: f32, center: [f64; 3], heading: [f32; 2], size: f32) -> Tilt {
-        let phase = f64::from(id.0) * 0.37;
-        let wave = |hz: f64| (std::f64::consts::TAU * (self.time * hz + phase)).sin();
-        let [x, y] = heading;
-        let drift = (ride::GLIDE_DRIFT * wave(ride::GLIDE_DRIFT_HZ[1])) as f32;
-        let mut tilt = Tilt::about(center, [y, -x, 0.0], -FLOAT_LEAN * pace).then(&Tilt::about(center, [x, y, 0.0], drift));
-        tilt.lift = f64::from(size) * (ride::GLIDE_LIFT + ride::GLIDE_BOB * wave(ride::GLIDE_BOB_HZ));
-        tilt
-    }
-
     /// A Breakers' unit's drive light this frame: banked low while it stands, at its full as it
     /// goes, and white for a moment as its rails take the charge. A structure's never banks.
     fn drive_light(&self, unit: &UnitView, light: [f32; 3]) -> [f32; 3] {
@@ -1935,7 +1921,7 @@ pub fn unit_looks(blueprints: &BlueprintDb) -> Vec<UnitLook> {
                 }
             } else {
                 match unit.movement {
-                    _ if look.base.is_some_and(|base| base.walks() || base.floats()) => Moves::Walks,
+                    _ if look.base.is_some_and(Shape::walks) => Moves::Walks,
                     MoveClass::Land => Moves::Drives,
                     MoveClass::Seabed => Moves::Walks,
                     MoveClass::Hover => Moves::Hovers,
@@ -2621,17 +2607,14 @@ pub fn build_unit_instances(
                 // A vehicle's hull lies along the ground under it and rocks on its tracks or
                 // wheels, and everything on it with it.
                 // A walker's legs swing through their stride as it goes.
-                let striding = look.and_then(|look| look.base).filter(|base| base.walks() || base.floats()).map(|legs| (legs, motion.stride(unit.id, center, drawn, legs)));
+                let striding = look.and_then(|look| look.base).filter(|base| base.walks()).map(|legs| (legs, motion.stride(unit.id, center, drawn, legs)));
                 // An aircraft banks into its turns and pitches to climb and dive.
                 let riding = look.and_then(|look| match look.moves {
                     Moves::Drives | Moves::Sails | Moves::Dives | Moves::Hovers => Some(motion.ride(unit, look, center, body, drawn)),
                     Moves::Flies | Moves::Hangs => Some((motion.flight(unit, look, center, body), [0.0; 2])),
                     _ if striding.is_some() => striding.map(|(legs, (phase, pace))| {
-                        if legs.floats() {
-                            return (motion.float(unit.id, pace, center, body, drawn), [0.0; 2]);
-                        }
                         if legs.trots() {
-                            // Four legs lie along the ground as a vehicle does, and rise off it
+                            // Three or four legs lie along the ground as a vehicle does, and rise off it
                             // twice a stride, as each pair takes over.
                             let (mut tilt, treads) = motion.ride(unit, look, center, body, drawn);
                             tilt.lift += f64::from(drawn * TROT_RISE * pace * (phase * std::f32::consts::TAU).sin().abs());
@@ -2686,9 +2669,9 @@ pub fn build_unit_instances(
                     out.push(Shape::Cube, top);
                 } else {
                     // A Directorate unit carries its halo above it, a ring of survey-white with a
-                    // tick in its team's color, turning slowly, each unit a little apart from the next. A rig that floats
-                    // hangs in a ring of its own instead.
-                    if style(unit.faction) == STYLE_SURVEY && look.is_some_and(|look| !look.base.is_some_and(Shape::floats)) {
+                    // tick in its team's color, turning slowly, each unit a little apart from the next. Its
+                    // commander and field rig have a ring of their own instead.
+                    if style(unit.faction) == STYLE_SURVEY && look.is_some_and(|look| !look.base.is_some_and(Shape::rings)) {
                         let width = (size.min(drawn) * HALO_WIDTH).min(HALO_MOST);
                         let at = [center[0], center[1], center[2] + f64::from((width * HALO_LIFT).max(drawn * HALO_LIFT_LENGTH))];
                         // It flares as its unit fires, rides with its hull, and turns faster as it goes.
@@ -2699,12 +2682,7 @@ pub fn build_unit_instances(
                         out.push(Shape::Halo, halo);
                     }
                     if let Some(base) = look.and_then(|look| look.base) {
-                        let stride = match striding {
-                            // The ring a rig floats in turns with its halo.
-                            Some((keel, _)) if keel.floats() => byte(motion.halo_turn(unit.id, center, drawn)),
-                            Some((_, (phase, _))) => byte(phase),
-                            None => 0,
-                        };
+                        let stride = striding.map_or(0, |(_, (phase, _))| byte(phase));
                         let mut part = tilted(animated(
                             painted(
                                 center,
@@ -4096,17 +4074,20 @@ mod tests {
         assert!(pace < 5, "legs straight again: {pace}");
     }
 
-    /// Each faction's commander and field rig goes in its own way: the Garrison's strides on two
-    /// legs, the Survey Directorate's floats clear of the ground, tipped the way it goes, and the
-    /// Breakers' trots on four with its feet on the ground.
+    /// Each faction's commander and field rig goes in its own way: the Garrison's on two legs,
+    /// the Survey Directorate's on three and the Breakers' on four, all with their feet on the
+    /// ground.
     #[test]
     fn each_factions_rigs_go_their_own_way() {
         let db = BlueprintDb::standard();
         let looks = unit_looks(&db);
         let survey = db.find_faction("directorate").expect("a faction");
-        for (key, two, keel, four) in [("command_rig", Shape::CommanderLegs, Shape::SurveyCommanderKeel, Shape::BreakersCommanderLegs), ("field_rig", Shape::FieldRigLegs, Shape::SurveyFieldRigKeel, Shape::BreakersFieldRigLegs)] {
-            for (faction, base) in [(FactionId::GARRISON, two), (survey, keel), (BREAKERS, four)] {
-                assert_eq!((base.floats(), base.trots()), (base == keel, base == four));
+        for (key, two, three, four) in [("command_rig", Shape::CommanderLegs, Shape::SurveyCommanderLegs, Shape::BreakersCommanderLegs), ("field_rig", Shape::FieldRigLegs, Shape::SurveyFieldRigLegs, Shape::BreakersFieldRigLegs)] {
+            for (faction, base) in [(FactionId::GARRISON, two), (survey, three), (BREAKERS, four)] {
+                assert!(base.walks());
+                assert_eq!(base.trots(), base != two);
+                let legs: std::collections::BTreeSet<_> = super::super::meshes::tests::leg_pivots(base).into_iter().collect();
+                assert_eq!(legs.len(), if base == two { 2 } else if base == three { 3 } else { 4 }, "{base:?}");
                 let mut motion = Motion::new();
                 let mut drawn = |x: i32| {
                     motion.time += 1.0 / 60.0;
@@ -4114,18 +4095,14 @@ mod tests {
                     (rig.blueprint, rig.faction) = (db.id(key).0, faction);
                     let mut out = InstanceBatches::default();
                     build_unit_instances(&[rig], &[rig], 1.0, [0.0; 3], &[], &looks, &[], &Palette::default(), &mut motion, &mut out);
-                    assert!(out.shape(Shape::Halo).is_empty(), "a rig that floats has a ring of its own");
+                    assert!(out.shape(Shape::Halo).is_empty(), "a rig has a ring of its own");
                     let part = out.shape(base)[0];
                     // Its upward axis, and how far it is off where it stands.
                     (part.model_matrix[2], part.model_matrix[3][2] - f64::from(rig.z) as f32 / 4096.0)
                 };
                 let (up, lift) = (0..120).map(|step| drawn(step * 2_000)).last().expect("ran");
-                if base.floats() {
-                    assert!(lift > 0.0, "{base:?} floats clear of the ground: {lift}");
-                    assert!(up[0] / up[2] > 0.1, "{base:?} tips the way it goes: {up:?}");
-                } else {
-                    assert!((up[0] / up[2]).abs() < 0.05, "{base:?} walks upright: {up:?}");
-                }
+                assert!(lift.abs() < 0.1, "{base:?} keeps to the ground: {lift}");
+                assert!((up[0] / up[2]).abs() < 0.05, "{base:?} walks upright: {up:?}");
             }
         }
     }

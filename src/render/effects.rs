@@ -1833,7 +1833,7 @@ impl Effects {
             let look = looks.get(usize::from(unit.blueprint));
             let tracked = look.is_some_and(|look| look.base.is_some_and(Shape::leaves_tracks) || look.shape.leaves_tracks());
             // Heavy walkers leave footprints instead, a pair a stride, and kick up dust.
-            let stomps = look.and_then(|look| look.base).filter(|legs| matches!(legs, Shape::HeavyWalkerLegs | Shape::CommanderLegs | Shape::SurveyHeavyWalkerLegs | Shape::BreakersHeavyWalkerLegs | Shape::BreakersCommanderLegs));
+            let stomps = look.and_then(|look| look.base).filter(|legs| matches!(legs, Shape::HeavyWalkerLegs | Shape::CommanderLegs | Shape::SurveyHeavyWalkerLegs | Shape::SurveyCommanderLegs | Shape::BreakersHeavyWalkerLegs | Shape::BreakersCommanderLegs));
             if !(tracked || stomps.is_some()) || unit.built_permille < 1000 {
                 return;
             }

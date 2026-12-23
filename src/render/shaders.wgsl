@@ -421,7 +421,8 @@ fn animate(position: vec3<f32>, normal: vec3<f32>, flags: u32, pivot: vec3<f32>,
         turned = vec3<f32>(turned.x * c - turned.y * s, turned.x * s + turned.y * c, turned.z);
     }
     if ((flags & TROT) != 0u) {
-        // One shin of four, in step with the one across the corner. It leans from its knee and
+        // One leg of three or four, in step with the one across the corner (a third, behind on
+        // the middle, with the left). It leans from its top and
         // its foot stays level, so that feet planted ahead and behind both keep to the ground.
         let step = gait(phase + select(0.0, 0.5, pivot.x * pivot.y > 0.0));
         let below = max(pivot.z - point.z, 0.0);
