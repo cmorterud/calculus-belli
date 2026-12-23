@@ -10,10 +10,11 @@ use std::fmt::Write as _;
 
 use crate::balance::{cost_at, TARGETS};
 use crate::math::fp::Fp;
-use crate::sim::blueprints::{BlueprintDb, UnitClass};
+use crate::sim::blueprints::{BlueprintDb, FactionId, UnitClass};
+use crate::sim::components::Team;
 use crate::sim::grounds::Ground;
 use crate::sim::playtest_scenarios::{Group, PlaytestScenario, Theme};
-use crate::unit_database::{escape, number, seconds};
+use crate::unit_database::{escape, number, page_key, seconds};
 
 /// The page's own look, on top of what every page shares (`assets/web/site.css`: the colors, the
 /// lettering and the bar along the top).
@@ -309,13 +310,16 @@ fn line_up(db: &BlueprintDb, groups: &[Group]) -> String {
 }
 
 /// Everything a search should find a scenario by: its words, its units' names and keys, its
-/// theme, ground, tier, and target.
+/// theme, ground, tier, factions, and target.
 fn search_text(db: &BlueprintDb, scenario: &PlaytestScenario, tier: u8) -> String {
     let mut text = vec![scenario.id.clone(), scenario.title.clone(), scenario.shows.clone(), scenario.to_try.clone(), scenario.theme.key().to_string(), scenario.theme.name().to_string(), ground_tag(scenario.ground).to_string(), format!("t{tier}")];
     for group in scenario.blue.iter().chain(&scenario.red) {
         let unit = db.get(db.id(&group.unit));
         text.push(unit.name.clone());
         text.push(unit.key.replace('_', " "));
+    }
+    for team in [Team::Blue, Team::Red] {
+        text.push(db.faction(scenario.faction(db, team)).name.clone());
     }
     if let Some(target) = &scenario.target {
         text.push(target.clone());
@@ -359,8 +363,9 @@ pub fn target_value(path: &str) -> Option<String> {
 }
 
 /// One group, with the numbers that matter in these fights.
-fn group_item(out: &mut String, db: &BlueprintDb, group: &Group, red: bool, tier: u8) {
-    let unit = db.get(db.id(&group.unit));
+fn group_item(out: &mut String, db: &BlueprintDb, group: &Group, red: bool, faction: FactionId, tier: u8) {
+    // The faction's own copy, whose speed its tempo sets.
+    let unit = db.get(db.variant(db.id(&group.unit), faction));
     let count = if unit.is_structure() { String::new() } else { format!("{} &times; ", group.count) };
     let order = match (red, unit.is_structure(), group.attacks()) {
         (false, ..) => "",
@@ -388,17 +393,17 @@ fn group_item(out: &mut String, db: &BlueprintDb, group: &Group, red: bool, tier
     let _ = write!(
         out,
         "<li><span class=\"what\">{count}<a href=\"?units#{}\">{}</a>{order}</span><br><span class=\"numbers\">{}</span></li>",
-        escape(&unit.key),
+        escape(&page_key(&group.unit, db.faction(faction))),
         escape(&unit.name),
         numbers.join(" &middot; "),
     );
 }
 
-fn side(out: &mut String, db: &BlueprintDb, groups: &[Group], red: bool, tier: u8) {
+fn side(out: &mut String, db: &BlueprintDb, groups: &[Group], red: bool, faction: FactionId, tier: u8) {
     let (class, heading) = if red { ("red", "Red") } else { ("blue", "You, Blue") };
-    let _ = write!(out, "<div class=\"side {class}\"><h4>{heading}</h4><ul>");
+    let _ = write!(out, "<div class=\"side {class}\"><h4>{heading} &middot; {}</h4><ul>", escape(&db.faction(faction).name));
     for group in groups {
-        group_item(out, db, group, red, tier);
+        group_item(out, db, group, red, faction, tier);
     }
     let _ = write!(out, "</ul><p class=\"total\">{} materiel in all, at T{tier} prices</p></div>", number(side_materiel(db, groups, tier), 0));
 }
@@ -430,8 +435,8 @@ fn scenario_row(out: &mut String, db: &BlueprintDb, scenario: &PlaytestScenario)
         let _ = writeln!(out, "<p class=\"target\"><b>Balance target:</b> <code>{}</code> = <code>{}</code>, in data/balance_targets.toml</p>", escape(target), escape(&value));
     }
     out.push_str("<div class=\"sides\">");
-    side(out, db, &scenario.blue, false, tier);
-    side(out, db, &scenario.red, true, tier);
+    side(out, db, &scenario.blue, false, scenario.faction(db, Team::Blue), tier);
+    side(out, db, &scenario.red, true, scenario.faction(db, Team::Red), tier);
     out.push_str("</div>\n");
     let _ = writeln!(
         out,
