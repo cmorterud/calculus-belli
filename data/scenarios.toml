@@ -14,6 +14,9 @@
 # placed by the cell of their south-west corner. A group of units is a block `columns` wide (5 if
 # not given), three radii apart, its first row at `at` and the rest behind it, away from the enemy.
 #
+# `blue_faction` and `red_faction` are the factions the sides field, by their keys in
+# data/factions.toml: the Garrison Corps if not given. A side has only units its faction fields.
+#
 # `theme` files each scenario on the scenarios page, which groups and filters them by it: "land",
 # "air", "navy" (open sea), "coast" (a shore, ships against land), "defense" (point
 # defenses and artillery installations holding), or "nuclear".
@@ -888,3 +891,136 @@ blue = [
     { unit = "t3_heavy_walker", count = 6, at = [1_000, 2_740], columns = 3 },
 ]
 red = [{ unit = "t1_medium_tank", count = 20, at = [2_560, 2_560], columns = 20 }]
+
+# The T4 units (data/experimentals.toml), to look at close up beside the T3 units of their own
+# kind, a faction at a time, and then each in the fight it is made for.
+
+[[scenario]]
+id = "t4_garrison_up_close"
+title = "T4 up close: the Garrison Corps' Rampart and Dreadnought"
+theme = "coast"
+ground = "shore"
+blue_faction = "garrison"
+shows = "The Garrison Corps' two T4 units, to look at: the Rampart ashore, beside Heavy Walkers and Mobile Heavy Artillery, and the Dreadnought off the coast, beside a Battleship. Nothing attacks you. A column of tanks holds in the far corner, for something to shoot at."
+try = "Zoom in and fly the camera round them. Drive the Rampart and watch its tracks, then stop it: it braces on its jacks before its guns fire. When you have looked enough, attack-move everything at the tanks in the north-east."
+blue = [
+    { unit = "rampart", count = 1, at = [2_480, 700] },
+    { unit = "dreadnought", count = 1, at = [2_100, 700] },
+    { unit = "t3_battleship", count = 1, at = [2_100, 980] },
+    { unit = "t3_heavy_walker", count = 3, at = [2_480, 860], columns = 3 },
+    { unit = "t3_mobile_artillery", count = 3, at = [2_480, 960], columns = 3 },
+]
+red = [{ unit = "t1_medium_tank", count = 40, at = [4_700, 4_500], columns = 10 }]
+
+[[scenario]]
+id = "t4_breakers_up_close"
+title = "T4 up close: the Breakers' Union's Courser and Dreadnought"
+theme = "coast"
+ground = "shore"
+blue_faction = "breakers"
+shows = "The Breakers' Union's two T4 units, to look at: the Courser ashore, beside Shears and Heavy Walkers, and the Union's own Dreadnought off the coast, beside its Battleship. Nothing attacks you. A column of tanks holds in the far corner, for something to shoot at."
+try = "Zoom in and fly the camera round them. Drive the Courser off the beach and across the water: it is a hovercraft. When you have looked enough, attack-move everything at the tanks in the north-east."
+blue = [
+    { unit = "courser", count = 1, at = [2_480, 700] },
+    { unit = "dreadnought", count = 1, at = [2_100, 700] },
+    { unit = "t3_battleship", count = 1, at = [2_100, 980] },
+    { unit = "t3_shear", count = 3, at = [2_480, 860], columns = 3 },
+    { unit = "t3_heavy_walker", count = 3, at = [2_480, 960], columns = 3 },
+]
+red = [{ unit = "t1_medium_tank", count = 40, at = [4_700, 4_500], columns = 10 }]
+
+[[scenario]]
+id = "t4_directorate_up_close"
+title = "T4 up close: the Survey Directorate's Meridian and Ecliptic"
+theme = "coast"
+ground = "shore"
+blue_faction = "directorate"
+shows = "The Survey Directorate's two T4 units, to look at: the Meridian, a submarine on the surface off the coast, beside a Battleship, and the Ecliptic, which comes in to land ashore beside Strategic Bombers. Nothing attacks you. A column of tanks holds in the far corner, for something to shoot at."
+try = "Zoom in and fly the camera round them. Dive the Meridian and surface it again, and send the Ecliptic up. When you have looked enough, attack-move everything at the tanks in the north-east."
+blue = [
+    { unit = "meridian", count = 1, at = [2_100, 700] },
+    # Aircraft start in the air and land a few hundred units on: these come down ashore.
+    { unit = "ecliptic", count = 1, at = [2_140, 360] },
+    { unit = "t3_battleship", count = 1, at = [2_100, 980] },
+    { unit = "t3_strategic_bomber", count = 3, at = [2_060, 440], columns = 3 },
+]
+red = [{ unit = "t1_medium_tank", count = 40, at = [4_700, 4_500], columns = 10 }]
+
+[[scenario]]
+id = "t4_rampart_siege"
+title = "Rampart: a siege gun against a T3 position"
+theme = "land"
+blue_faction = "garrison"
+shows = "The position the Rampart is solved to break: heavy point defenses under a heavy shield. It outranges them, braces on its jacks, and shells the position down without loss in about two and a half minutes."
+try = "Attack-move at the position. Then try walking it by hand in short steps: every move takes it off its jacks, and it must brace again before it fires. With fog of war on, keep the scout alive to spot for it."
+blue = [
+    { unit = "rampart", count = 1, at = [700, 2_560] },
+    { unit = "t1_land_scout", count = 1, at = [900, 2_560] },
+]
+red = [
+    { unit = "t3_heavy_shield", cell = [127, 127] },
+    { unit = "t3_heavy_point_defense", cell = [124, 128] },
+    { unit = "t3_heavy_point_defense", cell = [132, 128] },
+    { unit = "t3_heavy_point_defense", cell = [128, 124] },
+]
+
+[[scenario]]
+id = "t4_dreadnoughts"
+title = "Dreadnoughts: the Garrison Corps' against the Breakers' Union's"
+theme = "navy"
+ground = "water"
+blue_faction = "garrison"
+red_faction = "breakers"
+shows = "The two factions' Dreadnoughts, two against two, each with its own model and its own way of fighting: the Union's are quicker, hit harder and are easier to hurt. Fought straight, it comes out even."
+try = "Fight it straight and time it. Then put both ships' guns on one of theirs at a time. Fly the camera low along the broadsides."
+blue = [{ unit = "dreadnought", count = 2, at = [900, 2_560], columns = 2 }]
+red = [{ unit = "dreadnought", count = 2, at = [4_200, 2_560], columns = 2, order = "attack" }]
+
+[[scenario]]
+id = "t4_meridian_against_battleships"
+title = "Meridian: laser submarines against Battleships"
+theme = "navy"
+ground = "water"
+blue_faction = "directorate"
+shows = "Three Meridians on the surface, against about an equal cost of Battleships, which their lasers slightly outrange. It comes out close."
+try = "Fight it straight. Then dive them, and come up inside the Battleships' reach, all around them: under the water nothing here can hit them, but none of their weapons fire either."
+blue = [{ unit = "meridian", count = 3, at = [900, 2_560], columns = 3 }]
+red = [{ unit = "t3_battleship", count = 4, at = [4_200, 2_560], columns = 4, order = "attack" }]
+
+[[scenario]]
+id = "t4_ecliptic_against_a_position"
+title = "Ecliptic: a bomber against a T3 position with SAMs"
+theme = "air"
+blue_faction = "directorate"
+shows = "The position the Ecliptic is solved to break: three heavy point defenses under a heavy shield, with a SAM Launcher beside each. It lays its stick of bombs across the position, pass after pass, and breaks it with little of its health left."
+try = "Attack-move at the position and watch the stick of bombs land. Then pick its targets yourself, the SAM Launchers first, and see whether more of it comes home."
+blue = [{ unit = "ecliptic", count = 1, at = [600, 2_560] }]
+red = [
+    { unit = "t3_heavy_shield", cell = [127, 127] },
+    { unit = "t3_heavy_point_defense", cell = [124, 128] },
+    { unit = "t3_heavy_point_defense", cell = [132, 128] },
+    { unit = "t3_heavy_point_defense", cell = [128, 124] },
+    { unit = "t3_sam", cell = [124, 124] },
+    { unit = "t3_sam", cell = [132, 124] },
+    { unit = "t3_sam", cell = [128, 132] },
+]
+
+[[scenario]]
+id = "t4_courser_raid"
+title = "Courser: a raid from the sea"
+theme = "coast"
+ground = "shore"
+blue_faction = "breakers"
+shows = "A Courser coming in off the sea at a base's economy: two T2 point defenses on the beach, fabricators and generators behind them, and about its own cost in Heavy Walkers, which come out to meet it. It outranges and outruns them. Fought straight, it wins with about half its health left."
+try = "Attack-move at the base. Then raid it: break the generators, and run back out over the water, where the walkers cannot follow."
+blue = [{ unit = "courser", count = 1, at = [900, 2_560] }]
+red = [
+    { unit = "mass_fabricator_t3", cell = [150, 118] },
+    { unit = "mass_fabricator_t3", cell = [150, 138] },
+    { unit = "power_generator_t3", cell = [160, 126] },
+    { unit = "power_generator_t2", cell = [160, 116] },
+    { unit = "power_generator_t2", cell = [160, 140] },
+    { unit = "t2_point_defense", cell = [136, 122] },
+    { unit = "t2_point_defense", cell = [136, 134] },
+    { unit = "t3_heavy_walker", count = 20, at = [3_700, 2_560], columns = 10, order = "attack" },
+]
