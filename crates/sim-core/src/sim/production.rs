@@ -991,7 +991,7 @@ impl SimWorld {
                     let (_, entity) = self.find_unit(id).expect("just checked");
                     let radius = self.ecs.get::<&UnitStats>(entity).expect("units have stats").radius;
                     let water = self.terrain.water_level();
-                    let height = if *surfaced { water + radius } else { water - radius };
+                    let height = if *surfaced { water + radius } else { water - super::world::dived_depth(radius) };
                     self.ecs.get::<&mut super::components::Position>(entity).expect("units have positions").0.z = height;
                 }
             }

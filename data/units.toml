@@ -2667,14 +2667,14 @@ build_time = 54000
 health = 110012
 speed = 5
 turn_rate = 19
-turn_radius = 180
-radius = 54
+turn_radius = 280
+radius = 84
 field_built = true
 vision = 1000
 movement = "naval"
-weapon = { range = 3406, reload_ticks = 3, projectile_speed = 60, damage = "216.8", turn_rate = 186 }
+weapon = { range = 3406, reload_ticks = 3, projectile_speed = 60, damage = "216.8", turn_rate = 124 }
 extra_weapons = [
-    { range = 3406, reload_ticks = 3, projectile_speed = 60, damage = "216.8", turn_rate = 186 },
+    { range = 3406, reload_ticks = 3, projectile_speed = 60, damage = "216.8", turn_rate = 124 },
     { range = 1640, reload_ticks = 3, projectile_speed = 40, damage = "108.4", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
 ]
 # experimental end: dreadnought
@@ -2693,14 +2693,14 @@ build_time = 54000
 health = 110012
 speed = "5.8"
 turn_rate = 22
-turn_radius = 180
-radius = 54
+turn_radius = 270
+radius = 81
 field_built = true
 vision = 1000
 movement = "submarine"
-weapon = { range = 3406, reload_ticks = 3, damage = "216.8", turn_rate = 193, kind = "laser" }
+weapon = { range = 3406, reload_ticks = 3, damage = "216.8", turn_rate = 134, kind = "laser" }
 extra_weapons = [
-    { range = 3406, reload_ticks = 3, damage = "216.8", turn_rate = 193, kind = "laser" },
+    { range = 3406, reload_ticks = 3, damage = "216.8", turn_rate = 134, kind = "laser" },
     { range = 1640, reload_ticks = 3, projectile_speed = 90, damage = "108.4", turn_rate = 180, targets = "air" },
 ]
 # experimental end: meridian

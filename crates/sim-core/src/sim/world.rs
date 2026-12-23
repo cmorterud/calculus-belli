@@ -29,6 +29,12 @@ use crate::math::rng::SimRng;
 /// The combat step: weapons picking targets, aiming, and firing.
 mod firing;
 
+/// How far under the water a dived submarine's middle is: its radius, so that its top is just
+/// under, but never deeper than the sea's floor, which a T4 submarine is too tall for.
+pub fn dived_depth(radius: Fp) -> Fp {
+    radius.min(fp_int(super::terrain::SEA_DEPTH_UNITS))
+}
+
 /// How far from a goal, in unit radii, a moving unit can settle against a crowd.
 /// How far off a ship's side, toward the torpedo, an anti-torpedo charge drops its decoy, how deep,
 /// and how long the decoy is drawn, in ticks (2026-11-25).
@@ -1431,7 +1437,7 @@ impl SimWorld {
         // Ships float on the water.
         let ground = match move_class {
             MoveClass::Naval | MoveClass::Hover => self.terrain.height_at(spawn.position).max(self.terrain.water_level()),
-            MoveClass::Submarine => self.terrain.water_level() - spawn.radius * 2,
+            MoveClass::Submarine => self.terrain.water_level() - dived_depth(spawn.radius) - spawn.radius,
             _ => self.terrain.height_at(spawn.position),
         };
         let entity = self.ecs.spawn((
@@ -2559,7 +2565,7 @@ impl SimWorld {
             let surface = |point: Vec2Fp| match class {
                 MoveClass::Naval | MoveClass::Hover => terrain.height_at(point).max(terrain.water_level()),
                 MoveClass::Submarine if up => terrain.water_level(),
-                MoveClass::Submarine => terrain.water_level() - stats.radius * 2,
+                MoveClass::Submarine => terrain.water_level() - dived_depth(stats.radius) - stats.radius,
                 _ => terrain.height_at(point),
             };
 

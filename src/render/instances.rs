@@ -1770,10 +1770,9 @@ pub fn unit_look(key: &str) -> UnitLook {
             ..look(Shape::RampartCitadel, Some([1.00, 0.55, 0.15]), 1.0)
         },
         // Dreadnought: a quadruple turret forward and one aft, and six flak guns about its tower.
-        // Drawn over half again the ground it stands on, so that its guns, the largest at sea,
-        // still leave it deck to spare (Cody, 2026-12-23).
+        // It is long (data/experimentals.toml `length`) so that its guns, the largest at sea, still
+        // leave it deck to spare (Cody, 2026-12-23).
         "dreadnought" => UnitLook {
-            length: 168.0,
             turrets: mounts([
                 mount(Shape::DreadnoughtTurret, 0, [0.0, 0.27, -0.12], false, 0.68),
                 mount(Shape::DreadnoughtTurret, 1, [0.0, -0.345, -0.16], true, 0.68),
@@ -1786,10 +1785,8 @@ pub fn unit_look(key: &str) -> UnitLook {
             ]),
             ..look(Shape::Dreadnought, Some([1.00, 0.45, 0.20]), 0.6)
         },
-        // Meridian: a laser fore and one aft, and four anti-air guns on its outriggers, drawn as
-        // much larger than its ground as the Dreadnought.
+        // Meridian: a laser fore and one aft, and four anti-air guns on its outriggers.
         "meridian" => UnitLook {
-            length: 162.0,
             turrets: mounts([
                 mount(Shape::SurveyMeridianLaser, 0, [0.0, 0.29, -0.155], false, 0.7),
                 mount(Shape::SurveyMeridianLaser, 1, [0.0, -0.33, -0.195], true, 0.7),
@@ -3413,7 +3410,7 @@ mod tests {
         }
     }
 
-    /// A submarine runs with its middle its radius below the water (`SimWorld`), so nothing on it
+    /// A submarine runs with its middle a little below the water (`dived_depth`), so nothing on it
     /// may stand higher than that as drawn: a mast would cut the surface over a dived ship.
     #[test]
     fn a_dived_submarine_is_drawn_all_under_water() {
@@ -3428,7 +3425,7 @@ mod tests {
             for (shape, up, scale) in parts {
                 let range = set.ranges[shape as usize].clone();
                 let top = set.indices[range.start as usize..range.end as usize].iter().map(|&index| set.vertices[index as usize].position[2]).fold(f32::MIN, f32::max);
-                let (top, depth) = ((up + top * scale) * look.size, unit.radius.to_num::<f32>());
+                let (top, depth) = ((up + top * scale) * look.size, crate::sim::world::dived_depth(unit.radius).to_num::<f32>());
                 assert!(top < depth, "{}: its {shape:?} stands {top:.0} over its middle, which dives only {depth:.0}", unit.key);
                 checked += 1;
             }

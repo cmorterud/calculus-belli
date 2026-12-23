@@ -1214,6 +1214,25 @@ fn naval_and_air_factories_build_engineers_as_land_factories_do() {
     assert!(world.terrain.is_passable(world.unit_position(from_dock).unwrap().xy()), "on dry land");
 }
 
+/// The Meridian is taller than the sea is deep, so it dives until its middle is as deep as the sea's
+/// floor and no further, where torpedoes still find it (`dived_depth`, 2026-12-23).
+#[test]
+fn a_dived_meridian_goes_no_deeper_than_the_sea_where_torpedoes_reach_it() {
+    let mut world = lake_world();
+    let meridian = spawn(&mut world, "meridian", Team::Blue, point(1_700, 4_000));
+    let health = world.unit_health(meridian);
+    world.advance_tick(&[SimCommand::SetSurfaced { units: vec![meridian], surfaced: false }]);
+    spawn(&mut world, "t1_attack_sub", Team::Red, point(2_000, 4_000));
+    for _ in 0..200 {
+        world.advance_tick(&[]);
+    }
+    let at = world.unit_position(meridian).expect("it is alive");
+    // The maps' seas are this deep; this test's lake is shallower.
+    let floor = world.terrain.water_level() - fp_int(sim_core::sim::terrain::SEA_DEPTH_UNITS);
+    assert_eq!(at.z, floor, "its middle is on the sea's floor");
+    assert!(world.unit_health(meridian) < health, "torpedoes hit it");
+}
+
 /// The Meridian is a submarine whose guns are lasers (2026-12-22, the design owner's pick): it
 /// comes out on the surface, where it fires, and holds its fire once ordered to dive.
 #[test]

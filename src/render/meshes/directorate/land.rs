@@ -44,7 +44,7 @@ pub fn meridian(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Glass);
     mesh.block([-0.045, y - 0.02, 0.15], [0.045, y + 0.02, 0.175]);
     // No higher than it dives, or it would show above the water.
-    mesh.survey_mast(-0.15, 0.12, 0.3, 0.036);
+    mesh.survey_mast(-0.15, 0.12, 0.285, 0.034);
     // Lenses its lasers stand on.
     mesh.paint(Material::Hull);
     mesh.frustum([0.0, 0.29], [-0.17, -0.155], [0.068, 0.061], 12);

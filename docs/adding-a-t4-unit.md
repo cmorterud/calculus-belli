@@ -35,6 +35,7 @@ What you choose, and what each choice does:
 | `answer` | The unit you intend to beat it. The model checks that it does. |
 | `factions` | Which factions field it, by their keys in `data/factions.toml`. Leave it out and every faction does. |
 | A bomber (`domain = "air"`, `role = "bomber"`, one weapon `{ job = "surface", kind = "bomb", share = 1.0 }`) | The Strategic Bomber carried a tier on: its speed is `speed_over_line` times the bomber's, its size grows with the square root of its cost, and it flies, sees and builds as the bomber does. Its strength is the least with which its cost breaks the T3 position with a T3 SAM beside each point defense within the siege time, flying through their fire. Its bombs are the bomber's, as many as its strength needs, dropped one a tick in a stick from where the first lands on its target. Ecliptic carries 5. |
+| `length` (ships only) | How long its model is. Its radius is half that, as the Battleship's is, so it moves, blocks and is hit as large as it is drawn: Dreadnought is 168 long, Meridian 162. Leave it out and its radius is the rule's, below. |
 | `setup_seconds` (artillery only) | The seconds it must stand still setting up before its guns fire. Its siege counts them, and its strength gains sqrt(1 / (1 - setup / time to kill)) for the share of each fight it holds its fire: Rampart's 5 s adds 12.8%. |
 
 ## 2. Run the model
@@ -66,7 +67,7 @@ While it is being raised it is a site: it cannot move or fire, it blocks the gro
 - **Spread fire.** Its guns fire at the T3 line's reload from as many turrets as keep every shot to a Medium Tank's health, and each turret picks a target its others are not already shooting. A swarm of cheap units does not waste its fire.
 - **Siege guns.** Artillery fires the Mobile Heavy Artillery's shell, reload, blast, spread and least range (a quarter of its reach) from as many turrets as its damage needs, so it hits structures hard and cannot hit what gets close.
 - **Flak.** Anti-air can be `flak` instead of `gun`: it reaches as far as gun anti-air would, and bursts and spreads as the Mobile Flak's shells do (80 wide), so it thins a massed air attack. On a 9,000-materiel test ship at sea, torpedo bombers at equal cost still won with flak, keeping 0.73 against 0.97 with gun anti-air.
-- **Size.** Its radius is the ground an equal cost of its T3 line units would stand on. Units wider than the battleship path around gaps too narrow for them.
+- **Size.** Its radius is the ground an equal cost of its T3 line units would stand on, or half its `length` for a ship that has one. Units wider than the battleship path around gaps too narrow for them.
 - **Veterancy.** It ranks up and regenerates at the T4 rates.
 
 ## Limits for now
