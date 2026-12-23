@@ -6,49 +6,76 @@ use super::super::*;
 /// with a glowing core, a backpack, shoulder pads, an arm either side with a gun in the
 /// right, and a helmet with a glowing visor.
 pub fn commander(mesh: &mut MeshBuilder) {
-    mesh.prism(&[[-0.26, -0.15], [0.26, -0.15], [0.3, 0.04], [0.2, 0.2], [-0.2, 0.2], [-0.3, 0.04]], [-0.08, 0.3], [0.75, 1.0]);
-    mesh.paint(Material::Glow);
-    mesh.block([-0.07, 0.17, 0.08], [0.07, 0.215, 0.2]);
+    // A walking keep: two slab shoulders far wider than anything else on legs, a helm sunk
+    // between them under a crest, and stacks standing over its back.
+    let mirrored = |mesh: &mut MeshBuilder, side: f32, bottom: [[f32; 3]; 4], top: [[f32; 3]; 4]| {
+        let across = |corners: [[f32; 3]; 4]| corners.map(|[x, y, z]| Vec3::new(x * side, y, z));
+        mesh.cuboid(across(bottom), across(top));
+    };
     mesh.paint(Material::Hull);
-    mesh.bevel([-0.17, -0.3, 0.0], [0.17, -0.13, 0.3], 0.04);
+    mesh.prism(&[[-0.27, -0.17], [0.27, -0.17], [0.3, 0.02], [0.17, 0.23], [-0.17, 0.23], [-0.3, 0.02]], [-0.08, 0.32], [0.62, 1.0]);
+    // The reactor in its chest, seen through two slits drawn down to a point.
     mesh.paint(Material::Glow);
-    for x in [-0.08_f32, 0.08] {
-        mesh.block([x - 0.035, -0.315, 0.07], [x + 0.035, -0.295, 0.24]);
+    for side in [-1.0_f32, 1.0] {
+        mesh.beam([0.11 * side, 0.215, 0.24], [0.025 * side, 0.2, 0.06], 0.02, 0.022);
+    }
+    for side in [-1.0_f32, 1.0] {
+        // Shoulders falling away outward, plated in the team's color.
+        mesh.paint(Material::Hull);
+        mirrored(mesh, side, [[0.24, -0.21, 0.1], [0.46, -0.19, 0.05], [0.46, 0.12, 0.05], [0.24, 0.17, 0.1]], [[0.2, -0.24, 0.43], [0.5, -0.22, 0.24], [0.5, 0.15, 0.24], [0.2, 0.2, 0.43]]);
+        mesh.paint(Material::Trim);
+        mirrored(mesh, side, [[0.25, -0.2, 0.385], [0.48, -0.18, 0.24], [0.48, 0.11, 0.24], [0.25, 0.15, 0.385]], [[0.26, -0.185, 0.425], [0.47, -0.165, 0.285], [0.47, 0.095, 0.285], [0.26, 0.135, 0.425]]);
+        // A stack behind each, open and lit at the top.
+        mesh.paint(Material::Metal);
+        mesh.block([0.13 * side - 0.05, -0.33, 0.06], [0.13 * side + 0.05, -0.22, 0.48]);
+        mesh.paint(Material::Glow);
+        mesh.block([0.13 * side - 0.032, -0.31, 0.478], [0.13 * side + 0.032, -0.24, 0.49]);
+        mesh.block([0.13 * side - 0.03, -0.34, 0.12], [0.13 * side + 0.03, -0.325, 0.28]);
+        mesh.paint(Material::Metal);
+        mesh.beam([0.38 * side, 0.0, 0.1], [0.38 * side, 0.04, -0.02], 0.06, 0.06);
     }
     mesh.paint(Material::Hull);
-    for x in [-0.37_f32, 0.37] {
-        mesh.bevel([x - 0.09, -0.13, 0.16], [x + 0.09, 0.13, 0.34], 0.06);
-        mesh.beam([x, 0.0, 0.18], [x, 0.08, 0.02], 0.06, 0.06);
-    }
-    mesh.bevel([-0.43, 0.06, -0.08], [-0.31, 0.24, 0.04], 0.03);
-    // The build emitter on the end of its left forearm, which its build beam leaves from.
+    mesh.bevel([-0.2, -0.26, 0.0], [0.2, -0.15, 0.36], 0.05);
+    // A blunt gauntlet on its left, and on its end the build emitter its beam leaves from.
+    mesh.armor([-0.37, 0.1], [-0.12, 0.22], [-0.13, 0.05], 0.03, 0.07, 0.86);
     mesh.paint(Material::Metal);
-    mesh.body(-0.37, &[[0.23, 0.045, 0.045, -0.02], [0.3, 0.035, 0.035, -0.02]], 6);
+    mesh.body(-0.37, &[[0.2, 0.055, 0.055, -0.02], [0.3, 0.035, 0.035, -0.02]], 6);
     mesh.paint(Material::Glow);
     mesh.moving(motion::PULSE, [-0.37, 0.32, -0.02], |mesh| mesh.body(-0.37, &[[0.3, 0.028, 0.028, -0.02], [0.34, 0.012, 0.012, -0.02]], 6));
-    mesh.paint(Material::Metal);
-    mesh.bevel([0.31, 0.0, -0.04], [0.45, 0.28, 0.1], 0.03);
-    mesh.moving(motion::RECOIL, [0.38, 0.0, 0.03], |mesh| mesh.body(0.38, &[[0.26, 0.04, 0.04, 0.03], [0.5, 0.032, 0.032, 0.03]], 6));
-    mesh.flash([0.38, 0.47, 0.03], 0.06);
+    // A square cannon on its right, braked at the muzzle.
     mesh.paint(Material::Hull);
-    mesh.bevel([-0.11, -0.08, 0.3], [0.11, 0.12, 0.48], 0.04);
+    mesh.armor([0.385, 0.1], [-0.18, 0.2], [-0.12, 0.09], 0.03, 0.05, 0.86);
+    mesh.paint(Material::Metal);
+    mesh.moving(motion::RECOIL, [0.385, 0.0, 0.0], |mesh| {
+        mesh.beam([0.385, 0.1, 0.0], [0.385, 0.42, 0.0], 0.042, 0.042);
+        mesh.beam([0.385, 0.4, 0.0], [0.385, 0.5, 0.0], 0.062, 0.058);
+    });
+    mesh.flash([0.385, 0.48, 0.0], 0.07);
+    // The helm, pushed forward between the shoulders, with a crest from brow to nape.
+    mesh.paint(Material::Hull);
+    mesh.armor([0.0, 0.11], [-0.06, 0.25], [0.3, 0.42], 0.03, 0.09, 0.7);
     mesh.paint(Material::Glow);
-    mesh.block([-0.09, 0.12, 0.37], [0.09, 0.14, 0.43]);
+    mesh.block([-0.07, 0.225, 0.335], [0.07, 0.262, 0.365]);
+    mesh.paint(Material::Trim);
+    mesh.fin(0.0, [-0.17, 0.2], 0.4, [-0.2, 0.06], 0.5, 0.022);
 }
 
 /// A pelvis and two legs, each a thigh, a shin, and a foot pointing the way it walks.
 pub fn commander_legs(mesh: &mut MeshBuilder) {
-    mesh.paint(Material::Hull);
-    mesh.bevel([-0.21, -0.12, -0.16], [0.21, 0.1, -0.06], 0.03);
-    for x in [-0.17_f32, 0.17] {
+    // Two legs like gate towers, planted wide.
+    mesh.paint(Material::Metal);
+    mesh.bevel([-0.22, -0.12, -0.17], [0.22, 0.1, -0.06], 0.03);
+    mesh.paint(Material::Trim);
+    mesh.cuboid([[-0.07, 0.1, -0.24], [0.07, 0.1, -0.24], [0.07, 0.13, -0.24], [-0.07, 0.13, -0.24]].map(Vec3::from), [[-0.1, 0.09, -0.06], [0.1, 0.09, -0.06], [0.1, 0.14, -0.06], [-0.1, 0.14, -0.06]].map(Vec3::from));
+    for x in [-0.21_f32, 0.21] {
         mesh.moving(motion::SWING, [x, 0.0, -0.12], |mesh| {
-            mesh.paint(Material::Hull);
-            mesh.beam([x, 0.0, -0.12], [x, 0.06, -0.3], 0.075, 0.07);
             mesh.paint(Material::Metal);
-            mesh.beam([x, 0.06, -0.3], [x, -0.02, -0.45], 0.06, 0.055);
-            mesh.block([x - 0.05, 0.02, -0.34], [x + 0.05, 0.12, -0.26]);
+            mesh.beam([x, 0.0, -0.1], [x, 0.05, -0.28], 0.075, 0.075);
+            // A greave flaring down over the foot, and a knee plate standing out of it.
             mesh.paint(Material::Hull);
-            mesh.bevel([x - 0.08, -0.1, -0.5], [x + 0.08, 0.17, -0.42], 0.025);
+            mesh.prism(&[[x - 0.11, -0.1], [x + 0.11, -0.1], [x + 0.11, 0.08], [x + 0.05, 0.15], [x - 0.05, 0.15], [x - 0.11, 0.08]], [-0.45, -0.23], [1.0, 0.76]);
+            mesh.beam([x, 0.09, -0.3], [x, 0.15, -0.19], 0.06, 0.03);
+            mesh.armor([x, 0.125], [-0.16, 0.24], [-0.5, -0.42], 0.03, 0.09, 0.84);
         });
     }
 }
@@ -690,35 +717,52 @@ pub fn engineer_t3(mesh: &mut MeshBuilder) {
 /// colors, a small head, a mast and dish over its back, a thin tool arm on its left, and a
 /// thin gun on its right.
 pub fn field_rig(mesh: &mut MeshBuilder) {
-    mesh.frustum([0.0, 0.0], [-0.1, 0.22], [0.13, 0.17], 10);
-    mesh.frustum([0.0, 0.0], [0.22, 0.27], [0.17, 0.12], 10);
-    mesh.bevel([-0.08, -0.25, 0.0], [0.08, -0.14, 0.2], 0.03);
-    mesh.paint(Material::Glow);
-    mesh.block([-0.04, 0.155, 0.04], [0.04, 0.18, 0.14]);
-    mesh.paint(Material::Metal);
-    mesh.frustum([0.0, -0.2], [0.2, 0.4], [0.018, 0.014], 6);
-    mesh.frustum([0.0, -0.2], [0.38, 0.43], [0.08, 0.11], 10);
+    // A walking crane where the commander is a keep: a sharp cab on a slim waist, a lattice
+    // boom over its left shoulder with the build emitter at its end, and its counterweight.
     mesh.paint(Material::Hull);
-    mesh.ball([0.0, 0.03, 0.33], 0.065, 8, 4);
-    for x in [-0.22_f32, 0.22] {
-        mesh.ball([x, 0.0, 0.2], 0.05, 6, 3);
+    mesh.prism(&[[-0.14, -0.14], [0.14, -0.14], [0.16, 0.02], [0.09, 0.17], [-0.09, 0.17], [-0.16, 0.02]], [-0.1, 0.12], [0.7, 1.0]);
+    mesh.prism(&[[-0.17, -0.18], [0.17, -0.18], [0.18, 0.02], [0.1, 0.19], [-0.1, 0.19], [-0.18, 0.02]], [0.12, 0.24], [1.0, 0.72]);
+    mesh.paint(Material::Trim);
+    mesh.prism(&[[-0.17, -0.18], [0.17, -0.18], [0.18, 0.02], [0.1, 0.19], [-0.1, 0.19], [-0.18, 0.02]], [0.09, 0.135], [1.04, 1.03]);
+    mesh.block([-0.03, -0.13, 0.235], [0.03, 0.05, 0.25]);
+    mesh.paint(Material::Glass);
+    mesh.cuboid([[-0.075, 0.12, 0.14], [0.075, 0.12, 0.14], [0.06, 0.2, 0.14], [-0.06, 0.2, 0.14]].map(Vec3::from), [[-0.06, 0.06, 0.225], [0.06, 0.06, 0.225], [0.05, 0.155, 0.225], [-0.05, 0.155, 0.225]].map(Vec3::from));
+    mesh.paint(Material::Glow);
+    mesh.block([-0.05, 0.155, 0.02], [0.05, 0.172, 0.055]);
+    // The boom: two chords and their lacing, from a post at its back out over its front.
+    let (foot, head) = ([-0.13_f32, -0.24_f32, 0.3_f32], [-0.13_f32, 0.42_f32, 0.45_f32]);
+    let along = |t: f32, up: f32| [foot[0], foot[1] + (head[1] - foot[1]) * t, foot[2] + (head[2] - foot[2]) * t + up * (1.0 - t * 0.55)];
+    mesh.paint(Material::Metal);
+    mesh.beam([-0.13, -0.12, 0.1], [-0.13, -0.1, 0.36], 0.045, 0.045);
+    for x in [-0.045_f32, 0.045] {
+        let beside = |[at_x, y, z]: [f32; 3]| [at_x + x, y, z];
+        mesh.paint(Material::Hull);
+        mesh.beam(beside(along(0.0, -0.05)), beside(along(1.0, -0.05)), 0.014, 0.016);
+        mesh.beam(beside(along(0.0, 0.06)), beside(along(1.0, 0.06)), 0.014, 0.016);
+        mesh.paint(Material::Metal);
+        for bay in 0..4 {
+            let (from, to) = (bay as f32 * 0.25, (bay + 1) as f32 * 0.25);
+            let (low, high) = if bay % 2 == 0 { (-0.05, 0.06) } else { (0.06, -0.05) };
+            mesh.beam(beside(along(from, low)), beside(along(to, high)), 0.009, 0.011);
+        }
     }
-    mesh.paint(Material::Glow);
-    mesh.block([-0.045, 0.085, 0.32], [0.045, 0.1, 0.36]);
-    // A tool arm on the left, reaching forward.
-    mesh.paint(Material::Hull);
-    mesh.beam([-0.22, 0.0, 0.18], [-0.26, 0.16, 0.06], 0.03, 0.03);
+    mesh.paint(Material::Trim);
+    mesh.bevel([-0.23, -0.42, 0.18], [-0.03, -0.22, 0.38], 0.04);
     mesh.paint(Material::Metal);
-    mesh.beam([-0.26, 0.16, 0.06], [-0.22, 0.36, 0.1], 0.026, 0.026);
+    mesh.bevel([-0.19, 0.38, 0.38], [-0.07, 0.48, 0.49], 0.03);
+    mesh.frustum([-0.13, 0.43], [0.31, 0.38], [0.03, 0.045], 6);
     mesh.paint(Material::Glow);
-    mesh.moving(motion::PULSE, [-0.22, 0.38, 0.1], |mesh| mesh.frustum([-0.22, 0.38], [0.04, 0.14], [0.04, 0.024], 6));
-    // The gun on the right.
+    mesh.moving(motion::PULSE, [-0.13, 0.43, 0.28], |mesh| mesh.frustum([-0.13, 0.43], [0.24, 0.31], [0.012, 0.034], 6));
+    // The gun, slung low on the right to balance it.
     mesh.paint(Material::Hull);
-    mesh.beam([0.22, 0.0, 0.18], [0.24, 0.08, 0.04], 0.035, 0.035);
+    mesh.beam([0.14, 0.0, 0.1], [0.25, 0.02, 0.04], 0.035, 0.035);
+    mesh.armor([0.26, 0.055], [-0.12, 0.2], [-0.04, 0.09], 0.02, 0.04, 0.86);
     mesh.paint(Material::Metal);
-    mesh.bevel([0.19, 0.0, -0.02], [0.29, 0.24, 0.08], 0.02);
-    mesh.moving(motion::RECOIL, [0.24, 0.0, 0.03], |mesh| mesh.body(0.24, &[[0.22, 0.03, 0.03, 0.03], [0.5, 0.025, 0.025, 0.03]], 6));
-    mesh.flash([0.24, 0.47, 0.03], 0.05);
+    mesh.moving(motion::RECOIL, [0.26, 0.0, 0.03], |mesh| {
+        mesh.beam([0.26, 0.15, 0.03], [0.26, 0.44, 0.03], 0.026, 0.026);
+        mesh.beam([0.26, 0.42, 0.03], [0.26, 0.5, 0.03], 0.038, 0.034);
+    });
+    mesh.flash([0.26, 0.48, 0.03], 0.05);
 }
 
 pub fn field_rig_legs(mesh: &mut MeshBuilder) {

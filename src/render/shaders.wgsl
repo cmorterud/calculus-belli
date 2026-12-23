@@ -284,6 +284,7 @@ const TREAD: u32 = 65536u;
 const SWAY: u32 = 131072u;
 const SLIDE: u32 = 1048576u;
 const STONE: u32 = 2097152u;
+const TROT: u32 = 4194304u;
 // How the shape weathers (meshes::Shape::wear), in two bits from WEAR_SHIFT.
 const WEAR_SHIFT: u32 = 18u;
 const WEAR_NONE: u32 = 0u;
@@ -329,6 +330,7 @@ const TAU: f32 = 6.2831853;
 // How far a leg swings either way, in radians, and how far a gun kicks back, as a share of the unit.
 const SWING_ANGLE: f32 = 0.45;
 const FOOT_LIFT: f32 = 0.22;
+const TROT_REACH: f32 = 0.7;
 const RECOIL_DISTANCE: f32 = 0.09;
 // A muzzle flash's color, in linear light, and how bright pulsing lights are while idle.
 const FLASH_COLOR: vec3<f32> = vec3<f32>(1.0, 0.75, 0.3);
@@ -418,7 +420,15 @@ fn animate(position: vec3<f32>, normal: vec3<f32>, flags: u32, pivot: vec3<f32>,
         point = vec3<f32>(pivot.xy + vec2<f32>(arm.x * c - arm.y * s, arm.x * s + arm.y * c), point.z);
         turned = vec3<f32>(turned.x * c - turned.y * s, turned.x * s + turned.y * c, turned.z);
     }
-    if ((flags & SWING) != 0u) {
+    if ((flags & TROT) != 0u) {
+        // One leg of three or four, in step with the one across the corner (a third, behind on
+        // the middle, with the left). It leans from its top and
+        // its foot stays level, so that feet planted ahead and behind both keep to the ground.
+        let step = gait(phase + select(0.0, 0.5, pivot.x * pivot.y > 0.0));
+        let below = max(pivot.z - point.z, 0.0);
+        point.y += sin(step.x) * action * TROT_REACH * below;
+        point.z += step.y * action * FOOT_LIFT * below;
+    } else if ((flags & SWING) != 0u) {
         // Each leg swings about its hip, half a stride apart from the other, by how much the
         // walker is walking (the action, for legs). Planted, a foot sweeps back at the pace
         // the walker goes; lifted, it swings forward again.

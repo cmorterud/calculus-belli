@@ -649,6 +649,40 @@ impl MeshBuilder {
         });
     }
 
+    /// Four legs splayed to the corners, as the Breakers' rigs stand on: from `hip` out and up to
+    /// `knee`, each as `[x, y, z]` at one corner, and down to a forked foot at `foot`, `thick`
+    /// through. The shins step in pairs across the corners (`motion::TROT`), while the knees keep
+    /// their places under the body.
+    pub(super) fn breakers_four_legs(&mut self, hip: [f32; 3], knee: [f32; 3], foot: [f32; 2], thick: f32) {
+        self.halves(|mesh, side| {
+            for end in [-1.0_f32, 1.0] {
+                let corner = |[x, y, z]: [f32; 3]| [x * side, y * end, z];
+                let (hip, knee) = (corner(hip), corner(knee));
+                let sole = corner([foot[0], foot[1], -0.47]);
+                let along = |t: f32| std::array::from_fn::<f32, 3, _>(|axis| knee[axis] + (sole[axis] - knee[axis]) * t);
+                mesh.paint(Material::Hull);
+                mesh.beam(hip, std::array::from_fn(|axis| hip[axis] + (knee[axis] - hip[axis]) * 0.86), thick, thick * 1.2);
+                mesh.paint(Material::Glow);
+                // The joint's pin, lit at both ends.
+                let across = Vec3::new(-knee[1], knee[0], 0.0).normalize_or_zero() * thick * 1.45;
+                mesh.beam((Vec3::from(knee) - across).to_array(), (Vec3::from(knee) + across).to_array(), thick * 0.55, thick * 0.55);
+                mesh.paint(Material::Metal);
+                mesh.ball(knee, thick * 1.2, 8, 4);
+                mesh.moving(motion::SWING | motion::TROT, knee, |mesh| {
+                    mesh.paint(Material::Hull);
+                    mesh.beam(along(0.1), along(0.62), thick * 1.15, thick * 1.05);
+                    mesh.paint(Material::Metal);
+                    mesh.beam(along(0.55), sole, thick * 0.7, thick * 0.7);
+                    mesh.paint(Material::Hull);
+                    for toe in [-1.0_f32, 1.0] {
+                        let [x, y, z] = sole;
+                        mesh.beam([x - side * thick * 0.4 + toe * thick * 0.5, y - end * thick * 0.4, z - 0.005], [x + side * thick * 0.5 + toe * thick * 0.8, y + end * thick * 1.4, z - 0.01], thick * 0.5, 0.015);
+                    }
+                });
+            }
+        });
+    }
+
     /// A Breakers' walker's legs, `hip` either side at height `top`: bent back at the knee as a
     /// bird's are, by `back`, with a lit knee and a foot forked into two toes, swinging as it walks.
     pub(super) fn breakers_legs(&mut self, hip: f32, thick: f32, back: f32, top: f32) {

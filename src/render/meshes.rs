@@ -449,11 +449,11 @@ pub enum Shape {
     /// The Directorate's commander: one broad sealed egg across its shoulders, team-colored
     /// shoulder lenses, a black-glass array face and no head, its gun flowing out of the right.
     SurveyCommander,
-    /// The Directorate commander's three legs: ceramic pillars under a gunmetal hub.
+    /// The Directorate commander's three legs, hanging from a broad ring.
     SurveyCommanderLegs,
-    /// The Directorate's field rig: a tall slim egg under a ring collar and an array disc.
+    /// The Directorate's field rig: a slim spindle hung in a hoop standing on edge.
     SurveyFieldRig,
-    /// The Directorate field rig's three thin legs.
+    /// The Directorate field rig's tripod.
     SurveyFieldRigLegs,
     /// The Directorate's battleship turret: a ceramic drum with the team's band and shrouded guns.
     SurveyNavalTurret,
@@ -1448,11 +1448,28 @@ impl Shape {
             | Self::BreakersBotLegs | Self::BreakersHeavyWalkerLegs | Self::BreakersShearLegs | Self::BreakersCommanderLegs | Self::BreakersFieldRigLegs)
     }
 
+    /// Whether the shape is a rig's three or four legs, spread wide, which lean from the knee or
+    /// hip with their feet level (`motion::TROT`).
+    pub const fn trots(self) -> bool {
+        matches!(self, Self::BreakersCommanderLegs | Self::BreakersFieldRigLegs | Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs)
+    }
+
+    /// Whether the shape is the legs of one of the Survey Directorate's rigs, whose ring or hoop
+    /// is there in place of the halo its other units carry.
+    pub const fn rings(self) -> bool {
+        matches!(self, Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs)
+    }
+
     /// How long a walker's legs are, from hip to sole, as a share of its size: its stride is
     /// as long as a planted foot sweeps under it (`stride_share`).
     pub const fn leg_length(self) -> f32 {
         match self {
-            Self::CommanderLegs | Self::FieldRigLegs | Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs | Self::BreakersCommanderLegs | Self::BreakersFieldRigLegs => 0.38,
+            Self::CommanderLegs | Self::FieldRigLegs => 0.38,
+            Self::SurveyCommanderLegs => 0.48,
+            Self::SurveyFieldRigLegs => 0.44,
+            // From the knee, for legs that step from there.
+            Self::BreakersCommanderLegs => 0.52,
+            Self::BreakersFieldRigLegs => 0.74,
             _ => 0.45,
         }
     }
@@ -1687,7 +1704,7 @@ impl Shape {
     }
 
     pub fn stride_share(self) -> f32 {
-        4.0 * self.leg_length() * SWING_ANGLE.sin()
+        4.0 * self.leg_length() * SWING_ANGLE.sin() * if self.trots() { TROT_REACH } else { 1.0 }
     }
 }
 
@@ -1762,16 +1779,27 @@ pub fn engineer_tool_tips(arms: usize, reach: f32) -> impl Iterator<Item = [f32;
     (0..arms).map(move |index| [(index as f32 - (arms as f32 - 1.0) * 0.5) * ENGINEER_ARM_SPACING, tip[0], tip[1]])
 }
 
-/// Where a commander's build beam leaves it, in its shape's own space: the emitter on its left forearm.
-pub const COMMANDER_TOOL_TIP: [f32; 3] = [-0.37, 0.34, -0.02];
-/// Where a field rig's build beam leaves it: the tip of the tool arm on its left.
-pub const FIELD_RIG_TOOL_TIP: [f32; 3] = [-0.22, 0.38, 0.05];
+/// Where a commander's or a field rig's build beam leaves it, in its shape's own space: the
+/// emitter on its left arm, or at the end of the Garrison field rig's boom. None for other shapes.
+pub const fn rig_tool_tip(shape: Shape) -> Option<[f32; 3]> {
+    match shape {
+        Shape::Commander => Some([-0.37, 0.34, -0.02]),
+        Shape::SurveyCommander => Some([-0.37, 0.36, 0.05]),
+        Shape::BreakersCommander => Some([-0.38, 0.4, 0.1]),
+        Shape::FieldRig => Some([-0.13, 0.43, 0.24]),
+        Shape::SurveyFieldRig => Some([-0.31, 0.38, 0.14]),
+        Shape::BreakersFieldRig => Some([-0.2, 0.42, 0.13]),
+        _ => None,
+    }
+}
 
 /// How far a leg swings either way of straight down, in radians: the shader's match.
 pub const SWING_ANGLE: f32 = 0.45;
 /// How high a foot lifts at the middle of its swing forward, as a share of its leg, and how
 /// much less of that its hip and thigh lift: the shader's match.
 pub const FOOT_LIFT: f32 = 0.22;
+/// How far a foot of three or four sweeps, as a share of one of two: the shader's match.
+pub const TROT_REACH: f32 = 0.7;
 
 pub mod motion {
     /// Turns about the vertical line through the pivot, once per phase.
@@ -1807,6 +1835,10 @@ pub mod motion {
     pub const SLIDE: u32 = 1 << 20;
     /// Bare stone, which the shader breaks up into weathered blocks.
     pub const STONE: u32 = 1 << 21;
+    /// With `SWING`, one leg of three or four: it steps with the one across the corner from it (a
+    /// third, behind on the middle, with the left), and leans from its top, the pivot, with its
+    /// foot level, rather than turning about the hip.
+    pub const TROT: u32 = 1 << 22;
     /// The bits that hold the material.
     pub const MATERIAL_MASK: u32 = 0xff;
     /// How far up the top byte holds how open the vertex is to the sky: 255 for nothing in
@@ -3038,6 +3070,12 @@ pub(super) mod tests {
         }
     }
 
+    /// Where each of a shape's legs turns, in ten-thousandths of its box, for tests elsewhere.
+    pub fn leg_pivots(shape: Shape) -> Vec<[i32; 3]> {
+        let set = MeshSet::build();
+        shape_vertices(&set, shape as usize).iter().filter(|vertex| vertex.material & motion::SWING != 0).map(|vertex| vertex.pivot.map(|axis| (axis * 10_000.0).round() as i32)).collect()
+    }
+
     /// Which materials a shape uses, for tests elsewhere.
     pub fn materials(set: &MeshSet, shape: Shape) -> Vec<Material> {
         let mut found = Vec::new();
@@ -3183,6 +3221,8 @@ pub(super) mod tests {
         let shader = include_str!("shaders.wgsl");
         assert!(shader.contains(&format!("const SWING_ANGLE: f32 = {SWING_ANGLE};")));
         assert!(shader.contains(&format!("const FOOT_LIFT: f32 = {FOOT_LIFT};")));
+        assert!(shader.contains(&format!("const TROT_REACH: f32 = {TROT_REACH};")));
+        assert!(shader.contains(&format!("const TROT: u32 = {}u;", motion::TROT)));
         assert!(shader.contains(&format!("const TREAD_LINKS: f32 = {:.1};", crate::render::ride::LINKS)));
         assert!(shader.contains(&format!("const TREAD: u32 = {}u;", motion::TREAD)));
         assert!(shader.contains(&format!("const SWAY: u32 = {}u;", motion::SWAY)));

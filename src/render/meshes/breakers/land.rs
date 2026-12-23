@@ -462,80 +462,76 @@ pub fn shear(mesh: &mut MeshBuilder) {
 }
 
 pub fn commander(mesh: &mut MeshBuilder) {
-    // The one unit that must never be missed: a broad chest in the team's color, split
-    // down the middle over a core that shows from the front, the back and above.
-    mesh.breakers_core([0.0, 0.14], [-0.24, 0.2], 0.1, 3);
+    // Low and long on four legs: two forward-swept halves over an open core, a blade standing
+    // on each, and one great rail gun down the gap between them.
+    mesh.breakers_core([0.0, 0.13], [-0.27, 0.16], 0.1, 3);
     mesh.paint(Material::Metal);
-    mesh.beam([-0.2, -0.04, 0.3], [0.2, -0.04, 0.3], 0.05, 0.03);
-    mesh.beam([-0.16, 0.0, -0.06], [0.16, 0.0, -0.06], 0.07, 0.04);
+    mesh.beam([-0.22, -0.16, 0.05], [0.22, -0.16, 0.05], 0.05, 0.03);
+    mesh.beam([-0.2, 0.06, 0.05], [0.2, 0.06, 0.05], 0.05, 0.03);
     mesh.halves(|mesh, side| {
+        mesh.paint(Material::Hull);
+        mesh.half(side, &[[0.1, -0.31], [0.22, -0.37], [0.32, -0.13], [0.27, 0.13], [0.1, 0.1]], [0.02, 0.22], [0.78, 1.0]);
+        mesh.half(side, &[[0.09, 0.08], [0.27, 0.11], [0.2, 0.33], [0.1, 0.48], [0.07, 0.48]], [0.04, 0.17], [0.85, 0.9]);
         mesh.paint(Material::Trim);
-        mesh.half(side, &[[0.1, -0.16], [0.24, -0.18], [0.3, 0.02], [0.22, 0.18], [0.1, 0.24]], [-0.06, 0.32], [0.72, 1.0]);
-        // A drive bell on each half's back.
-        mesh.paint(Material::Hull);
-        mesh.half(side, &[[0.08, -0.3], [0.17, -0.32], [0.2, -0.15], [0.08, -0.15]], [0.02, 0.3], [0.8, 0.85]);
+        mesh.half(side, &[[0.12, -0.29], [0.215, -0.34], [0.305, -0.12], [0.25, 0.1], [0.12, 0.08]], [0.215, 0.24], [1.0, 0.96]);
+        mesh.half(side, &[[0.11, 0.12], [0.235, 0.14], [0.18, 0.31], [0.11, 0.42]], [0.165, 0.185], [1.0, 0.94]);
+        // The blades lean out and back, a V from ahead.
+        let blade = [[0.13_f32, -0.32_f32], [0.18, -0.34], [0.2, -0.06], [0.15, 0.02]];
+        mesh.cuboid(blade.map(|[x, y]| Vec3::new(x * side, y, 0.24)), [[0.25_f32, -0.44_f32], [0.27, -0.45], [0.275, -0.31], [0.255, -0.28]].map(|[x, y]| Vec3::new(x * side, y, 0.47)));
+        // Lit along the inside of each prong, and a drive bell behind.
         mesh.paint(Material::Glow);
-        mesh.block([0.13 * side - 0.03, -0.325, 0.06], [0.13 * side + 0.03, -0.3, 0.2]);
-        // Raked shoulders.
-        mesh.paint(Material::Hull);
-        mesh.half(side, &[[0.3, -0.16], [0.42, -0.2], [0.49, -0.06], [0.45, 0.12], [0.31, 0.2]], [0.2, 0.36], [0.95, 0.75]);
-        mesh.beam([0.37 * side, 0.0, 0.22], [0.37 * side, 0.08, 0.0], 0.055, 0.055);
+        mesh.beam([0.075 * side, 0.18, 0.11], [0.072 * side, 0.46, 0.11], 0.01, 0.022);
+        mesh.block([0.16 * side - 0.045, -0.375, 0.06], [0.16 * side + 0.045, -0.35, 0.17]);
     });
-    // Its left forearm out to the build emitter (`COMMANDER_TOOL_TIP`), forked like the rest.
+    mesh.breakers_rails([0.0, -0.1, 0.33], [0.0, 0.5, 0.33], 0.055, 0.026);
+    mesh.paint(Material::Metal);
+    mesh.beam([0.0, -0.1, 0.2], [0.0, -0.1, 0.32], 0.06, 0.06);
+    // Its left arm, forked, out to the build emitter.
     mesh.paint(Material::Hull);
-    for x in [-0.41_f32, -0.33] {
-        mesh.beam([x, 0.02, -0.02], [x, 0.28, -0.02], 0.022, 0.05);
+    mesh.beam([-0.28, -0.04, 0.12], [-0.38, 0.06, 0.1], 0.035, 0.035);
+    for x in [-0.42_f32, -0.34] {
+        mesh.beam([x, 0.02, 0.1], [x, 0.31, 0.1], 0.02, 0.042);
     }
     mesh.paint(Material::Glow);
-    mesh.moving(motion::PULSE, [-0.37, 0.32, -0.02], |mesh| mesh.body(-0.37, &[[0.1, 0.018, 0.018, -0.02], [0.27, 0.03, 0.03, -0.02], [0.34, 0.012, 0.012, -0.02]], 6));
-    mesh.breakers_rails([0.38, 0.02, 0.03], [0.38, 0.5, 0.03], 0.048, 0.022);
-    // A split head over the collar, looking out through the gap.
-    mesh.halves(|mesh, side| {
-        mesh.paint(Material::Hull);
-        mesh.half(side, &[[0.02, -0.1], [0.09, -0.12], [0.12, 0.0], [0.06, 0.14], [0.02, 0.16]], [0.32, 0.47], [1.0, 0.7]);
-    });
-    mesh.paint(Material::Glow);
-    mesh.block([-0.02, -0.07, 0.34], [0.02, 0.13, 0.42]);
+    mesh.moving(motion::PULSE, [-0.38, 0.36, 0.1], |mesh| mesh.body(-0.38, &[[0.12, 0.018, 0.018, 0.1], [0.3, 0.03, 0.03, 0.1], [0.4, 0.012, 0.012, 0.1]], 6));
 }
 
 pub fn commander_legs(mesh: &mut MeshBuilder) {
-    mesh.breakers_legs(0.17, 0.062, 0.12, -0.12);
+    mesh.paint(Material::Metal);
+    mesh.frustum([0.0, 0.0], [-0.14, 0.03], [0.13, 0.17], 8);
+    mesh.breakers_four_legs([0.12, 0.1, -0.05], [0.34, 0.31, 0.02], [0.4, 0.38], 0.055);
 }
 
 pub fn field_rig(mesh: &mut MeshBuilder) {
-    // Slender where the commander is broad: two narrow halves, a tool arm on its left
-    // (`FIELD_RIG_TOOL_TIP`), a thin gun on its right, and a forked mast over its back.
-    mesh.breakers_core([0.0, 0.08], [-0.14, 0.13], 0.06, 2);
+    // A small split body slung high between four stilts, where the commander is low and
+    // broad: a jointed tool arm on its left, a thin gun on its right, a forked mast behind.
+    mesh.breakers_core([0.0, 0.22], [-0.16, 0.12], 0.06, 2);
     mesh.paint(Material::Metal);
-    mesh.beam([-0.12, 0.0, 0.22], [0.12, 0.0, 0.22], 0.03, 0.025);
-    mesh.beam([-0.1, 0.0, -0.07], [0.1, 0.0, -0.07], 0.045, 0.03);
+    mesh.beam([-0.12, 0.0, 0.17], [0.12, 0.0, 0.17], 0.04, 0.025);
     mesh.halves(|mesh, side| {
         mesh.paint(Material::Trim);
-        mesh.half(side, &[[0.06, -0.13], [0.14, -0.15], [0.18, 0.0], [0.13, 0.12], [0.06, 0.17]], [-0.08, 0.27], [0.75, 0.95]);
+        mesh.half(side, &[[0.06, -0.19], [0.12, -0.21], [0.17, -0.02], [0.12, 0.13], [0.06, 0.2]], [0.12, 0.33], [0.8, 0.92]);
         mesh.paint(Material::Hull);
-        mesh.half(side, &[[0.17, -0.08], [0.25, -0.1], [0.28, 0.0], [0.24, 0.09], [0.17, 0.1]], [0.14, 0.26], [0.9, 0.7]);
+        mesh.half(side, &[[0.045, 0.1], [0.12, 0.1], [0.07, 0.27], [0.045, 0.3]], [0.15, 0.25], [0.9, 0.8]);
         mesh.paint(Material::Metal);
-        mesh.beam([0.04 * side, -0.16, 0.18], [0.09 * side, -0.24, 0.46], 0.014, 0.014);
+        mesh.beam([0.05 * side, -0.16, 0.3], [0.13 * side, -0.32, 0.475], 0.015, 0.015);
     });
     mesh.paint(Material::Hull);
-    mesh.beam([-0.22, 0.0, 0.17], [-0.26, 0.16, 0.0], 0.03, 0.03);
+    mesh.beam([-0.14, 0.0, 0.28], [-0.2, 0.17, 0.42], 0.024, 0.028);
     mesh.paint(Material::Metal);
-    mesh.beam([-0.26, 0.15, 0.0], [-0.22, 0.32, 0.05], 0.026, 0.026);
+    mesh.beam([-0.225, 0.17, 0.42], [-0.175, 0.17, 0.42], 0.034, 0.034);
+    mesh.beam([-0.2, 0.17, 0.42], [-0.2, 0.36, 0.2], 0.02, 0.024);
     mesh.paint(Material::Glow);
-    mesh.moving(motion::PULSE, [-0.22, 0.38, 0.05], |mesh| mesh.body(-0.22, &[[0.31, 0.03, 0.03, 0.05], [0.38, 0.012, 0.012, 0.05]], 6));
+    mesh.moving(motion::PULSE, [-0.2, 0.38, 0.17], |mesh| mesh.beam([-0.2, 0.35, 0.21], [-0.2, 0.42, 0.13], 0.024, 0.024));
+    mesh.breakers_rails([0.2, -0.04, 0.24], [0.2, 0.5, 0.24], 0.034, 0.015);
     mesh.paint(Material::Hull);
-    mesh.beam([0.22, 0.0, 0.18], [0.24, 0.08, 0.03], 0.032, 0.032);
-    mesh.breakers_rails([0.24, 0.02, 0.03], [0.24, 0.5, 0.03], 0.034, 0.015);
-    mesh.halves(|mesh, side| {
-        mesh.paint(Material::Hull);
-        mesh.half(side, &[[0.014, -0.05], [0.055, -0.06], [0.07, 0.01], [0.04, 0.09], [0.014, 0.1]], [0.27, 0.38], [1.0, 0.7]);
-    });
-    mesh.paint(Material::Glow);
-    mesh.block([-0.014, -0.03, 0.29], [0.014, 0.08, 0.35]);
+    mesh.beam([0.12, 0.0, 0.2], [0.2, 0.0, 0.22], 0.03, 0.03);
 }
 
 pub fn field_rig_legs(mesh: &mut MeshBuilder) {
-    mesh.breakers_legs(0.12, 0.036, 0.13, -0.12);
+    mesh.paint(Material::Metal);
+    mesh.frustum([0.0, 0.0], [0.04, 0.14], [0.06, 0.09], 8);
+    mesh.breakers_four_legs([0.06, 0.06, 0.09], [0.27, 0.27, 0.24], [0.38, 0.38], 0.03);
 }
 
 pub fn pintle_gun(mesh: &mut MeshBuilder) {
