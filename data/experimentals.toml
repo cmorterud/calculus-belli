@@ -21,6 +21,7 @@
 #     { job = "air", kind = "gun", share = 0.2 },       # gun or flak
 # ]
 # factions = ["garrison"]      # who fields it (data/factions.toml); everyone if left out
+# length = 168                 # ships only: its model's length; its radius is half that
 # setup_seconds = 5            # artillery only: stands still this long before its guns fire
 
 [[experimental]]
@@ -50,6 +51,9 @@ movement = "naval"
 role = "line"
 cost = 9000
 speed_over_line = 0.7
+# As long as it is drawn, so that it takes up the room it seems to (2026-12-23, the design
+# owner's pick).
+length = 168
 answer = "t2_torpedo_bomber"
 weapons = [
     { job = "surface", kind = "gun", share = 0.8 },
@@ -69,6 +73,7 @@ movement = "submarine"
 role = "line"
 cost = 9000
 speed_over_line = 0.8
+length = 162
 answer = "t1_attack_sub"
 weapons = [
     { job = "surface", kind = "laser", share = 0.8 },

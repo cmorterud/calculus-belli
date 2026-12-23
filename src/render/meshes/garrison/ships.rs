@@ -72,8 +72,8 @@ pub fn dreadnought(mesh: &mut MeshBuilder) {
     mesh.block([-0.05, -0.457, -0.195], [0.05, -0.453, -0.192]);
     // The barbettes its turrets turn on.
     mesh.paint(Material::Metal);
-    mesh.frustum([0.0, 0.3], [-0.16, -0.12], [0.1, 0.095], 10);
-    mesh.frustum([0.0, -0.34], [-0.2, -0.16], [0.1, 0.095], 10);
+    mesh.frustum([0.0, 0.27], [-0.16, -0.12], [0.072, 0.067], 10);
+    mesh.frustum([0.0, -0.345], [-0.2, -0.16], [0.072, 0.067], 10);
 }
 
 /// A quadruple turret, the largest on any ship: a team-colored gun house with a sloped

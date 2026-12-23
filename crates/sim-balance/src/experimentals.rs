@@ -16,7 +16,7 @@
 //! | health, damage | the strength split by its time to kill, `[model]` at T4 times its role |
 //! | reach | `[model]` closing share at T4 x its speed x its time to kill; artillery and anti-air as multiples of the T4 line's reach; at sea, the Battleship's guns and anti-air carried one tier on (closing share and time to kill, T3 to T4) times its role |
 //! | speed | the entry's multiple of its domain's T3 line unit |
-//! | radius | the ground the equal cost of its T3 line stands on: the line's radius x sqrt(cost / its cost) |
+//! | radius | the ground the equal cost of its T3 line stands on: the line's radius x sqrt(cost / its cost); a ship with a `length` of its own, half that, as the Battleship's is |
 //! | turning | its tier's line circle (`[constants] hull_turning`), its tightest arc in its own radii (`hull_arc_anchor`) |
 //! | sight | a little past its gun, as the land line sees (`balance::gun_sight`), or its T3 line's (`balance::tier_sight`) |
 //! | reload, turrets | guns and lasers at the T3 line's reload, artillery at the T3 artillery's; as many turrets as keep every shot to the T1 line unit's health (artillery: to the T3 artillery's shell), each spreading its fire |
@@ -77,6 +77,10 @@ pub struct Spec {
     /// target, as Rampart's 5, 2026-12-22). The siege it is solved by waits for it, so its guns
     /// hit harder for it.
     pub setup_seconds: Option<f64>,
+    /// At sea only: how long its model is, from bow to stern, in world units (the design owner's
+    /// pick, 2026-12-23: a ship takes up the room it is drawn in). Its radius is half that, and it is
+    /// drawn twice its radius long.
+    pub length: Option<f64>,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -272,9 +276,14 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
         anti_air_reach = air.range.to_num::<f64>() * carry;
     }
 
-    // Size: the ground its cost of T3 line units stands on.
+    // Size: the ground its cost of T3 line units stands on, or its ship's own length.
     let line_radius = line.radius.to_num::<f64>();
-    let radius = (line_radius * (spec.cost / line_cost).sqrt()).round();
+    let radius = match spec.length {
+        Some(_) if domain != "navy" => return Err("only a ship has a length of its own".into()),
+        Some(length) if length <= 0.0 => return Err("length must be above zero".into()),
+        Some(length) => (length / 2.0).round(),
+        None => (line_radius * (spec.cost / line_cost).sqrt()).round(),
+    };
     // Turning: the line's circle; its tightest arc as many of its radii as the anchor's.
     let line_turn = f64::from(line.turn_rate.ok_or("the T3 line unit turns")?);
     let turn_rate = (line_turn * speed / line_speed).round() as u32;
@@ -410,6 +419,9 @@ fn air_shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
     let anchor = Anchor::from_targets();
     if spec.role != "bomber" {
         return Err(format!("role {:?} in the air: a T4 aircraft is a bomber", spec.role));
+    }
+    if spec.length.is_some() {
+        return Err("only a ship has a length of its own".into());
     }
     if spec.setup_seconds.is_some() {
         return Err("only artillery sets up before it fires".into());
@@ -714,7 +726,10 @@ pub fn derive(units: &str, spec: &Spec) -> Result<Derivation, String> {
         ),
         ("health".into(), format!("{}", unit.health), format!("strength x sqrt(time to kill), time to kill {:.1} s ([model] T4 {})", shape.time_to_kill, if shape.flight.is_some() { "on land, what it bombs".to_string() } else { format!("x role {}", spec.role) })),
         ("speed".into(), format!("{}", unit.speed), format!("{} x {}'s", spec.speed_over_line, shape.line_key)),
-        ("radius".into(), format!("{}", unit.radius), format!("{}'s x sqrt(cost / its cost)", shape.line_key)),
+        ("radius".into(), format!("{}", unit.radius), match spec.length {
+            Some(length) => format!("half its model's length, {length}"),
+            None => format!("{}'s x sqrt(cost / its cost)", shape.line_key),
+        }),
     ];
     if let Some(flight) = &shape.flight {
         card.push(("flight".into(), flight.clone(), format!("{}'s; its slowest the same share of its top speed", shape.line_key)));
@@ -800,6 +815,7 @@ pub fn stat_source(key: &str, family: crate::stat_sources::Family) -> Option<Opt
     Some(match family {
         Family::Health | Family::Damage if spec.role == "artillery" => rule("the strength at which its cost breaks the T3 position within its share of [siege] seconds_max at T3, split by [model] time_to_kill_tier at T4 and its role"),
         Family::Health | Family::Damage => rule("the strength that beats an equal cost of its domain's T3 line keeping [counters] winner_survivors, split by [model] time_to_kill_tier at T4 and its role"),
+        Family::Body if spec.length.is_some() => rule("half its model's length, as the Battleship's is, so that it takes up the room it is drawn in"),
         Family::Body => rule("the ground an equal cost of its T3 line unit stands on, [price_list] line"),
         Family::Range => rule("[model] closing_share_land at T4 x its speed x its time to kill; artillery [model] artillery_over_line and anti-air [model] mobile_anti_air_over_line of the T4 line's reach; at sea, the Battleship's guns and anti-air carried from T3 to T4 by [model] closing_share_land and time_to_kill_tier, times its role"),
         Family::Speed => rule("the designer's multiple of its T3 line unit's speed, [price_list] line"),
@@ -865,6 +881,21 @@ mod tests {
         }
         // About 14% past the Battleship's: 2,990 to about 3,400.
         assert!((3350.0..3450.0).contains(&guns), "guns {guns}");
+    }
+
+    /// A ship with a length of its own takes up that much room, and nothing but a ship has one
+    /// (the design owner's pick, 2026-12-23).
+    #[test]
+    fn a_ship_is_as_large_as_its_length() {
+        let db = BlueprintDb::parse(sim_core::sim::blueprints::STANDARD_DATA).expect("the unit data parses");
+        let mut spec = specs().iter().find(|spec| spec.id == "dreadnought").expect("the Dreadnought").clone();
+        assert_eq!(shape(&db, &spec).expect("it shapes").radius, spec.length.expect("a length") / 2.0);
+        spec.length = None;
+        let rule = shape(&db, &spec).expect("it shapes without one").radius;
+        assert_eq!(rule, 54.0, "without one, the ground its cost of Battleships stands on");
+        let mut on_land = specs().iter().find(|spec| spec.id == "rampart").expect("Rampart").clone();
+        on_land.length = Some(168.0);
+        assert!(shape(&db, &on_land).is_err(), "only a ship has one");
     }
 
     /// Flak at aircraft bursts and spreads as the Mobile Flak does, reaches as gun anti-air

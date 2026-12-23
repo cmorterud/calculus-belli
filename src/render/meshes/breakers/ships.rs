@@ -297,8 +297,8 @@ pub fn dreadnought(mesh: &mut MeshBuilder) {
     });
     mesh.breakers_mast(0.045, [0.02, 0.13], 0.47, 0.007);
     mesh.paint(Material::Metal);
-    mesh.frustum([0.0, 0.3], [-0.2, -0.12], [0.1, 0.095], 10);
-    mesh.frustum([0.0, -0.34], [-0.21, -0.16], [0.1, 0.095], 10);
+    mesh.frustum([0.0, 0.27], [-0.2, -0.12], [0.072, 0.067], 10);
+    mesh.frustum([0.0, -0.345], [-0.21, -0.16], [0.072, 0.067], 10);
 }
 
 pub fn dreadnought_turret(mesh: &mut MeshBuilder) {
