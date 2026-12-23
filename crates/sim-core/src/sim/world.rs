@@ -718,6 +718,12 @@ pub struct SimSnapshot {
     /// How far out the arms of builders in `units` are, in thousandths, for those with them out
     /// at all, sorted by `SimId`. Drawing only (`SimWorld::builder_arms`).
     pub arms: Vec<(SimId, u16)>,
+    /// Which way the guns past those a `UnitView` has room for point, for the units in `units` with
+    /// that many, sorted by `SimId`: a T4 unit's many turrets. Each unit's go on from
+    /// `UnitView::extra_aims`, by weapon: the raw unit vector a gun faces, and the raw sine of how
+    /// far its barrels are raised. Drawing only.
+    #[serde(default)]
+    pub gun_aims: Vec<(SimId, Vec<[i32; 3]>)>,
     /// How many units of each size (small, medium, large) each of the viewer's transports
     /// carries, sorted by `SimId`. Everyone's, for a viewer who sees everything.
     pub cargo: Vec<(SimId, [u32; 3])>,
@@ -3354,6 +3360,20 @@ impl SimWorld {
         self.missiles.push((id, entity));
     }
 
+    /// Which way the guns past those a `UnitView` carries point (`SimSnapshot::gun_aims`).
+    fn further_gun_aims(&self, units: &[UnitView]) -> Vec<(SimId, Vec<[i32; 3]>)> {
+        let many = |unit: &&UnitView| unit.blueprint != u16::MAX && self.blueprints.get(super::blueprints::BlueprintId(unit.blueprint)).extra_weapons.len() > unit.extra_aims.len();
+        let aim = |weapon: &super::components::ExtraWeapon| weapon.turret.map_or([0; 3], |turret| [turret.facing.x.to_bits(), turret.facing.y.to_bits(), turret.elevation.y.to_bits()]);
+        units
+            .iter()
+            .filter(many)
+            .filter_map(|unit| {
+                let extras = self.ecs.get::<&super::components::ExtraWeapons>(self.unit_entity(unit.id)?).ok()?;
+                Some((unit.id, extras.0.iter().skip(unit.extra_aims.len()).map(aim).collect()))
+            })
+            .collect()
+    }
+
     /// How far open each silo's doors are, by launcher, in thousandths, while a launch is under way.
     pub fn silo_doors(&self) -> Vec<(SimId, u16)> {
         self.silo_launches.iter().map(|launch| (launch.shot.source, (silo_doors_open(launch.ticks) * 1_000 / SILO_DOOR_TICKS) as u16)).collect()
@@ -5226,6 +5246,7 @@ impl SimWorld {
         let mut arms: Vec<(SimId, u16)> =
             self.builder_arms().into_iter().filter(|(id, _)| units.binary_search_by_key(id, |unit| unit.id).is_ok_and(|index| !units[index].remembered)).collect();
         arms.sort_unstable();
+        let gun_aims = self.further_gun_aims(&units);
         SimSnapshot {
             tick: self.current_tick,
             units,
@@ -5240,6 +5261,7 @@ impl SimWorld {
             stocks,
             silo_doors,
             arms,
+            gun_aims,
             cargo,
             adjacency,
             blips,
