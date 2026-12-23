@@ -43,11 +43,12 @@ pub fn meridian(mesh: &mut MeshBuilder) {
     }
     mesh.paint(Material::Glass);
     mesh.block([-0.045, y - 0.02, 0.15], [0.045, y + 0.02, 0.175]);
-    mesh.survey_mast(-0.15, 0.12, 0.42, 0.045);
+    // No higher than it dives, or it would show above the water.
+    mesh.survey_mast(-0.15, 0.12, 0.3, 0.036);
     // Lenses its lasers stand on.
     mesh.paint(Material::Hull);
-    mesh.frustum([0.0, 0.3], [-0.17, -0.155], [0.095, 0.085], 12);
-    mesh.frustum([0.0, -0.33], [-0.21, -0.195], [0.095, 0.085], 12);
+    mesh.frustum([0.0, 0.29], [-0.17, -0.155], [0.068, 0.061], 12);
+    mesh.frustum([0.0, -0.33], [-0.21, -0.195], [0.068, 0.061], 12);
 }
 
 /// Meridian's laser: a broad lens turret holding a long sealed emitter in a yoke, ringed

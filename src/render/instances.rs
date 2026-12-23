@@ -1770,30 +1770,33 @@ pub fn unit_look(key: &str) -> UnitLook {
             ..look(Shape::RampartCitadel, Some([1.00, 0.55, 0.15]), 1.0)
         },
         // Dreadnought: a quadruple turret forward and one aft, and six flak guns about its tower.
+        // Drawn over half again the ground it stands on, so that its guns, the largest at sea,
+        // still leave it deck to spare (Cody, 2026-12-23).
         "dreadnought" => UnitLook {
-            length: 124.0,
+            length: 168.0,
             turrets: mounts([
-                mount(Shape::DreadnoughtTurret, 0, [0.0, 0.3, -0.12], false, 1.0),
-                mount(Shape::DreadnoughtTurret, 1, [0.0, -0.34, -0.16], true, 1.0),
-                ship_mount(Shape::ShipAntiAir, 2, [-0.145, 0.08, -0.13], 124.0),
-                ship_mount(Shape::ShipAntiAir, 2, [0.145, 0.08, -0.13], 124.0),
-                ship_mount(Shape::ShipAntiAir, 2, [-0.145, -0.08, -0.13], 124.0),
-                ship_mount(Shape::ShipAntiAir, 2, [0.145, -0.08, -0.13], 124.0),
-                ship_mount(Shape::ShipAntiAir, 2, [-0.07, -0.1, 0.0], 124.0),
-                ship_mount(Shape::ShipAntiAir, 2, [0.07, -0.1, 0.0], 124.0),
+                mount(Shape::DreadnoughtTurret, 0, [0.0, 0.27, -0.12], false, 0.68),
+                mount(Shape::DreadnoughtTurret, 1, [0.0, -0.345, -0.16], true, 0.68),
+                ship_mount(Shape::ShipAntiAir, 2, [-0.145, 0.08, -0.13], 168.0),
+                ship_mount(Shape::ShipAntiAir, 2, [0.145, 0.08, -0.13], 168.0),
+                ship_mount(Shape::ShipAntiAir, 2, [-0.145, -0.08, -0.13], 168.0),
+                ship_mount(Shape::ShipAntiAir, 2, [0.145, -0.08, -0.13], 168.0),
+                ship_mount(Shape::ShipAntiAir, 2, [-0.07, -0.1, 0.0], 168.0),
+                ship_mount(Shape::ShipAntiAir, 2, [0.07, -0.1, 0.0], 168.0),
             ]),
             ..look(Shape::Dreadnought, Some([1.00, 0.45, 0.20]), 0.6)
         },
-        // Meridian: a laser fore and one aft, and four anti-air guns on its outriggers.
+        // Meridian: a laser fore and one aft, and four anti-air guns on its outriggers, drawn as
+        // much larger than its ground as the Dreadnought.
         "meridian" => UnitLook {
-            length: 120.0,
+            length: 162.0,
             turrets: mounts([
-                mount(Shape::SurveyMeridianLaser, 0, [0.0, 0.3, -0.155], false, 1.0),
-                mount(Shape::SurveyMeridianLaser, 1, [0.0, -0.33, -0.195], true, 1.0),
-                ship_mount(Shape::ShipAntiAir, 2, [-0.22, 0.12, -0.3], 120.0),
-                ship_mount(Shape::ShipAntiAir, 2, [0.22, 0.12, -0.3], 120.0),
-                ship_mount(Shape::ShipAntiAir, 2, [-0.22, -0.34, -0.3], 120.0),
-                ship_mount(Shape::ShipAntiAir, 2, [0.22, -0.34, -0.3], 120.0),
+                mount(Shape::SurveyMeridianLaser, 0, [0.0, 0.29, -0.155], false, 0.7),
+                mount(Shape::SurveyMeridianLaser, 1, [0.0, -0.33, -0.195], true, 0.7),
+                ship_mount(Shape::ShipAntiAir, 2, [-0.22, 0.12, -0.3], 162.0),
+                ship_mount(Shape::ShipAntiAir, 2, [0.22, 0.12, -0.3], 162.0),
+                ship_mount(Shape::ShipAntiAir, 2, [-0.22, -0.34, -0.3], 162.0),
+                ship_mount(Shape::ShipAntiAir, 2, [0.22, -0.34, -0.3], 162.0),
             ]),
             ..look(Shape::SurveyMeridian, Some([0.55, 0.85, 1.00]), 0.6)
         },
@@ -3408,6 +3411,29 @@ mod tests {
                 assert!(footprints_apart(*a, *b), "{alike}, look alike from above");
             }
         }
+    }
+
+    /// A submarine runs with its middle its radius below the water (`SimWorld`), so nothing on it
+    /// may stand higher than that as drawn: a mast would cut the surface over a dived ship.
+    #[test]
+    fn a_dived_submarine_is_drawn_all_under_water() {
+        use crate::sim::components::MoveClass;
+        let db = BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let set = super::super::meshes::MeshSet::build();
+        let mut checked = 0;
+        for unit in db.iter().filter(|unit| unit.movement == MoveClass::Submarine) {
+            let look = &looks[usize::from(unit.id.0)];
+            let parts = std::iter::once((look.shape, 0.0, 1.0)).chain(look.turrets.iter().flatten().map(|mount| (mount.shape, mount.at[2], mount.scale)));
+            for (shape, up, scale) in parts {
+                let range = set.ranges[shape as usize].clone();
+                let top = set.indices[range.start as usize..range.end as usize].iter().map(|&index| set.vertices[index as usize].position[2]).fold(f32::MIN, f32::max);
+                let (top, depth) = ((up + top * scale) * look.size, unit.radius.to_num::<f32>());
+                assert!(top < depth, "{}: its {shape:?} stands {top:.0} over its middle, which dives only {depth:.0}", unit.key);
+                checked += 1;
+            }
+        }
+        assert!(checked >= 4, "the submarines are there");
     }
 
     /// Land vehicles are told apart from above the same way: no two of different models within a
