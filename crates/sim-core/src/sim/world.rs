@@ -2240,7 +2240,11 @@ impl SimWorld {
                 keep_formation = Some(Travel::plan(&walkers, &formation, goal, spacing));
             }
             for (&(id, _, speed), &slot) in walkers.iter().zip(&formation.slots) {
-                let slot = self.nearest_open_point(slot, class);
+                // A wide unit's spot has room round it for its hull, as its route's end does.
+                let mut slot = self.nearest_open_point(slot, class);
+                if clearance > 0 {
+                    slot = self.flow_field.nearest_fit(class, clearance, &self.terrain, slot).unwrap_or(slot);
+                }
                 // Time to cross the whole approach twice, plus a margin for crowding.
                 let crossing = i64::from(arrive_radius.to_bits()) * 4 / i64::from(speed.to_bits().max(1));
                 slots.push((id, slot, (crossing + SLOT_EXTRA_TICKS).min(i64::from(u32::MAX)) as u32));
@@ -2922,14 +2926,20 @@ impl SimWorld {
                 continue;
             }
 
+            // A wide unit where it fits stays where it fits: its turning circle, wider than the
+            // room its route leaves it, swung a T4 ship's hull right up the beach. One that does
+            // not fit where it is, as just out of its factory, goes by its center until it does.
+            let clearance = super::flowfield::clearance_for_radius(stats.radius);
+            let held = clearance > 0 && flow.fits(class, clearance, terrain, here);
+            let mut open = |point: Vec2Fp| passable(point) && (!held || flow.fits(class, clearance, terrain, point));
             // One axis at a time against the cost grid, so units slide along walls.
             let mut next = here;
             let candidate_x = Vec2Fp::new(Fp::from_bits((here.x.to_bits() + step_x).clamp(0, max_coordinate)), next.y);
-            if passable(candidate_x) {
+            if open(candidate_x) {
                 next = candidate_x;
             }
             let candidate_y = Vec2Fp::new(next.x, Fp::from_bits((here.y.to_bits() + step_y).clamp(0, max_coordinate)));
-            if passable(candidate_y) {
+            if open(candidate_y) {
                 next = candidate_y;
             }
             if next != here {

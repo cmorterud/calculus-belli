@@ -80,7 +80,8 @@ pub struct RightClick<'a> {
     /// on the surface over it, as well as where it lies.
     pub water: Option<f64>,
     /// Where each kind of mover can go on this map, to leave out of an attack the units that
-    /// could never get within reach of the target. `None` leaves everyone in.
+    /// could never get within reach of the target, and of a move the ships sent ashore. `None`
+    /// leaves everyone in.
     pub reach: Option<&'a super::reach::ReachMap>,
 }
 
@@ -179,6 +180,66 @@ fn able_to_attack(ids: &mut Vec<SimId>, click: &RightClick<'_>, point: [f64; 2],
         known.push((key, reaches));
         reaches
     });
+}
+
+/// How close to its own water a click on land may be for a ship to take it as a move to the shore
+/// there, in units: a few pixels off at a far zoom should not lose the order. A ship wider than
+/// this takes one within its own radius.
+const SHORE_CLICK_UNITS: f64 = 60.0;
+
+/// Leaves out of a move to `point` the ships and submarines that could never be there: it is on
+/// land, or on water no way leads to from theirs. They keep to what they were doing, as if never
+/// told, as in an attack that can never be carried out (`able_to_attack`). An attack-move stands
+/// for a ship that could shell the spot from its own water, which is what it is sent there for.
+/// Everything else goes as ordered. Without a `map`, everyone is left in.
+pub fn leave_out_ships_sent_ashore(ids: &mut Vec<SimId>, units: &[UnitView], blueprints: &BlueprintDb, map: Option<&super::reach::ReachMap>, point: [f64; 2], attack: bool) {
+    use crate::sim::components::MoveClass;
+    let Some(map) = map else { return };
+    // Units of one kind in one sea all go or all do not: worked out once.
+    let mut known: Vec<((u16, u32), bool)> = Vec::new();
+    let raw = |value: i32| f64::from(value) / 4096.0;
+    ids.retain(|id| {
+        let Ok(index) = units.binary_search_by_key(id, |unit| unit.id) else {
+            return true;
+        };
+        let unit = &units[index];
+        if unit.blueprint == u16::MAX {
+            return true;
+        }
+        let def = blueprints.get(BlueprintId(unit.blueprint));
+        if def.is_structure() || !matches!(def.movement, MoveClass::Naval | MoveClass::Submarine) {
+            return true;
+        }
+        let Some(region) = map.region_of(def.movement, [raw(unit.x), raw(unit.y)]) else {
+            return true;
+        };
+        let key = (unit.blueprint, region);
+        if let Some(&(_, goes)) = known.iter().find(|(seen, _)| *seen == key) {
+            return goes;
+        }
+        let near = raw(unit.radius).max(SHORE_CLICK_UNITS);
+        let within = if attack { reach_against(def, TargetKind::Ground).map_or(near, |range| range.max(near)) } else { near };
+        let goes = map.region_reaches(def.movement, region, point, within);
+        known.push((key, goes));
+        goes
+    });
+}
+
+/// Said when a move is refused because nothing selected could ever be there.
+pub const SENT_ASHORE: &str = "Ships can't go there: click on water they can sail to";
+
+/// Whether a click is refused because all it would move are ships sent ashore, rather than for
+/// what is under the cursor.
+pub fn only_ships_sent_ashore(click: &RightClick<'_>) -> bool {
+    let mobile = mobile_units(click.selected, click.units, click.blueprints);
+    !mobile.is_empty() && click.ground.is_some_and(|ground| going(&mobile, click, ground, click.attack_move).is_empty()) && right_click_target(click).is_none()
+}
+
+/// Those of `ids` that a move to `point` is for.
+fn going(ids: &[SimId], click: &RightClick<'_>, point: [f64; 2], attack: bool) -> Vec<SimId> {
+    let mut ids = ids.to_vec();
+    leave_out_ships_sent_ashore(&mut ids, click.units, click.blueprints, click.reach, point, attack);
+    ids
 }
 
 /// Whether a unit fires missiles only on order, from a stock it builds and stows: the tactical
@@ -287,8 +348,11 @@ pub fn right_click_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
 
     // Attack-move always means attack-move, even with the cursor on a unit.
     if click.attack_move {
-        if let (Some(ground), false) = (click.ground, parts.mobile.is_empty()) {
-            commands.push(order_command(&parts.mobile, ground, true));
+        if let Some(ground) = click.ground {
+            let mobile = going(&parts.mobile, click, ground, true);
+            if !mobile.is_empty() {
+                commands.push(order_command(&mobile, ground, true));
+            }
         }
         return commands;
     }
@@ -319,8 +383,9 @@ pub fn right_click_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
                 Some(_) => {}
                 // Missile launchers fire at a decoy's spot, as they would at what it looks like.
                 None => {
-                    if !parts.mobile.is_empty() {
-                        commands.push(order_command(&parts.mobile, at, true));
+                    let mobile = going(&parts.mobile, click, at, true);
+                    if !mobile.is_empty() {
+                        commands.push(order_command(&mobile, at, true));
                     }
                     let point = Vec2Fp::new(Fp::from_num(at[0]), Fp::from_num(at[1]));
                     let launchers: Vec<SimId> = armed
@@ -462,8 +527,9 @@ pub fn right_click_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
     }
 
     if let Some(ground) = click.ground {
-        if !parts.mobile.is_empty() {
-            commands.push(order_command(&parts.mobile, ground, click.attack_move));
+        let mobile = going(&parts.mobile, click, ground, false);
+        if !mobile.is_empty() {
+            commands.push(order_command(&mobile, ground, false));
         }
         let point = Vec2Fp::new(Fp::from_num(ground[0]), Fp::from_num(ground[1]));
         for &factory in &parts.factories {
@@ -931,11 +997,11 @@ pub fn mobile_units(selected: &[SimId], units: &[UnitView], blueprints: &Bluepri
 
 /// A plain move to the ground, whatever is under the cursor.
 pub fn move_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
-    let mobile = mobile_units(click.selected, click.units, click.blueprints);
-    match click.ground {
-        Some(ground) if !mobile.is_empty() => vec![order_command(&mobile, ground, false)],
-        _ => Vec::new(),
-    }
+    let Some(ground) = click.ground else {
+        return Vec::new();
+    };
+    let mobile = going(&mobile_units(click.selected, click.units, click.blueprints), click, ground, false);
+    if mobile.is_empty() { Vec::new() } else { vec![order_command(&mobile, ground, false)] }
 }
 
 /// Assist the friendly unit under the cursor. Builders lend their build power if it has work
@@ -2310,6 +2376,48 @@ mod tests {
         assert!(map.can_reach(crate::sim::components::MoveClass::Land, [2_100.0, 2_000.0], [2_000.0, 2_000.0], 10.0));
         assert!(!map.can_reach(crate::sim::components::MoveClass::Naval, [9_000.0, 9_000.0], [2_000.0, 2_000.0], 10.0), "the middle of the island is far from any sea");
         assert!(map.can_reach(crate::sim::components::MoveClass::Hover, [9_000.0, 9_000.0], [2_000.0, 2_000.0], 10.0), "a hovercraft goes ashore");
+    }
+
+    /// A ship told to move onto land is not told at all (the design owner, 2026-12-23: a Meridian sent inland
+    /// set off for the beach). The rest of the selection goes, a click just off the shore is a
+    /// move to it, and an attack-move stands where the ship's guns reach.
+    #[test]
+    fn ships_refuse_a_move_onto_land() {
+        let db = db();
+        let destroyer = db.id("t2_destroyer");
+        let range = reach_against(db.get(destroyer), TargetKind::Ground).unwrap();
+        let half = range + 600.0;
+        let map = island(half);
+        let sea = [2_000.0 + half + 300.0, 2_000.0];
+        let ships: Vec<SimId> = db.iter().enumerate().filter(|(_, def)| !def.is_structure() && matches!(def.movement, crate::sim::components::MoveClass::Naval | crate::sim::components::MoveClass::Submarine)).map(|(index, _)| SimId(index as u32 + 100)).collect();
+        assert!(ships.len() >= 10 && ships.contains(&SimId(u32::from(db.id("meridian").0) + 100)));
+        let mut units = vec![view(1, Team::Blue, destroyer, &db, sea[0], sea[1]), view(2, Team::Blue, db.id("t1_medium_tank"), &db, 2_100.0, 2_000.0)];
+        units.extend(ships.iter().map(|id| view(id.0, Team::Blue, BlueprintId((id.0 - 100) as u16), &db, sea[0] + 200.0, sea[1] + 200.0)));
+        let camera = camera();
+        let click = |selected: &[SimId], ground: [f64; 2], attack_move: bool| {
+            let click = RightClick { selected, units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor: [f64::MIN, f64::MIN], ground: Some(ground), attack_move, contacts: &[], surfaced: &[], water: Some(0.0), reach: Some(&map) };
+            let orders = right_click_orders(&click);
+            if !attack_move {
+                assert_eq!(orders, move_orders(&click), "the Move order goes by the same rule");
+            }
+            assert_eq!(only_ships_sent_ashore(&click), orders.is_empty());
+            orders
+        };
+        let goal = |at: [f64; 2]| Vec2Fp::new(Fp::from_num(at[0]), Fp::from_num(at[1]));
+        let inland = [2_000.0, 2_000.0];
+        for &ship in &ships {
+            assert!(click(&[ship], inland, false).is_empty(), "{} inland", db.get(BlueprintId((ship.0 - 100) as u16)).key);
+            assert_eq!(click(&[ship], sea, false), [SimCommand::Move { units: vec![ship], goal: goal(sea) }], "to sea it goes");
+        }
+        assert_eq!(click(&[SimId(1), SimId(2)], inland, false), [SimCommand::Move { units: vec![SimId(2)], goal: goal(inland) }], "the tank goes, the ship keeps to its orders");
+
+        let beach = [2_000.0 + half - 30.0, 2_000.0];
+        assert_eq!(click(&[SimId(1)], beach, false), [SimCommand::Move { units: vec![SimId(1)], goal: goal(beach) }], "just off the shore");
+
+        let shelled = [2_000.0 + half - range * 0.5, 2_000.0];
+        assert!(click(&[SimId(1)], shelled, false).is_empty());
+        assert_eq!(click(&[SimId(1)], shelled, true), [SimCommand::AttackMove { units: vec![SimId(1)], goal: goal(shelled) }], "its guns reach there from the sea");
+        assert!(click(&[SimId(1)], inland, true).is_empty(), "nor there");
     }
 
     /// Heavy artillery, which cannot move and picks its own targets, fires on order at an enemy

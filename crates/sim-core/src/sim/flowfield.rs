@@ -485,6 +485,43 @@ impl FlowField {
         Grid::Eroded(self.eroded.get_or_insert_with(|| erode(cost, cells, clearance).into()).clone())
     }
 
+    /// The field that routes for a movement class at a clearance are on, made the first time one
+    /// is needed: water for ships, and land for everything else.
+    fn field_for(&mut self, class: MoveClass, clearance: u8, terrain: &Terrain) -> &mut Self {
+        let field = if matches!(class, MoveClass::Naval | MoveClass::Submarine) && self.class == MoveClass::Land {
+            &mut **self.naval.get_or_insert_with(|| Box::new(Self::new_naval(terrain)))
+        } else if matches!(class, MoveClass::Hover | MoveClass::Seabed) && self.class == MoveClass::Land && terrain.has_water() {
+            // Without water, amphibians cross exactly what land units do, and share their routes.
+            &mut **self.amphibious.get_or_insert_with(|| Box::new(Self::new_amphibious(terrain)))
+        } else {
+            self
+        };
+        let clearance = clearance.min(MAX_CLEARANCE);
+        if clearance == 0 {
+            return field;
+        }
+        if !field.wide.contains_key(&clearance) {
+            let wide = field.new_wide(terrain, clearance);
+            field.wide.insert(clearance, Box::new(wide));
+        }
+        field.wide.get_mut(&clearance).expect("just made")
+    }
+
+    /// The point itself if a unit of this class and clearance fits there, or else the middle of
+    /// the nearest cell where it does, if there is one.
+    pub fn nearest_fit(&mut self, class: MoveClass, clearance: u8, terrain: &Terrain, point: Vec2Fp) -> Option<Vec2Fp> {
+        let grid = self.field_for(class, clearance, terrain).grid(terrain);
+        let cell = nearest_passable_in(&grid, terrain, point)?;
+        Some(if cell == terrain.unit_cell_of(point) { point } else { cell_middle(cell) })
+    }
+
+    /// Whether a unit of this class and clearance fits in the cell a point is in.
+    pub fn fits(&mut self, class: MoveClass, clearance: u8, terrain: &Terrain, point: Vec2Fp) -> bool {
+        let field = self.field_for(class, clearance, terrain);
+        let (x, y) = terrain.unit_cell_of(point);
+        field.grid(terrain)[y * field.cells + x] != COST_IMPASSABLE
+    }
+
     /// Creates a route over the ground of a movement class: water for ships, and land for
     /// everything else.
     #[allow(clippy::too_many_arguments)]
@@ -500,24 +537,7 @@ impl FlowField {
         follow: Option<SimId>,
         owner: usize,
     ) -> Option<u32> {
-        let clearance = clearance.min(MAX_CLEARANCE);
-        let field = if matches!(class, MoveClass::Naval | MoveClass::Submarine) && self.class == MoveClass::Land {
-            &mut **self.naval.get_or_insert_with(|| Box::new(Self::new_naval(terrain)))
-        } else if matches!(class, MoveClass::Hover | MoveClass::Seabed) && self.class == MoveClass::Land && terrain.has_water() {
-            // Without water, amphibians cross exactly what land units do, and share their routes.
-            &mut **self.amphibious.get_or_insert_with(|| Box::new(Self::new_amphibious(terrain)))
-        } else {
-            self
-        };
-        if clearance == 0 {
-            return field.create_route(terrain, tick, goal, references, arrive_radius, follow, owner);
-        }
-        if !field.wide.contains_key(&clearance) {
-            let wide = field.new_wide(terrain, clearance);
-            field.wide.insert(clearance, Box::new(wide));
-        }
-        let wide = field.wide.get_mut(&clearance).expect("just made");
-        wide.create_route(terrain, tick, goal, references, arrive_radius, follow, owner)
+        self.field_for(class, clearance, terrain).create_route(terrain, tick, goal, references, arrive_radius, follow, owner)
     }
 
     /// Call after any cost grid change. The graph and existing routes rebuild on next use.
@@ -793,8 +813,12 @@ impl FlowField {
             }
         }
 
+        let snaps = self.clearance > 0 && goal_cell != terrain.unit_cell_of(goal);
         let route = self.routes.get_mut(&id).expect("route exists");
-        route.goal = goal;
+        // A wide unit sent where it does not fit, ashore or too close to a wall, is going to the
+        // nearest cell where it does. With the spot clicked still its goal, it steered past that
+        // cell, which is far smaller than its turning circle, and circled it for good.
+        route.goal = if snaps && route.follow.is_none() { cell_middle(goal_cell) } else { goal };
         route.goal_cell = goal_cell;
         route.goal_sector = goal_sector;
         route.portal_distance = distance;
@@ -1210,6 +1234,12 @@ fn step_toward_open(cost: &[u8], cells: usize, cell: (usize, usize), rings: usiz
     let (_, _, y, x) = best?;
     let (dx, dy) = ((x - cx).signum() as i32, (y - cy).signum() as i32);
     NEIGHBORS.iter().position(|&step| step == (dx, dy))
+}
+
+/// The middle of a cell.
+fn cell_middle(cell: (usize, usize)) -> Vec2Fp {
+    let middle = |cell: usize| Fp::from_num(cell as i32 * TERRAIN_CELL_UNITS + TERRAIN_CELL_UNITS / 2);
+    Vec2Fp::new(middle(cell.0), middle(cell.1))
 }
 
 /// The nearest open cell of a cost grid to a point, as `nearest_passable_cell` finds it.

@@ -4,7 +4,7 @@
 use sim_core::math::fp::{fp_int, Fp, Vec2Fp};
 use sim_core::sim::blueprints::Res;
 use sim_core::sim::commands::SimCommand;
-use sim_core::sim::components::{Blueprinted, LeavingFactory, MoveClass, OrderKind, SimId, Team};
+use sim_core::sim::components::{Blueprinted, LeavingFactory, MoveClass, OrderKind, SimId, Team, UnitStats};
 use sim_core::sim::config::{SimConfig, TerrainStyle};
 use sim_core::sim::terrain::{Terrain, HEIGHT_FRAC_BITS};
 use sim_core::sim::world::SimWorld;
@@ -98,6 +98,52 @@ fn a_ship_sent_onto_land_stops_at_the_shore() {
         assert!(on_water(&world, ship));
     }
     assert!(distance(&world, ship, point(1_450, 1_000)) < 200, "it waits at the near shore");
+}
+
+/// How far a unit's hull reaches past the lake's east shore, at x 3,800.
+fn past_the_shore(world: &SimWorld, id: SimId) -> i32 {
+    let radius = world.ecs.get::<&UnitStats>(world.unit_entity(id).unwrap()).unwrap().radius;
+    (world.unit_position(id).unwrap().x + radius).to_num::<i32>() - 3_800
+}
+
+/// A T4 ship's turning circle is far wider than the cell its way to a spot ashore ends in: the
+/// Meridian circled it for good, its hull over the beach (2026-12-23).
+#[test]
+fn a_t4_ship_sent_ashore_or_close_to_it_stops_with_its_hull_in_the_water() {
+    for key in ["dreadnought", "meridian"] {
+        for from in [point(3_400, 500), point(3_640, 800), point(3_400, 1_600)] {
+            for goal in [point(4_600, 1_000), point(3_760, 1_000)] {
+                let mut world = lake_world();
+                let ship = spawn(&mut world, key, Team::Blue, from);
+                world.advance_tick(&[SimCommand::Move { units: vec![ship], goal }]);
+                let stopped = (0..600).any(|_| {
+                    world.advance_tick(&[]);
+                    assert!(past_the_shore(&world, ship) <= 5, "{key} from {from:?} ran {} up the beach", past_the_shore(&world, ship));
+                    world.unit_order(ship).unwrap().kind == OrderKind::Idle
+                });
+                assert!(stopped, "{key} from {from:?} never got to {goal:?}");
+                assert!(distance(&world, ship, point(3_700, 1_000)) < 260, "{key} stopped {} short", distance(&world, ship, point(3_700, 1_000)));
+            }
+        }
+    }
+}
+
+#[test]
+fn t4_ships_sent_ashore_together_each_get_a_spot_in_the_water() {
+    let mut world = lake_world();
+    let ships = [spawn(&mut world, "meridian", Team::Blue, point(3_300, 700)), spawn(&mut world, "meridian", Team::Blue, point(3_300, 1_000))];
+    world.advance_tick(&[SimCommand::Move { units: ships.to_vec(), goal: point(4_200, 900) }]);
+    for id in ships {
+        let slot = world.unit_order(id).unwrap().slot.expect("a group's ships have spots");
+        assert!(slot.x <= fp_int(3_716), "its spot, at {}, has no room for its hull", slot.x);
+    }
+    for _ in 0..800 {
+        world.advance_tick(&[]);
+        for id in ships {
+            assert!(past_the_shore(&world, id) <= 5, "{} up the beach", past_the_shore(&world, id));
+        }
+    }
+    assert!(ships.iter().all(|&id| world.unit_order(id).unwrap().kind == OrderKind::Idle), "both stop");
 }
 
 #[test]
