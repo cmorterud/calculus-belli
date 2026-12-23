@@ -448,79 +448,115 @@ pub fn azimuth_rack(mesh: &mut MeshBuilder) {
 /// black-glass array face over a glowing core, and its arms flowing out of the shoulders,
 /// the build emitter on the left where the shared commander's is (`COMMANDER_TOOL_TIP`).
 pub fn commander(mesh: &mut MeshBuilder) {
+    // Nothing joins its arms to it: a tall sealed egg, and its shoulders, its gun and its
+    // emitter all hanging in the air about it, over the ring it floats in (`commander_keel`).
     mesh.paint(Material::Hull);
-    mesh.pod([0.0, 0.0], [-0.1, 0.36], [0.27, 0.19]);
+    mesh.pod([0.0, 0.0], [-0.12, 0.48], [0.21, 0.18]);
     mesh.paint(Material::Panel);
-    mesh.prism(&ellipse([0.0, 0.0], [0.27, 0.19], 20), [0.04, 0.065], [0.995, 0.995]);
+    mesh.prism(&ellipse([0.0, 0.0], [0.21, 0.18], 20), [0.04, 0.06], [0.998, 0.998]);
     mesh.paint(Material::Trim);
-    mesh.prism(&ellipse([0.0, 0.0], [0.27, 0.19], 20), [0.15, 0.2], [1.004, 1.004]);
+    mesh.prism(&ellipse([0.0, 0.0], [0.21, 0.18], 20), [0.13, 0.2], [1.02, 1.0]);
+    // Its face, one black lens with an eye of light in it.
     mesh.paint(Material::Glass);
-    mesh.prism(&ellipse([0.0, 0.03], [0.17, 0.16], 16), [0.24, 0.31], [1.0, 0.85]);
+    mesh.prism(&ellipse([0.0, 0.045], [0.13, 0.14], 16), [0.23, 0.38], [1.0, 0.72]);
     mesh.paint(Material::Glow);
-    mesh.frustum([0.0, 0.17], [0.07, 0.13], [0.04, 0.035], 8);
-    // A low backpack, its drive glowing along its foot.
-    mesh.paint(Material::Hull);
-    mesh.body(0.0, &[[-0.29, 0.1, 0.1, 0.14], [-0.24, 0.14, 0.13, 0.14], [-0.15, 0.13, 0.12, 0.14]], 6);
-    mesh.paint(Material::Glow);
-    mesh.block([-0.1, -0.3, 0.02], [0.1, -0.285, 0.05]);
-    for x in [-0.37_f32, 0.37] {
+    mesh.ball([0.0, 0.165, 0.29], 0.032, 8, 4);
+    // And a black crown, the pupil of the eye it makes from above.
+    mesh.paint(Material::Glass);
+    mesh.prism(&ellipse([0.0, 0.0], [0.21, 0.18], 20), [0.375, 0.485], [0.79, 0.4]);
+    for side in [-1.0_f32, 1.0] {
         mesh.paint(Material::Trim);
-        mesh.lens([x, 0.0], 0.2, [0.12, 0.15], 0.1);
-        mesh.paint(Material::Hull);
-        mesh.beam([x, 0.0, 0.16], [x, 0.04, 0.0], 0.055, 0.055);
+        mesh.lens([0.37 * side, -0.02], 0.17, [0.11, 0.17], 0.09);
+        mesh.paint(Material::Glow);
+        mesh.prism(&ellipse([0.37 * side, -0.02], [0.08, 0.13], 12), [0.145, 0.17], [0.8, 1.0]);
     }
-    // Its left arm, a smooth forearm out to the build emitter.
-    mesh.body(-0.37, &[[-0.04, 0.05, 0.05, -0.02], [0.08, 0.065, 0.06, -0.02], [0.24, 0.045, 0.045, -0.02]], 6);
-    mesh.paint(Material::Panel);
-    mesh.body(-0.37, &[[0.24, 0.05, 0.05, -0.02], [0.3, 0.04, 0.04, -0.02]], 6);
-    mesh.paint(Material::Glow);
-    mesh.moving(motion::PULSE, [-0.37, 0.32, -0.02], |mesh| mesh.body(-0.37, &[[0.3, 0.03, 0.03, -0.02], [0.34, 0.012, 0.012, -0.02]], 6));
-    // Its gun on the right, flowing out of the forearm.
+    // Its left hand, out to the build emitter.
     mesh.paint(Material::Hull);
-    mesh.body(0.38, &[[-0.04, 0.05, 0.05, 0.03], [0.08, 0.07, 0.065, 0.03], [0.22, 0.05, 0.05, 0.03]], 6);
-    mesh.survey_gun([0.38, 0.2, 0.03], 0.5, 0.032, &[0.3, 0.38]);
+    mesh.body(-0.37, &[[-0.1, 0.02, 0.02, 0.05], [0.02, 0.062, 0.055, 0.05], [0.24, 0.045, 0.045, 0.05]], 8);
+    mesh.paint(Material::Panel);
+    mesh.body(-0.37, &[[0.24, 0.05, 0.05, 0.05], [0.3, 0.04, 0.04, 0.05]], 8);
+    mesh.paint(Material::Glow);
+    mesh.moving(motion::PULSE, [-0.37, 0.34, 0.05], |mesh| mesh.body(-0.37, &[[0.3, 0.03, 0.03, 0.05], [0.36, 0.012, 0.012, 0.05]], 8));
+    // Its gun on the right.
+    mesh.paint(Material::Hull);
+    mesh.body(0.37, &[[-0.16, 0.02, 0.02, 0.05], [0.0, 0.07, 0.062, 0.05], [0.22, 0.05, 0.05, 0.05]], 8);
+    mesh.survey_gun([0.37, 0.2, 0.05], 0.5, 0.032, &[0.3, 0.38]);
 }
 
-pub fn commander_legs(mesh: &mut MeshBuilder) {
-    mesh.survey_rig_legs(0.17, 0.07, 0.085);
+pub fn commander_keel(mesh: &mut MeshBuilder) {
+    // No legs: a spindle drawn down to a point of light, and round it, touching nothing, a
+    // broad ring in the team's color that turns as it goes: a circle from above, where the
+    // Garrison's commander is a bar and the Breakers' a cross.
+    mesh.paint(Material::Metal);
+    mesh.frustum([0.0, 0.0], [-0.19, -0.13], [0.15, 0.17], 14);
+    mesh.paint(Material::Hull);
+    mesh.frustum([0.0, 0.0], [-0.33, -0.19], [0.07, 0.15], 14);
+    mesh.paint(Material::Panel);
+    mesh.frustum([0.0, 0.0], [-0.36, -0.33], [0.06, 0.07], 10);
+    mesh.paint(Material::Glow);
+    mesh.frustum([0.0, 0.0], [-0.48, -0.36], [0.008, 0.05], 8);
+    mesh.moving(motion::SPIN, [0.0; 3], |mesh| {
+        mesh.survey_orbit([0.4, 0.485], [-0.13, -0.07], 16, Material::Trim);
+        mesh.survey_orbit([0.375, 0.4], [-0.115, -0.085], 16, Material::Glow);
+        // Three gold nodes on the ring, which show it turning.
+        for step in 0..3 {
+            let angle = 0.3 + step as f32 / 3.0 * std::f32::consts::TAU;
+            mesh.paint(Material::Panel);
+            mesh.lens([angle.cos() * 0.43, angle.sin() * 0.43], -0.075, [0.05, 0.05], 0.04);
+            mesh.paint(Material::Hull);
+            mesh.frustum([angle.cos() * 0.43, angle.sin() * 0.43], [-0.2, -0.13], [0.012, 0.045], 8);
+        }
+    });
 }
 
 /// Slender where the commander is broad: a tall narrow egg, a ring collar in the team's
 /// color round its shoulders, a black-glass array disc on a thin mast over its back, a
 /// thin tool arm on its left (`FIELD_RIG_TOOL_TIP`), and a thin gun on its right.
 pub fn field_rig(mesh: &mut MeshBuilder) {
+    // A slim spindle hung in the middle of a hoop standing on edge, where the commander's ring
+    // lies flat: its gun and its tool ride the hoop's sides.
     mesh.paint(Material::Hull);
-    mesh.pod([0.0, 0.0], [-0.1, 0.36], [0.15, 0.14]);
-    mesh.paint(Material::Panel);
-    mesh.prism(&ellipse([0.0, 0.0], [0.15, 0.14], 16), [0.02, 0.04], [0.99, 0.99]);
+    mesh.pod([0.0, 0.0], [-0.12, 0.3], [0.12, 0.13]);
     mesh.paint(Material::Trim);
-    mesh.prism(&ellipse([0.0, 0.0], [0.24, 0.2], 20), [0.17, 0.23], [1.0, 0.92]);
+    mesh.prism(&ellipse([0.0, 0.0], [0.12, 0.13], 16), [0.03, 0.08], [1.03, 1.02]);
     mesh.paint(Material::Glass);
-    mesh.block([-0.08, 0.12, 0.24], [0.08, 0.145, 0.3]);
+    mesh.prism(&ellipse([0.0, 0.035], [0.075, 0.1], 14), [0.12, 0.22], [1.0, 0.75]);
     mesh.paint(Material::Glow);
-    mesh.frustum([0.0, 0.13], [0.06, 0.11], [0.03, 0.025], 8);
-    // Its array: a thin mast and a black-glass disc in a ceramic rim.
-    mesh.paint(Material::Metal);
-    mesh.frustum([0.0, -0.13], [0.28, 0.42], [0.016, 0.012], 6);
-    mesh.paint(Material::Hull);
-    mesh.lens([0.0, -0.13], 0.41, [0.1, 0.1], 0.03);
+    mesh.ball([0.0, 0.125, 0.16], 0.022, 8, 4);
     mesh.paint(Material::Glass);
-    mesh.lens([0.0, -0.13], 0.43, [0.075, 0.075], 0.02);
-    // A tool arm on the left, reaching forward.
+    mesh.prism(&ellipse([0.0, 0.0], [0.12, 0.13], 16), [0.226, 0.305], [0.79, 0.4]);
+    mesh.survey_hoop([0.395, 0.45], 0.045, [-0.03, 0.06], 20, Material::Trim);
+    mesh.survey_hoop([0.375, 0.395], 0.045, [0.0, 0.03], 20, Material::Glow);
+    // An array at the crown of the hoop.
     mesh.paint(Material::Hull);
-    mesh.beam([-0.2, 0.0, 0.18], [-0.24, 0.14, 0.07], 0.03, 0.03);
-    mesh.body(-0.23, &[[0.12, 0.03, 0.03, 0.08], [0.32, 0.024, 0.024, 0.1]], 8);
+    mesh.lens([0.0, 0.015], 0.47, [0.1, 0.09], 0.028);
+    mesh.paint(Material::Panel);
+    mesh.ball([0.0, 0.015, -0.4], 0.045, 8, 4);
+    // The tool on the left of it, reaching forward.
+    mesh.paint(Material::Hull);
+    mesh.body(-0.41, &[[-0.12, 0.02, 0.02, 0.045], [0.0, 0.055, 0.055, 0.045], [0.26, 0.026, 0.026, 0.045]], 8);
     mesh.paint(Material::Glow);
-    mesh.moving(motion::PULSE, [-0.22, 0.38, 0.05], |mesh| mesh.body(-0.22, &[[0.32, 0.03, 0.03, 0.05], [0.4, 0.01, 0.01, 0.05]], 8));
+    mesh.moving(motion::PULSE, [-0.41, 0.33, 0.045], |mesh| mesh.body(-0.41, &[[0.26, 0.032, 0.032, 0.045], [0.38, 0.01, 0.01, 0.045]], 8));
     // The gun on the right.
     mesh.paint(Material::Hull);
-    mesh.beam([0.2, 0.0, 0.18], [0.24, 0.06, 0.04], 0.035, 0.035);
-    mesh.body(0.24, &[[-0.02, 0.04, 0.04, 0.03], [0.18, 0.04, 0.04, 0.03]], 8);
-    mesh.survey_gun([0.24, 0.16, 0.03], 0.5, 0.024, &[0.3]);
+    mesh.body(0.41, &[[-0.12, 0.02, 0.02, 0.045], [0.0, 0.058, 0.058, 0.045], [0.18, 0.04, 0.04, 0.045]], 8);
+    mesh.survey_gun([0.41, 0.16, 0.045], 0.5, 0.024, &[0.3]);
 }
 
-pub fn field_rig_legs(mesh: &mut MeshBuilder) {
-    mesh.survey_rig_legs(0.11, 0.042, 0.055);
+pub fn field_rig_keel(mesh: &mut MeshBuilder) {
+    // What it floats on: a slender drop under the spindle, and a small vane ring turning on it.
+    mesh.paint(Material::Hull);
+    mesh.frustum([0.0, 0.0], [-0.3, -0.12], [0.03, 0.09], 12);
+    mesh.paint(Material::Glow);
+    mesh.frustum([0.0, 0.0], [-0.36, -0.3], [0.006, 0.026], 8);
+    mesh.moving(motion::SPIN, [0.0; 3], |mesh| {
+        mesh.survey_orbit([0.13, 0.17], [-0.2, -0.175], 14, Material::Panel);
+        mesh.paint(Material::Hull);
+        for step in 0..3 {
+            let (sin, cos) = (0.3 + step as f32 / 3.0 * std::f32::consts::TAU).sin_cos();
+            mesh.beam([cos * 0.05, sin * 0.05, -0.19], [cos * 0.24, sin * 0.24, -0.19], 0.02, 0.008);
+        }
+    });
 }
 
 pub fn heavy_tank(mesh: &mut MeshBuilder) {

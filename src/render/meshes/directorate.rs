@@ -133,22 +133,33 @@ impl MeshBuilder {
         }
     }
 
-    /// A Survey Directorate rig's three legs, hips at -0.12 so they are as long as the shared
-    /// rigs' (`Shape::leg_length`): two forward `hip` either side and one behind, ceramic
-    /// pillars `thick` through under a gunmetal hub, with flat round feet `foot` across.
-    pub(super) fn survey_rig_legs(&mut self, hip: f32, thick: f32, foot: f32) {
-        self.paint(Material::Metal);
-        self.lens([0.0, -0.02], -0.17, [hip * 0.95, 0.11], 0.06);
-        for [x, y] in [[-hip, 0.06], [hip, 0.06], [0.0, -0.14]] {
-            let (top, knee, ankle) = ([x, y, -0.12], [x * 1.1, y + 0.04, -0.3], [x * 1.15, y, -0.45]);
-            self.moving(motion::SWING, top, |mesh| {
-                mesh.paint(Material::Hull);
-                mesh.beam(top, knee, thick, thick);
-                mesh.beam(knee, ankle, thick * 0.8, thick * 0.8);
-                mesh.paint(Material::Metal);
-                mesh.frustum([knee[0], knee[1]], [-0.33, -0.27], [thick * 1.15, thick * 1.15], 10);
-                mesh.frustum([ankle[0], ankle[1]], [-0.5, -0.45], [foot, foot * 0.8], 12);
-            });
+    /// A ring lying flat about the middle, floating free, from `reach[0]` out to `reach[1]` and
+    /// from `z[0]` to `z[1]`: what a rig that floats has in place of legs.
+    pub(super) fn survey_orbit(&mut self, reach: [f32; 2], z: [f32; 2], segments: usize, material: Material) {
+        self.circled(segments, material, |cos, sin| [[reach[0], z[0]], [reach[1], z[0]], [reach[1], z[1]], [reach[0], z[1]]].map(|[out, up]| Vec3::new(cos * out, sin * out, up)));
+    }
+
+    /// A ring standing on edge across the shape, its middle at height `z`, from `reach[0]` out to
+    /// `reach[1]` and from `y[0]` to `y[1]` along.
+    pub(super) fn survey_hoop(&mut self, reach: [f32; 2], z: f32, y: [f32; 2], segments: usize, material: Material) {
+        self.circled(segments, material, |cos, sin| [[reach[0], y[0]], [reach[1], y[0]], [reach[1], y[1]], [reach[0], y[1]]].map(|[out, along]| Vec3::new(cos * out, along, z + sin * out)));
+    }
+
+    /// The faces of a ring through the cross-section `section` gives at each angle's cosine and
+    /// sine: only its skin, with none hidden between its segments.
+    fn circled(&mut self, segments: usize, material: Material, section: impl Fn(f32, f32) -> [Vec3; 4]) {
+        self.paint(material);
+        let at = |index: usize| {
+            let (sin, cos) = (0.3 + index as f32 / segments as f32 * std::f32::consts::TAU).sin_cos();
+            section(cos, sin)
+        };
+        for index in 0..segments {
+            let (from, to) = (at(index), at((index + 1) % segments));
+            let middle = from.iter().chain(&to).copied().sum::<Vec3>() / 8.0;
+            for corner in 0..4 {
+                let next = (corner + 1) % 4;
+                self.face(&[from[corner], from[next], to[next], to[corner]], middle);
+            }
         }
     }
 
