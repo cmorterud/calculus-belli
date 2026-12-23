@@ -2628,28 +2628,21 @@ factions = ["garrison"]
 mass = 8000
 energy = 40000
 build_time = 48000
-health = 21978
+health = 18456
 speed = "4.6"
 turn_rate = 90
 turn_radius = 203
 radius = 61
 field_built = true
 vision = 580
-weapon = { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "822.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60, setup_ticks = 50 }
+weapon = { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "1496.8", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 }
 extra_weapons = [
-    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "822.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60, setup_ticks = 50 },
-    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "822.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60, setup_ticks = 50 },
-    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "822.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60, setup_ticks = 50 },
-    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "822.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60, setup_ticks = 50 },
-    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "822.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60, setup_ticks = 50 },
-    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "822.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60, setup_ticks = 50 },
-    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "822.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60, setup_ticks = 50 },
-    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "822.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60, setup_ticks = 50 },
-    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "822.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60, setup_ticks = 50 },
-    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "822.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60, setup_ticks = 50 },
-    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "822.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60, setup_ticks = 50 },
-    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "822.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 40, spread = 60, setup_ticks = 50 },
-    { range = 1088, reload_ticks = 3, projectile_speed = 40, damage = "56.5", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "1496.8", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "1496.8", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "1496.8", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "1496.8", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "1496.8", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 },
+    { range = 1088, reload_ticks = 3, projectile_speed = 40, damage = "47.4", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
 ]
 # experimental end: rampart
 

@@ -20,6 +20,9 @@
 #     { job = "surface", kind = "gun", share = 0.8 },   # gun, laser or artillery
 #     { job = "air", kind = "gun", share = 0.2 },       # gun or flak
 # ]
+#     An artillery weapon may also set `guns`, how many carry it, each shell the heavier for
+#     fewer, and `blast`, how far its shells' blast reaches; the T3 artillery's shell and blast
+#     otherwise.
 # factions = ["garrison"]      # who fields it (data/factions.toml); everyone if left out
 # length = 168                 # ships only: its model's length; its radius is half that
 # setup_seconds = 5            # artillery only: stands still this long before its guns fire
@@ -34,7 +37,10 @@ cost = 8000
 speed_over_line = 0.75
 answer = "t3_heavy_walker"
 weapons = [
-    { job = "surface", kind = "artillery", share = 0.8 },
+    # Six huge guns, one a turret, not the thirteen of the T3 artillery's that its strength made,
+    # which left it a stack of Mobile Heavy Artillery (2026-12-23, the design owner's pick). Its
+    # blast is wider to match; at 60, Heavy Walkers no longer beat it.
+    { job = "surface", kind = "artillery", share = 0.8, guns = 6, blast = 50 },
     { job = "air", kind = "flak", share = 0.2 },
 ]
 factions = ["garrison"]

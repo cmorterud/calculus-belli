@@ -547,7 +547,7 @@ pub enum Shape {
     RampartHull,
     /// Rampart's command citadel, which turns to face its target.
     RampartCitadel,
-    /// One of Rampart's six twin howitzers, turning to aim.
+    /// One of Rampart's six huge howitzers, turning to aim.
     RampartGun,
     /// The Garrison's sea T4: a broad clipper-bowed hull, a stepped tower and tripod mast.
     Dreadnought,

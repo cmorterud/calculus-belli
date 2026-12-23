@@ -1271,7 +1271,7 @@ pub enum Moves {
 /// anti-air guns.
 pub const MOUNTS: usize = 8;
 
-/// The most weapons a unit has that are drawn firing: the Rampart's fourteen, and some to spare.
+/// The most weapons a unit has that are drawn firing: a T4 unit's, and some to spare.
 pub const GUNS: usize = 16;
 
 /// What one of a unit's weapons fires, and from where, for telling its shots apart from its
@@ -1458,9 +1458,6 @@ pub struct TurretMount {
     pub shape: Shape,
     /// Which weapon it is: 0 for the main one, then the extra ones in order.
     pub weapon: u8,
-    /// Others of its unit's weapons that fire from it, each from the next of its barrels, for a
-    /// unit with more guns than turrets. It turns to the first's aim, as they mostly aim alike.
-    pub also: &'static [u8],
     /// Where its foot stands in the hull's box, as `[right, forward, up]`. Across and along, it
     /// is the weapon's `mount` in the blueprint, as a share of the drawn size.
     pub at: [f32; 3],
@@ -1469,13 +1466,6 @@ pub struct TurretMount {
     /// How large it is drawn, as a share of its hull's drawn size: 1 for a turret modeled at
     /// its hull's scale, as the battleship's are, less for a small gun modeled large.
     pub scale: f32,
-}
-
-impl TurretMount {
-    /// Every weapon that fires from it, the one it turns to aim first.
-    fn weapons(&self) -> impl Iterator<Item = u8> + '_ {
-        std::iter::once(self.weapon).chain(self.also.iter().copied())
-    }
 }
 
 /// A look's turrets, from a list of up to `MOUNTS` of them.
@@ -1520,7 +1510,6 @@ pub fn unit_look(key: &str) -> UnitLook {
         Some(TurretMount {
             shape: Shape::NavalTurret,
             weapon,
-            also: &[],
             at,
             aft,
             scale: 1.0,
@@ -1530,7 +1519,6 @@ pub fn unit_look(key: &str) -> UnitLook {
         Some(TurretMount {
             shape: Shape::LaserTurret,
             weapon,
-            also: &[],
             at,
             aft,
             scale: 1.0,
@@ -1540,13 +1528,11 @@ pub fn unit_look(key: &str) -> UnitLook {
         Some(TurretMount {
             shape,
             weapon,
-            also: &[],
             at,
             aft,
             scale,
         })
     };
-    let howitzers = |weapon, also, at| mount(Shape::RampartGun, weapon, at, false, 1.0).map(|mount| TurretMount { also, ..mount });
     // A ship's gun, drawn as large as its ship's own was modeled on its hull.
     let deck_gun =
         |weapon, at, aft, radius: f32| mount(Shape::DeckGun, weapon, at, aft, radius / 0.1);
@@ -1818,20 +1804,19 @@ pub fn unit_look(key: &str) -> UnitLook {
         "t1_mobile_aa" => UnitLook { base: Some(Shape::WheeledHull), length: 19.0, ..look(Shape::TruckAntiAir, Some([0.30, 0.78, 0.98]), 1.0) },
         "t1_point_defense" => UnitLook { base: Some(Shape::PointDefenseBase), ..look(Shape::PointDefense, Some([0.75, 0.25, 0.85]), 0.9) },
         // The T4 units (data/experimentals.toml), each its own model, as large as it stands.
-        // Rampart: six twin howitzers on barbettes about its citadel, the rear pair raised, and
-        // flak on its engine deck. Its thirteen howitzers take a barrel each, and the last shares
-        // the first's.
+        // Rampart: six huge howitzers on barbettes about its citadel, the rear pair raised, and
+        // flak on its engine deck.
         "rampart" => UnitLook {
             base: Some(Shape::RampartHull),
             turrets: mounts([
-                howitzers(0, &[1, 12], [-0.24, 0.27, -0.21]),
-                howitzers(2, &[3], [0.24, 0.27, -0.21]),
-                howitzers(4, &[5], [-0.33, -0.02, -0.21]),
-                howitzers(6, &[7], [0.33, -0.02, -0.21]),
-                howitzers(8, &[9], [-0.24, -0.3, -0.17]),
-                howitzers(10, &[11], [0.24, -0.3, -0.17]),
-                ship_mount(Shape::ShipAntiAir, 13, [-0.1, -0.38, -0.25], 70.0),
-                ship_mount(Shape::ShipAntiAir, 13, [0.1, -0.38, -0.25], 70.0),
+                mount(Shape::RampartGun, 0, [-0.24, 0.27, -0.21], false, 1.0),
+                mount(Shape::RampartGun, 1, [0.24, 0.27, -0.21], false, 1.0),
+                mount(Shape::RampartGun, 2, [-0.33, -0.02, -0.21], false, 1.0),
+                mount(Shape::RampartGun, 3, [0.33, -0.02, -0.21], false, 1.0),
+                mount(Shape::RampartGun, 4, [-0.24, -0.3, -0.17], false, 1.0),
+                mount(Shape::RampartGun, 5, [0.24, -0.3, -0.17], false, 1.0),
+                ship_mount(Shape::ShipAntiAir, 6, [-0.1, -0.38, -0.25], 70.0),
+                ship_mount(Shape::ShipAntiAir, 6, [0.1, -0.38, -0.25], 70.0),
             ]),
             ..look(Shape::RampartCitadel, Some([1.00, 0.55, 0.15]), 1.0)
         },
@@ -2825,7 +2810,7 @@ pub fn build_unit_instances(
                             part.glow[3] = byte(if turret.is_laser_turret() {
                                 motion.beam_flash(unit.id, mount.weapon)
                             } else {
-                                mount.weapons().map(|weapon| motion.gun_recoil(unit.id, weapon)).fold(0.0, f32::max)
+                                motion.gun_recoil(unit.id, mount.weapon)
                             });
                             gun_muzzles(
                                 motion,
@@ -2833,7 +2818,7 @@ pub fn build_unit_instances(
                                 look,
                                 turret,
                                 &mut part,
-                                Some(&mount),
+                                Some(mount.weapon),
                                 eye,
                                 &mut muzzles,
                             );
@@ -2869,8 +2854,7 @@ fn part_extent(part: &UnitInstanceRaw, axis: usize) -> f32 {
 
 /// Raises a gun part's barrels to its latest shot, and notes where its muzzles are drawn, as
 /// `(weapon, where, bore)`. `mount` is the weapon of a turret drawn on its own; for the unit's
-/// own shape, each muzzle is its weapon's, but for those on turrets of their own. A turret that
-/// several weapons fire from (`TurretMount::also`) gives each the next of its barrels. An aircraft's
+/// own shape, each muzzle is its weapon's, but for those on turrets of their own. An aircraft's
 /// guns on its airframe are fixed, and not raised.
 #[allow(clippy::too_many_arguments)]
 fn gun_muzzles(
@@ -2879,7 +2863,7 @@ fn gun_muzzles(
     look: &UnitLook,
     shape: Shape,
     part: &mut UnitInstanceRaw,
-    mount: Option<&TurretMount>,
+    mount: Option<u8>,
     eye: [f64; 3],
     out: &mut Vec<(u8, [f64; 3], f32)>,
 ) {
@@ -2890,7 +2874,7 @@ fn gun_muzzles(
             .any(|turret| turret.weapon == weapon)
     };
     let muzzles = super::meshes::muzzles(shape);
-    let weapon_of = |muzzle: &super::meshes::Muzzle| mount.map_or(muzzle.weapon, |mount| mount.weapon);
+    let weapon_of = |muzzle: &super::meshes::Muzzle| mount.unwrap_or(muzzle.weapon);
     let theirs = |muzzle: &&super::meshes::Muzzle| mount.is_some() || !on_turret(muzzle.weapon);
     // The barrels in one part are raised together, to the shot of the first gun in it that is raised.
     let (along, up) = (part_extent(part, 1), part_extent(part, 2));
@@ -2917,10 +2901,6 @@ fn gun_muzzles(
         let world = motion.raise(unit.id, weapon, rest, laid);
         pitch = (world.sin() / up.max(1e-6)).atan2(world.cos() / along.max(1e-6)) - modeled;
         part.model_matrix[0][3] = pitch;
-    }
-    if let Some(mount) = mount.filter(|mount| !mount.also.is_empty() && !muzzles.is_empty()) {
-        out.extend(mount.weapons().zip(muzzles.iter().cycle()).map(|(weapon, muzzle)| (weapon, part_point(part, muzzle.raised(pitch), eye), muzzle.bore * along)));
-        return;
     }
     for muzzle in muzzles.iter().filter(theirs) {
         out.push((
@@ -4998,7 +4978,7 @@ mod tests {
                     .turrets
                     .iter()
                     .flatten()
-                    .filter(|mount| mount.weapons().any(|fires| fires == weapon))
+                    .filter(|mount| mount.weapon == weapon)
                     .collect();
                 let drawn = if mounted.is_empty() {
                     look.base.into_iter().chain([look.shape]).any(|shape| {
@@ -5252,8 +5232,8 @@ mod tests {
         );
     }
 
-    /// The Rampart in a real siege: all thirteen of its howitzers' shells leave a barrel, from all
-    /// six turrets, each turned to the target and kicking back. Only its first four weapons were
+    /// The Rampart in a real siege: all six of its howitzers' shells leave a barrel, each from a
+    /// turret of its own, turned to the target and kicking back. Only its first four weapons were
     /// told apart at first, so that four of its turrets never moved (Cody, 2026-12-23: "why do most
     /// of the ramparts cannons not shoot?").
     #[test]
@@ -5281,12 +5261,12 @@ mod tests {
             if launches.is_empty() {
                 continue;
             }
-            assert_eq!(launches.len(), 13, "its howitzers fire together");
+            assert_eq!(launches.len(), 6, "its howitzers fire together");
             assert!(launches.iter().all(|launch| launch.bore > 0.0), "every shell leaves a barrel");
             let mut barrels: Vec<[i64; 3]> = launches.iter().map(|launch| launch.at.map(|axis| (axis * 100.0) as i64)).collect();
             barrels.sort_unstable();
             barrels.dedup();
-            assert_eq!(barrels.len(), 12, "all twelve barrels fire");
+            assert_eq!(barrels.len(), 6, "each from its own barrel");
             let guns = out.shape(Shape::RampartGun);
             assert_eq!(guns.len(), 6);
             for gun in guns {
@@ -5308,11 +5288,11 @@ mod tests {
         let mut rampart = unit(1, 0);
         rampart.blueprint = db.id("rampart").0;
         rampart.facing = [4096, 0];
-        // Every howitzer aims east but the ninth, which aims north.
+        // Every howitzer aims east but the fifth, which aims north.
         rampart.aim = [4096, 0];
         rampart.extra_aims = [[4096, 0]; 3];
-        let mut further = vec![[4096, 0, 0]; 10];
-        further[4] = [0, 4096, 0];
+        let mut further = vec![[4096, 0, 0]; 3];
+        further[0] = [0, 4096, 0];
         let look = &looks[usize::from(rampart.blueprint)];
         let shot = |id: u32, weapon: usize, x: i32, y: i32| {
             let gun = look.guns[weapon].expect("a gun");
@@ -5321,9 +5301,9 @@ mod tests {
         let mut motion = Motion::new();
         let aims = vec![(rampart.id, further)];
         motion.note_gun_aims(&aims, &aims);
-        motion.note_shots(&[], &[shot(10, 13, 40, 0), shot(11, 8, 0, 40)], &[rampart], &looks);
+        motion.note_shots(&[], &[shot(10, 6, 40, 0), shot(11, 4, 0, 40)], &[rampart], &looks);
         let weapons: Vec<u8> = motion.new_shots.iter().map(|shot| shot.weapon).collect();
-        assert_eq!(weapons, vec![13, 8]);
+        assert_eq!(weapons, vec![6, 4]);
     }
 
     /// A gun on an aircraft turns in the simulation, so a gunship's chin turret is drawn turned
