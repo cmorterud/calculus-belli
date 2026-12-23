@@ -20,6 +20,8 @@ const MOST_STRIDES_A_SECOND: f64 = 2.5;
 const PACE_SECONDS: f64 = 0.3;
 /// How far a walker's body sways towards the leg it stands on, in radians, at full pace.
 const WALK_SWAY: f32 = 0.035;
+/// How far a rig on three or four legs rises at the middle of each step, as a share of its size.
+const TROT_RISE: f32 = 0.02;
 /// How quickly working lights pulse, in pulses a second, and how far they dip.
 const WORK_PULSES: f64 = 0.8;
 const WORK_DIP: f64 = 0.25;
@@ -1115,14 +1117,12 @@ fn eased(list: &[(SimId, f32, f32)], id: SimId, alpha: f64) -> f32 {
 /// with its arms reached out by `reach`. Empty for a shape without any drawn, whose beams leave
 /// from its front.
 fn tool_tips(shape: Shape, reach: f32) -> Vec<[f32; 3]> {
-    use super::meshes::{engineer_tool_tips, COMMANDER_TOOL_TIP, FIELD_RIG_TOOL_TIP};
+    use super::meshes::{engineer_tool_tips, rig_tool_tip};
     match shape {
-        Shape::Commander | Shape::SurveyCommander | Shape::BreakersCommander => vec![COMMANDER_TOOL_TIP],
-        Shape::FieldRig | Shape::SurveyFieldRig | Shape::BreakersFieldRig => vec![FIELD_RIG_TOOL_TIP],
         Shape::Engineer | Shape::BreakersEngineer => engineer_tool_tips(1, reach).collect(),
         Shape::EngineerT2 | Shape::BreakersEngineerT2 => engineer_tool_tips(2, reach).collect(),
         Shape::EngineerT3 | Shape::BreakersEngineerT3 => engineer_tool_tips(3, reach).collect(),
-        _ => Vec::new(),
+        _ => rig_tool_tip(shape).into_iter().collect(),
     }
 }
 
@@ -2613,6 +2613,13 @@ pub fn build_unit_instances(
                     Moves::Drives | Moves::Sails | Moves::Dives | Moves::Hovers => Some(motion.ride(unit, look, center, body, drawn)),
                     Moves::Flies | Moves::Hangs => Some((motion.flight(unit, look, center, body), [0.0; 2])),
                     _ if striding.is_some() => striding.map(|(legs, (phase, pace))| {
+                        if legs.trots() {
+                            // Three or four legs lie along the ground as a vehicle does, and rise off it
+                            // twice a stride, as each pair takes over.
+                            let (mut tilt, treads) = motion.ride(unit, look, center, body, drawn);
+                            tilt.lift += f64::from(drawn * TROT_RISE * pace * (phase * std::f32::consts::TAU).sin().abs());
+                            return (tilt, treads);
+                        }
                         let gait = Motion::gait(legs, phase, pace, center, body, drawn);
                         if unit.faction != BREAKERS {
                             return (gait, [0.0; 2]);
@@ -2662,8 +2669,9 @@ pub fn build_unit_instances(
                     out.push(Shape::Cube, top);
                 } else {
                     // A Directorate unit carries its halo above it, a ring of survey-white with a
-                    // tick in its team's color, turning slowly, each unit a little apart from the next.
-                    if style(unit.faction) == STYLE_SURVEY && look.is_some() {
+                    // tick in its team's color, turning slowly, each unit a little apart from the next. Its
+                    // commander and field rig have a ring of their own instead.
+                    if style(unit.faction) == STYLE_SURVEY && look.is_some_and(|look| !look.base.is_some_and(Shape::rings)) {
                         let width = (size.min(drawn) * HALO_WIDTH).min(HALO_MOST);
                         let at = [center[0], center[1], center[2] + f64::from((width * HALO_LIFT).max(drawn * HALO_LIFT_LENGTH))];
                         // It flares as its unit fires, rides with its hull, and turns faster as it goes.
@@ -4064,6 +4072,39 @@ mod tests {
         // Stopped, its legs come back straight down, whatever the phase.
         let (_, pace) = (0..100).map(|_| legs(&mut motion, quarter + 59 * 200)).last().expect("ran");
         assert!(pace < 5, "legs straight again: {pace}");
+    }
+
+    /// Each faction's commander and field rig goes in its own way: the Garrison's on two legs,
+    /// the Survey Directorate's on three and the Breakers' on four, all with their feet on the
+    /// ground.
+    #[test]
+    fn each_factions_rigs_go_their_own_way() {
+        let db = BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let survey = db.find_faction("directorate").expect("a faction");
+        for (key, two, three, four) in [("command_rig", Shape::CommanderLegs, Shape::SurveyCommanderLegs, Shape::BreakersCommanderLegs), ("field_rig", Shape::FieldRigLegs, Shape::SurveyFieldRigLegs, Shape::BreakersFieldRigLegs)] {
+            for (faction, base) in [(FactionId::GARRISON, two), (survey, three), (BREAKERS, four)] {
+                assert!(base.walks());
+                assert_eq!(base.trots(), base != two);
+                let legs: std::collections::BTreeSet<_> = super::super::meshes::tests::leg_pivots(base).into_iter().collect();
+                assert_eq!(legs.len(), if base == two { 2 } else if base == three { 3 } else { 4 }, "{base:?}");
+                let mut motion = Motion::new();
+                let mut drawn = |x: i32| {
+                    motion.time += 1.0 / 60.0;
+                    let mut rig = unit(1, x);
+                    (rig.blueprint, rig.faction) = (db.id(key).0, faction);
+                    let mut out = InstanceBatches::default();
+                    build_unit_instances(&[rig], &[rig], 1.0, [0.0; 3], &[], &looks, &[], &Palette::default(), &mut motion, &mut out);
+                    assert!(out.shape(Shape::Halo).is_empty(), "a rig has a ring of its own");
+                    let part = out.shape(base)[0];
+                    // Its upward axis, and how far it is off where it stands.
+                    (part.model_matrix[2], part.model_matrix[3][2] - f64::from(rig.z) as f32 / 4096.0)
+                };
+                let (up, lift) = (0..120).map(|step| drawn(step * 2_000)).last().expect("ran");
+                assert!(lift.abs() < 0.1, "{base:?} keeps to the ground: {lift}");
+                assert!((up[0] / up[2]).abs() < 0.05, "{base:?} walks upright: {up:?}");
+            }
+        }
     }
 
     /// Only a structure still being built stands in scaffolding, as tall as it will be.
