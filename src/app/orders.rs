@@ -3,13 +3,13 @@
 
 use sim_engine::audio;
 use sim_engine::input::feedback::{MarkerKind, OrderFeedback};
-use sim_engine::input::orders::{PendingBuild, RightClick, formation_commands, mobile_units, move_orders, pending_builds, placement_is_valid, placement_target, queued_commands, right_click_orders, spread_aircraft};
+use sim_engine::input::orders::{PendingBuild, RightClick, SENT_ASHORE, formation_commands, leave_out_ships_sent_ashore, mobile_units, move_orders, only_ships_sent_ashore, pending_builds, placement_is_valid, placement_target, queued_commands, right_click_orders, spread_aircraft};
 use sim_engine::input::selection::Selection;
 use sim_engine::math::fp::{Fp, Vec2Fp};
 use sim_engine::render::camera::{Camera, HeightField};
 use sim_engine::sim::blueprints::{BlueprintDb, BlueprintId};
 use sim_engine::sim::commands::SimCommand;
-use sim_engine::sim::components::{BuildTask, SimId};
+use sim_engine::sim::components::{BuildTask, OrderKind, SimId};
 use sim_engine::sim::config::TERRAIN_CELL_UNITS;
 use sim_engine::sim::world::SimSnapshot;
 use sim_engine::ui::{self, DraggableOrder, OrderHandle};
@@ -55,7 +55,17 @@ pub fn drop_order(session: &Session, selection: &Selection, camera: &Camera, map
     let goal = Vec2Fp::new(Fp::from_num(point[0]), Fp::from_num(point[1]));
     let position = ground_point(ground, &map.heights);
     let orders = match &handle.order {
-        DraggableOrder::Walk { units, task } => vec![SimCommand::MoveOrder { units: units.clone(), task: *task, goal }],
+        DraggableOrder::Walk { units, task } => {
+            // It is one order for all of them, so a spot any of them cannot go to leaves it be.
+            let attack = matches!(task, BuildTask::Walk { order, .. } if order.kind == OrderKind::AttackMove);
+            let mut going = units.clone();
+            leave_out_ships_sent_ashore(&mut going, &session.current.units, &map.blueprints, Some(&map.reach), [point[0], point[1]], attack);
+            if going.len() < units.len() {
+                feedback.show_rejected(position, SENT_ASHORE);
+                return;
+            }
+            vec![SimCommand::MoveOrder { units: units.clone(), task: *task, goal }]
+        }
         DraggableOrder::Rally { factories } => factories.iter().map(|factory| SimCommand::SetRally { factory: *factory, point: goal }).collect(),
         DraggableOrder::Build { units, task } => {
             let BuildTask::Build { blueprint, .. } = *task else {
@@ -130,6 +140,25 @@ pub fn start_load(session: &Session, selection: &Selection, map: &MapInfo, feedb
     false
 }
 
+/// A click where the cursor is.
+fn click_at_cursor<'a>(session: &'a Session, selection: &'a Selection, camera: &'a Camera, map: &'a MapInfo, attack_move: bool) -> RightClick<'a> {
+    RightClick {
+        selected: selection.selected(),
+        units: &session.current.units,
+        wrecks: &session.current.wrecks,
+        blueprints: &map.blueprints,
+        team: player_team(),
+        camera,
+        cursor: selection.cursor(),
+        ground: camera.screen_to_ground(selection.cursor(), &map.heights),
+        attack_move,
+        contacts: &session.current.contacts,
+        surfaced: &session.current.surfaced,
+        water: map.water(),
+        reach: Some(&map.reach),
+    }
+}
+
 /// The orders a click gives the selection using `plan`, and the ground under the cursor.
 #[allow(clippy::too_many_arguments)]
 fn plan_click_orders(
@@ -142,22 +171,9 @@ fn plan_click_orders(
     formation: bool,
     plan: ClickPlan,
 ) -> (Vec<SimCommand>, Option<[f64; 2]>) {
-    let ground = camera.screen_to_ground(selection.cursor(), &map.heights);
-    let orders = plan(&RightClick {
-        selected: selection.selected(),
-        units: &session.current.units,
-        wrecks: &session.current.wrecks,
-        blueprints: &map.blueprints,
-        team: player_team(),
-        camera,
-        cursor: selection.cursor(),
-        ground,
-        attack_move,
-        contacts: &session.current.contacts,
-        surfaced: &session.current.surfaced,
-        water: map.water(),
-        reach: Some(&map.reach),
-    });
+    let click = click_at_cursor(session, selection, camera, map, attack_move);
+    let ground = click.ground;
+    let orders = plan(&click);
     let orders = if queued { queued_commands(orders) } else { orders };
     let orders = if formation { formation_commands(orders) } else { orders };
     let orders = if attack_move && !formation { spread_aircraft(orders, &session.current.units, &map.blueprints) } else { orders };
@@ -167,21 +183,7 @@ fn plan_click_orders(
 /// Why a right-click would give no orders: over an enemy that nothing selected can ever fire
 /// at, from anywhere it can go, it is out of reach.
 pub fn right_click_refusal(session: &Session, selection: &Selection, camera: &Camera, map: &MapInfo) -> &'static str {
-    let click = RightClick {
-        selected: selection.selected(),
-        units: &session.current.units,
-        wrecks: &session.current.wrecks,
-        blueprints: &map.blueprints,
-        team: player_team(),
-        camera,
-        cursor: selection.cursor(),
-        ground: None,
-        attack_move: false,
-        contacts: &session.current.contacts,
-        surfaced: &session.current.surfaced,
-        water: map.water(),
-        reach: Some(&map.reach),
-    };
+    let click = RightClick { ground: None, ..click_at_cursor(session, selection, camera, map, false) };
     match sim_engine::input::orders::right_click_target(&click) {
         Some(sim_engine::input::orders::PointerTarget::OutOfReach) => "Out of reach: the selected units cannot hit that from anywhere they can go",
         _ => "The selected units cannot do that",
@@ -260,7 +262,11 @@ impl HeldMove {
         let (orders, ground) = plan_click_orders(session, selection, camera, map, attack_move, queued, formation, plan);
         match ground {
             Some(ground) if orders.iter().any(sim_engine::input::orders::takes_facing) => (Some(Self { button, orders, ground, pressed_at: selection.cursor(), since: now, reason }), true),
-            _ => (None, send_orders(session, selection, map, feedback, orders, ground, reason)),
+            _ => {
+                let click = click_at_cursor(session, selection, camera, map, attack_move);
+                let reason = if only_ships_sent_ashore(&click) { SENT_ASHORE } else { reason };
+                (None, send_orders(session, selection, map, feedback, orders, ground, reason))
+            }
         }
     }
 
@@ -316,6 +322,8 @@ pub fn issue_minimap_order(session: &Session, selection: &Selection, camera: &Ca
         "No units selected"
     } else if held && orders.is_empty() {
         sim_engine::input::orders::ENHANCING_HELD
+    } else if only_ships_sent_ashore(&click) {
+        SENT_ASHORE
     } else {
         "The selected units cannot move"
     };
@@ -328,25 +336,31 @@ pub fn issue_minimap_order(session: &Session, selection: &Selection, camera: &Ca
 /// Adds a patrol point under the cursor, and shows what to do next.
 /// Sends the selection on patrol to the point under the cursor: from where each unit is, or with
 /// `queued`, from where its queue ends, or, if it is already on patrol, onto the end of its loop.
-/// Returns whether there was ground there.
+/// Returns whether there was ground there that any of them can go to.
 pub fn patrol_to_cursor(session: &Session, selection: &Selection, camera: &Camera, map: &MapInfo, feedback: &mut OrderFeedback, queued: bool) -> bool {
     let ground = camera.screen_to_ground(selection.cursor(), &map.heights);
     let Some(point) = ground else {
         return false;
     };
+    let mut units = mobile_units(selection.selected(), &session.current.units, &map.blueprints);
+    let any = !units.is_empty();
+    leave_out_ships_sent_ashore(&mut units, &session.current.units, &map.blueprints, Some(&map.reach), [point[0], point[1]], false);
+    if any && units.is_empty() {
+        feedback.show_rejected(ground_point(ground, &map.heights), SENT_ASHORE);
+        return false;
+    }
     if let Some(position) = ground_point(ground, &map.heights) {
         feedback.add_marker(MarkerKind::Patrol, position, None);
     }
     let mut points = vec![Vec2Fp::new(Fp::from_num(point[0]), Fp::from_num(point[1]))];
-    start_patrol(session, selection, map, feedback, &mut points, queued);
+    start_patrol(session, units, map, feedback, &mut points, queued);
     true
 }
 
 /// Sends the selection on patrol through the points so far.
 /// Sends a patrol through the clicked points, starting where each unit is, or with Shift, where
 /// it will be once its queued orders are done, so that it walks back there each time round.
-fn start_patrol(session: &Session, selection: &Selection, map: &MapInfo, feedback: &mut OrderFeedback, points: &mut Vec<Vec2Fp>, queued: bool) {
-    let units = mobile_units(selection.selected(), &session.current.units, &map.blueprints);
+fn start_patrol(session: &Session, units: Vec<SimId>, map: &MapInfo, feedback: &mut OrderFeedback, points: &mut Vec<Vec2Fp>, queued: bool) {
     let points = std::mem::take(points);
     if units.is_empty() {
         feedback.show_rejected(None, "No units selected that can patrol");
