@@ -214,6 +214,8 @@ impl SetPiece {
                 tier: None,
                 target: None,
                 blue_over_red: None,
+                blue_faction: None,
+                red_faction: None,
                 blue: self.blue.clone(),
                 red: self.red.clone(),
             }),

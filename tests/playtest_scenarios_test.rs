@@ -3,7 +3,7 @@
 
 use std::collections::BTreeSet;
 
-use sim_engine::sim::blueprints::BlueprintDb;
+use sim_engine::sim::blueprints::{BlueprintDb, BlueprintId};
 use sim_engine::sim::commands::SimCommand;
 use sim_engine::sim::components::Team;
 use sim_engine::scenario_page;
@@ -40,7 +40,7 @@ fn every_scenario_builds_what_the_file_lists() {
                 for group in groups {
                     let id = db.id(&group.unit);
                     let wanted = groups.iter().filter(|other| other.unit == group.unit).map(|other| other.count).sum::<u32>() as usize;
-                    let have = snapshot.units.iter().filter(|unit| unit.team == team && unit.blueprint == id.0).count();
+                    let have = snapshot.units.iter().filter(|unit| unit.team == team && db.base(BlueprintId(unit.blueprint)) == id).count();
                     assert_eq!(have, wanted, "{}: {team:?} has {have} {} of {wanted}", scenario.id, group.unit);
                 }
             }
