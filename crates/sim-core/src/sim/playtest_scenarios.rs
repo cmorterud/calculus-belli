@@ -6,9 +6,9 @@ use serde::Deserialize;
 
 use crate::math::fp::{fp_int, Vec2Fp};
 
-use super::blueprints::{BlueprintDb, Res};
+use super::blueprints::{BlueprintDb, FactionId, Res};
 use super::commands::SimCommand;
-use super::components::{Launcher, MissileDefense, SimId, Team};
+use super::components::{Launcher, MissileDefense, PlayerId, SimId, Team};
 use super::config::{SimConfig, TerrainStyle};
 use super::grounds::Ground;
 use super::scenario::Scenario;
@@ -53,6 +53,10 @@ pub struct PlaytestScenario {
     /// Blue's cost as a multiple of Red's, where the target asks for more than an equal cost: 1
     /// unless it says. A test holds each scenario's sides to it.
     pub blue_over_red: Option<f64>,
+    /// Each side's faction, by its key in `data/factions.toml`, whose units and models it fields:
+    /// the Garrison Corps unless it says.
+    pub blue_faction: Option<String>,
+    pub red_faction: Option<String>,
     /// The player's groups.
     pub blue: Vec<Group>,
     pub red: Vec<Group>,
@@ -161,6 +165,12 @@ impl PlaytestScenario {
         self.tier.unwrap_or_else(|| self.blue.iter().chain(&self.red).filter_map(|group| db.find(&group.unit)).map(|id| db.get(id).tier).max().unwrap_or(1))
     }
 
+    /// A side's faction. Panics if there is none of that key, which `problems` checks.
+    pub fn faction(&self, db: &BlueprintDb, team: Team) -> FactionId {
+        let key = if team == Team::Blue { &self.blue_faction } else { &self.red_faction };
+        key.as_ref().map_or(FactionId::GARRISON, |key| db.find_faction(key).unwrap_or_else(|| panic!("{}: no faction {key}", self.id)))
+    }
+
     /// What is wrong with it against the unit data, if anything.
     pub fn problems(&self, db: &BlueprintDb) -> Vec<String> {
         let mut problems = Vec::new();
@@ -173,6 +183,12 @@ impl PlaytestScenario {
         if self.blue_over_red.is_some_and(|ratio| ratio <= 0.0) {
             problems.push(format!("{}: blue_over_red is a multiple above 0", self.id));
         }
+        for key in [&self.blue_faction, &self.red_faction].into_iter().flatten() {
+            if db.find_faction(key).is_none() {
+                problems.push(format!("{}: no faction {key}", self.id));
+                return problems;
+            }
+        }
         let first_at = self.blue.first().and_then(|group| group.at);
         if first_at.is_none() {
             problems.push(format!("{}: Blue's first group must be units, for Red to attack", self.id));
@@ -183,6 +199,10 @@ impl PlaytestScenario {
                     problems.push(format!("{}: no unit {}", self.id, group.unit));
                     continue;
                 };
+                let faction = self.faction(db, if side == "blue" { Team::Blue } else { Team::Red });
+                if !db.get(id).fielded_by(faction) {
+                    problems.push(format!("{}: {side}'s faction, {}, has no {}", self.id, db.faction(faction).name, group.unit));
+                }
                 let structure = db.get(id).is_structure();
                 let what = format!("{}: {} {}", self.id, side, group.unit);
                 match (structure, group.at, group.cell) {
@@ -227,6 +247,11 @@ impl PlaytestScenario {
     /// orders: on its own ground for `build`, or on a map's for a set piece (`crate::set_pieces`).
     pub fn stage(&self, mut world: SimWorld) -> Scenario {
         let map_units = world.config.map_units;
+        // Before anything stands: a unit is its faction's own copy from the moment it is made.
+        for player in 0..world.players.len() {
+            let faction = self.faction(&world.blueprints, world.players[player]);
+            world.set_faction(PlayerId(player as u8), faction);
+        }
         let mut red_attackers = Vec::new();
         let mut red_start = None;
         for (team, groups) in [(Team::Red, &self.red), (Team::Blue, &self.blue)] {

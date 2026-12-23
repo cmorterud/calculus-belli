@@ -95,7 +95,7 @@ const SHEETS: [(&str, &str, &str); 3] = [
 /// data's own key for the Garrison Corps, so links from before factions keep working, and the
 /// faction's key in front for another's, `directorate-t1_medium_tank`. Data keys have no
 /// hyphens, so the two never meet.
-fn page_key(key: &str, faction: &Faction) -> String {
+pub(crate) fn page_key(key: &str, faction: &Faction) -> String {
     if faction.id == FactionId::GARRISON {
         key.to_string()
     } else {
