@@ -3271,14 +3271,25 @@ pub fn vent_instance(center: [f64; 3], width: f64, eye: [f64; 3]) -> UnitInstanc
     instance(center, [width as f32, width as f32, 1.0], NORTH, VENT, UNIT_ICON_PX, eye)
 }
 
-/// A preview of a structure about to be placed, standing on `ground`. Use with the structure's own shape.
-pub fn ghost_instance(ground: [f64; 3], width: f64, height_share: f32, valid: bool, eye: [f64; 3]) -> UnitInstanceRaw {
+/// A preview of a structure about to be placed, standing on `ground`: the model that `faction`,
+/// whose builder is placing it, will build, facing as it will stand, in one color for whether it
+/// can go there.
+pub fn push_ghost(out: &mut InstanceBatches, key: &str, faction: FactionId, ground: [f64; 3], width: f64, valid: bool, eye: [f64; 3]) {
+    let look = own_look(faction, &unit_look(key));
     let color = if valid { GHOST_VALID } else { GHOST_INVALID };
     // Slightly smaller than the real footprint, so that a row of them reads as separate buildings.
     let shown = (width * 0.86) as f32;
-    let height = shown * height_share;
-    let center = [ground[0], ground[1], ground[2] + f64::from(height) * 0.5];
-    instance(center, [shown, shown, height], NORTH, color, NO_ICON, eye)
+    let height = shown * look.height_share;
+    let part = |size: [f32; 3], heading: [f32; 2]| {
+        let center = [ground[0], ground[1], ground[2] + f64::from(size[2]) * 0.5];
+        instance(center, size, heading, color, NO_ICON, eye)
+    };
+    if let Some(base) = look.base {
+        out.push(base, part([shown, shown, height], NORTH));
+    }
+    let [along, up] = look.gun_reach;
+    let heading = if is_dock(look.shape) { EAST } else { NORTH };
+    out.push(look.shape, part([shown, shown * along, height * up], heading));
 }
 
 #[cfg(test)]
@@ -3830,6 +3841,36 @@ mod tests {
         let (standing, going) = (turned(0), turned(2048));
         assert!(standing > 0.0, "a halo turns even at rest");
         assert!(going > standing * 1.5, "faster on the move: {going} against {standing}");
+    }
+
+    /// The preview of a structure being placed is of the models its faction builds it with, all of
+    /// them and no other's, facing the same way (Cody, 2026-12-24: it was always the Garrison's).
+    #[test]
+    fn a_placement_preview_is_the_factions_own_model() {
+        let db = BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let foundations = [Shape::Apron, Shape::Footing, Shape::Scar];
+        let parts = |out: &InstanceBatches| -> Vec<(Shape, [bool; 2])> {
+            Shape::ALL
+                .into_iter()
+                .filter(|shape| !foundations.contains(shape))
+                .flat_map(|shape| out.shape(shape).iter().map(move |part| (shape, [part.model_matrix[0][0] > 0.0, part.model_matrix[0][1] < 0.0])))
+                .collect()
+        };
+        for faction in db.factions() {
+            for blueprint in db.iter().filter(|blueprint| blueprint.is_structure() && blueprint.fielded_by(faction.id)) {
+                let mut ghost = InstanceBatches::default();
+                push_ghost(&mut ghost, &blueprint.key, faction.id, [0.0; 3], 20.0, true, [0.0, 0.0, 100.0]);
+
+                let mut built = unit(1, 0);
+                built.is_structure = true;
+                built.blueprint = blueprint.id.0;
+                built.faction = faction.id;
+                let mut drawn = InstanceBatches::default();
+                build_unit_instances(&[built], &[built], 0.0, [0.0, 0.0, 100.0], &[], &looks, &[], &Palette::default(), &mut Motion::new(), &mut drawn);
+                assert_eq!(parts(&ghost), parts(&drawn), "the {}'s {}", faction.key, blueprint.key);
+            }
+        }
     }
 
     /// A Survey Directorate unit is drawn in its ceramic with its style in its marks, and a
