@@ -510,7 +510,7 @@ fn faction_of<'a>(snapshot: &SimSnapshot, units: impl IntoIterator<Item = &'a Si
 }
 
 /// The faction `team`'s own units in sight are.
-fn team_faction(snapshot: &SimSnapshot, team: Team) -> FactionId {
+pub fn team_faction(snapshot: &SimSnapshot, team: Team) -> FactionId {
     snapshot.units.iter().find(|unit| unit.team == team && unit.blueprint != u16::MAX && !unit.remembered).map(|unit| unit.faction).unwrap_or_default()
 }
 

@@ -16,6 +16,7 @@ use sim_engine::sim::blueprints::BlueprintId;
 use sim_engine::sim::components::{SimId, Team};
 use sim_engine::sim::config::TERRAIN_CELL_UNITS;
 use sim_engine::sim::world::{PlanStep, PlanStepKind, SensorRangeView, ShieldView, SimSnapshot, UnitPlanView, UnitView};
+use sim_engine::ui;
 
 use web_time::Instant;
 use winit::event_loop::ActiveEventLoop;
@@ -340,12 +341,12 @@ impl Game {
                 };
                 let queued = pending_builds(current);
                 let width = f64::from(unit.footprint) * cell;
+                let faction = ui::team_faction(current, player_team());
                 for spot in spots {
                     let valid = placement_is_valid(&self.map.placement_map(), blueprint, spot, &current.units, &queued);
                     let (center_x, center_y) = (f64::from(spot.0) * cell + width * 0.5, f64::from(spot.1) * cell + width * 0.5);
                     let ground = [center_x, center_y, self.map.heights.height_at(center_x, center_y)];
-                    let look = instances::unit_look(&unit.key);
-                    self.scene_instances.push(look.shape, instances::ghost_instance(ground, width, look.height_share, valid, eye));
+                    instances::push_ghost(&mut self.scene_instances, &unit.key, faction, ground, width, valid, eye);
                 }
             }
         }
