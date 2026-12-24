@@ -4497,6 +4497,34 @@ mod tests {
         }
     }
 
+    /// However fast its guns fire, and however slowly so long a hull rights itself, a unit firing
+    /// broadside without a pause only rocks: its shots never add up to lay it on its side.
+    #[test]
+    fn no_hull_is_laid_over_by_its_own_broadsides() {
+        let db = BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let mut over = Vec::new();
+        for (unit, look) in db.iter().zip(&looks).filter(|(_, look)| matches!(look.moves, Moves::Drives | Moves::Hovers | Moves::Sails | Moves::Dives)) {
+            let reloads: Vec<u32> = unit.weapon.iter().chain(&unit.extra_weapons).map(|weapon| weapon.reload_ticks.max(1)).collect();
+            let afloat = matches!(look.moves, Moves::Sails | Moves::Dives);
+            let footing = Footing { at: [0.0; 3], heading: [0.0, 1.0], length: look.size, ground: Some([0.0; 4]), bottom: 0.0, shot: None, afloat, hovers: false, rakes: false };
+            let mut ride = Ride::new(&footing, 0.0);
+            let (mut shot, mut most) = (None, 0.0_f32);
+            // 20 seconds at 60 frames and 10 ticks a second, its weapons a tick apart.
+            for frame in 1..1_200_u32 {
+                let (tick, time) = (frame / 6, f64::from(frame) / 60.0);
+                if frame % 6 == 0 && reloads.iter().zip(0..).any(|(reload, after)| tick % reload == after % reload) {
+                    shot = Some((time, [1.0, 0.0], look.shot_scale));
+                }
+                most = most.max(ride.update(&Footing { shot, ..footing }, time).roll.abs());
+            }
+            if most > 0.13 {
+                over.push((unit.key.clone(), most.to_degrees()));
+            }
+        }
+        assert!(over.is_empty(), "laid over by their own guns, in degrees: {over:?}");
+    }
+
     /// On flat ground a structure needs no footing under its foundation.
     #[test]
     fn a_structure_on_flat_ground_has_no_footing() {

@@ -24,6 +24,10 @@ const MOST_SWAY: f64 = 0.06;
 /// How hard a gun's shot kicks its hull, in radians a second of rocking, scaled by how heavy
 /// its shells are drawn (`UnitLook::shot_scale`).
 const KICK: f32 = 0.55;
+/// The furthest its own guns may rock a hull from how it would sit, in radians, about 7 degrees.
+/// A long hull rights itself slowly, so one that fires fast, as a T4 ship does, takes many shots
+/// in one rock, and without this they add up to lay it on its side.
+const MOST_KICKED: f32 = 0.12;
 /// A hull this far above the ground, in world units, is not on it (it is being carried, or
 /// is on a factory's floor) and does not lie along the slope.
 const OFF_THE_GROUND: f64 = 4.0;
@@ -110,6 +114,15 @@ impl Spring {
             self.angle += self.rate * step;
             left -= step;
         }
+    }
+
+    /// Kicks it by `push`, in radians a second, but by no more than would carry it
+    /// `MOST_KICKED` from `target`, the way it is pushed.
+    fn kick(&mut self, target: f32, push: f32, hz: f32) {
+        let omega = hz * std::f32::consts::TAU;
+        // How far it is already going, at most, the way it is pushed.
+        let carried = (self.angle - target + self.rate / omega) * push.signum();
+        self.rate += push.signum() * push.abs().min((MOST_KICKED - carried).max(0.0) * omega);
     }
 }
 
@@ -243,22 +256,23 @@ impl Ride {
                 (_, true) => -lean * RAKE_LEAN,
                 _ => lean,
             };
+            let (hz, damping) = if footing.afloat {
+                (SHIP_HZ * (SHIP_REFERENCE_LENGTH / footing.length.max(1.0)).sqrt(), SHIP_DAMPING)
+            } else {
+                (SPRING_HZ * (REFERENCE_LENGTH / footing.length.max(1.0)).sqrt(), DAMPING)
+            };
+            let (pitch, roll) = (slope_pitch + squat, slope_roll + lean);
             let kick = if footing.afloat { KICK * SHIP_KICK } else { KICK };
             if let Some((at, aim, weight)) = footing.shot.filter(|(at, _, _)| *at > self.shot) {
                 self.shot = at;
                 // Rocked away from the way the gun fired.
                 let ahead = aim[0] * footing.heading[0] + aim[1] * footing.heading[1];
                 let right = aim[0] * footing.heading[1] - aim[1] * footing.heading[0];
-                self.pitch.rate += kick * weight * ahead;
-                self.roll.rate += kick * weight * right;
+                self.pitch.kick(pitch, kick * weight * ahead, hz);
+                self.roll.kick(roll, kick * weight * right, hz);
             }
-            let (hz, damping) = if footing.afloat {
-                (SHIP_HZ * (SHIP_REFERENCE_LENGTH / footing.length.max(1.0)).sqrt(), SHIP_DAMPING)
-            } else {
-                (SPRING_HZ * (REFERENCE_LENGTH / footing.length.max(1.0)).sqrt(), DAMPING)
-            };
-            self.pitch.step(slope_pitch + squat, hz, damping, seconds as f32);
-            self.roll.step(slope_roll + lean, hz, damping, seconds as f32);
+            self.pitch.step(pitch, hz, damping, seconds as f32);
+            self.roll.step(roll, hz, damping, seconds as f32);
             // Afloat, it rises and falls with the water under it, a little behind it.
             if footing.afloat {
                 let under = footing.ground.map_or(0.0, |heights| heights.iter().sum::<f64>() * 0.25);
