@@ -480,6 +480,8 @@ pub struct Motion {
     /// Each laser turret's latest beam, by its unit and its weapon: a turret flashes as it
     /// fires, and its unit's other turrets do not.
     beam_shots: BTreeMap<(SimId, u8), Shot>,
+    /// Where each laser was drawn this frame, by its unit and its weapon.
+    lasers: BTreeMap<(SimId, u8), DrawnLaser>,
     /// The ground, for standing structures level on a slope. Without it, a structure stands at
     /// the height of the ground at its middle.
     ground: Option<crate::render::camera::HeightField>,
@@ -628,6 +630,12 @@ impl Motion {
                 *shot = Shot { shell: beam.id, at: time };
             }
         }
+    }
+
+    /// Where a unit's laser is drawn this frame, for a beam fired from it to leave: the lens of its
+    /// turret and the way that faces, or, for a unit drawn as a dot, its middle alone.
+    pub(super) fn laser(&self, id: SimId, weapon: u8) -> Option<DrawnLaser> {
+        self.lasers.get(&(id, weapon)).copied()
     }
 
     /// How bright a laser turret's flash is, from 1 as it fires to 0.
@@ -2152,6 +2160,21 @@ fn mounted_turrets(
     })
 }
 
+/// Where a unit's laser is drawn, this frame.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(super) enum DrawnLaser {
+    /// Its turret's lens, and which way the turret faces.
+    Lens([f64; 3], [f32; 2]),
+    /// Too far off to draw its turrets: the middle of its unit.
+    Dot([f64; 3]),
+}
+
+/// Which of a unit's weapons fired a beam, for drawing it from that one's turret for as long as it
+/// shows, wherever that has gone by then.
+pub(super) fn laser_fired(look: &UnitLook, unit: &UnitView, beam: SimId, from: [f64; 3], to: [f64; 3]) -> Option<u8> {
+    laser_turret(look, unit, beam, from, [to[0], to[1]]).map(|(mount, _)| mount.weapon)
+}
+
 /// Where a laser's beam is drawn leaving a unit: the lens of the laser turret it was fired
 /// from, the one nearest `from`, turned towards `to`. The simulation fires every weapon from the
 /// top of its unit, for what the ground hides from it, which is far above a turret on a deck: a
@@ -2233,6 +2256,7 @@ pub fn build_unit_instances(
     let mut next_work = 0;
     motion.tool_tips.clear();
     motion.bays.clear();
+    motion.lasers.clear();
     merge_by_id(
         previous,
         current,
@@ -2776,6 +2800,9 @@ pub fn build_unit_instances(
                     }
                 }
                 if is_dot(&top) {
+                    for mount in look.iter().flat_map(|look| look.turrets.iter().flatten()).filter(|mount| mount.shape.is_laser_turret()) {
+                        motion.lasers.insert((unit.id, mount.weapon), DrawnLaser::Dot(center));
+                    }
                     out.push(Shape::Cube, top);
                 } else {
                     // A Directorate unit carries its halo above it, a ring of survey-white with a
@@ -2866,6 +2893,10 @@ pub fn build_unit_instances(
                             ));
                             // A laser turret flashes as it fires itself, not as the ship's other one
                             // does, and a gun on a turret of its own kicks back as it fires itself.
+                            if turret.is_laser_turret() {
+                                let [forward, up] = super::meshes::LASER_LENS;
+                                motion.lasers.insert((unit.id, mount.weapon), DrawnLaser::Lens(part_point(&part, [0.0, forward, up], eye), facing));
+                            }
                             part.glow[3] = byte(if turret.is_laser_turret() {
                                 motion.beam_flash(unit.id, mount.weapon)
                             } else {
@@ -4936,6 +4967,83 @@ mod tests {
         assert_eq!(turrets.len(), 2, "a laser turret forward and one aft");
         let (fore, aft) = if turrets[0].model_matrix[3][1] > turrets[1].model_matrix[3][1] { (turrets[0], turrets[1]) } else { (turrets[1], turrets[0]) };
         assert!(aft.glow[3] > 200 && fore.glow[3] == 0, "only the turret that fired flashes: fore {}, aft {}", fore.glow[3], aft.glow[3]);
+    }
+
+    /// A laser's beam shoots out of its gun and stays joined to it, for every unit that has one: as
+    /// the unit drives on, its near end goes with the lens, and it goes out if the turret turns away
+    /// or the unit is gone, rather than hang in the air. One fired from out of sight still shows.
+    #[test]
+    fn a_beam_grows_from_its_lens_and_stays_on_it_as_the_unit_moves() {
+        use crate::render::effects::Effects;
+        use crate::sim::world::SimSnapshot;
+        let db = BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let raw = |value: f64| (value * 4096.0) as i32;
+        let mut checked = 0;
+        for blueprint in db.iter().filter(|blueprint| looks[usize::from(blueprint.id.0)].turrets.iter().flatten().any(|mount| mount.shape.is_laser_turret())) {
+            checked += 1;
+            let mut ship = unit(1, 0);
+            ship.blueprint = blueprint.id.0;
+            ship.radius = blueprint.radius.to_bits();
+            ship.facing = [0, 4096];
+            ship.aim = [4096, 0];
+            ship.extra_aims = [[4096, 0]; 3];
+            let to = [400.0, 0.0, 0.0];
+            let beam = ProjectileView { id: SimId(9), team: Team::Blue, x: raw(to[0]), y: raw(to[1]), z: raw(to[2]), kind: ProjectileKind::Beam, source: SimId(1), from: Some([0, 0, raw(40.0)]), splash: 0 };
+            let fired = |units: Vec<UnitView>| {
+                let before = SimSnapshot { tick: 1, units: units.clone(), ..SimSnapshot::default() };
+                let after = SimSnapshot { tick: 2, units, landed: vec![beam], ..SimSnapshot::default() };
+                let mut effects = Effects::new();
+                effects.note_events(&before, &after, 1.0, &|_, _| -100.0, None, &looks);
+                effects
+            };
+            // The beam's two ends at `time`, with the unit drawn as given, and where its lasers are.
+            let draw = |effects: &mut Effects, units: &[UnitView], time: f64| {
+                let mut motion = Motion::new();
+                motion.time = time;
+                let mut out = InstanceBatches::default();
+                build_unit_instances(units, units, 1.0, [0.0; 3], &[], &looks, &[], &Palette::default(), &mut motion, &mut out);
+                let lenses = motion.lasers.values().map(|laser| match laser {
+                    DrawnLaser::Lens(at, _) | DrawnLaser::Dot(at) => *at,
+                }).collect::<Vec<_>>();
+                effects.follow_lasers(&motion);
+                let mut out = InstanceBatches::default();
+                effects.build(time, [0.0; 3], &mut out);
+                let ends = out.shape(Shape::Beam).first().map(|rod| {
+                    let [along, _, _, middle] = rod.model_matrix;
+                    [-0.5, 0.5].map(|share: f32| [0, 1, 2].map(|axis| f64::from(middle[axis] + along[axis] * share)))
+                });
+                (ends, lenses)
+            };
+            let apart = |a: [f64; 3], b: [f64; 3]| glam::DVec3::from(a).distance(b.into());
+            let key = &blueprint.key;
+
+            let mut effects = fired(vec![ship]);
+            // Fired within the tick after 1.0: look for the frame it first shows.
+            let (shown, (ends, lenses)) = (0..200).map(|step| 1.0 + f64::from(step) * 0.005).find_map(|time| match draw(&mut effects, &[ship], time) {
+                (Some(ends), lenses) => Some((time, (ends, lenses))),
+                _ => None,
+            }).unwrap_or_else(|| panic!("{key}: no beam"));
+            assert!(lenses.iter().any(|lens| apart(*lens, ends[0]) < 0.1), "{key}: it starts at a lens: {ends:?}, {lenses:?}");
+            assert!(apart(ends[1], to) > 200.0, "{key}: it has only begun to reach out: {ends:?}");
+            // A tenth of a second later it has arrived, and the unit has driven 30 north.
+            let moved = UnitView { y: ship.y + raw(30.0), ..ship };
+            let (later, lenses) = draw(&mut effects, &[moved], shown + 0.1);
+            let later = later.unwrap_or_else(|| panic!("{key}: the beam still shows"));
+            assert!(lenses.iter().any(|lens| apart(*lens, later[0]) < 0.1) && apart(ends[0], later[0]) > 25.0, "{key}: its near end went with the lens: {later:?}, {lenses:?}");
+            assert!(apart(later[1], to) < 0.1, "{key}: its far end is on what it hit: {later:?}");
+
+            // Turned to face the other way, or gone, the unit leaves no beam behind.
+            let turned = UnitView { aim: [-4096, 0], extra_aims: [[-4096, 0]; 3], ..ship };
+            for (what, units) in [("turned away", vec![turned]), ("gone", vec![])] {
+                let mut effects = fired(vec![ship]);
+                assert!(draw(&mut effects, &[ship], shown).0.is_some());
+                assert_eq!(draw(&mut effects, &units, shown + 0.1).0, None, "{key}: no beam once {what}");
+            }
+            let mut unseen = fired(vec![]);
+            assert!(draw(&mut unseen, &[], shown + 0.1).0.is_some(), "{key}: a beam from out of sight still shows");
+        }
+        assert!(checked >= 4, "the Battlecruiser and three T4 units: {checked}");
     }
 
     /// Each of a battleship's turrets turns to its own gun's aim, where it stands on the hull,

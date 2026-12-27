@@ -503,9 +503,13 @@ const ROCKET_SMOKE: [f32; 3] = [0.88, 0.87, 0.84];
 const UNSEEN_BORE: f32 = 0.6;
 
 /// A laser's beam, which the simulation fires and lands within one tick: drawn for a moment
-/// after, thinning out, so that it is seen.
+/// after, so that it is seen, shooting out of its gun to what it hit and then thinning out. One end
+/// stays at the gun's lens throughout, wherever that moves: until 2026-12-27 both stayed where they
+/// were as it fired, and hung in the air as the unit drove on or its turret turned away.
 #[derive(Copy, Clone, Debug)]
 struct LaserBeam {
+    /// The unit that fired it and which of its weapons did, if it was in sight.
+    gun: Option<(SimId, u8)>,
     from: [f64; 3],
     to: [f64; 3],
     born: f64,
@@ -517,6 +521,11 @@ struct LaserBeam {
 const LASER_LIFE: f64 = 0.28;
 const LASER_WIDTH: f32 = 1.6;
 const LASER_WHITEN: f32 = 0.55;
+/// How long a beam takes to reach what it hits, however far off that is.
+const LASER_REACH_SECONDS: f64 = 0.07;
+/// How far from its beam a laser may turn before the beam goes out, as the cosine of the angle:
+/// about 20 degrees.
+const LASER_TURNED: f32 = 0.94;
 const MAX_BEAMS: usize = 512;
 
 /// How wide an anti-air missile's burst is, at the least and the most, and how far apart its trail's
@@ -1319,13 +1328,14 @@ impl Effects {
                 self.beams.pop_front();
             }
             // From the lens of the turret that fired it, if its unit is in sight.
-            let from = raw_point(from[0], from[1], from[2]);
+            let fired_from = raw_point(from[0], from[1], from[2]);
             let shooter = current.units.binary_search_by_key(&struck.source, |unit| unit.id).ok().map(|index| &current.units[index]);
-            let from = shooter.and_then(|unit| looks.get(usize::from(unit.blueprint)).map(|look| super::instances::laser_muzzle(look, unit, struck.id, from, to, water))).unwrap_or(from);
+            let from = shooter.and_then(|unit| looks.get(usize::from(unit.blueprint)).map(|look| super::instances::laser_muzzle(look, unit, struck.id, fired_from, to, water))).unwrap_or(fired_from);
             // Beams fired in the same tick flash one after another within it, as shells burst.
             let born = arrival + strike_offset(struck.id);
-            self.beams.push_back(LaserBeam { from, to, born, color: team.map(|channel| channel + (1.0 - channel) * LASER_WHITEN) });
-            self.explode(to, 3.0, born, u64::from(struck.id.0));
+            let gun = shooter.and_then(|unit| looks.get(usize::from(unit.blueprint)).and_then(|look| super::instances::laser_fired(look, unit, struck.id, fired_from, to)).map(|weapon| (unit.id, weapon)));
+            self.beams.push_back(LaserBeam { gun, from, to, born, color: team.map(|channel| channel + (1.0 - channel) * LASER_WHITEN) });
+            self.explode(to, 3.0, born + LASER_REACH_SECONDS, u64::from(struck.id.0));
         }
         // A unit that dies leaves a wreck where it stood. One that only goes out of sight does not,
         // nor a remembered structure found gone: it died out of sight, long since.
@@ -1933,6 +1943,27 @@ impl Effects {
         self.track_ends = next_ends;
     }
 
+    /// Moves each laser beam's near end to where its gun is drawn this frame, and puts out those whose
+    /// unit has gone or whose turret has turned away from them. Call it once the units are drawn.
+    pub fn follow_lasers(&mut self, motion: &super::instances::Motion) {
+        use super::instances::DrawnLaser;
+        self.beams.retain_mut(|beam| {
+            let Some((unit, weapon)) = beam.gun else { return true };
+            match motion.laser(unit, weapon) {
+                Some(DrawnLaser::Lens(lens, facing)) => {
+                    beam.from = lens;
+                    let (x, y) = ((beam.to[0] - lens[0]) as f32, (beam.to[1] - lens[1]) as f32);
+                    motion.time < beam.born || x * facing[0] + y * facing[1] >= x.hypot(y) * LASER_TURNED
+                }
+                Some(DrawnLaser::Dot(middle)) => {
+                    beam.from = middle;
+                    true
+                }
+                None => false,
+            }
+        });
+    }
+
     /// Forgets puffs and scars that have gone, and draws the rest.
     pub fn build(&mut self, time: f64, eye: [f64; 3], out: &mut InstanceBatches) {
         // A clock that went backwards is a new game: start clean.
@@ -2033,7 +2064,9 @@ impl Effects {
                 continue;
             }
             let width = LASER_WIDTH * (1.0 - age * age);
-            if let Some(rod) = super::links::stretched(beam.from, beam.to, width, width, beam.color, beam.color, eye) {
+            let reached = ((time - beam.born) / LASER_REACH_SECONDS).min(1.0);
+            let tip = std::array::from_fn(|axis| beam.from[axis] + (beam.to[axis] - beam.from[axis]) * reached);
+            if let Some(rod) = super::links::stretched(beam.from, tip, width, width, beam.color, beam.color, eye) {
                 out.push(Shape::Beam, rod);
             }
         }

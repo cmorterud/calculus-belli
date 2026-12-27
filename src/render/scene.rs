@@ -126,6 +126,7 @@ impl WorldScene {
         effects.trail(previous, current, alpha, looks, Some(map.water_level), motion.time);
         // Each shot leaving its gun flashes at the muzzle and puffs smoke.
         effects.muzzle(&motion.take_launches(), motion.time, map.water);
+        effects.follow_lasers(motion);
         effects.build(motion.time, eye, out);
         if let Some(beams) = &frame.beams {
             links::build_work_beam_instances(&links::from_tools(beams.clone(), motion), frame.beam_time, eye, out);
