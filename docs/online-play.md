@@ -20,8 +20,18 @@ show at once, so it mostly goes unnoticed.
 
 ## Staying in step
 
-Every 100 ticks each client sends `compute_checksum()`; the relay compares them and warns everyone
-if they differ, and the game shows "Out of sync". Both players must run the same build: the relay
+Every 100 ticks each client sends `compute_checksum()`, and the relay compares them. While they
+agree it says so (`checked`), and each game keeps a copy of its world at the last checked tick,
+which takes a few milliseconds every ten seconds.
+
+When two differ, the relay says so (`desync`). Every game then goes back to its last checked copy
+(`Lockstep::go_back`), asks for the turns since then (`log`), plays them again and sends its
+checksums again. That puts right whatever went wrong once, on one machine. If they still differ,
+the machines really do play the match differently, which is a bug in the simulation: the relay says
+`lasting`, and the game shows "Out of sync". A game that sees a gap in the turns' numbers asks for
+the log too, rather than play on without them.
+
+Both players must run the same build: the relay
 refuses a client whose `build_version` differs from the host's. That is the game's version, which
 ends in a hash of the simulation's source and data (`crates/sim-core/build.rs`), and the unit data.
 
@@ -30,19 +40,45 @@ wasmtime), so the web and desktop builds play the same match.
 
 ## Dropping out and coming back
 
-A player whose connection drops gets back in by themselves: the game opens a new connection a few
-times a second at first, then every 5 s, for up to 3 minutes, and says "Reconnecting" meanwhile.
-The relay recognises them by the token it gave them (`welcome`), sends every turn they missed
-(`catchup`), and the game runs those turns quickly to catch up.
+**Noticing.** A phone that loses its signal closes no connection, so each game pings the relay
+every second (`ping`, `net::link`). A player not heard from for 5 s counts as gone (`SILENT_MS`), and
+a game that hears nothing for 6 s takes its connection for lost.
 
-The relay pauses the match for everyone else while they are away: a drop shorter than 2 s does not
-pause (`PAUSE_GRACE_MS`), and after 60 s (`RECONNECT_WAIT_MS`) the match goes on without them,
-their units standing idle until they return. The others see "Paused: waiting for Ben to
-reconnect (0:42)" (`paused` and `resumed` messages).
+**Coming back.** The game opens a new connection at once, then every few seconds, for up to 10
+minutes, and says "Reconnecting" meanwhile. The relay recognises the player by the token it gave
+them (`welcome`) and sends every turn they missed (`catchup`), and the game runs those quickly to
+catch up. Orders are numbered, and any that had not come back in a turn when the connection dropped
+are sent again, if they are less than 20 s old. The relay counts each once.
+
+**Waiting.** The relay stops the clock while a player is away: a drop shorter than 2 s does not
+stop it (`PAUSE_GRACE_MS`), and after 60 s (`RECONNECT_WAIT_MS`), or 3 minutes in all over the match
+(`MAX_WAIT_MS`), the match goes on. It waits the same way for a player who is there but has yet to
+catch up: one whose game is still loading, or who reloaded the page and plays the match again from
+its start. It does not wait for a player who is out of the match, or once the match is decided.
+Everyone sees who the match waits for, why, and for how long (`paused`, `resumed`).
+
+**The AI takes over** for a player who leaves, or whom the match has waited for long enough. The
+relay puts a handover in a turn (`{ player, control: "ai" }`), and from that tick every game runs the
+same AI for that player's units, as it does for the computer's in a match offline: its orders come
+from the world alone, so nothing more crosses the network. When the player is back and has caught
+up, another handover gives them their army back.
+
+**Slow machines.** Pings say how far a game has played. When one that is connected falls 3 s
+behind, the relay runs the clock slower, down to half speed (`pace`), so that its player can still
+play; 10 s behind, it waits for them.
+
+**In a hidden browser tab** no frames run, so a timer keeps the match going (`driver::Background`):
+looking at another tab holds nobody up.
+
+**When the relay restarts**, which it does each time the website is published, every connection
+closes. The turn log is stored as it goes, and the number of the next turn every 20 turns, so the
+relay goes on from past the last number that it can have used. Each game reconnects by itself.
 
 Restarting the game, or reloading the page, during a match also takes the same seat again: the
 game saves the seat (`net::Seat`) in `online-seat.json` on the desktop and in the browser's storage
 on the web, and the host's page address changes to the match's join link so that a reload rejoins.
+A page that loads a newer version of the game than the match started with is turned away, since it
+would play another match.
 
 ## The waiting room
 
@@ -54,7 +90,7 @@ whose match it is and on which map, asks for a name and joins. The desktop game 
 it joins.
 
 A player who leaves the waiting room gives up their seat at once; one whose connection drops keeps
-it for 30 s (`WAITING_SEAT_MS`). New players take the lowest free seat, so the host is always Blue.
+it for 30 s (`WAITING_SEAT_MS`), while the game reconnects. New players take the lowest free seat, so the host is always Blue.
 
 ## Chat and pings
 
@@ -80,4 +116,16 @@ handshake; the game reloads into its waiting room already ready.
 
 ## Not yet
 
-Team matches with AI fill, and saving the online match's replay from the game.
+Team matches with AI fill, and saving the online match's replay from the game. The relay's own copy of
+the match (`/api/matches/:id/replay`) lacks what the AI ordered for a player who was gone.
+
+## Testing it
+
+```bash
+cd server && npm test                 # fake clients: drops, silence, slow machines, a restart
+npx wrangler dev                      # then, from the repository's root:
+RELAY_URL=http://127.0.0.1:8787 cargo test --release --test online_test
+```
+
+The second plays real games through the relay, some across a proxy that delays everything
+unevenly or goes silent (`tests/support/bad_network.rs`).

@@ -13,7 +13,8 @@ Object:
   every 100 ms (one simulation tick), stamping each order with its sender's slot and sending the
   turn to everyone. It keeps the turn log, so a player who drops can come back and catch up, and
   the log downloads as a replay. Every 100 ticks the players send a world checksum, and the match
-  tells everyone if they disagree.
+  has everyone go back to where they agreed if they differ. It holds the clock for a player who
+  drops out, and hands their units to the AI if they stay away (docs/online-play.md).
 - **Lobby** (`src/lobby.ts`), one in all, listing matches that are waiting for players.
 
 Two more keep the world tally (`src/world.ts`) and the crash reports (`src/crashes.ts`).
