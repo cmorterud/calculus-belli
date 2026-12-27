@@ -163,20 +163,27 @@ pub fn heavy_gunship(mesh: &mut MeshBuilder) {
     }
 }
 
+/// Transports: one long sealed pod with a gold visor, slung between duct rings on a ceramic wing.
 pub fn transport(mesh: &mut MeshBuilder) {
-    mesh.sealed(|mesh| build_shape(Shape::Transport, mesh));
-    for x in [-0.34_f32, 0.34] {
-        mesh.duct_ring([x, 0.0], [0.08, 0.12], 0.155);
-    }
+    mesh.survey_cargo_pod(0.13, [-0.47, 0.48], [-0.1, 0.13]);
+    mesh.survey_rotors(0.34, &[0.0], 0.155);
 }
 
 pub fn transport_t2(mesh: &mut MeshBuilder) {
-    mesh.sealed(|mesh| build_shape(Shape::TransportT2, mesh));
+    mesh.survey_cargo_pod(0.12, [-0.48, 0.49], [-0.09, 0.13]);
+    mesh.survey_rotors(0.34, &[-0.27, 0.2], 0.135);
 }
 
-/// Its one band of the team's color along its back, as the Garrison's carries.
+/// Three pairs of rings, and its shield's stacked rings of light on its back.
 pub fn transport_t3(mesh: &mut MeshBuilder) {
-    build_shape(Shape::TransportT3, mesh);
+    mesh.survey_cargo_pod(0.18, [-0.49, 0.49], [-0.1, 0.13]);
+    mesh.survey_rotors(0.36, &[-0.3, 0.0, 0.3], 0.125);
+    mesh.paint(Material::Metal);
+    mesh.frustum([0.0, -0.22], [0.12, 0.22], [0.025, 0.02], 6);
+    mesh.paint(Material::Glow);
+    for (z, radius) in [(0.16_f32, 0.085_f32), (0.2, 0.065), (0.24, 0.04)] {
+        mesh.frustum([0.0, -0.22], [z, z + 0.018], [radius, radius], 10);
+    }
 }
 
 pub fn chin_turret(mesh: &mut MeshBuilder) {

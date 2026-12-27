@@ -10,6 +10,7 @@ use super::instances::{
     merge_by_id, painted, Gunnery, InstanceBatches, Launch, Moves, ShotLook, ShotStyle, UnitLook, RAW_TO_WORLD, STRUCTURE_SHARE,
 };
 use super::meshes::Shape;
+use crate::sim::blueprints::FactionId;
 use crate::sim::components::{SimId, WreckKind};
 use crate::sim::world::{ProjectileKind, ProjectileView, SimSnapshot, UnitView, WreckMotion, WreckView};
 
@@ -279,6 +280,15 @@ impl Track {
     }
 }
 
+/// The unit a wreck was: its raw blueprint id, whose it was, as each faction's wrecks are its own
+/// models, and which way it faced.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WreckOrigin {
+    pub blueprint: u16,
+    pub faction: FactionId,
+    pub facing: [f32; 2],
+}
+
 /// What is going on, kept between frames.
 #[derive(Default)]
 pub struct Effects {
@@ -289,9 +299,8 @@ pub struct Effects {
     wake_stretches: VecDeque<WakeStretch>,
     /// Where each ship last left a stretch of wake, and when it was last seen.
     wake_ends: Vec<(SimId, [f64; 3], f64, [f64; 2])>,
-    /// Which unit each wreck seen made was, and which way it faced, by wreck, sorted by wreck:
-    /// wrecks are drawn as the burnt-out shell of what they were.
-    wreck_origins: Vec<(SimId, u16, [f32; 2])>,
+    /// Which unit each wreck seen made was, sorted by wreck: wrecks are drawn as the burnt-out shell of what they were.
+    wreck_origins: Vec<(SimId, WreckOrigin)>,
     /// Where each tracked vehicle last left a mark.
     track_ends: Vec<(SimId, [f64; 3])>,
     /// When a track mark was last laid in each square of ground (`TRACK_CELL`).
@@ -1146,12 +1155,11 @@ impl Effects {
         }
     }
 
-    /// Which unit a wreck was, as a raw blueprint id, and which way it faced, if its making was
-    /// seen: wrecks already there, or made out of sight, are not known.
-    pub fn wreck_origin(&self, wreck: SimId) -> Option<(u16, [f32; 2])> {
+    /// Which unit a wreck was, if its making was seen: wrecks already there, or made out of
+    /// sight, are not known.
+    pub fn wreck_origin(&self, wreck: SimId) -> Option<WreckOrigin> {
         let index = self.wreck_origins.binary_search_by_key(&wreck, |origin| origin.0).ok()?;
-        let (_, blueprint, facing) = self.wreck_origins[index];
-        Some((blueprint, facing))
+        Some(self.wreck_origins[index].1)
     }
 
     /// Starts what the latest snapshot shows has happened since the one before: shells and
@@ -1297,7 +1305,7 @@ impl Effects {
             }
         });
         // Wrecks that are gone, reclaimed or burnt away, are forgotten.
-        self.wreck_origins.retain(|(wreck, _, _)| current.wrecks.binary_search_by_key(wreck, |seen| seen.id).is_ok());
+        self.wreck_origins.retain(|(wreck, _)| current.wrecks.binary_search_by_key(wreck, |seen| seen.id).is_ok());
         // Units that blow up as they are destroyed, as wide as the damage they do.
         for (index, blast) in current.blasts.iter().enumerate() {
             let (x, y) = (f64::from(blast.x) * RAW_TO_WORLD, f64::from(blast.y) * RAW_TO_WORLD);
@@ -1330,7 +1338,7 @@ impl Effects {
                 let length = facing[0].hypot(facing[1]);
                 let facing = if length > 0.0 { [facing[0] / length, facing[1] / length] } else { [0.0, 1.0] };
                 if let Err(at) = self.wreck_origins.binary_search_by_key(&wreck.id, |origin| origin.0) {
-                    self.wreck_origins.insert(at, (wreck.id, unit.blueprint, facing));
+                    self.wreck_origins.insert(at, (wreck.id, WreckOrigin { blueprint: unit.blueprint, faction: unit.faction, facing }));
                 }
             }
         });
@@ -2406,6 +2414,7 @@ mod tests {
         let mut before = snapshot(1);
         before.units = vec![unit(1)];
         before.units[0].blueprint = 7;
+        before.units[0].faction = FactionId(1);
         before.units[0].facing = [4096, 0];
         let wreck = WreckView { id: SimId(9), x: 4096 * 50, y: 4096 * 50, z: 0, radius: 4096 * 3, mass: 1, energy: 0, kind: WreckKind::Debris, motion: WreckMotion::Still };
         let stranger = WreckView { id: SimId(10), x: 4096 * 900, ..wreck };
@@ -2413,12 +2422,35 @@ mod tests {
         after.wrecks = vec![wreck, stranger];
         let mut effects = Effects::new();
         effects.note_events(&before, &after, 0.0, &|_, _| 0.0, None, &[]);
-        assert_eq!(effects.wreck_origin(SimId(9)), Some((7, [1.0, 0.0])));
+        assert_eq!(effects.wreck_origin(SimId(9)), Some(WreckOrigin { blueprint: 7, faction: FactionId(1), facing: [1.0, 0.0] }));
         assert_eq!(effects.wreck_origin(SimId(10)), None, "no unit died there");
         let mut later = snapshot(3);
         later.wrecks = vec![stranger];
         effects.note_events(&after, &later, 1.0, &|_, _| 0.0, None, &[]);
         assert_eq!(effects.wreck_origin(SimId(9)), None, "reclaimed");
+    }
+
+    /// A wreck is the shell of its own faction's model, not of the one the factions share.
+    #[test]
+    fn a_wreck_is_its_own_factions_model() {
+        use crate::render::instances::{own_look, unit_looks};
+        let db = crate::sim::blueprints::BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let tank = db.id("t1_medium_tank").0;
+        for faction in db.factions() {
+            let mut before = snapshot(1);
+            before.units = vec![unit(1)];
+            before.units[0].blueprint = tank;
+            before.units[0].faction = faction.id;
+            let mut after = snapshot(2);
+            after.wrecks = vec![WreckView { id: SimId(9), x: 4096 * 50, y: 4096 * 50, z: 0, radius: 4096 * 3, mass: 1, energy: 0, kind: WreckKind::Debris, motion: WreckMotion::Still }];
+            let mut effects = Effects::new();
+            effects.note_events(&before, &after, 0.0, &|_, _| 0.0, None, &looks);
+            let mut out = InstanceBatches::default();
+            crate::render::wrecks::build_wreck_instances(&[], &after.wrecks, 1.0, [50.0, 50.0, 60.0], &effects, &looks, None, Default::default(), 0.0, &mut out);
+            let own = own_look(faction.id, &looks[usize::from(tank)]).shape;
+            assert_eq!(out.shape(own).len(), 1, "{}'s tank lies as its {own:?}", faction.key);
+        }
     }
 
     fn scars(effects: &mut Effects, time: f64) -> Vec<UnitInstanceRaw> {

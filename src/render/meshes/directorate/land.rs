@@ -561,3 +561,24 @@ pub fn heavy_tank(mesh: &mut MeshBuilder) {
     mesh.body(-0.02, &[[0.1, 0.08, 0.06, 0.04], [0.24, 0.05, 0.045, 0.045]], 10);
     mesh.survey_gun([-0.02, 0.2, 0.045], 0.5, 0.034, &[0.3, 0.37]);
 }
+
+pub fn engineer(mesh: &mut MeshBuilder) {
+    mesh.survey_engineer_arms(1);
+}
+
+pub fn engineer_t2(mesh: &mut MeshBuilder) {
+    mesh.survey_engineer_arms(2);
+}
+
+pub fn engineer_t3(mesh: &mut MeshBuilder) {
+    mesh.survey_engineer_arms(3);
+}
+
+/// A light gun on a small lens.
+pub fn pintle_gun(mesh: &mut MeshBuilder) {
+    mesh.paint(Material::Hull);
+    mesh.lens([0.0, -0.02], 0.0, [0.19, 0.2], 0.24);
+    mesh.paint(Material::Trim);
+    mesh.frustum([0.0, -0.02], [0.03, 0.08], [0.192, 0.19], 16);
+    mesh.survey_gun([0.0, 0.05, 0.12], 0.49, 0.042, &[0.24, 0.31]);
+}

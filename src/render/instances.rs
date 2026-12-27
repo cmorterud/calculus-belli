@@ -1167,9 +1167,9 @@ fn eased(list: &[(SimId, f32, f32)], id: SimId, alpha: f64) -> f32 {
 fn tool_tips(shape: Shape, reach: f32) -> Vec<[f32; 3]> {
     use super::meshes::{engineer_tool_tips, rig_tool_tip};
     match shape {
-        Shape::Engineer | Shape::BreakersEngineer => engineer_tool_tips(1, reach).collect(),
-        Shape::EngineerT2 | Shape::BreakersEngineerT2 => engineer_tool_tips(2, reach).collect(),
-        Shape::EngineerT3 | Shape::BreakersEngineerT3 => engineer_tool_tips(3, reach).collect(),
+        Shape::Engineer | Shape::SurveyEngineer | Shape::BreakersEngineer => engineer_tool_tips(1, reach).collect(),
+        Shape::EngineerT2 | Shape::SurveyEngineerT2 | Shape::BreakersEngineerT2 => engineer_tool_tips(2, reach).collect(),
+        Shape::EngineerT3 | Shape::SurveyEngineerT3 | Shape::BreakersEngineerT3 => engineer_tool_tips(3, reach).collect(),
         _ => rig_tool_tip(shape).into_iter().collect(),
     }
 }
@@ -1178,7 +1178,7 @@ fn tool_tips(shape: Shape, reach: f32) -> Vec<[f32; 3]> {
 const fn folds_arms(shape: Shape) -> bool {
     matches!(
         shape,
-        Shape::Engineer | Shape::EngineerT2 | Shape::EngineerT3 | Shape::BreakersEngineer | Shape::BreakersEngineerT2 | Shape::BreakersEngineerT3
+        Shape::Engineer | Shape::EngineerT2 | Shape::EngineerT3 | Shape::SurveyEngineer | Shape::SurveyEngineerT2 | Shape::SurveyEngineerT3 | Shape::BreakersEngineer | Shape::BreakersEngineerT2 | Shape::BreakersEngineerT3
     )
 }
 
@@ -3946,6 +3946,23 @@ mod tests {
             assert!(out.shape(Shape::Halo).is_empty());
             let says_something = blueprint.key.contains("engineer") || blueprint.key.contains("shield") || blueprint.key == "t2_escort_corvette";
             assert_eq!(own_look(BREAKERS, &looks[usize::from(blueprint.id.0)]).tint == Some(BREAKERS_DRIVE), !says_something, "{}", blueprint.key);
+        }
+    }
+
+    /// Every unit the Survey Directorate fields has models of its own, down to its turrets, so
+    /// that nothing of it is the Garrison's in white.
+    #[test]
+    fn directorate_units_are_their_own_models() {
+        let db = BlueprintDb::standard();
+        for blueprint in db.iter().filter(|unit| unit.class != crate::sim::blueprints::UnitClass::Ammo && unit.fielded_by(DIRECTORATE)) {
+            // One that no other faction fields has no shared model to stand apart from.
+            if db.factions().iter().all(|faction| faction.id == DIRECTORATE || !blueprint.fielded_by(faction.id)) {
+                continue;
+            }
+            let shared = unit_look(&blueprint.key);
+            for part in shared.base.into_iter().chain([shared.shape]).chain(shared.turrets.into_iter().flatten().map(|mount| mount.shape)) {
+                assert_ne!(part.survey_shape(), part, "the Directorate's {} has its own {part:?}", blueprint.key);
+            }
         }
     }
 
