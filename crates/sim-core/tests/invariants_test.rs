@@ -6,6 +6,7 @@ use sim_core::ai::play_match_on;
 use sim_core::fuzz::{fuzz_match, FuzzSettings};
 use sim_core::invariants::{Invariants, Rule, IDLE_WEAPON_TICKS, OFF_MAP_TICKS};
 use sim_core::math::fp::{fp_int, Fp, Vec2Fp, Vec3Fp};
+use sim_core::sim::commands::SimCommand;
 use sim_core::sim::components::{Blueprinted, Combat, Health, Position, Team};
 use sim_core::sim::config::{SimConfig, TerrainStyle};
 use sim_core::sim::scenario::MapSource;
@@ -80,6 +81,27 @@ fn an_aircraft_kept_off_the_map_is_caught_once_it_stays() {
         }
     }
     assert_eq!(checks.first().map(|broken| (broken.rule, broken.unit)), Some((Rule::AircraftOffMap, Some(plane))));
+}
+
+/// A bomber on patrol between two corners turns outside the map and flies along its edge, just off
+/// it, for as long as the edge is: that is where it was sent, and it is not stuck (Scattered Isles,
+/// seed 2081411). Sent to the same height a way in from the edge, it is caught.
+#[test]
+fn an_aircraft_sent_along_the_edge_is_not_stuck_off_the_map() {
+    for (x, caught) in [(0, false), (300, true)] {
+        let mut world = flat();
+        let plane = world.spawn_mobile(world.blueprints.id("t1_bomber"), Team::Blue, at(1_000, 1_000));
+        world.advance_tick(&[SimCommand::Move { units: vec![plane], goal: at(x, 5_000) }]);
+        let mut checks = Invariants::new().with_limits(IDLE_WEAPON_TICKS, 100);
+        for _ in 0..=120 {
+            let entity = world.unit_entity(plane).expect("the plane");
+            let z = world.ecs.get::<&Position>(entity).expect("a unit").0.z;
+            world.ecs.get::<&mut Position>(entity).expect("a unit").0 = Vec3Fp::new(fp_int(-50), fp_int(1_000), z);
+            world.advance_tick(&[]);
+            checks.check(&world);
+        }
+        assert_eq!(checks.first().is_some_and(|broken| broken.rule == Rule::AircraftOffMap), caught, "sent to {x}: {:?}", checks.first());
+    }
 }
 
 /// A Blue tank half its reach from a Red one that cannot die or fire back: the tank fires, and
