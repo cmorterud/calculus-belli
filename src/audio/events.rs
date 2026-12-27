@@ -4,7 +4,7 @@
 
 use super::{closeness, Listener, OneShot, SoundEvent};
 use crate::render::domes::{fallen, risen, strike_weight};
-use crate::render::instances::Gunnery;
+use crate::render::instances::{Gunnery, ShotLook};
 use crate::sim::blueprints::{BlueprintDb, BlueprintId};
 use crate::sim::components::{SimId, WreckKind};
 use crate::sim::world::{DetonationKind, ProjectileKind, ShieldView, SimSnapshot, UnitView};
@@ -91,12 +91,14 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
         if previous.projectiles.binary_search_by_key(&projectile.id, |seen| seen.id).is_ok() {
             continue;
         }
-        let installation = (projectile.kind == ProjectileKind::Shell)
+        let shooter = (projectile.kind == ProjectileKind::Shell)
             .then(|| find(&current.units, projectile.source))
             .flatten()
             .filter(|unit| unit.blueprint != u16::MAX)
-            .map(|unit| blueprints.get(BlueprintId(unit.blueprint)))
-            .filter(|blueprint| blueprint.is_structure() && blueprint.weapon.is_some_and(|weapon| weapon.artillery));
+            .map(|unit| blueprints.get(BlueprintId(unit.blueprint)));
+        let look = shooter.and_then(|shooter| ShotLook::fired(shooter, projectile.splash, f64::from(units_of(z)) < listener.sea));
+        // A T4 unit's howitzers are as big as an installation's, and are heard as one's.
+        let installation = shooter.filter(|blueprint| (blueprint.is_structure() && blueprint.weapon.is_some_and(|weapon| weapon.artillery)) || (blueprint.tier >= 4 && look == Some(ShotLook::Artillery)));
         if let Some(blueprint) = installation {
             let distance = (f64::from(units_of(x)) - listener.focus[0]).hypot(f64::from(units_of(y)) - listener.focus[1]);
             let carries = (1.0 / (1.0 + ((distance - ARTILLERY_NEAR).max(0.0) / ARTILLERY_NEAR).powi(2))) * ((ARTILLERY_HEARD - distance) / (ARTILLERY_HEARD - ARTILLERY_NEAR)).clamp(0.0, 1.0);
@@ -111,6 +113,10 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
         }
         let Some(across) = in_view(x, y, Some(z)) else { continue };
         let sound = match projectile.kind {
+            // A bomb falls quietly, until it lands.
+            ProjectileKind::Shell if look == Some(ShotLook::Bomb) => continue,
+            ProjectileKind::Shell if look == Some(ShotLook::Torpedo) => OneShot::Torpedo,
+            ProjectileKind::Shell if look == Some(ShotLook::AirMissile) => OneShot::Missile,
             ProjectileKind::Shell | ProjectileKind::Discharge => {
                 let shooter = find(&current.units, projectile.source);
                 let size = if projectile.kind == ProjectileKind::Discharge {
@@ -131,7 +137,7 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
             ProjectileKind::StrategicMissile | ProjectileKind::Beam => continue,
         };
         let event = SoundEvent { sound, gain: near, pan: across };
-        if sound == OneShot::Missile { missiles.push(event) } else { guns.push(event) }
+        if matches!(sound, OneShot::Missile | OneShot::Torpedo) { missiles.push(event) } else { guns.push(event) }
     }
     // What struck this tick. A laser's beam is fired and strikes within the tick: it is heard
     // from where it was fired.

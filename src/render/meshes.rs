@@ -542,6 +542,90 @@ pub enum Shape {
     /// A Directorate structure being raised: a flat ring of light round it, with four ceramic
     /// emitters on its rim that turn about it. Its sites have no scaffolding.
     SurveyRaiseRing,
+    /// The Directorate's engineers' turntables, each a lens with as many arms as its tech level.
+    SurveyEngineer,
+    SurveyEngineerT2,
+    SurveyEngineerT3,
+    /// The Directorate's light gun, on a small lens.
+    SurveyPintleGun,
+    /// The Directorate's rig yard: a well of light inside three stacked rings.
+    SurveyRigYard,
+    /// The Directorate's geothermal plant: one waisted flue over the vent, with gold heat pipes.
+    SurveyGeothermalPlant,
+    /// The Directorate's fabricator: a disc of light held between two ceramic shells.
+    SurveyFabricator,
+    /// The Directorate's T3 fabricator: two discs of light between three shells, in four fins.
+    SurveyFabricatorT3,
+    /// The Directorate's materiel storage: three sealed capsules.
+    SurveyStorage,
+    /// The Directorate's energy storage: a ring of lit cells about a gold spine.
+    SurveyEnergyStorage,
+    /// The Directorate's point defense's mount: a floating disc.
+    SurveyPointDefenseBase,
+    /// Its gun: a lens crowned in the team's color, and one collared barrel.
+    SurveyPointDefense,
+    /// The T2 point defense's mount, with four small lenses round it.
+    SurveyPointDefenseBaseT2,
+    /// Its gun: a wider lens and two barrels.
+    SurveyPointDefenseT2,
+    /// The heavy point defense's mount, a second ring floating over its disc.
+    SurveyHeavyDefenseBase,
+    /// Its gun: one great barrel through three focusing hoops.
+    SurveyHeavyPointDefense,
+    /// The Directorate's torpedo launcher: a low lens and two sheathed tubes.
+    SurveyTorpedoLauncher,
+    /// The T2 torpedo launcher, with four tubes and an array mast.
+    SurveyTorpedoLauncherT2,
+    /// The Directorate's anti-air turret's mount.
+    SurveyAntiAirMount,
+    /// Its gun: an array leaning back between two raised rail guns.
+    SurveyAntiAirGun,
+    /// The Directorate's flak cannon's pit: a lit ring on a disc.
+    SurveyFlakPit,
+    /// Its gun: four short barrels in a broad lens, before a wide array.
+    SurveyFlakGun,
+    /// The Directorate's SAM launcher's stand, on three arched legs.
+    SurveySamOutriggers,
+    /// Its four round tubes, raised together.
+    SurveySamLauncher,
+    /// The Directorate's artillery installation's pad.
+    SurveyArtilleryPad,
+    /// Its gun: a thin collared barrel out of a long lens.
+    SurveyArtilleryGun,
+    /// The Directorate's heavy artillery's emplacement: a lit ring round a black-glass floor.
+    SurveyArtilleryEmplacement,
+    /// Its gun, longer, with five collars.
+    SurveyArtilleryGunT3,
+    /// The Directorate's shield generator: a stack of light rings gathering to a point.
+    SurveyShieldGenerator,
+    /// The heavy shield generator: five rings of light inside four ceramic ribs.
+    SurveyShieldGeneratorT3,
+    /// The Directorate's tactical missile launcher: one sealed capsule raised in a cradle.
+    SurveyMissileLauncher,
+    /// The tactical missile defense, every faction's mount on a floating disc.
+    SurveyMissileDefense,
+    /// The Directorate's strategic silo: a sealed drum whose round lid parts down the middle.
+    SurveyNukeSilo,
+    /// The Directorate's strategic missile defense: four capped tubes in a floating ring.
+    SurveyStrategicInterceptorSilo,
+    /// The Directorate's radar: an array of black glass turning on a mast.
+    SurveyRadar,
+    /// The T2 radar: two arrays turning back to back.
+    SurveyRadarT2,
+    /// The Directorate's deep scan array: a lit eye inside a turning hoop.
+    SurveyDeepScan,
+    /// The Directorate's sonar: rings of light down a mast on a round float.
+    SurveySonar,
+    /// The T2 sonar, with three outer floats.
+    SurveySonarT2,
+    /// The T3 sonar, with four outer floats and two masts.
+    SurveySonarT3,
+    /// The Directorate's stealth field: a dome of black glass between ceramic ribs.
+    SurveyStealthGenerator,
+    /// The Directorate's wall: a smooth ceramic block with a round boss.
+    SurveyWall,
+    /// The Directorate's airfield: four round pads of black glass about a beacon.
+    SurveyAirfield,
     /// The Garrison's siege T4, Rampart's lower part: four track units under faceted skirts and
     /// a broad deck of barbettes, facing the way it drives.
     RampartHull,
@@ -557,6 +641,13 @@ pub enum Shape {
     SurveyMeridian,
     /// One of Meridian's two lasers.
     SurveyMeridianLaser,
+    /// The Isobath, the Directorate's T4 walker: a broad low disc of terraces, each edged with a
+    /// line of light as a chart's depth lines are, with a laser on each side of it.
+    SurveyIsobath,
+    /// Its three legs, which fold under it as it wades in (`UnitLook::stoop`).
+    SurveyIsobathLegs,
+    /// Its laser, on its pad.
+    SurveyIsobathLaser,
     /// The Directorate's T4 bomber, Ecliptic: a great ring of a wing round a long body, its
     /// engines on the ring, laying a stick of bombs from a bay along its keel.
     SurveyEcliptic,
@@ -789,7 +880,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 382] = [
+    pub const ALL: [Self; 428] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -1034,6 +1125,49 @@ impl Shape {
         Self::SurveyGeneratorT2,
         Self::SurveyGeneratorT3,
         Self::SurveyRaiseRing,
+        Self::SurveyEngineer,
+        Self::SurveyEngineerT2,
+        Self::SurveyEngineerT3,
+        Self::SurveyPintleGun,
+        Self::SurveyRigYard,
+        Self::SurveyGeothermalPlant,
+        Self::SurveyFabricator,
+        Self::SurveyFabricatorT3,
+        Self::SurveyStorage,
+        Self::SurveyEnergyStorage,
+        Self::SurveyPointDefenseBase,
+        Self::SurveyPointDefense,
+        Self::SurveyPointDefenseBaseT2,
+        Self::SurveyPointDefenseT2,
+        Self::SurveyHeavyDefenseBase,
+        Self::SurveyHeavyPointDefense,
+        Self::SurveyTorpedoLauncher,
+        Self::SurveyTorpedoLauncherT2,
+        Self::SurveyAntiAirMount,
+        Self::SurveyAntiAirGun,
+        Self::SurveyFlakPit,
+        Self::SurveyFlakGun,
+        Self::SurveySamOutriggers,
+        Self::SurveySamLauncher,
+        Self::SurveyArtilleryPad,
+        Self::SurveyArtilleryGun,
+        Self::SurveyArtilleryEmplacement,
+        Self::SurveyArtilleryGunT3,
+        Self::SurveyShieldGenerator,
+        Self::SurveyShieldGeneratorT3,
+        Self::SurveyMissileLauncher,
+        Self::SurveyMissileDefense,
+        Self::SurveyNukeSilo,
+        Self::SurveyStrategicInterceptorSilo,
+        Self::SurveyRadar,
+        Self::SurveyRadarT2,
+        Self::SurveyDeepScan,
+        Self::SurveySonar,
+        Self::SurveySonarT2,
+        Self::SurveySonarT3,
+        Self::SurveyStealthGenerator,
+        Self::SurveyWall,
+        Self::SurveyAirfield,
         Self::RampartHull,
         Self::RampartCitadel,
         Self::RampartGun,
@@ -1041,6 +1175,9 @@ impl Shape {
         Self::DreadnoughtTurret,
         Self::SurveyMeridian,
         Self::SurveyMeridianLaser,
+        Self::SurveyIsobath,
+        Self::SurveyIsobathLegs,
+        Self::SurveyIsobathLaser,
         Self::SurveyEcliptic,
         Self::Footing,
         Self::BreakersHeavyTankHull,
@@ -1344,7 +1481,7 @@ impl Shape {
     /// Whether its action is how far open its doors are, rather than recoil or work: the
     /// strategic missile silo's, which open for each launch.
     pub const fn has_doors(self) -> bool {
-        matches!(self, Self::NukeSilo | Self::BreakersNukeSilo)
+        matches!(self, Self::NukeSilo | Self::SurveyNukeSilo | Self::BreakersNukeSilo)
     }
 
     /// Where smoke or steam leaves a structure's stacks and towers, in its shape's own space,
@@ -1368,6 +1505,7 @@ impl Shape {
             steam(0.33, 0.33, 0.15, 0.06),
         ];
         const GEOTHERMAL_PLANT: &[Vent] = &[steam(-0.22, -0.15, 0.5, 0.06), steam(0.22, -0.15, 0.5, 0.06), steam(0.0, 0.25, 0.5, 0.06)];
+        const SURVEY_GEOTHERMAL_PLANT: &[Vent] = &[steam(0.0, 0.0, 0.47, 0.14)];
         const BREAKERS_GEOTHERMAL_PLANT: &[Vent] = &[steam(-0.29, -0.02, 0.5, 0.06), steam(0.29, -0.02, 0.5, 0.06)];
         match self {
             Self::Factory => FACTORY,
@@ -1376,6 +1514,7 @@ impl Shape {
             Self::GeneratorT2 => GENERATOR_T2,
             Self::GeneratorT3 => GENERATOR_T3,
             Self::GeothermalPlant => GEOTHERMAL_PLANT,
+            Self::SurveyGeothermalPlant => SURVEY_GEOTHERMAL_PLANT,
             Self::BreakersGeothermalPlant => BREAKERS_GEOTHERMAL_PLANT,
             _ => &[],
         }
@@ -1388,7 +1527,7 @@ impl Shape {
             Self::Transport | Self::TransportT2 | Self::SurveyTransport | Self::SurveyTransportT2 | Self::BreakersTransport | Self::BreakersTransportT2 => Some(1.8),
             Self::TransportT3 | Self::SurveyTransportT3 | Self::BreakersTransportT3 => Some(1.5),
             Self::HeavyGunship | Self::SurveyHeavyGunship | Self::BreakersHeavyGunship => Some(1.7),
-            Self::Radar | Self::RadarT2 | Self::BreakersRadar | Self::BreakersRadarT2 => Some(0.25),
+            Self::Radar | Self::RadarT2 | Self::SurveyRadar | Self::SurveyRadarT2 | Self::BreakersRadar | Self::BreakersRadarT2 => Some(0.25),
             Self::AirFactoryT3 => Some(0.3),
             // Cranes run along their rails and back while a factory builds.
             Self::FactoryT2 | Self::BreakersFactoryT2 => Some(0.07),
@@ -1402,6 +1541,7 @@ impl Shape {
             // A Directorate or a Breakers' extractor's spindle bores steadily; a generator's rings turn slowly.
             Self::SurveyExtractor | Self::SurveyExtractorT2 | Self::SurveyExtractorT3 | Self::BreakersExtractor | Self::BreakersExtractorT2 | Self::BreakersExtractorT3 => Some(0.4),
             Self::SurveyGenerator | Self::SurveyGeneratorT2 | Self::SurveyGeneratorT3 => Some(0.15),
+            Self::DeepScan | Self::SurveyDeepScan => Some(0.08),
             // The emitters round a rising Directorate structure circle it (`RAISE_RING_TURNS`).
             Self::SurveyRaiseRing => Some(0.2),
             _ => None,
@@ -1444,20 +1584,20 @@ impl Shape {
 
     /// Whether the shape is a pair of legs, which swing as the unit walks.
     pub const fn walks(self) -> bool {
-        matches!(self, Self::CommanderLegs | Self::BotLegs | Self::HeavyWalkerLegs | Self::FieldRigLegs | Self::SurveyBotLegs | Self::SurveyHeavyWalkerLegs | Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs
+        matches!(self, Self::CommanderLegs | Self::BotLegs | Self::HeavyWalkerLegs | Self::FieldRigLegs | Self::SurveyBotLegs | Self::SurveyHeavyWalkerLegs | Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs | Self::SurveyIsobathLegs
             | Self::BreakersBotLegs | Self::BreakersHeavyWalkerLegs | Self::BreakersShearLegs | Self::BreakersCommanderLegs | Self::BreakersFieldRigLegs)
     }
 
     /// Whether the shape is a rig's three or four legs, spread wide, which lean from the knee or
     /// hip with their feet level (`motion::TROT`).
     pub const fn trots(self) -> bool {
-        matches!(self, Self::BreakersCommanderLegs | Self::BreakersFieldRigLegs | Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs)
+        matches!(self, Self::BreakersCommanderLegs | Self::BreakersFieldRigLegs | Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs | Self::SurveyIsobathLegs)
     }
 
-    /// Whether the shape is the legs of one of the Survey Directorate's rigs, whose ring or hoop
-    /// is there in place of the halo its other units carry.
+    /// Whether the shape is the legs of one of the Survey Directorate's rigs or its Isobath, whose
+    /// ring or hoop is there in place of the halo its other units carry.
     pub const fn rings(self) -> bool {
-        matches!(self, Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs)
+        matches!(self, Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs | Self::SurveyIsobathLegs)
     }
 
     /// How long a walker's legs are, from hip to sole, as a share of its size: its stride is
@@ -1467,6 +1607,7 @@ impl Shape {
             Self::CommanderLegs | Self::FieldRigLegs => 0.38,
             Self::SurveyCommanderLegs => 0.48,
             Self::SurveyFieldRigLegs => 0.44,
+            Self::SurveyIsobathLegs => 0.38,
             // From the knee, for legs that step from there.
             Self::BreakersCommanderLegs => 0.52,
             Self::BreakersFieldRigLegs => 0.74,
@@ -1560,6 +1701,49 @@ impl Shape {
             Self::Generator => Self::SurveyGenerator,
             Self::GeneratorT2 => Self::SurveyGeneratorT2,
             Self::GeneratorT3 => Self::SurveyGeneratorT3,
+            Self::Engineer => Self::SurveyEngineer,
+            Self::EngineerT2 => Self::SurveyEngineerT2,
+            Self::EngineerT3 => Self::SurveyEngineerT3,
+            Self::PintleGun => Self::SurveyPintleGun,
+            Self::RigYard => Self::SurveyRigYard,
+            Self::GeothermalPlant => Self::SurveyGeothermalPlant,
+            Self::Fabricator => Self::SurveyFabricator,
+            Self::FabricatorT3 => Self::SurveyFabricatorT3,
+            Self::Storage => Self::SurveyStorage,
+            Self::EnergyStorage => Self::SurveyEnergyStorage,
+            Self::PointDefenseBase => Self::SurveyPointDefenseBase,
+            Self::PointDefense => Self::SurveyPointDefense,
+            Self::PointDefenseBaseT2 => Self::SurveyPointDefenseBaseT2,
+            Self::PointDefenseT2 => Self::SurveyPointDefenseT2,
+            Self::HeavyDefenseBase => Self::SurveyHeavyDefenseBase,
+            Self::HeavyPointDefense => Self::SurveyHeavyPointDefense,
+            Self::TorpedoLauncher => Self::SurveyTorpedoLauncher,
+            Self::TorpedoLauncherT2 => Self::SurveyTorpedoLauncherT2,
+            Self::AntiAirMount => Self::SurveyAntiAirMount,
+            Self::AntiAirGun => Self::SurveyAntiAirGun,
+            Self::FlakPit => Self::SurveyFlakPit,
+            Self::FlakGun => Self::SurveyFlakGun,
+            Self::SamOutriggers => Self::SurveySamOutriggers,
+            Self::SamLauncher => Self::SurveySamLauncher,
+            Self::ArtilleryPad => Self::SurveyArtilleryPad,
+            Self::ArtilleryGun => Self::SurveyArtilleryGun,
+            Self::ArtilleryEmplacement => Self::SurveyArtilleryEmplacement,
+            Self::ArtilleryGunT3 => Self::SurveyArtilleryGunT3,
+            Self::ShieldGenerator => Self::SurveyShieldGenerator,
+            Self::ShieldGeneratorT3 => Self::SurveyShieldGeneratorT3,
+            Self::MissileLauncher => Self::SurveyMissileLauncher,
+            Self::MissileDefense => Self::SurveyMissileDefense,
+            Self::NukeSilo => Self::SurveyNukeSilo,
+            Self::StrategicInterceptorSilo => Self::SurveyStrategicInterceptorSilo,
+            Self::Radar => Self::SurveyRadar,
+            Self::RadarT2 => Self::SurveyRadarT2,
+            Self::DeepScan => Self::SurveyDeepScan,
+            Self::Sonar => Self::SurveySonar,
+            Self::SonarT2 => Self::SurveySonarT2,
+            Self::SonarT3 => Self::SurveySonarT3,
+            Self::StealthGenerator => Self::SurveyStealthGenerator,
+            Self::Wall => Self::SurveyWall,
+            Self::Airfield => Self::SurveyAirfield,
             other => other,
         }
     }
@@ -1700,7 +1884,7 @@ impl Shape {
     /// Whether the shape is a laser's turret, whose beam leaves its lens and which flashes as
     /// its own laser fires.
     pub const fn is_laser_turret(self) -> bool {
-        matches!(self, Self::LaserTurret | Self::SurveyLaserTurret | Self::SurveyMeridianLaser | Self::BreakersLaserTurret)
+        matches!(self, Self::LaserTurret | Self::SurveyLaserTurret | Self::SurveyMeridianLaser | Self::SurveyIsobathLaser | Self::BreakersLaserTurret)
     }
 
     pub fn stride_share(self) -> f32 {
@@ -1965,6 +2149,9 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::DreadnoughtTurret => garrison::ships::dreadnought_turret(mesh),
         Shape::SurveyMeridian => directorate::land::meridian(mesh),
         Shape::SurveyMeridianLaser => directorate::land::meridian_laser(mesh),
+        Shape::SurveyIsobath => directorate::land::isobath(mesh),
+        Shape::SurveyIsobathLegs => directorate::land::isobath_legs(mesh),
+        Shape::SurveyIsobathLaser => directorate::land::isobath_laser(mesh),
         Shape::BreakersHeavyTankHull => breakers::land::heavy_tank_hull(mesh),
         Shape::BreakersHeavyTank => breakers::land::heavy_tank(mesh),
         Shape::BreakersTankHull => breakers::land::tank_hull(mesh),
@@ -2313,6 +2500,49 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::SurveyGenerator => directorate::structures::generator(mesh),
         Shape::SurveyGeneratorT2 => directorate::structures::generator_t2(mesh),
         Shape::SurveyGeneratorT3 => directorate::structures::generator_t3(mesh),
+        Shape::SurveyEngineer => directorate::land::engineer(mesh),
+        Shape::SurveyEngineerT2 => directorate::land::engineer_t2(mesh),
+        Shape::SurveyEngineerT3 => directorate::land::engineer_t3(mesh),
+        Shape::SurveyPintleGun => directorate::land::pintle_gun(mesh),
+        Shape::SurveyRigYard => directorate::structures::rig_yard(mesh),
+        Shape::SurveyGeothermalPlant => directorate::structures::geothermal_plant(mesh),
+        Shape::SurveyFabricator => directorate::structures::fabricator(mesh),
+        Shape::SurveyFabricatorT3 => directorate::structures::fabricator_t3(mesh),
+        Shape::SurveyStorage => directorate::structures::storage(mesh),
+        Shape::SurveyEnergyStorage => directorate::structures::energy_storage(mesh),
+        Shape::SurveyPointDefenseBase => directorate::structures::point_defense_base(mesh),
+        Shape::SurveyPointDefense => directorate::structures::point_defense(mesh),
+        Shape::SurveyPointDefenseBaseT2 => directorate::structures::point_defense_base_t2(mesh),
+        Shape::SurveyPointDefenseT2 => directorate::structures::point_defense_t2(mesh),
+        Shape::SurveyHeavyDefenseBase => directorate::structures::heavy_defense_base(mesh),
+        Shape::SurveyHeavyPointDefense => directorate::structures::heavy_point_defense(mesh),
+        Shape::SurveyTorpedoLauncher => directorate::structures::torpedo_launcher(mesh),
+        Shape::SurveyTorpedoLauncherT2 => directorate::structures::torpedo_launcher_t2(mesh),
+        Shape::SurveyAntiAirMount => directorate::structures::anti_air_mount(mesh),
+        Shape::SurveyAntiAirGun => directorate::structures::anti_air_gun(mesh),
+        Shape::SurveyFlakPit => directorate::structures::flak_pit(mesh),
+        Shape::SurveyFlakGun => directorate::structures::flak_gun(mesh),
+        Shape::SurveySamOutriggers => directorate::structures::sam_outriggers(mesh),
+        Shape::SurveySamLauncher => directorate::structures::sam_launcher(mesh),
+        Shape::SurveyArtilleryPad => directorate::structures::artillery_pad(mesh),
+        Shape::SurveyArtilleryGun => directorate::structures::artillery_gun(mesh),
+        Shape::SurveyArtilleryEmplacement => directorate::structures::artillery_emplacement(mesh),
+        Shape::SurveyArtilleryGunT3 => directorate::structures::artillery_gun_t3(mesh),
+        Shape::SurveyShieldGenerator => directorate::structures::shield_generator(mesh),
+        Shape::SurveyShieldGeneratorT3 => directorate::structures::shield_generator_t3(mesh),
+        Shape::SurveyMissileLauncher => directorate::structures::missile_launcher(mesh),
+        Shape::SurveyMissileDefense => directorate::structures::missile_defense(mesh),
+        Shape::SurveyNukeSilo => directorate::structures::nuke_silo(mesh),
+        Shape::SurveyStrategicInterceptorSilo => directorate::structures::strategic_interceptor_silo(mesh),
+        Shape::SurveyRadar => directorate::structures::radar(mesh),
+        Shape::SurveyRadarT2 => directorate::structures::radar_t2(mesh),
+        Shape::SurveyDeepScan => directorate::structures::deep_scan(mesh),
+        Shape::SurveySonar => directorate::structures::sonar(mesh),
+        Shape::SurveySonarT2 => directorate::structures::sonar_t2(mesh),
+        Shape::SurveySonarT3 => directorate::structures::sonar_t3(mesh),
+        Shape::SurveyStealthGenerator => directorate::structures::stealth_generator(mesh),
+        Shape::SurveyWall => directorate::structures::wall(mesh),
+        Shape::SurveyAirfield => directorate::structures::airfield(mesh),
         Shape::SurveyHeavyTank => directorate::land::heavy_tank(mesh),
         Shape::Halo => scenery::halo(mesh),
         Shape::SelectionBox => scenery::selection_box(mesh),
@@ -2374,6 +2604,7 @@ const fn occlusion_ground(shape: Shape) -> Option<bool> {
         | Shape::DreadnoughtTurret
         | Shape::SurveyMeridian
         | Shape::SurveyMeridianLaser
+        | Shape::SurveyIsobathLaser
         | Shape::BreakersFrigate
         | Shape::BreakersDestroyer
         | Shape::BreakersCruiser
@@ -2987,6 +3218,15 @@ pub(super) mod tests {
         }
     }
 
+    /// And so with the Directorate's.
+    #[test]
+    fn directorate_structures_work_as_the_shared_ones_do() {
+        for shape in Shape::ALL {
+            assert_eq!(shape.survey_shape().bay_floor(), shape.bay_floor(), "{shape:?}'s floor");
+            assert_eq!(shape.survey_shape().has_doors(), shape.has_doors(), "{shape:?}'s doors");
+        }
+    }
+
     #[test]
     fn every_shape_exists_and_fits_in_its_box() {
         let set = MeshSet::build();
@@ -3165,10 +3405,9 @@ pub(super) mod tests {
     #[test]
     fn every_shape_keeps_to_its_triangle_budget() {
         let set = MeshSet::build();
-        for shape in Shape::ALL {
-            let triangles = (set.ranges[shape as usize].end - set.ranges[shape as usize].start) / 3;
-            assert!(triangles <= TRIANGLE_BUDGET, "{shape:?} has {triangles} triangles, over {TRIANGLE_BUDGET}");
-        }
+        let triangles = |shape: Shape| (set.ranges[shape as usize].end - set.ranges[shape as usize].start) / 3;
+        let over: Vec<(Shape, u32)> = Shape::ALL.into_iter().map(|shape| (shape, triangles(shape))).filter(|(_, triangles)| *triangles > TRIANGLE_BUDGET).collect();
+        assert!(over.is_empty(), "more than {TRIANGLE_BUDGET} triangles: {over:?}");
     }
 
     #[test]

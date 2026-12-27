@@ -35,6 +35,19 @@ pub fn dived_depth(radius: Fp) -> Fp {
     radius.min(fp_int(super::terrain::SEA_DEPTH_UNITS))
 }
 
+/// Whether the sea covers what stands with its middle at `middle`: its top is under the water. No
+/// sea is deep enough to cover a T4 seabed walker standing, so it folds its legs as it wades in, and
+/// is never taller than `STOOPED_UNITS` there (2026-12-27).
+fn under_the_sea(stats: &UnitStats, middle: Fp, water: Fp) -> bool {
+    let tall = stats.radius * 2;
+    let tall = if stats.move_class == MoveClass::Seabed { tall.min(fp_int(STOOPED_UNITS)) } else { tall };
+    middle - stats.radius + tall < water
+}
+
+/// How tall a T4 seabed walker is with its legs folded under it, a little less than the sea is deep:
+/// nine tenths of the bundled maps' seas hide it.
+pub const STOOPED_UNITS: i32 = 45;
+
 /// How far from a goal, in unit radii, a moving unit can settle against a crowd.
 /// How far off a ship's side, toward the torpedo, an anti-torpedo charge drops its decoy, how deep,
 /// and how long the decoy is drawn, in ticks (2026-11-25).
@@ -2516,7 +2529,7 @@ impl SimWorld {
                 is_air: flight.is_some_and(Flight::airborne),
                 // A seabed walker under the water is as submerged as a submarine.
                 is_sub: (stats.move_class == MoveClass::Submarine && surfaced.binary_search(&id).is_err())
-                    || (stats.move_class == MoveClass::Seabed && position.0.z + stats.radius < terrain.water_level()),
+                    || (stats.move_class == MoveClass::Seabed && under_the_sea(stats, position.0.z, terrain.water_level())),
                 is_naval: (stats.move_class == MoveClass::Naval && !stats.is_structure) || (stats.move_class == MoveClass::Submarine && surfaced.binary_search(&id).is_ok()),
                 is_submarine: stats.move_class == MoveClass::Submarine,
                 is_landed: flight.is_some_and(|flight| !flight.airborne()),
@@ -3282,7 +3295,7 @@ impl SimWorld {
             let stats = *self.ecs.get::<&UnitStats>(entity).expect("units have stats");
             let enemy = stats.team.enemy();
             let at = self.ecs.get::<&Position>(entity).expect("units have positions").0;
-            let submerged = (stats.move_class == MoveClass::Submarine && self.surfaced.binary_search(&id).is_err()) || (stats.move_class != MoveClass::Submarine && at.z + stats.radius < self.terrain.water_level());
+            let submerged = (stats.move_class == MoveClass::Submarine && self.surfaced.binary_search(&id).is_err()) || (stats.move_class != MoveClass::Submarine && under_the_sea(&stats, at.z, self.terrain.water_level()));
             if submerged && !self.visibility.senses(Sense::Sonar, enemy, at.x.to_bits(), at.y.to_bits()) {
                 concealed[enemy.index()].push(id);
             }
@@ -5373,7 +5386,7 @@ impl SimWorld {
             let (x, y) = (at.x.to_bits(), at.y.to_bits());
             // Radar does not reach under the water: a submarine shows only where sonar finds it.
             let submerged = (stats.move_class == MoveClass::Submarine && self.surfaced.binary_search(&id).is_err())
-                || (stats.move_class == MoveClass::Seabed && at.z + stats.radius < self.terrain.water_level());
+                || (stats.move_class == MoveClass::Seabed && under_the_sea(&stats, at.z, self.terrain.water_level()));
             let sensed = if submerged { visibility.senses(Sense::Sonar, viewer, x, y) } else { on_radar(x, y) };
             if !sensed {
                 continue;

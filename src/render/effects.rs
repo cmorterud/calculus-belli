@@ -10,6 +10,7 @@ use super::instances::{
     merge_by_id, painted, Gunnery, InstanceBatches, Launch, Moves, ShotLook, ShotStyle, UnitLook, RAW_TO_WORLD, STRUCTURE_SHARE,
 };
 use super::meshes::Shape;
+use crate::sim::blueprints::FactionId;
 use crate::sim::components::{SimId, WreckKind};
 use crate::sim::world::{ProjectileKind, ProjectileView, SimSnapshot, UnitView, WreckMotion, WreckView};
 
@@ -279,6 +280,15 @@ impl Track {
     }
 }
 
+/// The unit a wreck was: its raw blueprint id, whose it was, as each faction's wrecks are its own
+/// models, and which way it faced.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct WreckOrigin {
+    pub blueprint: u16,
+    pub faction: FactionId,
+    pub facing: [f32; 2],
+}
+
 /// What is going on, kept between frames.
 #[derive(Default)]
 pub struct Effects {
@@ -289,9 +299,8 @@ pub struct Effects {
     wake_stretches: VecDeque<WakeStretch>,
     /// Where each ship last left a stretch of wake, and when it was last seen.
     wake_ends: Vec<(SimId, [f64; 3], f64, [f64; 2])>,
-    /// Which unit each wreck seen made was, and which way it faced, by wreck, sorted by wreck:
-    /// wrecks are drawn as the burnt-out shell of what they were.
-    wreck_origins: Vec<(SimId, u16, [f32; 2])>,
+    /// Which unit each wreck seen made was, sorted by wreck: wrecks are drawn as the burnt-out shell of what they were.
+    wreck_origins: Vec<(SimId, WreckOrigin)>,
     /// Where each tracked vehicle last left a mark.
     track_ends: Vec<(SimId, [f64; 3])>,
     /// When a track mark was last laid in each square of ground (`TRACK_CELL`).
@@ -427,6 +436,14 @@ struct Drift {
     opacity: f32,
 }
 
+/// One piece of a trail, laid again and again along it: a solid puff, or soft smoke, which runs
+/// together into a streak behind something fast.
+#[derive(Copy, Clone)]
+enum Trail {
+    Solid(Puff),
+    Soft(Drift),
+}
+
 impl Drift {
     /// Where it is, how big, what color, and how opaque, at `time`, or `None` once it has gone
     /// or before it is due.
@@ -502,6 +519,11 @@ const LASER_WIDTH: f32 = 1.6;
 const LASER_WHITEN: f32 = 0.55;
 const MAX_BEAMS: usize = 512;
 
+/// How wide an anti-air missile's burst is, at the least and the most, and how far apart its trail's
+/// puffs are, in world units.
+const AIR_MISSILE_BURST: [f32; 2] = [10.0, 26.0];
+const AIR_MISSILE_TRAIL_SPACING: f64 = 5.0;
+
 impl Effects {
     pub fn new() -> Self {
         Self::default()
@@ -544,6 +566,10 @@ impl Effects {
                     let style = self.shot(&launch.projectile);
                     let (flash, smoke, puffs, life, dark, blast) = match style.look {
                         ShotLook::Bomb => continue,
+                        ShotLook::AirMissile => {
+                            self.rocket_launch(at, direction, bore, time, seed);
+                            continue;
+                        }
                         ShotLook::Torpedo => {
                             // Under the water, a ring of foam where it goes in.
                             if let Some(water) = water.filter(|water| at[2] <= *water + 1.0) {
@@ -666,38 +692,7 @@ impl Effects {
                     });
                 }
                 ProjectileKind::TacticalMissile | ProjectileKind::Interceptor => {
-                    let bore = bore.max(1.5);
-                    self.add_flash(Flash {
-                        at,
-                        direction,
-                        length: bore * 3.5,
-                        width: bore * 2.0,
-                        born: time,
-                        life: 0.15,
-                        color: ROCKET_FIRE,
-                    });
-                    // Smoke blown back out of the tube, and round its mouth.
-                    for index in 0..5 {
-                        let vary = |salt: u64| noise(seed ^ (index * 37 + salt)) - 0.5;
-                        let back = if index == 0 { 0.0 } else { -2.5 };
-                        let velocity = [
-                            (along[0] * back + vary(1) * 2.5) * f64::from(bore),
-                            (along[1] * back + vary(2) * 2.5) * f64::from(bore),
-                            (along[2] * back + vary(3)) * f64::from(bore),
-                        ];
-                        self.add_drift(Drift {
-                            at,
-                            velocity,
-                            rise: f64::from(bore) * 0.8,
-                            born: time + 0.02 * index as f64,
-                            life: 1.6 + 0.6 * (vary(4) + 0.5),
-                            size: bore * 2.4,
-                            growth: 1.8,
-                            color: ROCKET_SMOKE,
-                            fade_to: GUNSMOKE_OLD,
-                            opacity: 0.5,
-                        });
-                    }
+                    self.rocket_launch(at, direction, bore, time, seed);
                 }
                 ProjectileKind::StrategicMissile => {
                     // A great billow round the silo, rolling out over the ground.
@@ -948,10 +943,48 @@ impl Effects {
         self.add(Puff { shape: Shape::Scar, at, rise: 0.0, born: time, life, size: size * 0.6, growth: 1.8, height_share: 0.0, color: DUST, fade_to: DUST, dense: false });
     }
 
+    /// A missile leaving its launcher: a burst of rocket fire, and white smoke blown back out of the
+    /// tube and round its mouth. `bore` is as wide as the tube.
+    fn rocket_launch(&mut self, at: [f64; 3], direction: [f32; 3], bore: f32, time: f64, seed: u64) {
+        let along = direction.map(f64::from);
+        let bore = bore.max(1.5);
+        self.add_flash(Flash {
+            at,
+            direction,
+            length: bore * 3.5,
+            width: bore * 2.0,
+            born: time,
+            life: 0.15,
+            color: ROCKET_FIRE,
+        });
+        // Smoke blown back out of the tube, and round its mouth.
+        for index in 0..5 {
+            let vary = |salt: u64| noise(seed ^ (index * 37 + salt)) - 0.5;
+            let back = if index == 0 { 0.0 } else { -2.5 };
+            let velocity = [
+                (along[0] * back + vary(1) * 2.5) * f64::from(bore),
+                (along[1] * back + vary(2) * 2.5) * f64::from(bore),
+                (along[2] * back + vary(3)) * f64::from(bore),
+            ];
+            self.add_drift(Drift {
+                at,
+                velocity,
+                rise: f64::from(bore) * 0.8,
+                born: time + 0.02 * index as f64,
+                life: 1.6 + 0.6 * (vary(4) + 0.5),
+                size: bore * 2.4,
+                growth: 1.8,
+                color: ROCKET_SMOKE,
+                fade_to: GUNSMOKE_OLD,
+                opacity: 0.5,
+            });
+        }
+    }
+
     /// Where a shell lands, by what fired it: `size` across, as wide as its blast. A round with
     /// no blast is a spark and a puff of dust; artillery and bombs throw up earth, or spray, the
     /// heaviest with a ring of dust; a battleship's round is an artillery round with less of a
-    /// bang; flak bursts into black smoke; a torpedo throws up a column of water.
+    /// bang; flak bursts into black smoke, and an anti-air missile into fire; a torpedo throws up a column of water.
     fn burst(&mut self, at: [f64; 3], style: ShotStyle, size: f32, on_water: bool, time: f64, seed: u64) {
         // A Directorate round goes off in a blue-white pop of light first, wider than its fire,
         // and one with no blast is that pop alone, with no fire.
@@ -1009,6 +1042,13 @@ impl Effects {
                     let life = 1.4 + 0.4 * noise(seed ^ (index * 13 + 3));
                     self.add(Puff { shape: Shape::Smoke, at: spot, rise: 0.6, born: time, life, size: size * 0.45, growth: 0.8, height_share: 1.0, color: FLAK_BLACK, fade_to: SMOKE_DARK, dense: false });
                 }
+            }
+            // Fire and grey smoke where it meets its aircraft, no wider than an aircraft, however
+            // far its fragments reach.
+            ShotLook::AirMissile => {
+                let size = size.clamp(AIR_MISSILE_BURST[0], AIR_MISSILE_BURST[1]);
+                let life = self.fireball(at, size, time, seed);
+                self.smoke(at, size, life, 2, time, seed);
             }
             // A column of water as tall as a ship, whatever the torpedo's blast.
             ShotLook::Torpedo => {
@@ -1146,12 +1186,11 @@ impl Effects {
         }
     }
 
-    /// Which unit a wreck was, as a raw blueprint id, and which way it faced, if its making was
-    /// seen: wrecks already there, or made out of sight, are not known.
-    pub fn wreck_origin(&self, wreck: SimId) -> Option<(u16, [f32; 2])> {
+    /// Which unit a wreck was, if its making was seen: wrecks already there, or made out of
+    /// sight, are not known.
+    pub fn wreck_origin(&self, wreck: SimId) -> Option<WreckOrigin> {
         let index = self.wreck_origins.binary_search_by_key(&wreck, |origin| origin.0).ok()?;
-        let (_, blueprint, facing) = self.wreck_origins[index];
-        Some((blueprint, facing))
+        Some(self.wreck_origins[index].1)
     }
 
     /// Starts what the latest snapshot shows has happened since the one before: shells and
@@ -1252,8 +1291,8 @@ impl Effects {
                 ProjectileKind::Discharge | ProjectileKind::Beam => self.explode(at, size, time, seed),
             }
             // Shells that land leave a crater, and a strategic missile scorches a wide circle. Flak
-            // bursts in the air, and a torpedo in the water.
-            let marking = projectile.kind != ProjectileKind::Shell || !matches!(style.look, ShotLook::Flak | ShotLook::Torpedo);
+            // and anti-air missiles burst in the air, and a torpedo in the water.
+            let marking = projectile.kind != ProjectileKind::Shell || !matches!(style.look, ShotLook::Flak | ShotLook::AirMissile | ShotLook::Torpedo);
             if let Some(spot) = marks(at, SCAR_REACH).filter(|_| projectile.kind != ProjectileKind::Shell || style.look != ShotLook::Torpedo) {
                 self.ground_flash(spot, size, time);
             }
@@ -1282,7 +1321,7 @@ impl Effects {
             // From the lens of the turret that fired it, if its unit is in sight.
             let from = raw_point(from[0], from[1], from[2]);
             let shooter = current.units.binary_search_by_key(&struck.source, |unit| unit.id).ok().map(|index| &current.units[index]);
-            let from = shooter.and_then(|unit| looks.get(usize::from(unit.blueprint)).map(|look| super::instances::laser_muzzle(look, unit, struck.id, from, to))).unwrap_or(from);
+            let from = shooter.and_then(|unit| looks.get(usize::from(unit.blueprint)).map(|look| super::instances::laser_muzzle(look, unit, struck.id, from, to, water))).unwrap_or(from);
             // Beams fired in the same tick flash one after another within it, as shells burst.
             let born = arrival + strike_offset(struck.id);
             self.beams.push_back(LaserBeam { from, to, born, color: team.map(|channel| channel + (1.0 - channel) * LASER_WHITEN) });
@@ -1297,7 +1336,7 @@ impl Effects {
             }
         });
         // Wrecks that are gone, reclaimed or burnt away, are forgotten.
-        self.wreck_origins.retain(|(wreck, _, _)| current.wrecks.binary_search_by_key(wreck, |seen| seen.id).is_ok());
+        self.wreck_origins.retain(|(wreck, _)| current.wrecks.binary_search_by_key(wreck, |seen| seen.id).is_ok());
         // Units that blow up as they are destroyed, as wide as the damage they do.
         for (index, blast) in current.blasts.iter().enumerate() {
             let (x, y) = (f64::from(blast.x) * RAW_TO_WORLD, f64::from(blast.y) * RAW_TO_WORLD);
@@ -1330,7 +1369,7 @@ impl Effects {
                 let length = facing[0].hypot(facing[1]);
                 let facing = if length > 0.0 { [facing[0] / length, facing[1] / length] } else { [0.0, 1.0] };
                 if let Err(at) = self.wreck_origins.binary_search_by_key(&wreck.id, |origin| origin.0) {
-                    self.wreck_origins.insert(at, (wreck.id, unit.blueprint, facing));
+                    self.wreck_origins.insert(at, (wreck.id, WreckOrigin { blueprint: unit.blueprint, faction: unit.faction, facing }));
                 }
             }
         });
@@ -1579,7 +1618,7 @@ impl Effects {
         let mut ends = std::mem::take(&mut self.trail_ends);
         let mut next_ends = Vec::with_capacity(ends.len());
         ends.sort_unstable_by_key(|end| end.0);
-        let mut lay = |effects: &mut Self, id: SimId, at: [f64; 3], spacing: f64, mut puff: Puff| {
+        let mut lay = |effects: &mut Self, id: SimId, at: [f64; 3], spacing: f64, trail: Trail| {
             let last = ends.binary_search_by_key(&id, |end| end.0).ok().map_or(at, |index| ends[index].1);
             let distance = (at[0] - last[0]).hypot(at[1] - last[1]).hypot(at[2] - last[2]);
             let mut end = last;
@@ -1590,9 +1629,11 @@ impl Effects {
                 let steps = (distance / spacing) as usize;
                 for step in 1..=steps {
                     let share = step as f64 * spacing / distance;
-                    puff.at = std::array::from_fn(|axis| last[axis] + (at[axis] - last[axis]) * share);
-                    effects.add(puff);
-                    end = puff.at;
+                    end = std::array::from_fn(|axis| last[axis] + (at[axis] - last[axis]) * share);
+                    match trail {
+                        Trail::Solid(puff) => effects.add(Puff { at: end, ..puff }),
+                        Trail::Soft(drift) => effects.add_drift(Drift { at: end, ..drift }),
+                    }
                 }
             }
             next_ends.push((id, end));
@@ -1616,14 +1657,14 @@ impl Effects {
                         _ => (3.0, 9.0, 1.6),
                     };
                     let puff = Puff { shape: Shape::Smoke, at, rise: 1.5, born: time, life: 1.6, size, growth: 1.4, height_share: 1.0, color: TRAIL_FRESH, fade_to: TRAIL_OLD, dense: false };
-                    lay(self, projectile.id, at, f64::from(size) * TRAIL_SPACING, puff);
+                    lay(self, projectile.id, at, f64::from(size) * TRAIL_SPACING, Trail::Solid(puff));
                     // A flame at its tail, brief, the way it has come.
                     let way: [f64; 3] = std::array::from_fn(|axis| f64::from(now[axis] - then[axis]));
                     let distance = way[0].hypot(way[1]).hypot(way[2]);
                     if distance > 0.0 {
                         let tail: [f64; 3] = std::array::from_fn(|axis| at[axis] - way[axis] / distance * length * 0.5);
                         let fire = Puff { shape: Shape::Fireball, at: tail, rise: 0.0, born: time, life: 0.06, size: flame, growth: 0.0, height_share: 1.0, color: FIRE_HOT, fade_to: FIRE_COOL, dense: false };
-                        lay(self, second, tail, f64::from(flame) * 0.8, fire);
+                        lay(self, second, tail, f64::from(flame) * 0.8, Trail::Solid(fire));
                     }
                 }
                 ProjectileKind::Shell => match self.shot(projectile) {
@@ -1631,14 +1672,20 @@ impl Effects {
                     style @ ShotStyle { look: ShotLook::Artillery | ShotLook::HeavyGun | ShotLook::Bomb, .. } => {
                         let size = 1.6 * style.scale;
                         let wisp = Puff { shape: Shape::Smoke, at, rise: 0.5, born: time, life: 0.45, size, growth: 1.0, height_share: 1.0, color: TRAIL_FRESH, fade_to: TRAIL_OLD, dense: false };
-                        lay(self, second, at, f64::from(size) * 5.0, wisp);
+                        lay(self, second, at, f64::from(size) * 5.0, Trail::Solid(wisp));
+                    }
+                    // An anti-air missile's smoke is thin and soon gone: it flies three times as
+                    // fast as a cruise missile, and a cruiser fires eight at once.
+                    ShotStyle { look: ShotLook::AirMissile, .. } => {
+                        let smoke = Drift { at, velocity: [0.0; 3], rise: 1.0, born: time, life: 0.55, size: 3.2, growth: 1.0, color: ROCKET_SMOKE, fade_to: GUNSMOKE_OLD, opacity: 0.4 };
+                        lay(self, second, at, AIR_MISSILE_TRAIL_SPACING, Trail::Soft(smoke));
                     }
                     // A torpedo under the water shows by bubbles on the surface over it.
                     ShotStyle { look: ShotLook::Torpedo, .. } => {
                         if let Some(water) = water.filter(|water| at[2] < *water) {
                             let surface = [at[0], at[1], water + 0.2];
                             let bubbles = Puff { shape: Shape::Wake, at: surface, rise: 0.0, born: time, life: 1.4, size: 1.4, growth: 1.2, height_share: 0.2, color: FOAM, fade_to: FOAM_OLD, dense: false };
-                            lay(self, second, surface, 4.0, bubbles);
+                            lay(self, second, surface, 4.0, Trail::Solid(bubbles));
                         }
                     }
                     _ => {}
@@ -1655,10 +1702,10 @@ impl Effects {
             let at = interpolate(before.map_or(now, |before| [before.x, before.y, before.z]), now);
             let size = (f64::from(wreck.radius) * RAW_TO_WORLD * 0.9) as f32;
             let smoke = Puff { shape: Shape::Smoke, at, rise: 2.0, born: time, life: 2.6, size, growth: 1.6, height_share: 1.0, color: SMOKE_DARK, fade_to: SMOKE_PALE, dense: false };
-            lay(self, SimId(wreck.id.0 ^ WRECK_SMOKE_ID), at, f64::from(size) * 0.7, smoke);
+            lay(self, SimId(wreck.id.0 ^ WRECK_SMOKE_ID), at, f64::from(size) * 0.7, Trail::Solid(smoke));
             // Flames at the wreck itself, short-lived, so that what is burning still shows.
             let fire = Puff { shape: Shape::Fireball, at, rise: 0.0, born: time, life: 0.15, size: size * 0.5, growth: 0.3, height_share: 1.0, color: FIRE_BURNING, fade_to: FIRE_COOL, dense: false };
-            lay(self, wreck.id, at, f64::from(size) * 0.35, fire);
+            lay(self, wreck.id, at, f64::from(size) * 0.35, Trail::Solid(fire));
         });
         // Aircraft turning hard draw vapour off their wingtips, and heavy bombers leave contrails.
         merge_by_id(&previous.units, &current.units, |unit| unit.id, |before, unit| {
@@ -1681,14 +1728,14 @@ impl Effects {
                 for (side, id) in [-1.0, 1.0].into_iter().zip(WINGTIP_IDS) {
                     let tip = [center[0] + right[0] * radius * 0.9 * side, center[1] + right[1] * radius * 0.9 * side, center[2]];
                     let vapour = Puff { shape: Shape::Smoke, at: tip, rise: 0.0, born: time, life: 0.4, size: (radius * 0.08) as f32, growth: 1.5, height_share: 1.0, color: VAPOUR, fade_to: VAPOUR, dense: false };
-                    lay(self, SimId(unit.id.0 ^ id), tip, radius * 0.05, vapour);
+                    lay(self, SimId(unit.id.0 ^ id), tip, radius * 0.05, Trail::Solid(vapour));
                 }
             }
             if look.shape == Shape::StrategicBomber && speed > CONTRAIL_SPEED {
                 for (side, id) in [-1.0, 1.0].into_iter().zip(CONTRAIL_IDS) {
                     let engine = [center[0] - forward[0] * radius * 0.6 + right[0] * radius * 0.35 * side, center[1] - forward[1] * radius * 0.6 + right[1] * radius * 0.35 * side, center[2]];
                     let contrail = Puff { shape: Shape::Smoke, at: engine, rise: 0.0, born: time, life: 4.0, size: (radius * 0.14) as f32, growth: 2.5, height_share: 1.0, color: VAPOUR, fade_to: TRAIL_OLD, dense: false };
-                    lay(self, SimId(unit.id.0 ^ id), engine, radius * 0.2, contrail);
+                    lay(self, SimId(unit.id.0 ^ id), engine, radius * 0.2, Trail::Solid(contrail));
                 }
             }
         });
@@ -1710,7 +1757,7 @@ impl Effects {
             for (side, id) in [-1.0, 1.0].into_iter().zip(HOVER_IDS) {
                 let at = [center[0] - dx / length * radius * 0.8 + dy / length * radius * 0.6 * side, center[1] - dy / length * radius * 0.8 - dx / length * radius * 0.6 * side, height];
                 let puff = Puff { shape, at, rise: 1.0, born: time, life: 0.9, size: (radius * 0.35) as f32, growth: 1.6, height_share: if on_water.is_some() { 0.2 } else { 0.7 }, color, fade_to, dense: false };
-                lay(self, SimId(unit.id.0 ^ id), at, radius * 0.5, puff);
+                lay(self, SimId(unit.id.0 ^ id), at, radius * 0.5, Trail::Solid(puff));
             }
         });
         // A submarine breaks the surface, or dives, in a burst of spray.
@@ -1753,11 +1800,11 @@ impl Effects {
                 let stern = [center[0] - dx / length * radius * 0.9, center[1] - dy / length * radius * 0.9, water + 0.3];
                 let size = (radius * 0.7) as f32;
                 let puff = Puff { shape: Shape::Wake, at: stern, rise: 0.0, born: time, life: 0.9, size: size * 0.8, growth: 1.4, height_share: 0.08, color: FOAM, fade_to: FOAM_OLD, dense: false };
-                lay(self, unit.id, stern, radius * 2.0 * WAKE_SPACING, puff);
+                lay(self, unit.id, stern, radius * 2.0 * WAKE_SPACING, Trail::Solid(puff));
                 // And spray thrown up at the bow, brief and small, kept apart from the wake.
                 let bow = [center[0] + dx / length * radius * 0.85, center[1] + dy / length * radius * 0.85, water + 0.6];
                 let spray = Puff { shape: Shape::Wake, at: bow, rise: 1.5, born: time, life: 0.7, size: size * 0.45, growth: 1.6, height_share: 0.3, color: FOAM, fade_to: FOAM, dense: false };
-                lay(self, SimId(unit.id.0 ^ BOW_SPRAY_ID), bow, radius * BOW_SPRAY_SPACING, spray);
+                lay(self, SimId(unit.id.0 ^ BOW_SPRAY_ID), bow, radius * BOW_SPRAY_SPACING, Trail::Solid(spray));
             });
         }
         self.trail_ends = next_ends;
@@ -1833,7 +1880,7 @@ impl Effects {
             let look = looks.get(usize::from(unit.blueprint));
             let tracked = look.is_some_and(|look| look.base.is_some_and(Shape::leaves_tracks) || look.shape.leaves_tracks());
             // Heavy walkers leave footprints instead, a pair a stride, and kick up dust.
-            let stomps = look.and_then(|look| look.base).filter(|legs| matches!(legs, Shape::HeavyWalkerLegs | Shape::CommanderLegs | Shape::SurveyHeavyWalkerLegs | Shape::SurveyCommanderLegs | Shape::BreakersHeavyWalkerLegs | Shape::BreakersCommanderLegs));
+            let stomps = look.and_then(|look| look.base).filter(|legs| matches!(legs, Shape::HeavyWalkerLegs | Shape::CommanderLegs | Shape::SurveyHeavyWalkerLegs | Shape::SurveyCommanderLegs | Shape::SurveyIsobathLegs | Shape::BreakersHeavyWalkerLegs | Shape::BreakersCommanderLegs));
             if !(tracked || stomps.is_some()) || unit.built_permille < 1000 {
                 return;
             }
@@ -2406,6 +2453,7 @@ mod tests {
         let mut before = snapshot(1);
         before.units = vec![unit(1)];
         before.units[0].blueprint = 7;
+        before.units[0].faction = FactionId(1);
         before.units[0].facing = [4096, 0];
         let wreck = WreckView { id: SimId(9), x: 4096 * 50, y: 4096 * 50, z: 0, radius: 4096 * 3, mass: 1, energy: 0, kind: WreckKind::Debris, motion: WreckMotion::Still };
         let stranger = WreckView { id: SimId(10), x: 4096 * 900, ..wreck };
@@ -2413,12 +2461,35 @@ mod tests {
         after.wrecks = vec![wreck, stranger];
         let mut effects = Effects::new();
         effects.note_events(&before, &after, 0.0, &|_, _| 0.0, None, &[]);
-        assert_eq!(effects.wreck_origin(SimId(9)), Some((7, [1.0, 0.0])));
+        assert_eq!(effects.wreck_origin(SimId(9)), Some(WreckOrigin { blueprint: 7, faction: FactionId(1), facing: [1.0, 0.0] }));
         assert_eq!(effects.wreck_origin(SimId(10)), None, "no unit died there");
         let mut later = snapshot(3);
         later.wrecks = vec![stranger];
         effects.note_events(&after, &later, 1.0, &|_, _| 0.0, None, &[]);
         assert_eq!(effects.wreck_origin(SimId(9)), None, "reclaimed");
+    }
+
+    /// A wreck is the shell of its own faction's model, not of the one the factions share.
+    #[test]
+    fn a_wreck_is_its_own_factions_model() {
+        use crate::render::instances::{own_look, unit_looks};
+        let db = crate::sim::blueprints::BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let tank = db.id("t1_medium_tank").0;
+        for faction in db.factions() {
+            let mut before = snapshot(1);
+            before.units = vec![unit(1)];
+            before.units[0].blueprint = tank;
+            before.units[0].faction = faction.id;
+            let mut after = snapshot(2);
+            after.wrecks = vec![WreckView { id: SimId(9), x: 4096 * 50, y: 4096 * 50, z: 0, radius: 4096 * 3, mass: 1, energy: 0, kind: WreckKind::Debris, motion: WreckMotion::Still }];
+            let mut effects = Effects::new();
+            effects.note_events(&before, &after, 0.0, &|_, _| 0.0, None, &looks);
+            let mut out = InstanceBatches::default();
+            crate::render::wrecks::build_wreck_instances(&[], &after.wrecks, 1.0, [50.0, 50.0, 60.0], &effects, &looks, None, Default::default(), 0.0, &mut out);
+            let own = own_look(faction.id, &looks[usize::from(tank)]).shape;
+            assert_eq!(out.shape(own).len(), 1, "{}'s tank lies as its {own:?}", faction.key);
+        }
     }
 
     fn scars(effects: &mut Effects, time: f64) -> Vec<UnitInstanceRaw> {

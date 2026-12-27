@@ -804,14 +804,20 @@ impl MeshBuilder {
     /// together at the elbow and the wrist so that they move as one, each with a tool at its end
     /// that glows at work. An engineer's tech level is the number of its arms.
     pub(super) fn engineer_arms(&mut self, arms: usize) {
+        let half = (arms as f32 - 1.0) * 0.5 * ENGINEER_ARM_SPACING;
+        self.paint(Material::Trim);
+        self.frustum([0.0, -0.12], [-0.12, 0.02], [0.24 + half * 0.4, 0.2 + half * 0.4], 8);
+        self.engineer_tools(arms);
+    }
+
+    /// The arms on an engineer's turntable, and the collar they stand on.
+    pub(super) fn engineer_tools(&mut self, arms: usize) {
         let spacing = ENGINEER_ARM_SPACING;
         let xs: Vec<f32> = (0..arms).map(|index| (index as f32 - (arms as f32 - 1.0) * 0.5) * spacing).collect();
         let half = xs.last().copied().unwrap_or(0.0);
         let [shoulder_y, shoulder_z] = ENGINEER_SHOULDER;
         let [elbow_y, elbow_z] = ENGINEER_ELBOW;
         let [tip_y, tip_z] = ENGINEER_TOOL_TIP;
-        self.paint(Material::Trim);
-        self.frustum([0.0, -0.12], [-0.12, 0.02], [0.24 + half * 0.4, 0.2 + half * 0.4], 8);
         self.paint(Material::Metal);
         self.frustum([0.0, -0.12], [0.02, 0.1], [0.08 + half * 0.8, 0.07 + half * 0.8], 6);
         // Each arm folds at the shoulder and the elbow: stowed back over the hull while it drives,
@@ -984,7 +990,12 @@ impl MeshBuilder {
     /// and bodies are lenses, flowing out of what they stand on, where the Garrison's are drums
     /// and boxes.
     pub(super) fn lens(&mut self, center: [f32; 2], z: f32, radius: [f32; 2], height: f32) {
-        let outline = ellipse(center, radius, 20);
+        self.lens_of(center, z, radius, height, 20);
+    }
+
+    /// A lens of `sides` sides: a small one, of which a model has several, needs fewer.
+    pub(super) fn lens_of(&mut self, center: [f32; 2], z: f32, radius: [f32; 2], height: f32, sides: usize) {
+        let outline = ellipse(center, radius, sides);
         for pair in [[0.0_f32, 1.0_f32], [0.4, 0.94], [0.72, 0.76], [1.0, 0.36]].windows(2) {
             self.prism(&outline, [z + height * pair[0][0], z + height * pair[1][0]], [pair[0][1], pair[1][1]]);
         }
@@ -1004,17 +1015,20 @@ impl MeshBuilder {
 
     /// A Survey Directorate rotor duct: a flat ring in the team's color `radius` about `center`
     /// from `z[0]` to `z[1]`, with a lip of light inside it, so that its rotorcraft read as ring
-    /// craft, and whose they are.
+    /// craft, and whose they are. A transport's small rings, of which it has up to six, go
+    /// without the lip, which would not show.
     pub(super) fn duct_ring(&mut self, center: [f32; 2], z: [f32; 2], radius: f32) {
-        const SEGMENTS: usize = 12;
+        let small = radius < 0.2;
+        let segments = if small { 10 } else { 12 };
         let at = |index: usize, reach: f32, height: f32| {
-            let angle = index as f32 / SEGMENTS as f32 * std::f32::consts::TAU;
+            let angle = index as f32 / segments as f32 * std::f32::consts::TAU;
             Vec3::new(center[0] + angle.cos() * reach, center[1] + angle.sin() * reach, height)
         };
-        for (material, inner, outer) in [(Material::Trim, 0.88, 1.0), (Material::Glow, 0.85, 0.88)] {
+        let rings = [(Material::Trim, 0.88, 1.0), (Material::Glow, 0.85, 0.88)];
+        for (material, inner, outer) in rings.into_iter().take(if small { 1 } else { 2 }) {
             self.paint(material);
-            for index in 0..SEGMENTS {
-                let next = (index + 1) % SEGMENTS;
+            for index in 0..segments {
+                let next = (index + 1) % segments;
                 let ring = |height: f32| [at(index, radius * inner, height), at(next, radius * inner, height), at(next, radius * outer, height), at(index, radius * outer, height)];
                 self.cuboid(ring(z[0]), ring(z[1]));
             }

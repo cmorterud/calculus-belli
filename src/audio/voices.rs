@@ -18,9 +18,11 @@ pub enum OneShot {
     RailGun(f32),
     /// A laser's beam striking.
     Laser,
-    /// A cruise missile leaving its launcher.
+    /// A cruise missile, or one that steers itself at an aircraft, leaving its launcher.
     Missile,
-    /// An artillery installation firing: a hard report, a deep boom, and its echo rolling back.
+    /// A torpedo going into the water: a gulp of air let go, and a soft rush of bubbles after it.
+    Torpedo,
+    /// An artillery installation, or a T4 unit's howitzer, firing: a hard report, a deep boom, and its echo rolling back.
     /// `size` from 0 to 1, the T3's; `far` from 0, beside it, to 1, as far as it is heard, which
     /// dulls it. Each is a little different from the last (`Voice::vary`), so that a battery
     /// firing all match never repeats one sound.
@@ -100,6 +102,7 @@ impl OneShot {
             Self::RailGun(size) => 0.3 + 0.3 * size,
             Self::Laser => 0.3,
             Self::Missile => 1.0,
+            Self::Torpedo => 0.7,
             Self::Artillery { size, .. } => 1.7 + 1.1 * size,
             Self::Impact(size) => 0.45 + 0.9 * size,
             Self::ShieldStrike(size) => 0.4 + 0.6 * size,
@@ -138,6 +141,7 @@ impl OneShot {
             Self::Gun(size) | Self::SurveyGun(size) | Self::RailGun(size) => 0.075 * (0.8 + 0.4 * size),
             Self::Laser => 0.06,
             Self::Missile => 0.07,
+            Self::Torpedo => 0.06,
             // Above a gun's, below a great explosion's; dulled with distance, struck softer.
             Self::Artillery { size, far } => 0.09 * (0.75 + 0.25 * size) * (1.0 - 0.35 * far),
             Self::Impact(size) => 0.09 * (0.8 + 0.45 * size),
@@ -280,6 +284,15 @@ impl Voice {
                 let whoosh = rush(cutoff) * 4.0;
                 let rumble = moving(deep, 150.0, white, rate) * 6.0;
                 envelope(age, 0.03, 0.3, length) * (whoosh + 0.4 * rumble)
+            }
+            // A low gulp whose pitch rises as the air gets out, and bubbles rushing after it,
+            // wavering, duller as they sink away.
+            OneShot::Torpedo => {
+                let gulp_pitch = (85.0 + 90.0 * (1.0 - (-age / 0.09).exp())) * (0.93 + 0.14 * vary);
+                let gulp = sine(advance(tone, gulp_pitch, rate)) * envelope(age, 0.012, 0.07, length);
+                let waver = 0.7 + 0.3 * sine(advance(other, 13.0 + 5.0 * vary, rate));
+                let bubbles = rush(320.0 + 520.0 * (-age / 0.2).exp()) * 4.0 * envelope(age, 0.04, 0.2, length) * waver;
+                0.6 * gulp + 0.9 * bubbles
             }
             // A hard report, a deep boom falling in pitch, a rumble under it, and the echo rolling
             // back twice, duller each time, as off hills. Its pitch, the report's edge, and the
