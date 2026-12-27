@@ -423,7 +423,7 @@ fn scene(db: &BlueprintDb) -> SimSnapshot {
 
 /// Hears a scene, everything on screen at the middle, unless `across` says otherwise.
 fn hear(snapshot: &SimSnapshot, movement: &Movement, db: &BlueprintDb, zoom: f64, water: WaterView, across: &dyn Fn(&UnitView) -> Option<f32>) -> [BedLevel; BEDS] {
-    scene_levels(snapshot, movement, db, &Listener { zoom, across, water, point: &|_, _, _| Some((0.0, true)), focus: [0.0; 2] })
+    scene_levels(snapshot, movement, db, &Listener { zoom, across, water, point: &|_, _, _| Some((0.0, true)), sea: 0.0, focus: [0.0; 2] })
 }
 
 fn everywhere(_: &UnitView) -> Option<f32> {
@@ -626,7 +626,7 @@ fn once(sound: OneShot) -> Vec<f32> {
     render(&mut synth, sound.seconds() + 0.5, quiet())
 }
 
-const FIGHTING: [OneShot; 17] = [OneShot::ShieldStrike(0.1), OneShot::ShieldStrike(0.9), OneShot::ShieldDown(0.1), OneShot::ShieldDown(1.0), OneShot::ShieldUp(0.6), OneShot::Gun(0.1), OneShot::Gun(0.9), OneShot::SurveyGun(0.1), OneShot::SurveyGun(0.9), OneShot::RailGun(0.1), OneShot::RailGun(0.9), OneShot::Laser, OneShot::Missile, OneShot::Impact(0.1), OneShot::Impact(0.9), OneShot::Destroyed(0.2), OneShot::Destroyed(0.9)];
+const FIGHTING: [OneShot; 18] = [OneShot::Torpedo, OneShot::ShieldStrike(0.1), OneShot::ShieldStrike(0.9), OneShot::ShieldDown(0.1), OneShot::ShieldDown(1.0), OneShot::ShieldUp(0.6), OneShot::Gun(0.1), OneShot::Gun(0.9), OneShot::SurveyGun(0.1), OneShot::SurveyGun(0.9), OneShot::RailGun(0.1), OneShot::RailGun(0.9), OneShot::Laser, OneShot::Missile, OneShot::Impact(0.1), OneShot::Impact(0.9), OneShot::Destroyed(0.2), OneShot::Destroyed(0.9)];
 
 /// Every sound that plays once is struck softly, never switched on, so that none clicks in: its
 /// first 2 ms are under half its peak. And it ends when it should, and stays ended.
@@ -652,7 +652,7 @@ fn the_fighting_is_light_and_soft() {
         let samples = once(sound);
         let (top, harsh) = (peak(&samples), harshness(&samples));
         let (most, harshest) = match sound {
-            OneShot::Gun(_) | OneShot::SurveyGun(_) | OneShot::RailGun(_) | OneShot::Laser | OneShot::Missile => (SELECT_GAIN, 0.4),
+            OneShot::Gun(_) | OneShot::SurveyGun(_) | OneShot::RailGun(_) | OneShot::Laser | OneShot::Missile | OneShot::Torpedo => (SELECT_GAIN, 0.4),
             _ => (SELECT_GAIN * 1.3, 0.15),
         };
         assert!(top < most, "{sound:?} peaks at {top}, over {most}");
@@ -739,7 +739,7 @@ fn shell(id: u32, source: u32, x: i32, from: Option<[i32; 3]>, kind: ProjectileK
 fn events_between(previous: &SimSnapshot, current: &SimSnapshot, zoom: f64, on_screen: bool) -> Vec<SoundEvent> {
     let db = BlueprintDb::standard();
     let point = move |x: i32, _: i32, _: Option<i32>| Some(((x as f32 / 4096.0 / 100.0).clamp(-1.0, 1.0), on_screen));
-    scene_events(previous, current, &db, &Listener { zoom, across: &everywhere, water: WaterView::default(), point: &point, focus: [0.0; 2] })
+    scene_events(previous, current, &db, &Listener { zoom, across: &everywhere, water: WaterView::default(), point: &point, sea: 0.0, focus: [0.0; 2] })
 }
 
 fn ticks() -> (SimSnapshot, SimSnapshot) {
@@ -890,7 +890,7 @@ fn an_artillery_installation_is_heard_by_how_far_off_it_is() {
         current.units = (0..count).map(|index| view(1 + index, gun, x * 4096, 1000)).collect();
         current.projectiles = (0..count).map(|index| shell(10 + index, 1 + index, x * 4096, Some([x * 4096, 0, 0]), ProjectileKind::Shell)).collect();
         let point = |_: i32, _: i32, _: Option<i32>| Some((0.5, false));
-        scene_events(&previous, &current, &db, &Listener { zoom, across: &everywhere, water: WaterView::default(), point: &point, focus: [0.0; 2] })
+        scene_events(&previous, &current, &db, &Listener { zoom, across: &everywhere, water: WaterView::default(), point: &point, sea: 0.0, focus: [0.0; 2] })
     };
     let report = |events: Vec<SoundEvent>| events.into_iter().find_map(|event| match event.sound {
         OneShot::Artillery { size, far } => Some((event.gain, size, far)),
@@ -904,6 +904,27 @@ fn an_artillery_installation_is_heard_by_how_far_off_it_is() {
     assert!(report(heard_at(100, 0.4, 1)).is_some_and(|(gain, ..)| gain > 0.2), "zoomed out further than the guns are heard");
     assert!(report(heard_at(100, 0.8, 1)).is_none(), "zoomed all the way out");
     assert_eq!(heard_at(100, 0.1, 4).iter().filter(|event| matches!(event.sound, OneShot::Artillery { .. })).count(), 1, "one for a battery");
+}
+
+/// A shot is heard as what it is: a homing anti-air missile as a missile, a torpedo as a rush of
+/// water, a T4 fortress's howitzer as artillery, its flak as a gun, and a bomb only where it lands.
+#[test]
+fn missiles_torpedoes_and_bombs_are_not_heard_as_guns() {
+    let db = BlueprintDb::standard();
+    let heard = |key: &str, weapon: usize, z: i32| {
+        let blueprint = db.get(db.id(key));
+        let def = blueprint.weapon.iter().chain(&blueprint.extra_weapons).nth(weapon).expect("it has that weapon");
+        let (previous, mut current) = ticks();
+        current.units = vec![view(1, blueprint.id.0, 0, 1000)];
+        current.projectiles = vec![ProjectileView { splash: def.splash_radius.to_bits(), ..shell(10, 1, 0, Some([0, 0, z]), ProjectileKind::Shell) }];
+        events_between(&previous, &current, 0.0, true).iter().map(|event| event.sound).collect::<Vec<_>>()
+    };
+    assert_eq!(heard("t3_sam", 0, 4096), [OneShot::Missile]);
+    assert_eq!(heard("t1_attack_sub", 0, -4096), [OneShot::Torpedo]);
+    assert_eq!(heard("t2_torpedo_bomber", 0, 4096), [OneShot::Torpedo], "dropped from the air");
+    assert_eq!(heard("t1_bomber", 0, 4096), []);
+    assert!(matches!(heard("rampart", 0, 4096).as_slice(), [OneShot::Artillery { .. }]));
+    assert!(matches!(heard("t1_medium_tank", 0, 4096).as_slice(), [OneShot::Gun(_)]));
 }
 
 /// A Directorate gun is heard as its own, and a Garrison one as before; and the Directorate's

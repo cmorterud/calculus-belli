@@ -793,6 +793,8 @@ pub struct Listener<'a> {
     /// the edges, and whether it is on screen, if it is in front of the camera at all. Raw `Fp`
     /// bits, and with no height given, on the ground.
     pub point: &'a dyn Fn(i32, i32, Option<i32>) -> Option<(f32, bool)>,
+    /// How high the water stands, in world units: what is fired from under it is a torpedo.
+    pub sea: f64,
     /// The ground in the middle of the view, in world units, for how far off a sound is.
     pub focus: [f64; 2],
 }
