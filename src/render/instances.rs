@@ -6,7 +6,7 @@ use std::f32::consts::FRAC_1_SQRT_2;
 use super::grading::Pad;
 use super::meshes::Shape;
 use super::pipeline::LOD_DOT_RATIO;
-use crate::sim::blueprints::{BlueprintDb, FactionId, Targets, WeaponDef, WeaponKind};
+use crate::sim::blueprints::{Blueprint, BlueprintDb, FactionId, Targets, WeaponDef, WeaponKind};
 use crate::sim::components::{MoveClass, SimId, Team};
 use super::ride::{self, Aloft, Flight, Footing, Ride};
 use crate::player_colors::Palette;
@@ -1331,7 +1331,13 @@ pub enum ShotLook {
     Flak,
     Bomb,
     Torpedo,
+    /// A missile that steers itself at an aircraft, from a SAM launcher or a cruiser.
+    AirMissile,
 }
+
+/// An anti-air missile's length and width, in world units: a cruise missile's are 9 and 3.
+const AIR_MISSILE_LENGTH: f32 = 7.0;
+const AIR_MISSILE_WIDTH: f32 = 2.2;
 
 /// Direct-fire shells with a blast reaching this far, in units, are heavy guns' rounds.
 const HEAVY_GUN_RANGE: i32 = 2_000;
@@ -1345,6 +1351,7 @@ impl ShotLook {
             WeaponKind::Flak => Some(Self::Flak),
             WeaponKind::Shell => Some(match weapon.targets {
                 Targets::Naval | Targets::Submarines => Self::Torpedo,
+                Targets::Air if weapon.homing => Self::AirMissile,
                 Targets::Air if blast => Self::Flak,
                 Targets::Air => Self::Tracer,
                 _ if weapon.artillery => Self::Artillery,
@@ -1354,6 +1361,13 @@ impl ShotLook {
             }),
             _ => None,
         }
+    }
+
+    /// What `blueprint`'s shot with a blast of `splash` is, as `ShotStyle::resolve` works it out:
+    /// of two weapons that match, a torpedo only if it starts under water.
+    pub fn fired(blueprint: &Blueprint, splash: i32, under_water: bool) -> Option<Self> {
+        let matching = || blueprint.weapon.iter().chain(&blueprint.extra_weapons).filter(|weapon| weapon.splash_radius.to_bits() == splash).filter_map(Self::of);
+        matching().find(|look| (*look == Self::Torpedo) == under_water).or_else(|| matching().next())
     }
 }
 
@@ -3068,6 +3082,14 @@ pub fn build_projectile_instances(
                         glow(center, direction, ROUND_WIDTH * 2.0, ROUND_WIDTH * 1.5, base_glow, 0.5);
                     }
                     // Under water a torpedo shows only by the bubbles over it (effects.rs).
+                    // Smaller than a cruise missile, and three times as fast: its flame is longer
+                    // for its size.
+                    ShotLook::AirMissile => {
+                        let (length, width) = (AIR_MISSILE_LENGTH, AIR_MISSILE_WIDTH);
+                        solid.push((Shape::Missile, missile_instance(center, direction, length, width, MISSILE, TRACER_ICON_PX, eye)));
+                        glow(behind(center, direction, length * 0.6), direction, width * 1.8, width * 1.5, EXHAUST_HOT, 1.0);
+                        glow(behind(center, direction, length * 1.3), direction, length * 1.8, width * 1.6, EXHAUST, 0.6);
+                    }
                     ShotLook::Torpedo => {
                         if water.is_none_or(|water| center[2] >= water) {
                             solid.push((Shape::Round, round(ROUND_LENGTH * 0.8, ROUND_WIDTH * 0.7)));
@@ -4930,7 +4952,7 @@ mod tests {
             None,
             &mut out,
         );
-        let (shape, part) = [Shape::Shell, Shape::Round]
+        let (shape, part) = [Shape::Shell, Shape::Round, Shape::Missile]
             .into_iter()
             .find_map(|shape| out.shape(shape).first().map(|part| (shape, *part)))
             .expect("it is drawn");
@@ -4953,6 +4975,8 @@ mod tests {
         assert!((battleship.2 - heavy.2).abs() < 1e-3, "a battleship's round is T2 artillery's: {} and {}", battleship.2, heavy.2);
         assert_eq!(fired_by("t1_medium_tank", false).0.look, ShotLook::Tracer);
         assert_eq!(fired_by("t2_flak", false).0.look, ShotLook::Flak);
+        let sam = fired_by("t3_sam", false);
+        assert_eq!((sam.0.look, sam.1), (ShotLook::AirMissile, Shape::Missile), "a missile that steers itself is drawn as one");
         assert_eq!(fired_by("t1_bomber", false).0.look, ShotLook::Bomb);
     }
 
