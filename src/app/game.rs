@@ -396,6 +396,9 @@ impl Game {
         match event {
             WindowEvent::CloseRequested => {
                 report_vault(keep_in_vault(&mut self.session, VaultSave::Now));
+                if let Some(driver) = &self.session.driver {
+                    driver.leave();
+                }
                 target.exit();
             }
             WindowEvent::Resized(new_size) => {

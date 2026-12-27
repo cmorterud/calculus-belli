@@ -405,7 +405,7 @@ mod tests {
     use crate::net::protocol::{ClientMessage, PlayerInfo};
 
     fn status() -> OnlineStatus {
-        let players = ["Ann", "Ben", "Cat", "Dan"].iter().enumerate().map(|(slot, name)| PlayerInfo { slot: slot as u8, name: (*name).to_string(), connected: true, ready: true }).collect();
+        let players = ["Ann", "Ben", "Cat", "Dan"].iter().enumerate().map(|(slot, name)| PlayerInfo { slot: slot as u8, name: (*name).to_string(), connected: true, ready: true, ai: false, left: false }).collect();
         OnlineStatus { players, ..OnlineStatus::default() }
     }
 

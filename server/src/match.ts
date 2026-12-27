@@ -1,29 +1,39 @@
 // One online match: the players' WebSockets, the turn clock, the turn log and the desync check.
 //
 // The relay keeps the time. Every TURN_MS it closes the current turn with whatever orders have
-// arrived and sends it to everyone, so a slow or far-away player never holds up the others: their
-// orders simply land in a later turn. Clients run tick N only once they have turn N.
+// arrived and sends it to everyone, so a far-away player never holds up the others: their orders
+// simply land in a later turn. Clients run tick N only once they have turn N. A player who drops
+// out, or whose game cannot keep up, does hold the clock up, for a while (`waitForPlayers`).
 
 import { DurableObject } from "cloudflare:workers";
 import {
+  CAUGHT_UP,
+  DEAD_MS,
   HASH_EVERY,
+  HOLD_BEHIND,
   MARK_KINDS,
   MAX_CHAT_CHARS,
   MAX_COMMANDS_PER_TURN,
   MAX_MESSAGE_BYTES,
+  MAX_QUEUED,
   MAX_TALK,
+  MAX_WAIT_MS,
   COUNTDOWN_MS,
   PAUSE_GRACE_MS,
   PROTOCOL,
   RECONNECT_WAIT_MS,
+  SILENT_MS,
+  SLOW_BEHIND,
+  SLOWEST,
   TALK_WINDOW_MS,
   WAITING_SEAT_MS,
   TURN_MS,
   type ClientMessage,
   type MatchSettings,
-  type PlayerCommand,
   type PlayerInfo,
   type ServerMessage,
+  type TurnEntry,
+  type WaitReason,
 } from "./protocol";
 
 export interface Env {
@@ -45,6 +55,30 @@ interface Seat {
   token: string;
   left: boolean;
   ready?: boolean;
+  /** The AI commands this seat's units (`Handover`). */
+  ai?: boolean;
+  /** How long the match has waited for this player in all, in milliseconds. */
+  waited?: number;
+}
+
+/** What the relay knows of a player's game, from its pings. A game from before pings has none. */
+interface Link {
+  heard: number;
+  /** How far it has played. */
+  tick: number;
+  /** It has yet to catch up since it connected, or since the match started. */
+  settling: boolean;
+  /** This player's part in the match is over: they are out of it, or it has been decided. */
+  out: boolean;
+  /** The match has waited for it to catch up as long as it will, for now. */
+  excused: boolean;
+}
+
+/** A player the match waits for. */
+interface Awaited {
+  slot: number;
+  why: WaitReason;
+  secondsLeft: number;
 }
 
 interface Meta {
@@ -65,20 +99,40 @@ const MAX_CATCH_UP = 10;
 const ABANDON_MS = 5 * 60 * 1000;
 /** How often a paused clock looks again at who is back. */
 const PAUSE_CHECK_MS = 250;
+/** `meta` is stored every this many turns, and after a restart the match goes on this many later. */
+const TURNS_PER_SAVE = 20;
 
 export class Match extends DurableObject<Env> {
   private meta: Meta | null = null;
   private sockets = new Map<WebSocket, number | null>();
-  private pending: PlayerCommand[] = [];
-  private pendingCount = new Map<number, number>();
+  /** Each player's orders for the coming turns. */
+  private pending = new Map<number, unknown[]>();
+  /** Changes of command for the next turn, which go ahead of the orders. */
+  private handovers: TurnEntry[] = [];
+  /** How many orders each player's game has sent since it started, to know those sent again. */
+  private received = new Map<number, number>();
+  /** Checksums still to compare, by tick and slot, and those everyone agreed on. */
   private hashes = new Map<number, Map<number, string>>();
+  private agreed = new Map<number, string>();
+  /** How often the worlds have been found to differ, and where last (`desync`). */
+  private round = 0;
+  private desyncAt = -1;
+  /** Going back did not help: the games play different matches, and there is no use comparing them. */
+  private parted = false;
   private timer: ReturnType<typeof setTimeout> | null = null;
-  private clockStart = 0;
-  private clockTurn = 0;
+  /** When the next turn closes. */
+  private due = 0;
+  /** What each connected player's game last said of itself, for those that ping. */
+  private links = new Map<number, Link>();
   /** Seats whose player dropped out mid-match without leaving, and since when. */
   private absent = new Map<number, number>();
-  /** The seats the clock is paused for, as last told to everyone; empty while it runs. */
-  private pausedFor: number[] = [];
+  /** Since when the match has waited for each player whose game is far behind. */
+  private behindSince = new Map<number, number>();
+  private lastCheck = 0;
+  /** Who the clock is paused for, as last told to everyone; empty while it runs. */
+  private pausedFor = "";
+  /** Who it runs slowly for, as last told. */
+  private slowedFor = "";
   /** When each player last sent chat or pings, within TALK_WINDOW_MS, to hold back a flood. */
   private talked = new Map<number, number[]>();
   /** The countdown to the start, while one runs. */
@@ -89,7 +143,22 @@ export class Match extends DurableObject<Env> {
     ctx.blockConcurrencyWhile(async () => {
       ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS turns (turn INTEGER PRIMARY KEY, commands TEXT NOT NULL)");
       this.meta = (await ctx.storage.get<Meta>("meta")) ?? null;
+      if (this.meta?.phase === "running") await this.restarted(this.meta);
     });
+  }
+
+  /**
+   * Picks up a match that was being played when the relay restarted, as it does whenever the
+   * website is published. `meta` may be some turns old, and a turn's number must never be used
+   * twice, so the match goes on past every turn that can have been sent; the turns between had
+   * no orders. Everyone is away until they connect again.
+   */
+  private async restarted(meta: Meta) {
+    const logged = this.ctx.storage.sql.exec<{ last: number | null }>("SELECT MAX(turn) AS last FROM turns").one().last ?? -1;
+    meta.nextTurn = Math.max(meta.nextTurn + TURNS_PER_SAVE, logged + 1);
+    for (const seat of meta.seats) if (!seat.left) this.absent.set(seat.slot, Date.now());
+    await this.save();
+    await this.ctx.storage.setAlarm(Date.now() + ABANDON_MS);
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -121,8 +190,7 @@ export class Match extends DurableObject<Env> {
   }
 
   private players(): PlayerInfo[] {
-    const connected = new Set(this.sockets.values());
-    return this.meta!.seats.map((seat) => ({ slot: seat.slot, name: seat.name, connected: connected.has(seat.slot), ready: !!seat.ready }));
+    return this.meta!.seats.map((seat) => ({ slot: seat.slot, name: seat.name, connected: this.isHere(seat.slot), ready: !!seat.ready, ai: !!seat.ai, left: seat.left }));
   }
 
   private join(request: Request): Response {
@@ -148,13 +216,20 @@ export class Match extends DurableObject<Env> {
     const message = JSON.parse(data) as ClientMessage;
     const slot = this.sockets.get(socket) ?? null;
     if (message.t === "hello") return this.hello(socket, message);
-    if (message.t === "ping") return this.send(socket, { t: "pong", id: message.id });
+    if (message.t === "ping") {
+      this.send(socket, { t: "pong", id: message.id });
+      if (slot !== null) this.heard(slot, message);
+      return;
+    }
     if (slot === null) return this.send(socket, { t: "error", message: "say hello first" });
     switch (message.t) {
       case "orders":
-        return this.orders(slot, message.commands);
+        return this.orders(slot, message.commands, message.seq);
       case "hash":
-        return this.hash(slot, message.tick, message.checksum);
+        return this.hash(slot, message.tick, message.checksum, message.round ?? 0);
+      case "log":
+        if (Number.isInteger(message.from)) this.send(socket, this.catchup(message.from));
+        return;
       case "ready":
         return this.ready(slot, !!message.ready);
       case "rematch":
@@ -199,10 +274,18 @@ export class Match extends DurableObject<Env> {
     }
     this.sockets.set(socket, seat.slot);
     this.absent.delete(seat.slot);
+    const from = Number.isInteger(hello.from) ? Math.max(0, hello.from!) : null;
+    if (from === null) this.links.delete(seat.slot);
+    else this.links.set(seat.slot, { heard: Date.now(), tick: Math.min(from, meta.nextTurn), settling: true, out: false, excused: false });
+    // A game starting afresh counts its orders from none again.
+    if (!from) this.received.delete(seat.slot);
+    if (seat.left && meta.phase === "running") seat.left = false;
     this.send(socket, { t: "welcome", match_id: meta.id, slot: seat.slot, token: seat.token, settings: meta.settings, players: this.players() });
     if (meta.phase === "running") {
       this.send(socket, this.startMessage());
-      this.send(socket, { t: "catchup", turns: this.log(), next_turn: meta.nextTurn });
+      this.send(socket, this.catchup(from ?? 0));
+      // A game that does not say how far it has played has its units back at once.
+      if (from === null) this.handOver(seat, false);
       this.broadcast({ t: "players", players: this.players() });
       if (meta.rematch) this.send(socket, { t: "rematch", match_id: meta.rematch.id, asked: meta.rematch.asked });
       this.runClock();
@@ -228,15 +311,14 @@ export class Match extends DurableObject<Env> {
    */
   private checkCountdown() {
     const meta = this.meta!;
-    const connected = new Set(this.sockets.values());
-    const go = meta.phase === "waiting" && meta.seats.length === this.capacity() && meta.seats.every((s) => s.ready && connected.has(s.slot));
+    const allReady = () => meta.phase === "waiting" && meta.seats.length === this.capacity() && meta.seats.every((s) => s.ready && this.isHere(s.slot));
+    const go = allReady();
     if (go && !this.countdown) {
       const length = Number(this.env.COUNTDOWN_MS) || COUNTDOWN_MS;
       this.broadcast({ t: "countdown", seconds: Math.ceil(length / 1000) });
       this.countdown = setTimeout(() => {
         this.countdown = null;
-        const still = meta.seats.length === this.capacity() && meta.seats.every((s) => s.ready && new Set(this.sockets.values()).has(s.slot));
-        if (meta.phase === "waiting" && still) void this.start();
+        if (allReady()) void this.start();
         else this.checkCountdown();
       }, length);
     } else if (!go && this.countdown) {
@@ -313,28 +395,97 @@ export class Match extends DurableObject<Env> {
     this.runClock();
   }
 
-  private orders(slot: number, commands: unknown[]) {
-    if (this.meta!.phase !== "running" || !Array.isArray(commands)) return;
-    const count = this.pendingCount.get(slot) ?? 0;
-    const room = Math.max(0, MAX_COMMANDS_PER_TURN - count);
-    for (const command of commands.slice(0, room)) this.pending.push({ player: slot, command });
-    this.pendingCount.set(slot, count + Math.min(room, commands.length));
+  /** What a game says of itself in a ping. */
+  private heard(slot: number, ping: Extract<ClientMessage, { t: "ping" }>) {
+    const link = this.links.get(slot);
+    const seat = this.meta!.seats.find((s) => s.slot === slot);
+    if (!link || !seat) return;
+    const wasSilent = this.isSilent(slot);
+    link.heard = Date.now();
+    link.out = !!ping.out;
+    if (Number.isInteger(ping.tick)) link.tick = Math.min(ping.tick!, this.meta!.nextTurn);
+    if (wasSilent && this.meta!.phase === "waiting") this.checkCountdown();
+    if (this.meta!.phase === "running" && this.meta!.nextTurn - link.tick <= CAUGHT_UP) {
+      link.settling = false;
+      link.excused = false;
+      this.handOver(seat, false);
+    }
+    if (wasSilent) this.broadcast({ t: "players", players: this.players() });
   }
 
-  /** Compares world checksums once every connected player has sent theirs for a tick. */
-  private hash(slot: number, tick: number, checksum: string) {
-    if (!Number.isInteger(tick) || tick % HASH_EVERY !== 0) return;
-    let seen = this.hashes.get(tick);
-    if (!seen) this.hashes.set(tick, (seen = new Map()));
-    seen.set(slot, String(checksum));
-    const reporting = new Set([...this.sockets.values()].filter((s): s is number => s !== null));
-    if (![...reporting].every((s) => seen!.has(s))) return;
-    const values = new Set(seen.values());
-    if (values.size > 1) {
-      this.broadcast({ t: "desync", tick, checksums: [...seen].map(([slot, checksum]) => ({ slot, checksum })) });
+  /** Whether a player's game pings, and has stopped. */
+  private isSilent(slot: number): boolean {
+    const link = this.links.get(slot);
+    return !!link && Date.now() - link.heard > SILENT_MS;
+  }
+
+  /** Since when a silent player counts as away: so that the match waits as soon as it knows. */
+  private silentSince(slot: number): number | undefined {
+    return this.isSilent(slot) ? this.links.get(slot)!.heard + SILENT_MS - PAUSE_GRACE_MS : undefined;
+  }
+
+  /** Whether a player is connected, and their game is heard from. */
+  private isHere(slot: number): boolean {
+    return [...this.sockets.values()].includes(slot) && !this.isSilent(slot);
+  }
+
+  /** Gives a seat's units to the AI, or back to its player, from the next turn on. */
+  private handOver(seat: Seat, ai: boolean) {
+    if (!!seat.ai === ai) return;
+    seat.ai = ai;
+    this.handovers.push({ player: seat.slot, control: ai ? "ai" : "player" });
+    this.pending.delete(seat.slot);
+    void this.save();
+    this.broadcast({ t: "players", players: this.players() });
+  }
+
+  private orders(slot: number, commands: unknown[], seq?: number) {
+    if (this.meta!.phase !== "running" || !Array.isArray(commands)) return;
+    let fresh = commands;
+    if (Number.isInteger(seq)) {
+      const received = this.received.get(slot) ?? 0;
+      fresh = commands.slice(Math.max(0, received - seq!));
+      this.received.set(slot, Math.max(received, seq! + commands.length));
     }
-    this.hashes.delete(tick);
-    for (const old of this.hashes.keys()) if (old < tick - 10 * HASH_EVERY) this.hashes.delete(old);
+    if (this.meta!.seats.find((s) => s.slot === slot)?.ai) return;
+    const queue = this.pending.get(slot) ?? [];
+    queue.push(...fresh.slice(0, Math.max(0, MAX_QUEUED - queue.length)));
+    this.pending.set(slot, queue);
+  }
+
+  /**
+   * Compares world checksums as they come. Once every connected player's is in and they are the
+   * same, that tick is checked, and a game that plays it later, catching up, is held to it. When
+   * two differ, every game goes back to the last checked tick and sends its checksums again, in
+   * the next round.
+   */
+  private hash(slot: number, tick: number, checksum: string, round: number) {
+    if (!Number.isInteger(tick) || tick % HASH_EVERY !== 0 || round !== this.round || this.parted) return;
+    const agreed = this.agreed.get(tick);
+    const seen = this.hashes.get(tick) ?? new Map<number, string>();
+    seen.set(slot, String(checksum));
+    this.hashes.set(tick, seen);
+    const values = new Set(seen.values());
+    if (agreed !== undefined) values.add(agreed);
+    if (values.size > 1) {
+      const lasting = tick <= this.desyncAt;
+      this.parted = lasting;
+      this.round += 1;
+      this.desyncAt = Math.max(this.desyncAt, tick);
+      this.hashes.clear();
+      this.broadcast({ t: "desync", tick, checksums: [...seen].map(([slot, checksum]) => ({ slot, checksum })), round: this.round, lasting });
+      return;
+    }
+    if (agreed !== undefined) {
+      this.hashes.delete(tick);
+      this.broadcast({ t: "checked", tick }, (to) => to === slot);
+      return;
+    }
+    const reporting = new Set([...this.sockets.values()].filter((s): s is number => s !== null && !this.isSilent(s) && !this.links.get(s)?.settling));
+    if (![...reporting].every((s) => seen.has(s))) return;
+    this.agreed.set(tick, String(checksum));
+    for (const old of this.hashes.keys()) if (old <= tick) this.hashes.delete(old);
+    this.broadcast({ t: "checked", tick });
   }
 
   private async leave(slot: number, socket: WebSocket) {
@@ -353,6 +504,8 @@ export class Match extends DurableObject<Env> {
     await this.save();
     socket.close(1000, "left");
     this.disconnect(socket);
+    // Their army fights on for whoever is still playing.
+    if (seat && meta.phase === "running" && !this.links.get(slot)?.out) this.handOver(seat, true);
     if (this.meta!.seats.every((s) => s.left)) await this.end("everyone left");
   }
 
@@ -361,7 +514,9 @@ export class Match extends DurableObject<Env> {
     if (!this.sockets.delete(socket)) return;
     const seat = slot === null || slot === undefined ? undefined : this.meta?.seats.find((s) => s.slot === slot);
     const stillHere = [...this.sockets.values()].includes(slot ?? null);
-    if (seat && !seat.left && !stillHere && this.meta?.phase === "running") this.absent.set(seat.slot, Date.now());
+    if (seat && !seat.left && !stillHere && this.meta?.phase === "running") {
+      this.absent.set(seat.slot, this.silentSince(seat.slot) ?? Date.now());
+    }
     if (this.meta && this.meta.phase !== "ended") {
       this.broadcast({ t: "players", players: this.players() });
       void this.tellLobby();
@@ -408,8 +563,8 @@ export class Match extends DurableObject<Env> {
 
   private runClock() {
     if (this.timer || this.meta?.phase !== "running" || this.sockets.size === 0) return;
-    this.clockStart = Date.now();
-    this.clockTurn = this.meta.nextTurn;
+    this.due = Date.now() + TURN_MS;
+    this.lastCheck = Date.now();
     this.schedule();
   }
 
@@ -419,83 +574,166 @@ export class Match extends DurableObject<Env> {
   }
 
   private schedule() {
-    const due = this.clockStart + (this.meta!.nextTurn - this.clockTurn + 1) * TURN_MS;
-    this.timer = setTimeout(() => this.tick(), Math.max(0, due - Date.now()));
+    this.timer = setTimeout(() => this.tick(), Math.max(0, this.due - Date.now()));
   }
 
   private tick() {
     this.timer = null;
     if (this.meta?.phase !== "running" || this.sockets.size === 0) return;
-    if (this.pauseForAbsent()) {
+    this.closeDead();
+    if (this.sockets.size === 0) return;
+    if (this.waitForPlayers()) {
       this.timer = setTimeout(() => this.tick(), PAUSE_CHECK_MS);
       return;
     }
-    const behind = Math.floor((Date.now() - this.clockStart) / TURN_MS) - (this.meta.nextTurn - this.clockTurn);
-    if (behind > MAX_CATCH_UP) {
-      // Too far behind to catch up: start counting again from now.
-      this.clockStart = Date.now();
-      this.clockTurn = this.meta.nextTurn;
+    const step = TURN_MS / this.speed();
+    // Too far behind to catch up: start counting again from now.
+    if (Date.now() - this.due > MAX_CATCH_UP * step) this.due = Date.now();
+    for (let i = 0; i < MAX_CATCH_UP && this.due <= Date.now(); i++) {
+      this.closeTurn();
+      this.due += step;
     }
-    for (let i = 0; i < Math.min(Math.max(1, behind), MAX_CATCH_UP); i++) this.closeTurn();
     this.schedule();
   }
 
+  /** Closes connections nothing has come from for so long that nobody can be there. */
+  private closeDead() {
+    for (const [socket, slot] of [...this.sockets]) {
+      const link = slot === null ? undefined : this.links.get(slot);
+      if (!link || Date.now() - link.heard < DEAD_MS) continue;
+      try {
+        socket.close(4003, "nothing heard");
+      } catch {}
+      this.disconnect(socket);
+    }
+  }
+
   /**
-   * Holds the clock while a player who dropped out is given time to come back, so that nobody
-   * plays on against units whose owner cannot command them. A drop shorter than PAUSE_GRACE_MS
-   * does not pause; after the wait runs out the match goes on, and the player can still come
-   * back and catch up. Tells everyone when the pause starts, changes and ends.
+   * Holds the clock for players who dropped out, so that nobody plays on against units whose
+   * owner cannot command them, and for players whose game has far to catch up: one still loading,
+   * or playing the match again from its start after a reload. A drop shorter than PAUSE_GRACE_MS
+   * does not hold it. Once a player has been waited for long enough the match goes on, with the AI
+   * commanding their units until they have caught up again. Tells everyone when the wait starts,
+   * changes and ends.
    */
-  private pauseForAbsent(): boolean {
+  private waitForPlayers(): boolean {
     const now = Date.now();
-    const wait = Number(this.env.RECONNECT_WAIT_MS) || RECONNECT_WAIT_MS;
-    const waiting = [...this.absent]
-      .filter(([, since]) => now - since >= PAUSE_GRACE_MS && now - since < wait)
-      .map(([slot, since]) => ({ slot, name: this.meta!.seats.find((s) => s.slot === slot)?.name ?? "Player", seconds_left: Math.ceil((since + wait - now) / 1000) }))
-      .sort((a, b) => a.slot - b.slot);
-    const slots = waiting.map((w) => w.slot);
-    if (slots.join() !== this.pausedFor.join()) {
-      this.pausedFor = slots;
-      if (slots.length > 0) {
-        this.broadcast({ t: "paused", waiting });
+    const passed = now - this.lastCheck;
+    this.lastCheck = now;
+    // With nobody there at all, there is nobody to play it for.
+    if (!this.meta!.seats.some((seat) => this.isHere(seat.slot))) return true;
+    const awaited: Awaited[] = [];
+    for (const seat of this.meta!.seats) {
+      const wait = this.awaited(seat, now);
+      if (wait) awaited.push(wait);
+      else this.behindSince.delete(seat.slot);
+    }
+    for (const wait of awaited) {
+      const seat = this.meta!.seats.find((s) => s.slot === wait.slot)!;
+      seat.waited = (seat.waited ?? 0) + (this.pausedFor ? passed : 0);
+    }
+    const told = awaited.map((wait) => `${wait.slot} ${wait.why}`).join();
+    if (told !== this.pausedFor) {
+      this.pausedFor = told;
+      if (told) {
+        const name = (slot: number) => this.meta!.seats.find((s) => s.slot === slot)?.name ?? "Player";
+        this.broadcast({ t: "paused", waiting: awaited.map((wait) => ({ slot: wait.slot, name: name(wait.slot), seconds_left: wait.secondsLeft, why: wait.why })) });
+        this.broadcast({ t: "players", players: this.players() });
       } else {
         // Count turns from now again, rather than racing through the ones the pause skipped.
-        this.clockStart = now;
-        this.clockTurn = this.meta!.nextTurn;
+        this.due = now;
         this.broadcast({ t: "resumed" });
       }
     }
-    return slots.length > 0;
+    return awaited.length > 0;
+  }
+
+  /** Whether the match waits for this player now, why, and for how much longer. */
+  private awaited(seat: Seat, now: number): Awaited | null {
+    const link = this.links.get(seat.slot);
+    if (seat.left || seat.ai || link?.out) return null;
+    const longest = Number(this.env.RECONNECT_WAIT_MS) || RECONNECT_WAIT_MS;
+    const allowance = MAX_WAIT_MS - (seat.waited ?? 0);
+    const away = this.absent.get(seat.slot) ?? this.silentSince(seat.slot);
+    if (away !== undefined) {
+      if (now - away < PAUSE_GRACE_MS) return null;
+      const left = Math.min(away + longest - now, allowance);
+      if (left > 0) return { slot: seat.slot, why: "away", secondsLeft: Math.ceil(left / 1000) };
+      this.handOver(seat, true);
+      return null;
+    }
+    if (!link || link.excused) return null;
+    const holding = this.behindSince.has(seat.slot);
+    const behind = this.meta!.nextTurn - link.tick;
+    if (behind <= (link.settling || holding ? CAUGHT_UP : HOLD_BEHIND)) return null;
+    if (!holding) this.behindSince.set(seat.slot, now);
+    const left = Math.min(this.behindSince.get(seat.slot)! + longest - now, allowance);
+    if (left > 0) return { slot: seat.slot, why: "behind", secondsLeft: Math.ceil(left / 1000) };
+    // One who has yet to get back into the match cannot command; one who plays, slowly, can.
+    if (link.settling) this.handOver(seat, true);
+    else link.excused = true;
+    return null;
+  }
+
+  /** The clock's speed: slower while a player's machine cannot keep up, so that they can play. */
+  private speed(): number {
+    let furthest = SLOW_BEHIND;
+    const slow: { slot: number; name: string }[] = [];
+    for (const seat of this.meta!.seats) {
+      const link = this.links.get(seat.slot);
+      if (!link || seat.left || seat.ai || link.out || link.excused || link.settling || this.isSilent(seat.slot)) continue;
+      const behind = this.meta!.nextTurn - link.tick;
+      if (behind > SLOW_BEHIND) slow.push({ slot: seat.slot, name: seat.name });
+      furthest = Math.max(furthest, behind);
+    }
+    const told = slow.map((s) => s.slot).join();
+    if (told !== this.slowedFor) {
+      this.slowedFor = told;
+      this.broadcast({ t: "pace", slowed_for: slow });
+    }
+    return Math.max(SLOWEST, 1 - (furthest - SLOW_BEHIND) / HOLD_BEHIND);
   }
 
   private closeTurn() {
     const meta = this.meta!;
     const turn = meta.nextTurn++;
-    // Slot order, then each player's own order. Array.prototype.sort is stable.
-    const commands = this.pending.sort((a, b) => a.player - b.player);
-    this.pending = [];
-    this.pendingCount.clear();
+    const commands: TurnEntry[] = this.handovers;
+    this.handovers = [];
+    // Slot order, then each player's own order.
+    for (const slot of [...this.pending.keys()].sort((a, b) => a - b)) {
+      const queue = this.pending.get(slot)!;
+      for (const command of queue.splice(0, MAX_COMMANDS_PER_TURN)) commands.push({ player: slot, command });
+      if (queue.length === 0) this.pending.delete(slot);
+    }
     if (commands.length > 0) {
       this.ctx.storage.sql.exec("INSERT INTO turns (turn, commands) VALUES (?, ?)", turn, JSON.stringify(commands));
     }
     this.broadcast({ t: "turn", turn, commands });
-    if (turn % 50 === 0) void this.ctx.storage.put("meta", meta);
+    if (turn % TURNS_PER_SAVE === 0) void this.save();
+  }
+
+  /** The turns from `from` on, as a player who missed them is sent them. */
+  private catchup(from: number): ServerMessage {
+    return { t: "catchup", turns: this.log(from), next_turn: this.meta!.nextTurn, round: this.round };
   }
 
   /** Every turn that had commands, in order. */
-  private log(): { turn: number; commands: PlayerCommand[] }[] {
+  private log(from = 0): { turn: number; commands: TurnEntry[] }[] {
     return this.ctx.storage.sql
-      .exec<{ turn: number; commands: string }>("SELECT turn, commands FROM turns ORDER BY turn")
+      .exec<{ turn: number; commands: string }>("SELECT turn, commands FROM turns WHERE turn >= ? ORDER BY turn", from)
       .toArray()
       .map((row) => ({ turn: row.turn, commands: JSON.parse(row.commands) }));
   }
 
-  /** The match so far as the replay file stores it (src/replay.rs), less the checksums. */
+  /**
+   * The match so far as the replay file stores it (src/replay.rs), less the checksums, and less
+   * what the AI ordered for a player who was gone, which only the games know.
+   */
   private replay() {
     const meta = this.meta!;
     return {
       header: { seed: meta.settings.seed, map: meta.settings.map, per_team: meta.settings.per_team, fog: meta.settings.fog, version: meta.settings.version, players: meta.seats.map((s) => ({ slot: s.slot, name: s.name })) },
-      ticks: this.log().map((t) => ({ tick: t.turn, commands: t.commands })),
+      ticks: this.log().map((t) => ({ tick: t.turn, commands: t.commands.filter((entry) => "command" in entry) })).filter((t) => t.commands.length > 0),
       end_tick: meta.nextTurn,
     };
   }
