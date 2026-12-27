@@ -143,16 +143,30 @@ fn every_fight_can_be_won_as_its_steps_say() {
     }
 }
 
-/// Nobody is attacked while they read: where Red comes for the player, the clock is held through
-/// every step before the fight.
+/// Nobody is attacked while they read: a lesson holds the clock through every step before its
+/// fight, unless a minute of doing nothing costs the player no health at all.
 #[test]
 fn a_lesson_under_attack_waits_for_its_reader() {
-    for lesson in lessons::all().iter().filter(|lesson| lesson.red.iter().any(|group| group.order.as_deref() == Some("attack"))) {
-        let fight = lesson.step.iter().position(|step| step.goal == Goal::Destroy).expect("a fight");
-        assert!(lesson.step[..fight].iter().all(|step| step.hold), "{}: a step before the fight runs the clock", lesson.id);
-        let index = lessons::find(&lesson.id).expect("it is in the list");
-        assert!(Tutorial::new(lessons::all(), index, Vec::new()).holds_clock(), "{}", lesson.id);
+    let mut held = Vec::new();
+    for (index, lesson) in lessons::all().iter().enumerate() {
+        let Some(fight) = lesson.step.iter().position(|step| step.goal == Goal::Destroy) else { continue };
+        if lesson.step[..fight].iter().all(|step| step.hold) {
+            assert!(Tutorial::new(lessons::all(), index, Vec::new()).holds_clock(), "{}", lesson.id);
+            held.push(lesson.id.clone());
+            continue;
+        }
+        let built = lesson.build(1);
+        let mut world = built.world;
+        let before = players_units(&world).len();
+        world.advance_tick(&built.opening_commands);
+        for _ in 0..600 {
+            world.advance_tick(&[]);
+        }
+        let snapshot = world.snapshot_for(Some(Team::Blue));
+        let unhurt = snapshot.units.iter().filter(|unit| unit.team == Team::Blue && unit.health_permille >= 1000).count();
+        assert_eq!(unhurt, before, "{}: the player is hurt while reading a step that runs the clock", lesson.id);
     }
+    assert!(held.len() >= 3, "only {held:?} hold the clock");
 }
 
 /// A selection step asks for no more units than are left, or losing one would leave no way on.

@@ -238,12 +238,14 @@ red = [{ unit = "t1_light_artillery", count = 2, at = [2_000, 2_560], columns = 
 [[lesson.step]]
 text = "{name:t1_light_artillery} outranges tanks and shells them from far off. It wins against a slow line that walks in, unless that line spreads out and charges without stopping to shoot."
 goal = "next"
+hold = true
 
 [[lesson.step]]
 text = "But artillery fires slowly and can't hold off anything that gets close. Your four {name:t1_light_walker}s are raiders, fast and cheap. Select them."
 goal = "select"
 unit = "t1_light_walker"
 count = 4
+hold = true
 
 [[lesson.step]]
 text = "Right-click straight past the artillery to run in, then attack. Moving fast keeps the shells from landing on you."
