@@ -1153,7 +1153,7 @@ pub struct SimWorld {
     pub(super) captured_this_tick: Vec<SimId>,
     /// For each team, the cloaked enemies it cannot see this tick, sorted by `SimId`. Worked out
     /// again every tick from what is hashed, so it is not hashed itself.
-    concealed: [Vec<SimId>; 2],
+    pub(crate) concealed: [Vec<SimId>; 2],
     /// By team: the enemy units it has on radar, deep scan, or, under the water, sonar, that no
     /// stealth hides, in `SimId` order. They can be fired at as if seen.
     detected: [Vec<SimId>; 2],

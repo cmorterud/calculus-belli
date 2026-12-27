@@ -2923,16 +2923,19 @@ fn cell_center(cell: (u32, u32)) -> Vec2Fp {
 }
 
 /// The enemies a team can see, and the enemy structures it has seen before, which stay where
-/// they were (GAME_SPECIFICATION.md §9, Remembered Structures), and nothing else. All the AI's
-/// knowledge of enemies comes from here.
+/// they were (GAME_SPECIFICATION.md §9, Remembered Structures), and nothing else: not a cloaked
+/// unit, nor a submarine or seabed walker under the water, in plain sight, until deep scan or sonar
+/// finds it, as a player's screen would not show it either (Cody, 2026-12-27). All the AI's knowledge
+/// of enemies comes from here, but for where the enemy commander is in sudden death.
 fn visible_enemies(world: &SimWorld, team: Team) -> Vec<Sighting> {
     let known = &world.known_structures[team.index()];
+    let concealed = &world.concealed[team.index()];
     let remembered = |id: SimId| known.binary_search_by_key(&id, |record| record.id).is_ok_and(|index| known[index].blueprint.is_some());
     world
         .spatial_grid
         .entries()
         .iter()
-        .filter(|entry| entry.team != team && (world.visibility.is_visible(team, entry.x, entry.y) || (entry.is_structure && remembered(entry.id))))
+        .filter(|entry| entry.team != team && (world.visibility.is_visible(team, entry.x, entry.y) && concealed.binary_search(&entry.id).is_err() || (entry.is_structure && remembered(entry.id))))
         // A unit may have died since the grid was built.
         .filter(|entry| world.unit_entity(entry.id).is_some())
         .map(|entry| Sighting {
@@ -3130,4 +3133,64 @@ fn defended_reach(world: &SimWorld, sightings: &[Sighting], at: Vec2Fp) -> Fp {
         })
         .max()
         .unwrap_or(Fp::ZERO)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::config::{SimConfig, TerrainStyle};
+    use crate::sim::terrain::{Terrain, HEIGHT_FRAC_BITS};
+
+    fn seen(world: &SimWorld, id: SimId) -> bool {
+        visible_enemies(world, Team::Red).iter().any(|enemy| enemy.id == id)
+    }
+
+    fn run(world: &mut SimWorld) {
+        for _ in 0..30 {
+            world.advance_tick(&[]);
+        }
+    }
+
+    /// The AI saw submarines and cloaked units wherever its team had sight, as no player does.
+    #[test]
+    fn the_ai_sees_a_submarine_only_with_sonar() {
+        let heights = vec![(-40 << HEIGHT_FRAC_BITS) as i16; 257 * 257];
+        let terrain = Terrain::from_heights(5_120, heights, &vec![true; 256 * 256], Fp::ZERO);
+        let mut world = SimWorld::with_terrain(SimConfig { map_units: 5_120, terrain: TerrainStyle::Flat, fog_of_war: true, ..SimConfig::default() }, 1, terrain);
+        world.prepare_map();
+        let at = |x: i32| Vec2Fp::new(fp_int(x), fp_int(2_000));
+        let sub = world.spawn_mobile(world.blueprints.id("t1_attack_sub"), Team::Blue, at(2_000));
+        let ship = world.spawn_mobile(world.blueprints.id("t1_frigate"), Team::Blue, at(2_000));
+        world.spawn_mobile(world.blueprints.id("t1_interceptor"), Team::Red, at(2_150));
+        run(&mut world);
+        assert!(seen(&world, ship), "the aircraft sees the ship");
+        assert!(!seen(&world, sub), "but not the submarine beside it");
+        world.spawn_mobile(world.blueprints.id("t1_frigate"), Team::Red, at(2_250));
+        run(&mut world);
+        assert!(seen(&world, sub), "a frigate's sonar finds it");
+    }
+
+    #[test]
+    fn the_ai_does_not_see_a_cloaked_commander_until_it_is_close() {
+        let mut world = SimWorld::new(SimConfig { map_units: 5_120, terrain: TerrainStyle::Flat, fog_of_war: true, ..SimConfig::default() }, 1);
+        // Cloaks have left the roster, but the engine keeps them for data that has them.
+        let data = format!("{}\n{}", include_str!("../../../data/units.toml"), include_str!("../../../tests/fixtures/retired_enhancements.toml"));
+        world.blueprints = std::sync::Arc::new(crate::sim::blueprints::BlueprintDb::parse(&data).expect("valid data"));
+        for economy in &mut world.economies {
+            (economy.base_energy_capacity, economy.energy_capacity, economy.energy) = (Res::from_num(1_000_000), Res::from_num(1_000_000), Res::from_num(500_000));
+        }
+        let at = |x: i32| Vec2Fp::new(fp_int(x), fp_int(1_000));
+        let commander = world.spawn_mobile(world.blueprints.id("command_rig"), Team::Blue, at(1_000));
+        world.install_enhancement(commander, world.blueprints.enhancement_id("thermal_camouflage"));
+        world.ecs.get::<&mut Combat>(world.unit_entity(commander).unwrap()).unwrap().range = Fp::ZERO;
+        let bot = world.spawn_mobile(world.blueprints.id("t1_light_walker"), Team::Red, at(1_300));
+        run(&mut world);
+        assert!(seen(&world, commander), "uncloaked, it is in plain sight");
+        world.advance_tick(&[SimCommand::SetCloak { units: vec![commander], on: true }]);
+        run(&mut world);
+        assert!(!seen(&world, commander), "cloaked, it is not");
+        world.ecs.get::<&mut Position>(world.unit_entity(bot).unwrap()).unwrap().0.x = fp_int(1_080);
+        run(&mut world);
+        assert!(seen(&world, commander), "close up, it is found");
+    }
 }
