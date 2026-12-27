@@ -1787,6 +1787,13 @@ impl SimWorld {
                 let Some((_, target_entity)) = self.find_unit(target) else {
                     return TaskStep::Done;
                 };
+                // Helping a factory, a silo or a builder never ends of itself, so with orders waiting
+                // behind it, it ends here: they would never be reached. What is being built,
+                // upgraded or enhanced is finished first.
+                let ends = self.ecs.get::<&Construction>(target_entity).is_ok() || self.ecs.get::<&Upgrading>(target_entity).is_ok() || self.ecs.get::<&super::components::Enhancing>(target_entity).is_ok();
+                if !ends && self.ecs.get::<&Builder>(entity).is_ok_and(|builder| builder.tasks.len() > 1) {
+                    return TaskStep::Done;
+                }
                 let target_position = self.ecs.get::<&Position>(target_entity).expect("units have positions").0.xy();
                 let target_radius = self.ecs.get::<&UnitStats>(target_entity).expect("units have stats").radius;
                 if !self.reaches(entity, target, here, target_position, range + target_radius) {

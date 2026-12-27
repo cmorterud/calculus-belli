@@ -64,7 +64,7 @@ unit = "t1_medium_tank"
 count = 5
 
 [[first_match.step]]
-text = "More income means more tanks. While the factory works, have your commander build until you have four {name:mass_extractor}s. Zoom out to find more green squares."
+text = "More income means more tanks. Queue another five, then have your commander build until you have four {name:mass_extractor}s. Zoom out to find more green squares."
 goal = "have"
 unit = "mass_extractor"
 count = 4

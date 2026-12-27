@@ -178,3 +178,33 @@ fn a_factory_assisting_takes_only_what_it_can_build_and_keeps_a_repeat() {
     assert_eq!(queue(&world, y), vec![light], "a T1 factory takes the T1 tank, not the heavy tanks");
     assert_eq!(queue(&world, x), vec![heavy, heavy, light], "on repeat, the tank goes round to the back of X's queue");
 }
+
+/// Helping a factory has no end of its own, so an order queued behind it takes the builder off it:
+/// it used to wait there for good. A site is finished first.
+#[test]
+fn an_order_queued_behind_helping_a_factory_is_carried_out() {
+    let mut world = rich_world();
+    let commander = world.spawn_mobile(world.blueprints.id("command_rig"), Team::Blue, point(1_000, 1_000));
+    let engineer = world.spawn_mobile(world.blueprints.id("t1_engineer"), Team::Blue, point(1_000, 1_060));
+    let (factory_kind, generator_kind) = (world.blueprints.id("land_factory_t1"), world.blueprints.id("power_generator"));
+    world.advance_tick(&[SimCommand::Build { units: vec![commander], blueprint: factory_kind, cell_x: 60, cell_y: 50, queued: false }]);
+    assert!(run_until(&mut world, 600, |world| site_of(world, commander).is_some()), "the commander should start the factory");
+    let factory = site_of(&world, commander).unwrap();
+    let generator = |cell_x| SimCommand::Build { units: vec![engineer], blueprint: generator_kind, cell_x, cell_y: 50, queued: true };
+    world.advance_tick(&[SimCommand::Assist { units: vec![engineer], target: factory }, generator(40)]);
+    assert!(run_until(&mut world, 5_000, |world| {
+        let unfinished = progress(world, factory).is_some();
+        assert!(!unfinished || tasks(world, engineer).len() == 2, "the engineer left the site before it was finished");
+        !unfinished
+    }));
+    assert!(run_until(&mut world, 100, |world| tasks(world, engineer).len() == 1), "the engineer should go on to the generator");
+    // The factory at work, and helped, as the guide through a first match has it.
+    let tank = world.blueprints.id("t1_medium_tank");
+    world.advance_tick(&[SimCommand::QueueUnit { factory, blueprint: tank, count: 50 }, SimCommand::Assist { units: vec![engineer], target: factory }]);
+    for _ in 0..50 {
+        world.advance_tick(&[]);
+    }
+    assert_eq!(tasks(&world, engineer), [BuildTask::Assist { target: factory }], "with nothing behind it, it stays");
+    world.advance_tick(&[generator(36)]);
+    assert!(run_until(&mut world, 300, |world| site_of(world, engineer).is_some()), "the engineer should start the generator queued behind helping the factory");
+}

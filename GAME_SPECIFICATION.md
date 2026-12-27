@@ -135,7 +135,7 @@ Structures built directly touching one another share physical power and resource
 
 ### 5.1 Build Power (BP) & The Assisting Mechanic
 Every constructor (commander, Engineer, Factory, Field Rig) has a distinct **Build Power** attribute.
-* **Factory Assisting:** Instead of building 20 separate factories, players can command 40 engineers to "Assist" a single factory.
+* **Factory Assisting:** Instead of building 20 separate factories, players can command 40 engineers to "Assist" a single factory. Helping a factory has no end of its own, so an order queued behind it takes the engineer off it at once (2026-12-27); a structure being built or upgraded is finished first.
 * The factory's production queue drains the economy at the pooled speed of all 41 units combined, printing high-tier and T4 units in seconds.
 * **Upgrade Vulnerability:** Upgrading a factory or Materiel Extractor to the next tech tier temporarily halts its unit production or resource generation until the upgrade finishes.
 

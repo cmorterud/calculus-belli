@@ -95,7 +95,7 @@ fn mark_minimap(ctx: &egui::Context, view: &View, at: [f64; 2]) {
     let map_size = (view.heights.samples() - 1) as f64 * view.heights.cell_units();
     let share = at.map(|along| (along / map_size) as f32);
     let center = Pos2::new(rect.left() + share[0] * rect.width(), rect.bottom() - share[1] * rect.height());
-    let pulse = (ctx.input(|input| input.time) * 3.0).sin().mul_add(0.25, 0.75) as f32;
+    let pulse = (ctx.input(|input| input.time) * 3.0).sin().mul_add(0.15, 0.85) as f32;
     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("guide minimap mark"))).with_clip_rect(rect);
     painter.circle_stroke(center, 11.0, Stroke::new(3.5_f32, Color32::from_black_alpha(140)));
     painter.circle_stroke(center, 10.0, Stroke::new(2.2_f32, ENEMY_COLOR.gamma_multiply(pulse)));

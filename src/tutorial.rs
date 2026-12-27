@@ -52,6 +52,8 @@ pub struct CameraStart {
 pub struct Progress {
     pub done: bool,
     pub note: Option<String>,
+    /// Whether one of what it waits for is being built.
+    pub under_way: bool,
 }
 
 fn is_players(unit: &UnitView) -> bool {
@@ -67,7 +69,7 @@ fn of_unit(unit: &UnitView, wanted: Option<BlueprintId>) -> bool {
 pub fn progress(step: &Step, seen: &Seen, start: CameraStart) -> Progress {
     let wanted = step.unit.as_deref().and_then(|key| seen.db.find(key));
     let count = step.count() as usize;
-    let counted = |have: usize, what: &str| Progress { done: have >= count, note: (count > 1).then(|| format!("{} of {count} {what}", have.min(count))) };
+    let counted = |have: usize, what: &str| Progress { done: have >= count, note: (count > 1).then(|| format!("{} of {count} {what}", have.min(count))), under_way: false };
     // One being built counts for how far along it is: the note says so while a step waits for it.
     let started = |id: BlueprintId| {
         let own = seen.snapshot.units.iter().filter(|unit| is_players(unit));
@@ -79,21 +81,21 @@ pub fn progress(step: &Step, seen: &Seen, start: CameraStart) -> Progress {
         .max()
     };
     match step.goal {
-        Goal::Next => Progress { done: false, note: None },
+        Goal::Next => Progress { done: false, note: None, under_way: false },
         Goal::Pan => {
             let moved = (seen.focus[0] - start.focus[0]).hypot(seen.focus[1] - start.focus[1]);
-            Progress { done: moved >= PAN_DISTANCE, note: None }
+            Progress { done: moved >= PAN_DISTANCE, note: None, under_way: false }
         }
         Goal::Zoom => {
             let ratio = seen.altitude / start.altitude.max(1.0);
-            Progress { done: !(1.0 / ZOOM_FACTOR..=ZOOM_FACTOR).contains(&ratio), note: None }
+            Progress { done: !(1.0 / ZOOM_FACTOR..=ZOOM_FACTOR).contains(&ratio), note: None, under_way: false }
         }
         Goal::Select => {
             let own = seen.snapshot.units.iter().filter(|unit| is_players(unit) && of_unit(unit, wanted));
             let (left, have) = own.fold((0, 0), |(left, have), unit| (left + 1, have + usize::from(seen.selected.contains(&unit.id))));
             // Some may have been lost since: all that are left will do.
             let count = count.min(left).max(1);
-            Progress { done: have >= count, note: (count > 1).then(|| format!("{} of {count} selected", have.min(count))) }
+            Progress { done: have >= count, note: (count > 1).then(|| format!("{} of {count} selected", have.min(count))), under_way: false }
         }
         Goal::Reach => {
             let ([x, y], radius) = (step.at.unwrap_or_default(), f64::from(step.radius.unwrap_or_default()));
@@ -105,18 +107,19 @@ pub fn progress(step: &Step, seen: &Seen, start: CameraStart) -> Progress {
             let left = seen.snapshot.units.iter().filter(|unit| unit.team == Team::Red && !unit.remembered).count();
             // The first snapshots can come before the world has anything in it to see.
             let started = seen.snapshot.tick > 0;
-            Progress { done: started && left == 0, note: (left > 0).then(|| format!("{left} enemies left")) }
+            Progress { done: started && left == 0, note: (left > 0).then(|| format!("{left} enemies left")), under_way: false }
         }
         Goal::Have => {
             let have = seen.snapshot.units.iter().filter(|unit| is_players(unit) && of_unit(unit, wanted) && unit.built_permille >= 1000).count();
             let mut built = counted(have, "built");
             if let Some(permille) = wanted.filter(|_| !built.done).and_then(started) {
                 let under_way = format!("building: {}%", permille / 10);
+                built.under_way = true;
                 built.note = Some(built.note.map_or_else(|| format!("B{}", &under_way[1..]), |note| format!("{note}, {under_way}")));
             }
             built
         }
-        Goal::Win => Progress { done: seen.snapshot.match_result == Some(MatchResult::Winner(Team::Blue)), note: None },
+        Goal::Win => Progress { done: seen.snapshot.match_result == Some(MatchResult::Winner(Team::Blue)), note: None, under_way: false },
     }
 }
 
@@ -185,7 +188,10 @@ fn clear_area(ctx: &egui::Context) -> Rect {
 pub(crate) struct Walk {
     pub step: usize,
     pub note: Option<String>,
+    under_way: bool,
     camera_start: Option<CameraStart>,
+    /// What has to be selected first, if a step to build something finds nothing selected that can.
+    hint: Option<String>,
     /// Whether what the step is about has been brought into view.
     looked: bool,
 }
@@ -202,7 +208,7 @@ impl Walk {
             let start = *self.camera_start.get_or_insert(CameraStart { focus: seen.focus, altitude: seen.altitude });
             let progress = progress(step, seen, start);
             if !progress.done {
-                self.note = progress.note;
+                (self.note, self.under_way) = (progress.note, progress.under_way);
                 return;
             }
             self.advance();
@@ -230,7 +236,10 @@ impl Walk {
                     draw_ring(ctx, view, [f64::from(x), f64::from(y)], f64::from(radius), RING_COLOR);
                 }
             }
-            Goal::Have => crate::ui::point_at_build_button(ctx, wanted),
+            Goal::Have => {
+                crate::ui::point_at_build_button(ctx, wanted);
+                self.hint = wanted.filter(|_| !self.under_way).and_then(|item| point_at_builder(ctx, item, view));
+            }
             Goal::Next | Goal::Pan | Goal::Zoom | Goal::Destroy | Goal::Win => {}
         }
         if places.is_empty() || std::mem::replace(&mut self.looked, true) {
@@ -241,6 +250,22 @@ impl Walk {
         let in_view = view.camera.world_to_screen([middle[0], middle[1], view.heights.height_at(middle[0], middle[1])]).is_some_and(|[x, y]| clear.contains(Pos2::new(x as f32 / view.pixels_per_point, y as f32 / view.pixels_per_point)));
         (!in_view).then(|| look_clear_of_panels(ctx, middle, 0.0, 0.0, view.pixels_per_point))
     }
+}
+
+/// Rings what can build `item`, where nothing selected can, as the step's keys do nothing until
+/// it is selected. Says so.
+fn point_at_builder(ctx: &egui::Context, item: BlueprintId, view: &View) -> Option<String> {
+    let seen = view.seen;
+    let can = |unit: &&UnitView| is_players(unit) && unit.built_permille >= 1000 && unit.blueprint != u16::MAX && seen.db.can_build(BlueprintId(unit.blueprint), item, unit.faction);
+    let builders: Vec<&UnitView> = seen.snapshot.units.iter().filter(can).collect();
+    if builders.iter().any(|unit| seen.selected.contains(&unit.id)) {
+        return None;
+    }
+    for unit in &builders {
+        draw_ring(ctx, view, [f64::from(unit.x) / RAW_PER_UNIT, f64::from(unit.y) / RAW_PER_UNIT], f64::from(unit.radius) / RAW_PER_UNIT * 1.8, RING_COLOR);
+    }
+    let name = &seen.db.get(BlueprintId(builders.first()?.blueprint)).name;
+    Some(format!("First click your {name} to select it."))
 }
 
 fn look_clear_of_panels(ctx: &egui::Context, at: [f64; 2], altitude: f64, across: f64, pixels_per_point: f32) -> Look {
@@ -458,9 +483,9 @@ impl Tutorial {
 pub(crate) fn show_step(ui: &mut egui::Ui, step: &Step, walk: &Walk, steps: usize, db: &BlueprintDb) {
     ui.label(egui::RichText::new(format!("Step {} of {steps}", walk.step + 1)).size(hud::SMALL).weak());
     ui.label(crate::ui::bold_keys(&crate::input::hotkeys::relabel(&step.text(db))));
-    if let Some(note) = &walk.note {
+    for line in walk.note.iter().chain(&walk.hint) {
         ui.add_space(2.0);
-        ui.label(egui::RichText::new(note).color(RING_COLOR));
+        ui.label(egui::RichText::new(line).color(RING_COLOR));
     }
     ui.add_space(6.0);
 }
