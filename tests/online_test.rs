@@ -164,7 +164,12 @@ fn start_pair_across([server, guests]: [&str; 2], seed: u64) -> (OnlineMatch, On
 }
 
 /// Polls both players and runs every tick that has come, until `done` says so or time is up.
-fn play_until(players: &mut [Player], seconds: u64, mut done: impl FnMut(&[Player]) -> bool) {
+fn play_until(players: &mut [Player], seconds: u64, done: impl FnMut(&[Player]) -> bool) {
+    play_up_to(players, u32::MAX, seconds, done);
+}
+
+/// `play_until`, with nobody playing past tick `last`.
+fn play_up_to(players: &mut [Player], last: u32, seconds: u64, mut done: impl FnMut(&[Player]) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(seconds);
     while !done(players) {
         assert!(Instant::now() < deadline, "timed out at ticks {:?}", players.iter().map(|p| p.world.current_tick).collect::<Vec<_>>());
@@ -173,7 +178,8 @@ fn play_until(players: &mut [Player], seconds: u64, mut done: impl FnMut(&[Playe
             if let Some(checked) = player.online.go_back() {
                 player.world = checked;
             }
-            while let Some(commands) = player.online.next_tick(&player.world, &player.opening) {
+            while player.world.current_tick < last {
+                let Some(commands) = player.online.next_tick(&player.world, &player.opening) else { break };
                 player.world.advance_tick(&commands);
                 player.online.ran(&player.world);
             }
@@ -252,11 +258,13 @@ fn send_east(player: &mut Player) -> Fp {
     at.x
 }
 
-/// Plays until both are on the same tick, at least `more` on from here, and checks that they
-/// play the same match and that nothing is wrong with it.
+/// Plays both to the same tick, `more` on from here, and checks that they play the same match and
+/// that nothing is wrong with it. Each stops there: one across a slow network is always a few
+/// ticks behind the other, and would be on the same one only by chance.
 fn in_step_after(players: &mut [Player], more: u32) {
     let from = players.iter().map(|player| player.world.current_tick).max().unwrap();
-    play_until(players, 60, |p| p.iter().all(|player| player.world.current_tick >= from + more) && p[0].world.current_tick == p[1].world.current_tick);
+    let last = from + more;
+    play_up_to(players, last, 60, |p| p.iter().all(|player| player.world.current_tick == last));
     assert_eq!(players[0].world.compute_checksum(), players[1].world.compute_checksum());
     for player in players {
         let status = player.online.status();
