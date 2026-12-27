@@ -6,8 +6,10 @@ fair to every start. The named maps that come with the game are map files themse
 [`data/maps/saddleback.toml`](../data/maps/saddleback.toml),
 [`stillwater.toml`](../data/maps/stillwater.toml) and
 [`scattered_isles.toml`](../data/maps/scattered_isles.toml) name a kind for the generator, and
-[`caldera.toml`](../data/maps/caldera.toml), [`sunken_road.toml`](../data/maps/sunken_road.toml)
-and [`lantern_atoll.toml`](../data/maps/lantern_atoll.toml) are hand-shaped: they lay their
+[`caldera.toml`](../data/maps/caldera.toml), [`sunken_road.toml`](../data/maps/sunken_road.toml),
+[`lantern_atoll.toml`](../data/maps/lantern_atoll.toml), [`whetstone.toml`](../data/maps/whetstone.toml),
+[`dovetail.toml`](../data/maps/dovetail.toml), [`hoarfrost_sound.toml`](../data/maps/hoarfrost_sound.toml)
+and [`saltreach.toml`](../data/maps/saltreach.toml) are hand-shaped: they lay their
 ground out themselves, stroke by stroke (see [Hand-shaped maps](#hand-shaped-maps) below).
 
 ## Playing one

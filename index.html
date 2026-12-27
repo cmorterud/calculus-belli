@@ -495,7 +495,7 @@
           <div class="starts">
             <a class="start lead" href="#play">
               <img src="art/skirmish.jpg" alt="" loading="lazy">
-              <span><strong>Skirmish</strong><span class="about">You against the AI, alone or with allies, up to 4v4. Nine maps, or generate your own.</span></span>
+              <span><strong>Skirmish</strong><span class="about">You against the AI, alone or with allies, up to 4v4. Thirteen maps, or generate your own.</span></span>
             </a>
             <a class="start" href="?tutorial">
               <img src="art/lessons.jpg" alt="" loading="lazy">
@@ -612,6 +612,10 @@
             <a href="#play=caldera"><img src="maps/caldera.png" alt="" loading="lazy"><span>Caldera<small>10 km &middot; up to 2v2</small></span></a>
             <a href="#play=sunken_road"><img src="maps/sunken_road.png" alt="" loading="lazy"><span>Sunken Road<small>15 km &middot; up to 3v3</small></span></a>
             <a href="#play=lantern_atoll"><img src="maps/lantern_atoll.png" alt="" loading="lazy"><span>Lantern Atoll<small>20 km &middot; up to 4v4</small></span></a>
+            <a href="#play=whetstone"><img src="maps/whetstone.png" alt="" loading="lazy"><span>Whetstone<small>5 km &middot; 1v1</small></span></a>
+            <a href="#play=dovetail"><img src="maps/dovetail.png" alt="" loading="lazy"><span>Dovetail<small>10 km &middot; up to 2v2</small></span></a>
+            <a href="#play=hoarfrost_sound"><img src="maps/hoarfrost_sound.png" alt="" loading="lazy"><span>Hoarfrost Sound<small>15 km &middot; up to 3v3</small></span></a>
+            <a href="#play=saltreach"><img src="maps/saltreach.png" alt="" loading="lazy"><span>Saltreach<small>20 km &middot; up to 4v4</small></span></a>
             <a href="#play=generate"><img src="maps/generate.png" alt="" loading="lazy"><span>Generate a map<small>5 to 20 km &middot; up to 4v4</small></span></a>
           </div>
         </div>
@@ -756,6 +760,42 @@
                   </span>
                 </label>
                 <label class="map">
+                  <input type="radio" name="map" value="whetstone" data-teams="1v1">
+                  <img src="maps/whetstone.png" alt="Whetstone map from above: a long flat-topped table of rock across the middle, with a ramp up each side and a base at each end">
+                  <span class="text">
+                    <strong>Whetstone</strong>
+                    <span class="facts">5 km &middot; 2 players &middot; 32 deposits</span>
+                    <span class="about">The smallest map: a quick duel over one hill. The Whetstone, a sheer-sided table across the middle, is reached only by a ramp up each long side, and its top holds the best deposits. It stands between the bases, a short way from both, so take it early, or go round its ends.</span>
+                  </span>
+                </label>
+                <label class="map">
+                  <input type="radio" name="map" value="dovetail" data-teams="1v1 2v2">
+                  <img src="maps/dovetail.png" alt="Dovetail map from above: broken ridges walling two corners, and a long ridge between two bases near the middle">
+                  <span class="text">
+                    <strong>Dovetail</strong>
+                    <span class="facts">10 km &middot; up to 4 players &middot; 68 deposits</span>
+                    <span class="about">In a 2v2 the teams interlock: each side has one player in a walled corner and one past the middle, so everyone's nearest neighbor is an enemy and every ally is a march away. Three doors lead out of each corner, and a long ridge keeps the inner bases apart.</span>
+                  </span>
+                </label>
+                <label class="map">
+                  <input type="radio" name="map" value="hoarfrost_sound" data-teams="1v1 2v2 3v3">
+                  <img src="maps/hoarfrost_sound.png" alt="Hoarfrost Sound map from above: a dark sound through snow, with winding fjords reaching into the land on both sides">
+                  <span class="text">
+                    <strong>Hoarfrost Sound</strong>
+                    <span class="facts">15 km &middot; up to 6 players &middot; 78 deposits</span>
+                    <span class="about">A cold sound runs through snowbound land, and its fjords wind in past every base's flank. Ships can shell what armies must march round the fjords' heads to reach. The sound is closed at both ends by a neck of land, the only ways across on foot.</span>
+                  </span>
+                </label>
+                <label class="map">
+                  <input type="radio" name="map" value="saltreach" data-teams="1v1 2v2 4v4">
+                  <img src="maps/saltreach.png" alt="Saltreach map from above: a pale salt flat up the middle between two brown uplands, with flat-topped tables standing in it">
+                  <span class="text">
+                    <strong>Saltreach</strong>
+                    <span class="facts">20 km &middot; up to 8 players &middot; 108 deposits</span>
+                    <span class="about">The biggest land war: no water at all. Two uplands face each other over a dead level salt pan, with four stairs down from each. The richest deposits lie out in the open pan, under the guns of whoever holds the tables, or the Pier that juts out from each upland.</span>
+                  </span>
+                </label>
+                <label class="map">
                   <input type="radio" name="map" value="generate" id="map-generate">
                   <img src="maps/generate.png" alt="Three kinds of generated map side by side: a mountain range with passes, a lake ringed by land, and islands">
                   <span class="text">
@@ -785,7 +825,7 @@
                   </div>
                   <div class="field">
                     <span class="label">Start from one of the game's own</span>
-                    <span class="hint"><a href="map-files/saddleback.toml" download>saddleback.toml</a> (passes), <a href="map-files/stillwater.toml" download>stillwater.toml</a> (central lake), <a href="map-files/scattered_isles.toml" download>scattered_isles.toml</a> (islands), or the hand-shaped <a href="map-files/caldera.toml" download>caldera.toml</a>, <a href="map-files/sunken_road.toml" download>sunken_road.toml</a> and <a href="map-files/lantern_atoll.toml" download>lantern_atoll.toml</a>, which lay out their own ridges, seas and ramps. Each line says what it sets.</span>
+                    <span class="hint"><a href="map-files/saddleback.toml" download>saddleback.toml</a> (passes), <a href="map-files/stillwater.toml" download>stillwater.toml</a> (central lake), <a href="map-files/scattered_isles.toml" download>scattered_isles.toml</a> (islands), or the hand-shaped <a href="map-files/caldera.toml" download>caldera.toml</a>, <a href="map-files/sunken_road.toml" download>sunken_road.toml</a>, <a href="map-files/lantern_atoll.toml" download>lantern_atoll.toml</a>, <a href="map-files/whetstone.toml" download>whetstone.toml</a>, <a href="map-files/dovetail.toml" download>dovetail.toml</a>, <a href="map-files/hoarfrost_sound.toml" download>hoarfrost_sound.toml</a> and <a href="map-files/saltreach.toml" download>saltreach.toml</a>, which lay out their own ridges, seas and ramps. Each line says what it sets.</span>
                   </div>
                 </div>
               </fieldset>
@@ -1068,6 +1108,10 @@
                     <option value="caldera" data-teams="1v1 2v2">Caldera</option>
                     <option value="sunken_road" data-teams="1v1 2v2 3v3">Sunken Road</option>
                     <option value="lantern_atoll" data-teams="1v1 2v2 4v4">Lantern Atoll</option>
+                    <option value="whetstone" data-teams="1v1">Whetstone</option>
+                    <option value="dovetail" data-teams="1v1 2v2">Dovetail</option>
+                    <option value="hoarfrost_sound" data-teams="1v1 2v2 3v3">Hoarfrost Sound</option>
+                    <option value="saltreach" data-teams="1v1 2v2 4v4">Saltreach</option>
                   </select>
                 </div>
                 <div class="field">
@@ -1285,7 +1329,8 @@
     const mapNames = {
       skirmish: 'Skirmish', highland: 'Highland', twin_passes: 'Twin Passes', saddleback: 'Saddleback',
       stillwater: 'Stillwater', scattered_isles: 'Scattered Isles', caldera: 'Caldera', sunken_road: 'Sunken Road',
-      lantern_atoll: 'Lantern Atoll', generate: 'Generate a map', file: 'Your map file',
+      lantern_atoll: 'Lantern Atoll', whetstone: 'Whetstone', dovetail: 'Dovetail', hoarfrost_sound: 'Hoarfrost Sound',
+      saltreach: 'Saltreach', generate: 'Generate a map', file: 'Your map file',
     };
     // While a match loads: which one, and something to know while it does.
     if (playing) {

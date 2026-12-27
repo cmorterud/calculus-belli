@@ -97,12 +97,12 @@ Usage: sim-engine [options]
   --sound-check        Play each sound in turn, and exit
   --teams <1v1|2v2|3v3|4v4>
                        Players a side (default 1v1): 2v2 puts an AI ally beside you, against
-                       two AIs, on a map with team starts: saddleback or sunken_road, which
-                       also hold 3v3, stillwater, caldera, or scattered_isles or
-                       lantern_atoll, which also hold 4v4
+                       two AIs, on a map with team starts: stillwater, caldera or dovetail;
+                       saddleback, sunken_road or hoarfrost_sound, which also hold 3v3; or
+                       scattered_isles, lantern_atoll or saltreach, which also hold 4v4
   --map <name>         Play on a map that comes with the game: highland, twin_passes, saddleback,
-                       stillwater, scattered_isles, or the hand-shaped caldera, sunken_road, or
-                       lantern_atoll,
+                       stillwater, scattered_isles, or the hand-shaped caldera, sunken_road,
+                       lantern_atoll, whetstone, dovetail, hoarfrost_sound, or saltreach,
                        for any of the modes above, or playtest: a sandbox with 5 of every
                        unit and no commander, against two coastal bases that a turtling
                        AI holds; or a map file of your own, a path ending in .toml laid

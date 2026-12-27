@@ -1179,7 +1179,14 @@ jobs:
                                            ("sunken_road", int(os.environ["BUNDLED"]), "", shard),
                                            ("sunken_road", int(os.environ["TEAMS"]), "3v3", shard),
                                            ("lantern_atoll", int(os.environ["BUNDLED"]), "", isles_shard),
-                                           ("lantern_atoll", int(os.environ["FOURS"]), "4v4", shard)]:
+                                           ("lantern_atoll", int(os.environ["FOURS"]), "4v4", shard),
+                                           ("whetstone", int(os.environ["BUNDLED"]), "", shard),
+                                           ("dovetail", int(os.environ["BUNDLED"]), "", shard),
+                                           ("dovetail", int(os.environ["TEAMS"]), "2v2", shard),
+                                           ("hoarfrost_sound", int(os.environ["BUNDLED"]), "", shard),
+                                           ("hoarfrost_sound", int(os.environ["TEAMS"]), "3v3", shard),
+                                           ("saltreach", int(os.environ["BUNDLED"]), "", isles_shard),
+                                           ("saltreach", int(os.environ["FOURS"]), "4v4", shard)]:
               if only and map_name not in only:
                   continue
               for first in range(start, start + matches, size):
@@ -1200,7 +1207,11 @@ jobs:
                          "saddleback 3v3": 0.81, "stillwater 2v2": 0.52, "scattered_isles 2v2": 0.67,
                          "scattered_isles 4v4": 1.32, "caldera": 0.22, "caldera 2v2": 0.5,
                          "sunken_road": 0.3, "sunken_road 3v3": 0.9, "lantern_atoll": 0.45,
-                         "lantern_atoll 4v4": 1.4}
+                         "lantern_atoll 4v4": 1.4,
+                         # Guesses from like maps, 2026-12-27.
+                         "whetstone": 0.2, "dovetail": 0.25, "dovetail 2v2": 0.5,
+                         "hoarfrost_sound": 0.35, "hoarfrost_sound 3v3": 0.9,
+                         "saltreach": 0.4, "saltreach 4v4": 1.4}
               def cost(shard):
                   label, seeds = shard["name"].rsplit(" ", 1)
                   first, last = map(int, seeds.split("-"))
@@ -1428,7 +1439,7 @@ jobs:
             quarter=$(( (MATCHES + 3) / 4 ))
             eighth=$(( (MATCHES + 7) / 8 ))
             runs=("--fuzz $MATCHES")
-            for map in highland twin_passes saddleback stillwater scattered_isles caldera sunken_road lantern_atoll; do
+            for map in highland twin_passes saddleback stillwater scattered_isles caldera sunken_road lantern_atoll whetstone dovetail hoarfrost_sound saltreach; do
               runs+=("--map $map --fuzz $quarter")
             done
             runs+=("--map saddleback --teams 2v2 --fuzz $eighth")
@@ -1700,7 +1711,7 @@ jobs:
                   return 1.0
               k = min(a, b)
               return min(1.0, 2 * sum(comb(n, i) for i in range(k + 1)) / 2 ** n)
-          WATER = {"twin_passes", "stillwater", "scattered_isles", "lantern_atoll"}
+          WATER = {"twin_passes", "stillwater", "scattered_isles", "lantern_atoll", "hoarfrost_sound"}
           DOMAINS = ["base", "land", "hover", "naval", "air"]
           pairs, overall, problems, spending = {}, {}, [], {}
           for path in sorted(glob.glob("strategy-soak-*/soak.txt")):
