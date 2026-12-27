@@ -219,6 +219,11 @@ mod web {
 
     impl Drop for Socket {
         fn drop(&mut self) {
+            // The handlers go with this, and the page must not call them when the close comes.
+            self.socket.set_onopen(None);
+            self.socket.set_onmessage(None);
+            self.socket.set_onclose(None);
+            self.socket.set_onerror(None);
             let _ = self.socket.close();
         }
     }

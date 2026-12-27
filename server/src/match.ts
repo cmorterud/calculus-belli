@@ -135,6 +135,8 @@ export class Match extends DurableObject<Env> {
   private slowedFor = "";
   /** When each player last sent chat or pings, within TALK_WINDOW_MS, to hold back a flood. */
   private talked = new Map<number, number[]>();
+  /** The rematch, while it is being made. */
+  private makingRematch: Promise<void> | null = null;
   /** The countdown to the start, while one runs. */
   private countdown: ReturnType<typeof setTimeout> | null = null;
 
@@ -336,20 +338,24 @@ export class Match extends DurableObject<Env> {
   private async askRematch(slot: number) {
     const meta = this.meta!;
     if (meta.phase === "waiting") return;
-    if (!meta.rematch) {
-      const id = matchIdFor();
-      const per = Math.max(1, meta.settings.per_team);
-      const other = (s: number) => (s < per ? s + per : s - per);
-      const seats = meta.seats.map((s) => ({ slot: other(s.slot), name: s.name, token: s.token, left: false }));
-      const settings = { ...meta.settings, seed: (meta.settings.seed + 1) % 2 ** 53 };
-      const made = this.env.MATCH.get(this.env.MATCH.idFromName(id));
-      const response = await made.fetch(new Request("https://match/init", { method: "POST", body: JSON.stringify({ id, name: `${meta.name} (rematch)`, settings, seats }) }));
-      if (!response.ok) return;
-      meta.rematch = { id, asked: [] };
-    }
+    // Made once, however close together two players ask: the second waits for the first's.
+    if (!meta.rematch) await (this.makingRematch ??= this.makeRematch().finally(() => (this.makingRematch = null)));
+    if (!meta.rematch) return;
     if (!meta.rematch.asked.includes(slot)) meta.rematch.asked.push(slot);
     await this.save();
     this.broadcast({ t: "rematch", match_id: meta.rematch.id, asked: meta.rematch.asked });
+  }
+
+  private async makeRematch() {
+    const meta = this.meta!;
+    const id = matchIdFor();
+    const per = Math.max(1, meta.settings.per_team);
+    const other = (s: number) => (s < per ? s + per : s - per);
+    const seats = meta.seats.map((s) => ({ slot: other(s.slot), name: s.name, token: s.token, left: false }));
+    const settings = { ...meta.settings, seed: (meta.settings.seed + 1) % 2 ** 53 };
+    const made = this.env.MATCH.get(this.env.MATCH.idFromName(id));
+    const response = await made.fetch(new Request("https://match/init", { method: "POST", body: JSON.stringify({ id, name: `${meta.name} (rematch)`, settings, seats }) }));
+    if (response.ok) meta.rematch = { id, asked: [] };
   }
 
   // Chat and pings. They pass straight through: they are in no turn, no replay and no storage.

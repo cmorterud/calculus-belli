@@ -155,6 +155,18 @@ describe("a match on bad connections", { concurrency: true }, () => {
     finish(a, back);
   });
 
+  test("two players who ask for a rematch at once get the same one", async () => {
+    const { a, b } = await started();
+    a.send({ t: "rematch" });
+    b.send({ t: "rematch" });
+    const both = (m) => m.t === "rematch" && m.asked.length === 2;
+    const [one, two] = await Promise.all([a.next(both), b.next(both)]);
+    assert.equal(one.match_id, two.match_id);
+    const ids = [...a.inbox, ...b.inbox].filter((m) => m.t === "rematch").map((m) => m.match_id);
+    assert.ok(ids.every((id) => id === one.match_id), "two rematches were made");
+    finish(a, b);
+  });
+
   test("games that differ go back once, and are told when that does not help", async () => {
     const { a, b } = await started();
     const report = (tick, one, two, round) => [[a, one], [b, two]].forEach(([game, checksum]) => game.send({ t: "hash", tick, checksum, round }));
