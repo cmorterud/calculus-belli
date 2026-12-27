@@ -99,6 +99,10 @@ fn the_named_maps_sides_play_mirror_images_through_the_opening() {
         ("caldera", bundled("caldera").expect("a bundled map")),
         ("sunken_road", bundled("sunken_road").expect("a bundled map")),
         ("lantern_atoll", bundled("lantern_atoll").expect("a bundled map")),
+        ("whetstone", bundled("whetstone").expect("a bundled map")),
+        ("dovetail", bundled("dovetail").expect("a bundled map")),
+        ("hoarfrost_sound", bundled("hoarfrost_sound").expect("a bundled map")),
+        ("saltreach", bundled("saltreach").expect("a bundled map")),
     ];
     for (name, map) in maps {
         let map = MapSource::Map(Arc::new(map));
@@ -175,6 +179,9 @@ fn the_teams_of_a_team_match_play_mirror_images_through_the_opening() {
         ("caldera", shaped("caldera"), 2),
         ("sunken_road", shaped("sunken_road"), 3),
         ("lantern_atoll", shaped("lantern_atoll"), 2),
+        ("dovetail", shaped("dovetail"), 2),
+        ("hoarfrost_sound", shaped("hoarfrost_sound"), 3),
+        ("saltreach", shaped("saltreach"), 4),
         ("saddleback", saddleback(), 2),
         ("stillwater", stillwater(), 2),
         ("scattered_isles", scattered_isles(), 2),

@@ -48,6 +48,8 @@ fn mix_for(flora: Flora) -> Mix {
         Flora::Arid => Mix { tuft: 0.45, flower: 0.02, pebble: 0.18, reeds: false, blossoms: [[0.95, 0.75, 0.3], [0.9, 0.5, 0.35], [0.95, 0.9, 0.7]] },
         Flora::Volcanic => Mix { tuft: 0.35, flower: 0.0, pebble: 0.25, reeds: false, blossoms: [[0.9, 0.9, 0.9]; 3] },
         Flora::Tropical => Mix { tuft: 0.9, flower: 0.1, pebble: 0.05, reeds: true, blossoms: [[0.95, 0.35, 0.45], [0.98, 0.8, 0.3], [0.95, 0.95, 0.9]] },
+        Flora::Winter => Mix { tuft: 0.22, flower: 0.0, pebble: 0.12, reeds: false, blossoms: [[0.9, 0.9, 0.9]; 3] },
+        Flora::Salt => Mix { tuft: 0.08, flower: 0.0, pebble: 0.14, reeds: false, blossoms: [[0.9, 0.9, 0.9]; 3] },
     }
 }
 
@@ -168,6 +170,8 @@ impl Flora {
             Self::Arid => super::climate::ARID,
             Self::Volcanic => super::climate::VOLCANIC,
             Self::Tropical => super::climate::TROPICAL,
+            Self::Winter => super::climate::WINTER,
+            Self::Salt => super::climate::SALT,
         }
     }
 }

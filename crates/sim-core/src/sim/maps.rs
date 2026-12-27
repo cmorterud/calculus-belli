@@ -10,8 +10,9 @@
 //!
 //! Named maps (GAME_SPECIFICATION.md §17.3) are a kind of map and its settings, in a file in
 //! data/maps, from which the kind's generator here makes the map: Saddleback is a Passes map,
-//! Stillwater a Central Lake, and Scattered Isles an Islands map. Caldera, Sunken Road and
-//! Lantern Atoll are hand-shaped maps (`shaped`): their files lay their ground out themselves.
+//! Stillwater a Central Lake, and Scattered Isles an Islands map. Caldera, Sunken Road,
+//! Lantern Atoll, Whetstone, Dovetail, Hoarfrost Sound and Saltreach are hand-shaped maps
+//! (`shaped`): their files lay their ground out themselves.
 
 use super::components::WreckKind;
 use super::config::TERRAIN_CELL_UNITS;
@@ -23,7 +24,7 @@ use crate::math::rng::SimRng;
 pub mod shaped;
 
 /// The maps that come with the game, by the name `--map` takes.
-pub const BUNDLED: [&str; 8] = ["highland", "twin_passes", "saddleback", "stillwater", "scattered_isles", "caldera", "sunken_road", "lantern_atoll"];
+pub const BUNDLED: [&str; 12] = ["highland", "twin_passes", "saddleback", "stillwater", "scattered_isles", "caldera", "sunken_road", "lantern_atoll", "whetstone", "dovetail", "hoarfrost_sound", "saltreach"];
 
 /// A bundled map by name.
 pub fn bundled(name: &str) -> Option<MapData> {
@@ -237,13 +238,17 @@ impl MapSettings {
 }
 
 /// The named maps' settings files, by id.
-const NAMED: [(&str, &str); 6] = [
+const NAMED: [(&str, &str); 10] = [
     ("saddleback", include_str!("../../../../data/maps/saddleback.toml")),
     ("stillwater", include_str!("../../../../data/maps/stillwater.toml")),
     ("scattered_isles", include_str!("../../../../data/maps/scattered_isles.toml")),
     ("caldera", include_str!("../../../../data/maps/caldera.toml")),
     ("sunken_road", include_str!("../../../../data/maps/sunken_road.toml")),
     ("lantern_atoll", include_str!("../../../../data/maps/lantern_atoll.toml")),
+    ("whetstone", include_str!("../../../../data/maps/whetstone.toml")),
+    ("dovetail", include_str!("../../../../data/maps/dovetail.toml")),
+    ("hoarfrost_sound", include_str!("../../../../data/maps/hoarfrost_sound.toml")),
+    ("saltreach", include_str!("../../../../data/maps/saltreach.toml")),
 ];
 
 /// A named map's settings, by id.
@@ -1595,11 +1600,11 @@ mod tests {
 
     /// The hand-shaped maps are fair as the generated ones are, and every start on them is
     /// joined to every other by land. Every deposit and vent can be reached from the starts: by
-    /// land on the dry maps, and on Lantern Atoll by land or, on the islands out in the seas,
-    /// over the water.
+    /// land on the dry maps, and on Lantern Atoll and Hoarfrost Sound by land or, on the islands
+    /// out in the water, over it.
     #[test]
     fn the_hand_shaped_maps_are_fair_and_join_every_start() {
-        for (id, players, wet) in [("caldera", 4, false), ("sunken_road", 6, false), ("lantern_atoll", 8, true)] {
+        for (id, players, wet) in [("caldera", 4, false), ("sunken_road", 6, false), ("lantern_atoll", 8, true), ("whetstone", 2, false), ("dovetail", 4, false), ("hoarfrost_sound", 6, true), ("saltreach", 8, false)] {
             let map = bundled(id).expect(id);
             check(&map);
             assert_eq!(map, bundled(id).expect(id), "{id}: the same every time");
@@ -1640,6 +1645,38 @@ mod tests {
         let start = cell_of(&map, map.starts[0]);
         assert!(walked(&map, start)[inside * cells + inside - 40], "the breaches lead in");
         assert!(!walked(&sealed, start)[inside * cells + inside - 40], "without them the rim is a wall");
+    }
+
+    /// The way onto Whetstone's table is up its ramps, and the way down into Saltreach's pan is by
+    /// its stairs: without them, land units cannot get from a start to the middle of the map.
+    #[test]
+    fn whetstones_table_and_saltreachs_pan_are_reached_only_by_their_ramps() {
+        for id in ["whetstone", "saltreach"] {
+            let mut sealed = settings(id).expect(id);
+            let map = generate(&sealed);
+            // Whetstone's ramps meet the ground at both ends; Saltreach's go from one height to another.
+            sealed.shape.level.retain(|stroke| stroke.height.len() == 1);
+            let sealed = generate(&sealed);
+            let cells = (map.map_units / TERRAIN_CELL_UNITS) as usize;
+            let (start, middle) = (cell_of(&map, map.starts[0]), cells / 2 * cells + cells / 2);
+            assert!(walked(&map, start)[middle], "{id}: the ramps lead there");
+            assert!(!walked(&sealed, start)[middle], "{id}: without them there is no way");
+        }
+    }
+
+    /// In a 2v2 on Dovetail the teams interlock: every player's nearest neighbor is an enemy.
+    #[test]
+    fn dovetails_nearest_neighbors_are_enemies() {
+        let map = bundled("dovetail").expect("dovetail");
+        let layout = &map.layouts[0];
+        for (player, &start) in layout.iter().enumerate() {
+            let far = |other: usize| {
+                let (dx, dy) = ((layout[other].x - start.x).to_num::<i64>(), (layout[other].y - start.y).to_num::<i64>());
+                dx * dx + dy * dy
+            };
+            let nearest = (0..layout.len()).filter(|&other| other != player).min_by_key(|&other| far(other)).expect("three others");
+            assert_ne!(nearest / 2, player / 2, "player {player}'s nearest neighbor is their ally");
+        }
     }
 
     /// A shaped map's file says what is wrong with its layout, and never panics.

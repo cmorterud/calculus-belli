@@ -36,6 +36,10 @@ const MAPS = new Map([
   ["caldera", 10240],
   ["sunken_road", 15360],
   ["lantern_atoll", 20480],
+  ["whetstone", 5120],
+  ["dovetail", 10240],
+  ["hoarfrost_sound", 15360],
+  ["saltreach", 20480],
 ]);
 /** The factions' names, by their number in a replay (data/factions.toml; the same test). */
 const FACTIONS = ["Garrison Corps", "Breakers' Union", "Survey Directorate"];
