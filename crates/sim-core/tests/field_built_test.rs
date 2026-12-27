@@ -100,3 +100,60 @@ fn raise_and_move_off(mut world: SimWorld, key: &str, open: impl Fn(&SimWorld, u
     let to = world.unit_position(id).expect("standing").xy();
     assert!(to.x - from.x > fp_int(300), "it walked off: from {from:?} to {to:?}");
 }
+
+/// A stun on a field site wears off after the unit is finished (2026-12-27): finishing let the unit
+/// go from the list that wears stuns down, and it kept the stun for the rest of the match.
+#[test]
+fn a_stun_on_a_field_site_wears_off_once_the_unit_is_finished() {
+    let mut world = world_of(false);
+    let blueprint = world.blueprints.id("rampart");
+    let engineers: Vec<SimId> = (0..12).map(|index| world.spawn_mobile(world.blueprints.id("t3_engineer"), Team::Blue, Vec2Fp::new(fp_int(3_600 + 40 * index), fp_int(3_400)))).collect();
+    for &id in &engineers {
+        world.ecs.get::<&mut sim_core::sim::components::Builder>(world.unit_entity(id).unwrap()).unwrap().power = fp_int(2_000);
+    }
+    world.advance_tick(&[SimCommand::Build { units: engineers.clone(), blueprint, cell_x: 200, cell_y: 200, queued: false }]);
+    let site_of = |world: &SimWorld| world.units.iter().find(|(_, entity)| world.ecs.get::<&sim_core::sim::components::Blueprinted>(*entity).is_ok_and(|unit| unit.0 == blueprint)).map(|&(_, entity)| entity);
+    let mut stunned = None;
+    for _ in 0..4_000 {
+        world.advance_tick(&[]);
+        let Some(site) = site_of(&world) else { continue };
+        let building = world.ecs.get::<&Construction>(site).is_ok();
+        if building && stunned.is_none() {
+            world.ecs.insert_one(site, sim_core::sim::components::Stunned { ticks_left: 2_000 }).unwrap();
+            stunned = Some(site);
+        } else if !building {
+            break;
+        }
+    }
+    let unit = stunned.expect("it was stunned while it went up");
+    assert!(world.ecs.get::<&Construction>(unit).is_err(), "finished");
+    assert!(world.ecs.get::<&sim_core::sim::components::Stunned>(unit).is_ok(), "still stunned");
+    for _ in 0..2_000 {
+        world.advance_tick(&[]);
+    }
+    assert!(world.ecs.get::<&sim_core::sim::components::Stunned>(unit).is_err(), "worn off");
+}
+
+/// Every engineer told to raise a T4 unit works on it, whatever the faction (2026-12-27): the site
+/// is the faction's own copy of the unit, which all but the first took for something else in the
+/// way.
+#[test]
+fn a_group_told_to_raise_a_t4_unit_all_work_on_it_in_every_faction() {
+    for faction in ["garrison", "breakers", "directorate"] {
+        let mut world = world_of(false);
+        world.set_faction(sim_core::sim::components::PlayerId(0), world.blueprints.find_faction(faction).expect("a faction"));
+        let engineer = world.blueprints.id("t3_engineer");
+        let giant = world.blueprints.builds_for(engineer, world.faction_of(sim_core::sim::components::PlayerId(0))).find(|&made| {
+            let unit = world.blueprints.get(made);
+            unit.field_built && !unit.on_water && unit.takes_tempo()
+        });
+        let giant = giant.expect("a T4 unit raised on land");
+        let engineers: Vec<SimId> = (0..6).map(|index| world.spawn_mobile(engineer, Team::Blue, Vec2Fp::new(fp_int(3_900 + 40 * index), fp_int(3_960)))).collect();
+        world.advance_tick(&[SimCommand::Build { units: engineers.clone(), blueprint: giant, cell_x: 200, cell_y: 200, queued: false }]);
+        for _ in 0..300 {
+            world.advance_tick(&[]);
+        }
+        let working = engineers.iter().filter(|&&id| !world.ecs.get::<&sim_core::sim::components::Builder>(world.unit_entity(id).unwrap()).unwrap().tasks.is_empty()).count();
+        assert_eq!(working, engineers.len(), "{faction}: working on it");
+    }
+}

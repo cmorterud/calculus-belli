@@ -145,18 +145,21 @@ impl Hands {
         self.placing = Some(blueprint);
     }
 
-    /// The held keys let go, for when something else is about to take the keyboard and would
-    /// not say when they come up.
-    pub fn release_keys(&mut self) {
+    /// Lets go of every key held, Space and the view it turns too: they come up where it is not
+    /// seen, as in the menu or while typing.
+    pub fn release_keys(&mut self, camera: &mut Camera) {
         self.held_keys = [false; 4];
         self.patrol_held = false;
+        if self.orbit_key.take().is_some() {
+            camera.end_orbit();
+        }
     }
 
-    /// The window lost the keyboard and the mouse: a Space let go elsewhere is let go here.
+    /// The window lost the keyboard and the mouse: a key let go elsewhere is let go here. Without
+    /// it an arrow key held on leaving moved the view on until it was pressed again.
     pub fn lose_focus(&mut self, camera: &mut Camera) {
         self.held_move = None;
-        self.orbit_key = None;
-        camera.end_orbit();
+        self.release_keys(camera);
     }
 
     pub fn move_cursor(&mut self, to: [f64; 2], camera: &mut Camera) {
@@ -422,8 +425,12 @@ impl Hands {
                     Some(point) if ui::senses_spot(&field.session.current, point) => {
                         self.armed = None;
                         let order = SimCommand::Teleport { units, point: Vec2Fp::new(Fp::from_num(point[0]), Fp::from_num(point[1])) };
-                        self.feedback.show_orders(std::slice::from_ref(&order), ground_point(ground, &field.map.heights), &field.map.blueprints, "");
-                        field.session.send(order);
+                        let (orders, held) = spare_enhancing(field.session, vec![order]);
+                        let reason = if held { sim_engine::input::orders::ENHANCING_HELD } else { "" };
+                        self.feedback.show_orders(&orders, ground_point(ground, &field.map.heights), &field.map.blueprints, reason);
+                        for order in orders {
+                            field.session.send(order);
+                        }
                     }
                     // Stays armed, so that the player can try again.
                     _ => self.feedback.show_rejected(None, "Can't teleport there: out of sight and radar"),
@@ -711,6 +718,19 @@ mod tests {
         table.hands.move_cursor([300.0, 200.0], &mut table.camera);
         table.release(KeyCode::Space);
         assert!(table.hands.selection.selected().is_empty(), "the mouse turned the camera, so it was no tap");
+    }
+
+    /// Until 2026-12-27 an arrow key held on leaving the window, whose coming up is never told,
+    /// moved the view on until it was pressed again.
+    #[test]
+    fn leaving_the_window_lets_go_of_every_key() {
+        let mut table = Table::new();
+        table.press(KeyCode::ArrowLeft);
+        table.press(KeyCode::Space);
+        table.hands.patrol_held = true;
+        table.hands.lose_focus(&mut table.camera);
+        assert_eq!(table.hands.held_keys, [false; 4]);
+        assert!(!table.hands.patrol_held && table.hands.orbit_key.is_none());
     }
 
     #[test]

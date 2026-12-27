@@ -575,7 +575,13 @@ impl Motion {
         Self::default()
     }
 
-    /// Gives it the map's ground, for standing structures level on slopes.
+    /// Forgets how everything was moving, keeping the ground: the match was wound back, so every
+    /// shot and stride noted is of a time still to come, which would hold guns kicked back until
+    /// it came round again.
+    pub fn wound_back(&mut self) {
+        *self = Self { ground: self.ground.take(), graded: self.graded.take(), ..Self::default() };
+    }
+
     /// The ground graded round finished structures, or `None` where none is.
     pub fn set_graded(&mut self, graded: Option<crate::render::camera::HeightField>) {
         self.graded = graded;
@@ -589,6 +595,7 @@ impl Motion {
         }
     }
 
+    /// Gives it the map's ground, for standing structures level on slopes.
     pub fn set_ground(&mut self, ground: crate::render::camera::HeightField) {
         self.ground = Some(ground);
     }
@@ -597,6 +604,11 @@ impl Motion {
     /// terrain corner in it and at its own corners.
     fn ground_under(&self, x: f64, y: f64, half: f64) -> Option<(f64, f64)> {
         Some(self.ground.as_ref()?.drawn_range(x, y, half))
+    }
+
+    #[cfg(test)]
+    pub(super) fn has_shots(&self) -> bool {
+        !self.shots.is_empty()
     }
 
     /// Forgets units for which `keep` is false.
@@ -1005,7 +1017,6 @@ impl Motion {
         self.tool_tips.get(&id).map(Vec::as_slice)
     }
 
-    /// How hard a unit's guns are kicking back, from 1 as it fires to 0.
     /// How far round a Directorate unit's halo has turned this frame, from 0 to 1, at `at`,
     /// drawn `length` long: slowly at rest, each a little apart from the next, and faster the
     /// faster it goes, up to `HALO_FASTEST_TURNS` more a second.
@@ -1024,6 +1035,7 @@ impl Motion {
         halo.turn as f32
     }
 
+    /// How hard a unit's guns are kicking back, from 1 as it fires to 0.
     fn recoil(&self, id: SimId) -> f32 {
         self.shots.get(&id).map_or(0.0, |shot| (1.0 - (self.time - shot.at) / RECOIL_SECONDS).clamp(0.0, 1.0) as f32)
     }
@@ -2343,6 +2355,8 @@ pub fn build_unit_instances(
                 instance.marks = numbered;
                 instance
             };
+            // What it is making, or becoming, is drawn as its faction draws it, whole and unmarked.
+            let styled = |instance: UnitInstanceRaw| UnitInstanceRaw { marks: 0xff << MARKS_HEALTH_SHIFT | style(unit.faction) << MARKS_STYLE_SHIFT, ..instance };
             if is_selected {
                 // Selection is shown on the ground, so that the unit keeps its own colors.
                 let radius = f64::from(unit.radius) * RAW_TO_WORLD;
@@ -2550,20 +2564,20 @@ pub fn build_unit_instances(
                 // unlit, inside scaffolding as tall as it will be.
                 if let (Some((into, permille)), true) = (unit.upgrade, unit.built_permille >= 1000)
                 {
-                    if let Some(next) = looks.get(usize::from(into)) {
+                    if let Some(next) = looks.get(usize::from(into)).map(|next| own_look(unit.faction, next)) {
                         let progress = f32::from(permille) / 1000.0;
                         let ground = center[2] - f64::from(height) * 0.5;
                         let full = size * next.height_share;
                         let rising = full * (0.1 + 0.9 * progress);
                         let at = [center[0], center[1], ground + f64::from(rising) * 0.5];
                         let next_hull =
-                            FACTION_HULL.map(|channel| channel * (0.6 + 0.4 * progress));
+                            hull_color(unit.faction).map(|channel| channel * (0.6 + 0.4 * progress));
                         let next_trim = color.map(|channel| channel * (0.6 + 0.4 * progress));
                         let grown = size * 1.02;
                         if let Some(base) = next.base {
                             out.push(
                                 base,
-                                painted(
+                                styled(painted(
                                     at,
                                     [grown, grown, rising],
                                     NORTH,
@@ -2572,12 +2586,12 @@ pub fn build_unit_instances(
                                     next_hull,
                                     NO_ICON,
                                     eye,
-                                ),
+                                )),
                             );
                         }
                         out.push(
                             next.shape,
-                            painted(
+                            styled(painted(
                                 at,
                                 [grown, grown, rising],
                                 NORTH,
@@ -2586,7 +2600,7 @@ pub fn build_unit_instances(
                                 next_hull,
                                 NO_ICON,
                                 eye,
-                            ),
+                            )),
                         );
                         let frame = [center[0], center[1], ground + f64::from(full) * 0.5];
                         if surveyed {
@@ -2656,23 +2670,23 @@ pub fn build_unit_instances(
                         if let Some(base) = made.base {
                             out.push(
                                 base,
-                                painted(
+                                styled(painted(
                                     at, extent, way, made_trim, made_hull, made_hull, NO_ICON, eye,
-                                ),
+                                )),
                             );
                         }
                         out.push(
                             made.shape,
-                            painted(
+                            styled(painted(
                                 at, extent, way, made_trim, made_hull, made_hull, NO_ICON, eye,
-                            ),
+                            )),
                         );
                         for (turret, turret_at, facing, turret_extent) in
                             mounted_turrets(made, at, extent, way, |_| None)
                         {
                             out.push(
                                 turret,
-                                painted(
+                                styled(painted(
                                     turret_at,
                                     turret_extent,
                                     facing,
@@ -2681,7 +2695,7 @@ pub fn build_unit_instances(
                                     made_hull,
                                     NO_ICON,
                                     eye,
-                                ),
+                                )),
                             );
                         }
                     }
@@ -4421,6 +4435,26 @@ mod tests {
         let late = heights(UnitView { upgrade: Some((into, 900)), ..factory });
         assert_eq!((early.len(), late.len()), (1, 1));
         assert!(late[0] > early[0], "it rises as the upgrade goes on");
+    }
+
+    /// Another faction's upgrade shows its own model of the next tier, in its own hull.
+    #[test]
+    fn an_upgrade_shows_the_factions_own_next_tier() {
+        let db = BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let mut factory = unit(1, 0);
+        factory.blueprint = db.id("land_factory_t1").0;
+        factory.is_structure = true;
+        factory.radius = 40 << 12;
+        factory.upgrade = Some((db.id("land_factory_t2").0, 1000));
+        for (faction, shape) in [(DIRECTORATE, Shape::SurveyFactoryT2), (BREAKERS, Shape::BreakersFactoryT2)] {
+            let mut out = InstanceBatches::default();
+            build_unit_instances(&[], &[UnitView { faction, ..factory }], 0.0, [0.0; 3], &[], &looks, &[], &Palette::default(), &mut Motion::new(), &mut out);
+            assert!(out.shape(Shape::FactoryT2).is_empty(), "not the Garrison Corps'");
+            assert_eq!(out.shape(shape).len(), 1);
+            assert_eq!(out.shape(shape)[0].hull[..3], bytes(hull_color(faction))[..3]);
+            assert_eq!(out.shape(shape)[0].marks >> MARKS_STYLE_SHIFT, style(faction));
+        }
     }
 
     /// What a factory is building stands in its bay, rising as it is built, but not in a

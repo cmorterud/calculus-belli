@@ -538,6 +538,12 @@ impl Effects {
         Self::default()
     }
 
+    /// Forgets everything going on, as when a replay is wound back: what was noted is of a time
+    /// still to come. Which unit each wreck was stays true, as the match plays the same again.
+    pub fn wound_back(&mut self) {
+        *self = Self { wreck_origins: std::mem::take(&mut self.wreck_origins), ..Self::default() };
+    }
+
     fn add_flash(&mut self, flash: Flash) {
         if self.flashes.len() >= MAX_FLASHES {
             self.flashes.pop_front();

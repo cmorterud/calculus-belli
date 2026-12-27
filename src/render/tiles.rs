@@ -265,14 +265,68 @@ pub struct Strays {
     pub field: Vec<u16>,
     /// The most the shaders' field reaches anywhere in each block.
     pub bound: Vec<f64>,
+    /// Each block's own, before its neighbours' are taken in.
+    own: Vec<f32>,
+    /// Blocks a side.
+    blocks: usize,
 }
 
 /// How far the ground strays from `heights` (`samples` a side, `height_scale` units a step) at
-/// each level of each block, worked out once for the map.
+/// each level of each block, worked out for the whole map when it loads.
 pub fn strays(heights: &[i16], samples: usize, height_scale: f64) -> Strays {
-    use super::relief::{from_half, half_float};
+    let blocks = (samples - 1).div_ceil(BLOCK_CELLS as usize);
+    let own = (0..blocks * blocks).map(|index| own_stray(heights, samples, height_scale, [index % blocks, index / blocks])).collect();
+    let mut strays = Strays { field: Vec::new(), bound: Vec::new(), own, blocks };
+    strays.spread();
+    strays
+}
+
+impl Strays {
+    /// Works out again the blocks that new heights in one stretch of the map touch, the rest
+    /// being as they were. A slab graded level into a smooth hillside (grading.rs) has edges the
+    /// hill had not, which a coarser grid would cut across.
+    pub fn update(&mut self, heights: &[i16], samples: usize, height_scale: f64, area: Area) {
+        // A block's last row and column of samples are its neighbour's first.
+        let first = |at: usize| at.saturating_sub(1) / BLOCK_CELLS as usize;
+        let last = |at: usize| (at / BLOCK_CELLS as usize).min(self.blocks - 1);
+        for y in first(area.min[1])..=last(area.max[1]) {
+            for x in first(area.min[0])..=last(area.max[0]) {
+                self.own[y * self.blocks + x] = own_stray(heights, samples, height_scale, [x, y]);
+            }
+        }
+        self.spread();
+    }
+
+    /// The field and its bounds, from each block's own.
+    fn spread(&mut self) {
+        use super::relief::{from_half, half_float};
+        let blocks = self.blocks;
+        // Each block's value is the most of its own and its neighbours', so that, read smoothly
+        // between the blocks' middles, the field anywhere in a block is at least the block's own.
+        let most_around = |values: &[f32], x: usize, y: usize| {
+            let mut most = f32::NEG_INFINITY;
+            for ny in y.saturating_sub(1)..=(y + 1).min(blocks - 1) {
+                for nx in x.saturating_sub(1)..=(x + 1).min(blocks - 1) {
+                    most = most.max(values[ny * blocks + nx]);
+                }
+            }
+            most
+        };
+        // Rounded to half floats up, never down, so that the shaders never find the ground flatter
+        // than it is.
+        let round_up = |value: f32| {
+            let bits = half_float(value);
+            if from_half(bits) < value { bits + 1 } else { bits }
+        };
+        self.field = (0..blocks * blocks).map(|index| round_up(most_around(&self.own, index % blocks, index / blocks))).collect();
+        let shown: Vec<f32> = self.field.iter().map(|&bits| from_half(bits)).collect();
+        self.bound = (0..blocks * blocks).map(|index| f64::from(most_around(&shown, index % blocks, index / blocks))).collect();
+    }
+}
+
+/// How far one block's ground strays when drawn coarser, at its worst, per step of detail.
+fn own_stray(heights: &[i16], samples: usize, height_scale: f64, [block_x, block_y]: [usize; 2]) -> f32 {
     let cells = samples - 1;
-    let blocks = cells.div_ceil(BLOCK_CELLS as usize);
     let last = cells as i64;
     let height = |x: i64, y: i64| f64::from(heights[y.clamp(0, last) as usize * samples + x.clamp(0, last) as usize]) * height_scale;
     // The ground drawn at a level, a vertex every `spacing` samples, at a sample: on the coarse
@@ -291,45 +345,19 @@ pub fn strays(heights: &[i16], samples: usize, height_scale: f64) -> Strays {
     };
     // The least distance at which each level of the block would stray by the allowed pixels
     // is in proportion to how far it strays, over the level's spacing, at its worst.
-    let mut own = vec![0.0_f32; blocks * blocks];
-    for block_y in 0..blocks {
-        for block_x in 0..blocks {
-            let span = |block: usize| (block * BLOCK_CELLS as usize) as i64..=((block + 1) * BLOCK_CELLS as usize).min(cells) as i64;
-            let mut worst = 0.0_f64;
-            for level in 1..=MAX_LEVEL {
-                let spacing = 1_i64 << level;
-                let mut strays = 0.0_f64;
-                for y in span(block_y) {
-                    for x in span(block_x) {
-                        strays = strays.max((level_height(x, y, spacing) - height(x, y)).abs());
-                    }
-                }
-                worst = worst.max(strays / spacing as f64);
+    let span = |block: usize| (block * BLOCK_CELLS as usize) as i64..=((block + 1) * BLOCK_CELLS as usize).min(cells) as i64;
+    let mut worst = 0.0_f64;
+    for level in 1..=MAX_LEVEL {
+        let spacing = 1_i64 << level;
+        let mut strays = 0.0_f64;
+        for y in span(block_y) {
+            for x in span(block_x) {
+                strays = strays.max((level_height(x, y, spacing) - height(x, y)).abs());
             }
-            own[block_y * blocks + block_x] = worst as f32;
         }
+        worst = worst.max(strays / spacing as f64);
     }
-    // Each block's value is the most of its own and its neighbours', so that, read smoothly
-    // between the blocks' middles, the field anywhere in a block is at least the block's own.
-    let most_around = |values: &[f32], x: usize, y: usize| {
-        let mut most = f32::NEG_INFINITY;
-        for ny in y.saturating_sub(1)..=(y + 1).min(blocks - 1) {
-            for nx in x.saturating_sub(1)..=(x + 1).min(blocks - 1) {
-                most = most.max(values[ny * blocks + nx]);
-            }
-        }
-        most
-    };
-    // Rounded to half floats up, never down, so that the shaders never find the ground flatter
-    // than it is.
-    let round_up = |value: f32| {
-        let bits = half_float(value);
-        if from_half(bits) < value { bits + 1 } else { bits }
-    };
-    let field: Vec<u16> = (0..blocks * blocks).map(|index| round_up(most_around(&own, index % blocks, index / blocks))).collect();
-    let shown: Vec<f32> = field.iter().map(|&bits| from_half(bits)).collect();
-    let bound = (0..blocks * blocks).map(|index| f64::from(most_around(&shown, index % blocks, index / blocks))).collect();
-    Strays { field, bound }
+    worst as f32
 }
 
 /// How detailed to draw the grid this frame.
@@ -499,6 +527,31 @@ mod tests {
         }
     }
 
+    /// A slab graded level into a smooth hillside bends the ground where the hill was straight, so
+    /// it must be drawn in more detail there, or the slab sinks into the coarser ground.
+    #[test]
+    fn a_graded_slab_makes_its_blocks_stray_more_and_only_those() {
+        let samples = 129;
+        let hill: Vec<i16> = (0..samples * samples).map(|index| (index % samples * 4) as i16).collect();
+        let mut heights = hill.clone();
+        let mut strays = strays(&hill, samples, 1.0);
+        assert!(strays.bound.iter().all(|&bound| bound < 1e-6), "a straight hillside is the same at every level");
+        // Across the edge between the third and fourth blocks, whose shared column is in both.
+        let area = Area { min: [45, 50], max: [48, 60] };
+        for y in area.min[1]..=area.max[1] {
+            for x in area.min[0]..=area.max[0] {
+                heights[y * samples + x] = 200;
+            }
+        }
+        strays.update(&heights, samples, 1.0, area);
+        let anew = super::strays(&heights, samples, 1.0);
+        assert_eq!((&strays.own, &strays.field, &strays.bound), (&anew.own, &anew.field, &anew.bound));
+        assert!(strays.own[3 * 8 + 2] > 0.5 && strays.own[3 * 8 + 3] > 0.5);
+        assert!(strays.bound[7 * 8 + 7] < 1e-6, "far from it, nothing changed");
+        strays.update(&hill, samples, 1.0, area);
+        assert!(strays.bound.iter().all(|&bound| bound < 1e-6), "with the structure gone, the hill is as it was");
+    }
+
     #[test]
     fn height_ranges_match_a_direct_search() {
         let samples = 37;
@@ -538,7 +591,7 @@ mod tests {
 
     /// Ground that strays by `per_step` units per step of detail in every one of 16 by 16 blocks.
     fn even_strays(per_step: f64) -> Strays {
-        Strays { field: vec![half_float(per_step as f32); 256], bound: vec![per_step; 256] }
+        Strays { field: vec![half_float(per_step as f32); 256], bound: vec![per_step; 256], own: vec![per_step as f32; 256], blocks: 16 }
     }
 
     #[test]

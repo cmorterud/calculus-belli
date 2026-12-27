@@ -10,10 +10,10 @@
 
 use std::collections::BTreeMap;
 
-use crate::math::fp::{Fp, Vec3Fp};
+use crate::math::fp::{Fp, Vec2Fp, Vec3Fp, FP_FRAC_BITS};
 use crate::sim::blueprints::{BlueprintId, Res, Targets, WeaponKind};
 use crate::sim::components::{
-    Artillery, BeingCaptured, Blueprinted, Combat, Construction, DischargeOrder, ExtraWeapons, Flight, Health, Intel, MoveClass, PlayerId, Position, SimId, Team, Torpedo, UnitStats, Upgrading,
+    Artillery, BeingCaptured, Blueprinted, Combat, Construction, DischargeOrder, ExtraWeapons, Flight, Health, Intel, MoveClass, Order, OrderKind, PlayerId, Position, SimId, Team, Torpedo, UnitStats, Upgrading,
 };
 use crate::sim::world::SimWorld;
 
@@ -21,6 +21,10 @@ use crate::sim::world::SimWorld;
 /// Strategic Bomber's pass carries it some 2,000 units past the edge, which it covers in well
 /// under that, and an idle aircraft off the map lands just inside it.
 pub const OFF_MAP_TICKS: u32 = 600;
+/// An aircraft sent to a spot this near the map's edge, in units, may spend its whole time off the
+/// map: having turned outside, it flies along the edge to it, as on a patrol from corner to corner,
+/// and its bombing passes over a corner turn outside too.
+const EDGE_GOAL_UNITS: i32 = 20;
 
 /// Ticks a weapon may sit loaded, with an enemy it can certainly hit well inside its reach the
 /// whole time, before that counts as holding fire: 20 seconds. Far longer than any reload, turret
@@ -30,6 +34,10 @@ pub const IDLE_WEAPON_TICKS: u32 = 200;
 /// How often, in ticks, the weapons check looks for enemies in reach. Whether a weapon is loaded
 /// is noted every tick, which is cheap; the search for targets is not.
 pub const WEAPON_LOOK_EVERY: u32 = 10;
+
+/// How often, in ticks, the world's books are gone over (`Rule::Books`). What is wrong with them
+/// stays wrong until the unit is gone, so nothing is missed by looking once a second.
+pub const BOOKS_EVERY: u32 = 10;
 
 /// Which rule broke.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
@@ -62,6 +70,10 @@ pub enum Rule {
     WeaponIdle,
     /// A match's result, once decided, does not change.
     MatchResult,
+    /// The world's books agree (`SimWorld::faults`): every list holds the units with what it is
+    /// for, every route is held by the orders it counts, every structure has the cells it stands
+    /// on, and every unit carried is aboard one transport.
+    Books,
 }
 
 impl Rule {
@@ -80,10 +92,11 @@ impl Rule {
             Self::Commanders => "commanders",
             Self::WeaponIdle => "weapon-idle",
             Self::MatchResult => "match-result",
+            Self::Books => "books",
         }
     }
 
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::UnitList,
         Self::IndexLists,
         Self::FreshIds,
@@ -97,6 +110,7 @@ impl Rule {
         Self::Commanders,
         Self::WeaponIdle,
         Self::MatchResult,
+        Self::Books,
     ];
 
     pub fn from_name(name: &str) -> Option<Self> {
@@ -203,6 +217,9 @@ impl Invariants {
         check_economy(world, &mut found);
         check_commanders(world, &mut found);
         self.check_weapons(world, &mut found);
+        if tick.is_multiple_of(BOOKS_EVERY) {
+            found.extend(world.faults().into_iter().map(|(unit, detail)| (Rule::Books, unit, detail)));
+        }
         match (self.result, world.match_result) {
             (Some(was), now) if now != Some(was) => found.push((Rule::MatchResult, None, format!("the result was {was:?} and is now {now:?}"))),
             _ => self.result = world.match_result,
@@ -282,7 +299,8 @@ impl Invariants {
                 found.push((Rule::InPlay, Some(id), format!("{name} is at {} {}, off the map", at.x, at.y)));
             }
             if air {
-                if terrain.in_bounds(at) {
+                let sent_to_the_edge = world.ecs.get::<&Order>(entity).is_ok_and(|order| order.kind != OrderKind::Idle && world.flow_field.goal(order.route).is_some_and(|goal| near_edge(world, goal)));
+                if terrain.in_bounds(at) || sent_to_the_edge {
                     self.off_map_since.remove(&id.0);
                 } else {
                     let since = *self.off_map_since.entry(id.0).or_insert(tick);
@@ -380,6 +398,13 @@ impl Invariants {
 
 const fn kind(structure: bool) -> &'static str {
     if structure { "structure" } else { "unit" }
+}
+
+/// Whether a spot is within `EDGE_GOAL_UNITS` of the map's edge.
+fn near_edge(world: &SimWorld, spot: Vec2Fp) -> bool {
+    let margin = EDGE_GOAL_UNITS << FP_FRAC_BITS;
+    let max = world.terrain.max_coordinate_raw();
+    [spot.x, spot.y].iter().any(|at| at.to_bits() < margin || at.to_bits() > max - margin)
 }
 
 fn check_economy(world: &SimWorld, found: &mut Vec<(Rule, Option<SimId>, String)>) {

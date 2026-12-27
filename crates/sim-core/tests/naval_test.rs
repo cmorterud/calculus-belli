@@ -1330,3 +1330,19 @@ fn the_meridian_fires_on_the_surface_and_holds_its_fire_dived() {
     assert!(beams_over(&mut world, 60) > 0, "surfaced again, it fires again");
     assert!(world.unit_health(target).is_some());
 }
+
+/// Sea where a structure stood is sea again once it is gone (2026-12-27): it was left open to land
+/// units, so tanks sent near a sonar that had been shot down made for a spot in the water.
+#[test]
+fn the_sea_under_a_structure_is_no_ground_for_tanks_once_it_is_gone() {
+    let mut world = lake_world();
+    let sonar = world.blueprints.id("t1_sonar");
+    let id = world.spawn_finished_structure(sonar, Team::Blue, 100, 50).expect("open water");
+    let footprint = *world.ecs.get::<&sim_core::sim::components::Footprint>(world.unit_entity(id).unwrap()).unwrap();
+    assert!(!world.terrain.cell_is_open(footprint.cell_x, footprint.cell_y) && !world.terrain.cell_is_navigable(footprint.cell_x, footprint.cell_y));
+    world.advance_tick(&[SimCommand::SelfDestruct { units: vec![id] }]);
+    run_ticks(&mut world, 100);
+    assert!(world.unit_entity(id).is_none(), "gone");
+    assert!(world.terrain.cell_is_navigable(footprint.cell_x, footprint.cell_y), "ships sail there again");
+    assert!(!world.terrain.cell_is_open(footprint.cell_x, footprint.cell_y), "and tanks do not");
+}

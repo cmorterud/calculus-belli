@@ -38,42 +38,10 @@ impl SimWorld {
                 one(*factory)?;
                 one(*transport)?;
             }
-            SimCommand::Unload { transports, .. } => *transports = mine(transports)?,
-            SimCommand::Move { units, .. }
-            | SimCommand::AttackMove { units, .. }
-            | SimCommand::Follow { units, .. }
-            | SimCommand::Stop { units }
-            | SimCommand::Attack { units, .. }
-            | SimCommand::AttackGround { units, .. }
-            | SimCommand::Patrol { units, .. }
-            | SimCommand::QueueMove { units, .. }
-            | SimCommand::QueueAttack { units, .. }
-            | SimCommand::SpreadAttack { units, .. }
-            | SimCommand::FormationMove { units, .. }
-            | SimCommand::QueueTask { units, .. }
-            | SimCommand::MoveOrder { units, .. }
-            | SimCommand::MoveBuild { units, .. }
-            | SimCommand::Build { units, .. }
-            | SimCommand::Assist { units, .. }
-            | SimCommand::Reclaim { units, .. }
-            | SimCommand::Repair { units, .. }
-            | SimCommand::Finish { units, .. }
-            | SimCommand::Capture { units, .. }
-            | SimCommand::Upgrade { units }
-            | SimCommand::CancelTask { units, .. }
-            | SimCommand::SetCloak { units, .. }
-            | SimCommand::SetSurfaced { units, .. }
-            | SimCommand::Enhance { units, .. }
-            | SimCommand::Load { units, .. }
-            | SimCommand::Teleport { units, .. }
-            | SimCommand::SelfDestruct { units }
-            | SimCommand::SetPaused { units, .. }
-            | SimCommand::Refit { units, .. }
-            | SimCommand::Dock { units, .. }
-            | SimCommand::BuildMissiles { silos: units, .. }
-            | SimCommand::RemoveMissiles { silos: units, .. }
-            | SimCommand::SetMissileRepeat { silos: units, .. }
-            | SimCommand::CancelUpgrade { units } => *units = mine(units)?,
+            other => {
+                let units = other.units_mut().expect("every other command gives orders to a list of units");
+                *units = mine(units)?;
+            }
         }
         Some(command)
     }

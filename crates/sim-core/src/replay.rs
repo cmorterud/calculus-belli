@@ -23,6 +23,9 @@ use crate::sim::world::{MatchResult, SimWorld};
 pub const FORMAT: u32 = 1;
 /// The file name extension, without its dot.
 pub const EXTENSION: &str = "simreplay";
+/// The most bytes a replay unpacks to: many times the longest match's. A shared replay comes from
+/// anyone, and a small gzip'd file can unpack to more than the machine's memory.
+const MOST_UNPACKED: u64 = 256 << 20;
 /// Ticks between the checksums a replay keeps, the same as the soak's and online play's.
 pub const CHECKSUM_INTERVAL: u32 = crate::ai::CHECKSUM_INTERVAL;
 
@@ -267,7 +270,10 @@ impl Replay {
         let unreadable = |why: String| ReplayError::Unreadable(why);
         let json = if bytes.starts_with(&[0x1f, 0x8b]) {
             let mut json = Vec::new();
-            flate2::read::GzDecoder::new(bytes).read_to_end(&mut json).map_err(|error| unreadable(error.to_string()))?;
+            flate2::read::GzDecoder::new(bytes).take(MOST_UNPACKED + 1).read_to_end(&mut json).map_err(|error| unreadable(error.to_string()))?;
+            if json.len() as u64 > MOST_UNPACKED {
+                return Err(unreadable("it is far larger than any match".into()));
+            }
             json
         } else {
             bytes.to_vec()
@@ -421,6 +427,17 @@ mod tests {
         assert!(json.contains("[123457,-12288]"), "points are raw bits: {json}");
         let back: Vec<PlayerCommand> = serde_json::from_str(&json).unwrap();
         assert_eq!(back, given);
+    }
+
+    /// A shared replay is anyone's file: one that would unpack to more than any match is refused
+    /// before it is all in memory.
+    #[test]
+    fn a_file_that_unpacks_to_too_much_is_refused() {
+        let mut encoder = flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast());
+        std::io::copy(&mut std::io::repeat(b' ').take(MOST_UNPACKED + 10), &mut encoder).unwrap();
+        let bytes = encoder.finish().unwrap();
+        assert!(bytes.len() < 4 << 20, "a small file: {} bytes", bytes.len());
+        assert_eq!(Replay::from_bytes(&bytes), Err(ReplayError::Unreadable("it is far larger than any match".into())));
     }
 
     /// The build's name covers every data file the simulation compiles in: one left out of

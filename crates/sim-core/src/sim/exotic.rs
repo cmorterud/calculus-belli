@@ -70,9 +70,13 @@ impl SimWorld {
         !self.disabled.is_empty() && self.disabled.binary_search_by_key(&id, |unit| unit.0).is_ok()
     }
 
-    /// Lets a unit go that nothing else holds: a field site finished (`place_field_site`).
-    pub(super) fn release_disabled(&mut self, id: SimId) {
-        self.disabled.retain(|unit| unit.0 != id);
+    /// Lets a field site just finished go (`place_field_site`), unless a stun or a tractor beam
+    /// holds it still: let go with a stun on it, it kept the stun for good, off the list that
+    /// wears stuns down, and no later one took.
+    pub(super) fn release_disabled(&mut self, id: SimId, entity: hecs::Entity) {
+        if self.ecs.get::<&Stunned>(entity).is_err() && self.ecs.get::<&Held>(entity).is_err() {
+            self.disabled.retain(|unit| unit.0 != id);
+        }
     }
 
     pub(super) fn mark_disabled(&mut self, id: SimId, entity: hecs::Entity) {

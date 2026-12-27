@@ -113,8 +113,11 @@ impl SimWorld {
     }
 
     /// Land units set off for a transport, which comes to where they are. Each gets in once it
-    /// reaches the transport, while there is room.
-    pub(super) fn command_load(&mut self, units: &[SimId], transport: SimId) {
+    /// reaches the transport, while there is room. `ordered` by the player, the transport drops what
+    /// it was doing, as for any order: told to while it refuelled, it stayed on its pad with its
+    /// riders waiting round it, and one on patrol flew off again. A ferry coming for the next unit
+    /// out of a factory refuels first.
+    pub(super) fn command_load(&mut self, units: &[SimId], transport: SimId, ordered: bool) {
         let Some(transport_entity) = self.transport_entity(transport) else {
             return;
         };
@@ -164,6 +167,9 @@ impl SimWorld {
             }
         }
         let middle = crate::math::fp::mean_about(places.into_iter(), transport_at.xy());
+        if ordered {
+            self.clear_unit_plans(&[transport]);
+        }
         self.assign_route(&[transport], OrderKind::Move, middle, None);
     }
 
@@ -176,6 +182,7 @@ impl SimWorld {
             if self.ecs.get::<&Transport>(entity).is_ok_and(|transport| transport.cargo.is_empty()) {
                 continue;
             }
+            self.clear_unit_plans(&[id]);
             self.assign_route(&[id], OrderKind::Move, point, None);
             let route = self.ecs.get::<&Order>(entity).expect("units have orders").route;
             self.ecs.get::<&mut Transport>(entity).expect("transport list only holds transports").unload = Some((point, route));

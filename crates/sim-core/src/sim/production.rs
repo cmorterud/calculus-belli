@@ -331,6 +331,11 @@ impl SimWorld {
         true
     }
 
+    /// Whether anything of a team's stands on a cell.
+    pub fn stands_on(&self, team: Team, cell_x: u32, cell_y: u32) -> bool {
+        self.occupancy.get(&self.cell_index(cell_x, cell_y)).and_then(|&id| self.find_unit(id)).is_some_and(|(_, entity)| self.ecs.get::<&UnitStats>(entity).is_ok_and(|stats| stats.team == team))
+    }
+
     /// Adds a tree or a rock to the map. A tree is always the same size, and a rock holds
     /// mass in proportion to its radius.
     pub fn spawn_scenery(&mut self, kind: WreckKind, position: Vec2Fp, rock_radius: Fp) -> SimId {
@@ -468,7 +473,7 @@ impl SimWorld {
         if let Ok(footprint) = self.ecs.remove_one::<Footprint>(entity) {
             self.clear_footprint(footprint);
         }
-        self.release_disabled(id);
+        self.release_disabled(id, entity);
     }
 
     /// Moves every unit standing on a structure's new footprint off it, to the nearest open ground
@@ -968,6 +973,10 @@ impl SimWorld {
                     let Some((_, entity)) = self.find_unit(id) else {
                         continue;
                     };
+                    // Only one with a cloak: a radar told to cloak did, and paid nothing for it.
+                    if self.cloak_upkeep(entity).is_none() {
+                        continue;
+                    }
                     if let Ok(mut intel) = self.ecs.get::<&mut Intel>(entity) {
                         intel.cloak_on = *on;
                         intel.cloaked &= *on;
@@ -1767,8 +1776,11 @@ impl SimWorld {
                 let found = match self.occupancy.get(&cell).copied() {
                     Some(occupant) => {
                         let (_, occupant_entity) = self.find_unit(occupant).expect("occupancy only holds live units");
+                        // As the data names it: the site is its player's faction's copy. Compared
+                        // with the copy, only the first of a group told to raise a T4 unit worked on
+                        // it, for every faction with a tempo of its own.
                         let joinable = self.ecs.get::<&Construction>(occupant_entity).is_ok()
-                            && self.ecs.get::<&Blueprinted>(occupant_entity).is_ok_and(|unit| unit.0 == blueprint)
+                            && self.ecs.get::<&Blueprinted>(occupant_entity).is_ok_and(|unit| self.blueprints.base(unit.0) == self.blueprints.base(blueprint))
                             && self.ecs.get::<&UnitStats>(occupant_entity).is_ok_and(|stats| stats.team == team);
                         joinable.then_some(occupant)
                     }
@@ -1787,6 +1799,11 @@ impl SimWorld {
                 let Some((_, target_entity)) = self.find_unit(target) else {
                     return TaskStep::Done;
                 };
+                // A factory captured away from its team is not helped by its old one: engineers
+                // left assisting it went on building the enemy's army.
+                if self.ecs.get::<&UnitStats>(target_entity).expect("units have stats").team != team {
+                    return TaskStep::Done;
+                }
                 let target_position = self.ecs.get::<&Position>(target_entity).expect("units have positions").0.xy();
                 let target_radius = self.ecs.get::<&UnitStats>(target_entity).expect("units have stats").radius;
                 if !self.reaches(entity, target, here, target_position, range + target_radius) {
@@ -1941,11 +1958,16 @@ impl SimWorld {
         let (_, entity) = self.find_unit(target)?;
         let team = self.ecs.get::<&UnitStats>(entity).ok()?.team;
         let adjacency = self.ecs.get::<&Adjacency>(entity).map_or(Adjacency::default(), |adjacency| *adjacency);
-        // A capture takes half the target's build time, and costs its energy, to the capturers.
+        // A capture takes half the target's build time, and costs its energy, to the player whose
+        // builder has worked on it from first, by id, who gets the unit too. It was the team's first
+        // player, whoever's builders they were: in a team match an ally's capture took its energy
+        // from the first, and gave them the unit.
         if kind == WorkKind::Capture {
             let unit = self.blueprints.get(self.ecs.get::<&Blueprinted>(entity).ok()?.0);
+            let capturer = self.work_sources.iter().filter(|source| source.0 == target && source.1 == kind).map(|source| source.2).min();
+            let capturer = capturer.and_then(|builder| self.find_unit(builder)).map_or_else(|| self.first_player(team.enemy()), |(_, builder)| self.owner_of(builder));
             let step = fp_to_res(power) * 2 / (unit.build_time * TICKS_PER_SECOND);
-            return Some(WorkItem { target, entity, kind, owner: self.first_player(team.enemy()), step, mass: Res::ZERO, energy: unit.energy * step });
+            return Some(WorkItem { target, entity, kind, owner: capturer, step, mass: Res::ZERO, energy: unit.energy * step });
         }
         if kind == WorkKind::Enhance {
             let enhancement = self.blueprints.enhancement(self.ecs.get::<&super::components::Enhancing>(entity).ok()?.enhancement);
@@ -2156,16 +2178,39 @@ impl SimWorld {
             let mut stats = self.ecs.get::<&mut UnitStats>(entity).expect("units have stats");
             (stats.team, stats.owner) = (team, owner);
         }
-        // Nobody keeps shooting at it: its new side would be shooting its own.
-        for &(_, other) in &self.units {
+        // Nor does it go on shooting at those it now fights beside, with any of its weapons.
+        if let Ok(mut combat) = self.ecs.get::<&mut Combat>(entity) {
+            combat.target = None;
+        }
+        if let Ok(mut extras) = self.ecs.get::<&mut super::components::ExtraWeapons>(entity) {
+            extras.0.iter_mut().for_each(|weapon| weapon.target = None);
+        }
+        // Nobody on its new side keeps shooting at it, with any weapon, or following it to.
+        let mut done = Vec::new();
+        for &(other_id, other) in &self.units {
+            if self.ecs.get::<&UnitStats>(other).expect("units have stats").team != team {
+                continue;
+            }
             if let Ok(mut combat) = self.ecs.get::<&mut Combat>(other) {
                 if combat.target == Some(id) {
                     combat.target = None;
                 }
                 if combat.forced_target == Some(id) {
-                    combat.forced_target = None;
+                    (combat.forced_target, combat.chasing) = (None, false);
+                    done.push(other_id);
                 }
             }
+            if let Ok(mut extras) = self.ecs.get::<&mut super::components::ExtraWeapons>(other) {
+                extras.0.iter_mut().filter(|weapon| weapon.target == Some(id)).for_each(|weapon| weapon.target = None);
+            }
+            if self.ecs.get::<&DischargeOrder>(other).is_ok_and(|order| order.target == id) {
+                let _ = self.ecs.remove_one::<DischargeOrder>(other);
+                done.push(other_id);
+            }
+        }
+        done.dedup();
+        for other in done {
+            self.set_order(other, Order::IDLE);
         }
         self.economy_dirty = true;
     }
@@ -2296,15 +2341,16 @@ impl SimWorld {
         for (entity, bonus) in adjacency_updates {
             *self.ecs.get::<&mut Adjacency>(entity).expect("structures have adjacency") = bonus;
         }
-        // Commanders and field rigs make and store resources of their own.
-        for &(_, entity) in &self.builders {
+        // Commanders and field rigs make and store resources of their own, aboard a transport too:
+        // left out there, a rig's went at whatever moment the next structure went up.
+        for &(_, entity) in self.builders.iter().chain(&self.carried) {
             let Ok(blueprint) = self.ecs.get::<&Blueprinted>(entity).map(|unit| unit.0) else {
                 continue;
             };
             let unit = self.blueprints.get(blueprint);
             let stats = *self.ecs.get::<&UnitStats>(entity).expect("units have stats");
             let earns = unit.mass_income > Res::ZERO || unit.energy_income > Res::ZERO || unit.mass_storage > Res::ZERO || unit.energy_storage > Res::ZERO;
-            if stats.is_structure || !(earns || self.ecs.get::<&super::components::Enhancements>(entity).is_ok()) || self.ecs.get::<&Construction>(entity).is_ok() {
+            if stats.is_structure || self.ecs.get::<&Builder>(entity).is_err() || !(earns || self.ecs.get::<&super::components::Enhancements>(entity).is_ok()) || self.ecs.get::<&Construction>(entity).is_ok() {
                 continue;
             }
             let effects = self.enhancement_effects(entity);
@@ -2736,13 +2782,14 @@ impl SimWorld {
         rates
     }
 
-    /// A team's finished structures, and its commander: what makes resources and pays upkeep.
+    /// A team's finished structures, and its players' commanders: what makes resources and pays
+    /// upkeep.
     fn finished_earners(&self, team: Team) -> impl Iterator<Item = (SimId, hecs::Entity)> + '_ {
-        let commander = self.commanders[team.index()].and_then(|id| self.find_unit(id).map(|(_, entity)| (id, entity)));
+        let commanders = self.commanders.iter().flatten().filter_map(|&id| self.find_unit(id).map(|(_, entity)| (id, entity)));
         self.structures
             .iter()
             .copied()
-            .chain(commander)
+            .chain(commanders)
             .filter(move |&(_, entity)| self.ecs.get::<&UnitStats>(entity).is_ok_and(|stats| stats.team == team) && self.ecs.get::<&Construction>(entity).is_err())
     }
 
