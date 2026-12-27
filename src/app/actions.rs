@@ -34,6 +34,9 @@ impl Game {
                 }
                 MenuAction::Leave => {
                     report_vault(keep_in_vault(&mut self.session, VaultSave::Now));
+                    if let Some(driver) = &self.session.driver {
+                        driver.leave();
+                    }
                     leave_game(target);
                 }
                 MenuAction::OpenReplays => {

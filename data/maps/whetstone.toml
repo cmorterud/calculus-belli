@@ -1,0 +1,74 @@
+id = "whetstone"
+name = "Whetstone"
+kind = "shaped"
+size_km = 5
+players = 2
+seed = 5150
+resources = "normal"
+reclaim = "some"
+terrain = "flat"
+
+start = [900, 2900]
+deposits = [
+  [2300, 2480], [2380, 2400],
+  [2160, 3000],
+  [1000, 4500], [1100, 4580],
+  [2400, 4620], [2500, 4560],
+  [500, 1400], [580, 1480],
+  [1700, 700], [1780, 620],
+  [350, 3900],
+]
+vents = [[1150, 4130], [600, 2150], [2480, 2720]]
+
+# The Whetstone: a long, sheer-sided table across the middle, on which whoever holds it has
+# both bases under their guns.
+[[raise]]
+points = [[1900, 3140], [2250, 2760], [2560, 2560]]
+widths = [330, 470, 400]
+edge = 60
+height = 80
+rough = 12
+
+# A ramp up each long side, each facing one base's flank.
+[[level]]
+points = [[1660, 2130], [2110, 2560]]
+width = 120
+edge = 50
+
+# Low spurs off the table's ends: what goes round it goes through a gap.
+[[raise]]
+points = [[1500, 3700], [1650, 4000]]
+width = 40
+edge = 110
+height = 110
+profile = "round"
+rough = 40
+
+[[rocks]]
+at = [1500, 1300]
+radius = 240
+count = 24
+
+[[rocks]]
+at = [2000, 4300]
+radius = 220
+count = 20
+
+[[rocks]]
+at = [3200, 700]
+radius = 220
+count = 16
+
+[[forest]]
+at = [500, 4700]
+radius = 260
+count = 22
+
+[[forest]]
+at = [2300, 400]
+radius = 260
+count = 20
+
+[[landmark]]
+name = "The Whetstone"
+at = [2560, 2560]

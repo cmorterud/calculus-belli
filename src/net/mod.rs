@@ -6,11 +6,15 @@
 //! hands the simulation nothing but whole turns of commands.
 #![allow(clippy::disallowed_types)]
 
+mod link;
 pub mod lockstep;
 pub mod protocol;
 pub mod socket;
 pub mod talk;
+#[cfg(target_arch = "wasm32")]
+pub mod ticker;
 
+use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
@@ -18,9 +22,9 @@ use std::time::Duration;
 use serde::{Deserialize, Serialize};
 use web_time::Instant;
 
+use link::{Link, News, Playing};
 use lockstep::{Lockstep, OnlineStatus};
-use protocol::{build_version, ClientMessage, MatchSettings, PlayerInfo, ServerMessage, PROTOCOL};
-use socket::{Incoming, Socket};
+use protocol::{build_version, ClientMessage, MatchSettings, PlayerInfo, RawTurn, ServerMessage};
 
 use crate::sim::commands::SimCommand;
 use crate::sim::components::{PlayerId, Team};
@@ -45,69 +49,54 @@ pub struct Seat {
     pub token: String,
 }
 
-/// A match that has started: the socket, the lockstep state, and who this player is.
+/// A match that has started: the connection, the lockstep state, and who this player is.
 pub struct OnlineMatch {
-    /// None while the connection is lost and a new one is not yet open.
-    socket: Option<Socket>,
+    link: Link,
     lockstep: Lockstep,
     pub settings: MatchSettings,
     pub match_id: String,
     pub player: PlayerId,
     /// Shared with whoever shows the connection's state to the player.
     status: Arc<Mutex<OnlineStatus>>,
-    server: String,
-    name: String,
-    version: String,
-    token: String,
-    /// Set once this player has said they are leaving: a closed connection is then the end.
-    leaving: bool,
-    /// While the connection is lost: how getting it back is going.
-    reconnect: Option<Reconnect>,
+    /// This player's orders that have not come back in a turn yet, to send again if the
+    /// connection drops: each with its number and when it was given.
+    unheard: VecDeque<(u32, Instant, SimCommand)>,
+    /// How many orders this player has given.
+    given: u32,
     /// Set by whoever shows the match's end, to ask the relay for a rematch.
     rematch_wanted: Arc<AtomicBool>,
     /// Chat and pings, shared with whoever shows them.
     talk: talk::Talk,
 }
 
-/// Getting a lost connection back.
-struct Reconnect {
-    since: Instant,
-    attempts: u32,
-    next_try: Instant,
-    /// A new connection is open and has said hello; waiting for the relay's welcome.
-    hello_sent: bool,
-}
-
-/// How long a lost connection is tried again before the match is given up for lost. The relay
-/// pauses the match for a minute and then plays on, so coming back later still catches up.
-const RECONNECT_FOR: Duration = Duration::from_secs(180);
-
-/// The wait before each new try: quick at first, then every few seconds.
-fn reconnect_delay(attempts: u32) -> Duration {
-    Duration::from_millis((500u64 << attempts.min(4)).min(5_000))
-}
+/// How long a connection lost during a match is tried again before the match is given up for
+/// lost. The relay pauses the match for a minute and then plays on with the AI in this player's
+/// place, so coming back later still catches up and takes over again.
+const RECONNECT_FOR: Duration = Duration::from_secs(600);
+/// Orders given longer ago than this are not sent again after a drop: the battle has moved on.
+const ORDER_LIFE: Duration = Duration::from_secs(20);
+/// The most JSON in one message of orders. The relay takes 64 KiB.
+const ORDERS_BYTES: usize = 32 * 1024;
 
 /// What a connection reports while it waits for a match to start.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Waiting {
     /// The match exists and has this id, for others to join with: who is in it so far (this
-    /// player in `slot`), how many seats it has, and the countdown to the start, if one runs.
-    Joined { match_id: String, slot: u8, players: Vec<PlayerInfo>, capacity: usize, countdown: Option<u32> },
+    /// player in `slot`), how many seats it has, the countdown to the start, if one runs, and
+    /// whether the connection is lost and being opened again.
+    Joined { match_id: String, slot: u8, players: Vec<PlayerInfo>, capacity: usize, countdown: Option<u32>, reconnecting: bool },
 }
 
 /// A connection that has not yet seen the match start.
 pub struct Connecting {
-    socket: Socket,
-    match_id: Option<String>,
+    link: Link,
     slot: Option<u8>,
     early: Vec<ServerMessage>,
     capacity: usize,
-    server: String,
-    name: String,
-    version: String,
-    token: Option<String>,
     players: Vec<PlayerInfo>,
     countdown: Option<u32>,
+    /// Whether the connection was lost when last told.
+    reconnecting: bool,
     /// Ready or not, to tell the relay once it has seated this player.
     ready: Option<bool>,
 }
@@ -137,15 +126,12 @@ impl Connecting {
     /// Opens the connection and says hello. `units_hash` is this build's unit data; `token`,
     /// from a saved `Seat`, takes that seat in a match again instead of a new one.
     pub fn start(server: &str, join: &Join, name: &str, units_hash: u64, token: Option<String>) -> Result<Self, String> {
-        let socket = Socket::connect(&socket_url(server, join))?;
-        let version = build_version(units_hash);
-        let hello = ClientMessage::Hello { protocol: PROTOCOL, version: version.clone(), name: name.to_string(), token: token.clone() };
-        socket.send(serde_json::to_string(&hello).expect("hello serializes"));
+        let link = Link::open(server, join, name, build_version(units_hash), token)?;
         let capacity = match join {
             Join::Host(settings) => settings.per_team.max(1) * 2,
             Join::Match(_) => 2,
         };
-        Ok(Self { socket, match_id: None, slot: None, early: Vec::new(), capacity, server: server.to_string(), name: name.to_string(), version, token, players: Vec::new(), countdown: None, ready: None })
+        Ok(Self { link, slot: None, early: Vec::new(), capacity, players: Vec::new(), countdown: None, reconnecting: false, ready: None })
     }
 
     /// Tells the relay this player is ready to start, or no longer is: now, or as soon as it
@@ -153,42 +139,40 @@ impl Connecting {
     pub fn set_ready(&mut self, ready: bool) {
         self.ready = Some(ready);
         if self.slot.is_some() {
-            self.socket.send(serde_json::to_string(&ClientMessage::Ready { ready }).expect("serializes"));
+            self.link.send(&ClientMessage::Ready { ready });
         }
     }
 
     fn news(&self) -> Option<Waiting> {
-        Some(Waiting::Joined { match_id: self.match_id.clone()?, slot: self.slot?, players: self.players.clone(), capacity: self.capacity, countdown: self.countdown })
+        Some(Waiting::Joined { match_id: self.link.match_id.clone()?, slot: self.slot?, players: self.players.clone(), capacity: self.capacity, countdown: self.countdown, reconnecting: self.reconnecting })
     }
 
     /// This player's seat, once the relay has given them one.
     pub fn seat(&self) -> Option<Seat> {
-        Some(Seat { server: self.server.clone(), match_id: self.match_id.clone()?, token: self.token.clone()? })
+        self.link.seat()
     }
 
     /// Reads what has come in: the started match once it starts, or this connection back
-    /// with how the wait is going. An error ends the wait.
+    /// with how the wait is going. An error ends the wait; a lost connection does not, but is
+    /// opened again.
     pub fn poll(mut self) -> Result<Step, String> {
         let mut progress = None;
-        let mut incoming = self.socket.poll().into_iter();
+        let mut incoming = self.link.poll(Playing::default()).into_iter();
         while let Some(next) = incoming.next() {
-            let text = match next {
-                Incoming::Text(text) => text,
-                Incoming::Closed(why) => return Err(why),
+            let message = match next {
+                News::Message(message) => message,
+                News::Gone(why) => return Err(why),
             };
-            let Ok(message) = serde_json::from_str::<ServerMessage>(&text) else { continue };
             match message {
                 ServerMessage::Error { message } => return Err(message),
                 ServerMessage::Ended { reason } => return Err(format!("the match ended: {reason}")),
-                ServerMessage::Welcome { match_id, slot, settings, players, token } => {
-                    self.token = Some(token);
+                ServerMessage::Welcome { slot, settings, players, .. } => {
                     self.capacity = settings.per_team.max(1) * 2;
-                    self.match_id = Some(match_id);
                     self.slot = Some(slot);
                     self.players = players;
                     progress = self.news();
                     if let Some(ready) = self.ready {
-                        self.socket.send(serde_json::to_string(&ClientMessage::Ready { ready }).expect("serializes"));
+                        self.link.send(&ClientMessage::Ready { ready });
                     }
                 }
                 ServerMessage::Players { players } => {
@@ -200,8 +184,8 @@ impl Connecting {
                     progress = self.news();
                 }
                 ServerMessage::Start { settings, players, hash_every, .. } => {
-                    let (Some(match_id), Some(slot)) = (self.match_id.take(), self.slot) else { return Err("the match started before it said who this player is".into()) };
-                    let mut lockstep = Lockstep::new(hash_every);
+                    let (Some(match_id), Some(slot)) = (self.link.match_id.clone(), self.slot) else { return Err("the match started before it said who this player is".into()) };
+                    let mut lockstep = Lockstep::new(hash_every, settings.seed);
                     lockstep.receive(ServerMessage::Players { players });
                     for message in self.early.drain(..) {
                         lockstep.receive(message);
@@ -209,27 +193,20 @@ impl Connecting {
                     // Turns can follow the start in the same read.
                     for rest in incoming {
                         match rest {
-                            Incoming::Text(text) => {
-                                if let Ok(message) = serde_json::from_str::<ServerMessage>(&text) {
-                                    lockstep.receive(message);
-                                }
-                            }
-                            Incoming::Closed(why) => lockstep.status.ended = Some(format!("disconnected: {why}")),
+                            News::Message(message) => lockstep.receive(message),
+                            News::Gone(why) => lockstep.status.ended = Some(why),
                         }
                     }
+                    self.link.keep_trying = RECONNECT_FOR;
                     let online = OnlineMatch {
-                        socket: Some(self.socket),
+                        link: self.link,
                         lockstep,
                         settings,
                         match_id,
                         player: PlayerId(slot),
                         status: Arc::default(),
-                        server: self.server,
-                        name: self.name,
-                        version: self.version,
-                        token: self.token.unwrap_or_default(),
-                        leaving: false,
-                        reconnect: None,
+                        unheard: VecDeque::new(),
+                        given: 0,
                         rematch_wanted: Arc::default(),
                         talk: talk::Talk::default(),
                     };
@@ -237,6 +214,10 @@ impl Connecting {
                 }
                 other => self.early.push(other),
             }
+        }
+        if self.link.lost_since().is_some() != self.reconnecting {
+            self.reconnecting = !self.reconnecting;
+            progress = self.news();
         }
         Ok(Step::Waiting(self, progress))
     }
@@ -275,12 +256,12 @@ impl OnlineMatch {
 
     /// The name this player plays under.
     pub fn name(&self) -> &str {
-        &self.name
+        &self.link.name
     }
 
     /// This player's seat, to come back to the match after the game restarts.
     pub fn seat(&self) -> Seat {
-        Seat { server: self.server.clone(), match_id: self.match_id.clone(), token: self.token.clone() }
+        self.link.seat().expect("a player in a match has a seat")
     }
 
     /// A switch that asks the relay for a rematch when set: the same players and map, sides
@@ -295,29 +276,34 @@ impl OnlineMatch {
     }
 
     /// Reads what has come in and sends what is waiting. A lost connection is opened again
-    /// here, a few times a second at first; the relay then sends the turns missed meanwhile.
-    pub fn poll(&mut self, tick: u32) {
-        self.try_reconnect();
-        let incoming = self.socket.as_ref().map(Socket::poll).unwrap_or_default();
-        for incoming in incoming {
-            match incoming {
-                Incoming::Text(text) => {
-                    let Ok(message) = serde_json::from_str::<ServerMessage>(&text) else { continue };
-                    if self.reconnect.is_some() {
-                        match &message {
-                            ServerMessage::Welcome { .. } => {
-                                self.reconnect = None;
-                                self.lockstep.status.reconnecting = None;
-                            }
-                            // Turned away (the match is over, say): no use trying again.
-                            ServerMessage::Error { message } => self.lockstep.status.ended = Some(format!("cannot rejoin the match: {message}")),
-                            _ => {}
-                        }
+    /// here; the relay then sends the turns missed meanwhile, and this player's latest orders go
+    /// again. Call `go_back` after it.
+    pub fn poll(&mut self, world: &SimWorld) {
+        if self.is_over() {
+            return self.show_status(world);
+        }
+        let out = world.match_result.is_some() || world.eliminated.get(self.player.index()).copied().unwrap_or(false);
+        let was_lost = self.link.lost_since().is_some();
+        let playing = Playing { known: self.lockstep.known_until(), tick: Some(world.current_tick), out };
+        for news in self.link.poll(playing) {
+            match news {
+                News::Message(message) => {
+                    match &message {
+                        ServerMessage::Turn(turn) => self.came_back(turn),
+                        ServerMessage::Catchup { turns, .. } => turns.iter().for_each(|turn| self.came_back(turn)),
+                        _ => {}
                     }
                     self.lockstep.receive(message);
                 }
-                Incoming::Closed(why) => self.lost(why),
+                News::Gone(why) => self.lockstep.status.ended = Some(why),
             }
+        }
+        while self.unheard.front().is_some_and(|(_, given, _)| given.elapsed() > ORDER_LIFE) {
+            self.unheard.pop_front();
+        }
+        let is_lost = self.link.lost_since().is_some();
+        if was_lost && !is_lost {
+            self.send_unheard(self.unheard.front().map_or(self.given, |&(seq, ..)| seq));
         }
         if self.rematch_wanted.swap(false, Ordering::Relaxed) {
             self.lockstep.send(ClientMessage::Rematch);
@@ -325,25 +311,75 @@ impl OnlineMatch {
         for message in self.talk.exchange(&mut self.lockstep.heard) {
             self.lockstep.send(message);
         }
-        let outbox = self.lockstep.take_outbox();
-        // Orders given while the connection is down are dropped rather than sent late.
-        if let (Some(socket), None) = (&self.socket, &self.reconnect) {
-            for message in outbox {
-                socket.send(serde_json::to_string(&message).expect("messages serialize"));
+        for message in self.lockstep.take_outbox() {
+            match message {
+                // The relay sends the log with its welcome, and has gone on from these ticks.
+                ClientMessage::Hash { .. } | ClientMessage::Log { .. } if is_lost => {}
+                message if is_lost => self.lockstep.send(message),
+                message => self.link.send(&message),
             }
         }
-        self.lockstep.status.backlog = self.lockstep.backlog(tick);
-        if let Ok(mut status) = self.status.lock() {
-            if *status != self.lockstep.status {
-                status.clone_from(&self.lockstep.status);
+        self.show_status(world);
+    }
+
+    fn show_status(&mut self, world: &SimWorld) {
+        let backlog = self.lockstep.backlog(world.current_tick);
+        let status = &mut self.lockstep.status;
+        status.backlog = backlog;
+        status.reconnecting = self.link.lost_since();
+        status.round_trip = self.link.round_trip();
+        if let Ok(mut shown) = self.status.lock() {
+            if *shown != *status {
+                shown.clone_from(status);
             }
         }
     }
 
-    /// Sends this player's orders, for the next turn the relay closes.
+    /// After a mismatch, the world to play on from in place of the driver's (`Lockstep::go_back`).
+    pub fn go_back(&mut self) -> Option<SimWorld> {
+        self.lockstep.go_back()
+    }
+
+    /// Sends this player's orders, for the next turn the relay closes, or once the connection is
+    /// back, if that is soon.
     pub fn send(&mut self, commands: Vec<SimCommand>) {
-        if !commands.is_empty() {
-            self.lockstep.send(ClientMessage::Orders { commands });
+        if commands.is_empty() || self.is_over() {
+            return;
+        }
+        let (first, now) = (self.given, Instant::now());
+        for command in commands {
+            self.unheard.push_back((self.given, now, command));
+            self.given += 1;
+        }
+        self.send_unheard(first);
+    }
+
+    /// Sends the orders not heard back of, from number `first` on, in messages the relay takes.
+    fn send_unheard(&self, first: u32) {
+        let (mut seq, mut batch, mut size) = (first, Vec::new(), 0);
+        for (number, _, command) in self.unheard.iter().filter(|(number, ..)| *number >= first) {
+            let length = serde_json::to_string(command).map_or(0, |text| text.len());
+            if !batch.is_empty() && size + length > ORDERS_BYTES {
+                self.link.send(&ClientMessage::Orders { commands: std::mem::take(&mut batch), seq });
+                (seq, size) = (*number, 0);
+            }
+            batch.push(command.clone());
+            size += length;
+        }
+        if !batch.is_empty() {
+            self.link.send(&ClientMessage::Orders { commands: batch, seq });
+        }
+    }
+
+    /// Notes which of this player's orders a turn holds: they come in the order they were sent.
+    fn came_back(&mut self, turn: &RawTurn) {
+        if self.unheard.is_empty() || turn.turn < self.lockstep.known_until() {
+            return;
+        }
+        for given in turn.read().into_iter().filter(|given| given.player == self.player) {
+            if let Some(at) = self.unheard.iter().position(|(.., command)| *command == given.command) {
+                self.unheard.drain(..=at);
+            }
         }
     }
 
@@ -368,65 +404,14 @@ impl OnlineMatch {
 
     /// Tells the relay this player is leaving for good.
     pub fn leave(&mut self) {
-        self.leaving = true;
-        if let Some(socket) = &self.socket {
-            socket.send(serde_json::to_string(&ClientMessage::Leave).expect("serializes"));
-        }
-    }
-
-    /// The connection has closed: try again, unless the match is over, this player left, or
-    /// the seat is now played from somewhere else.
-    fn lost(&mut self, why: String) {
-        self.socket = None;
-        let status = &mut self.lockstep.status;
-        if status.ended.is_some() {
-            return;
-        }
-        if self.leaving || why.contains("replaced") {
-            status.ended = Some(if self.leaving { format!("disconnected: {why}") } else { "this seat is now played from another window".to_string() });
-            self.reconnect = None;
-            status.reconnecting = None;
-            return;
-        }
-        let now = Instant::now();
-        let reconnect = self.reconnect.get_or_insert(Reconnect { since: now, attempts: 0, next_try: now, hello_sent: false });
-        if now.duration_since(reconnect.since) > RECONNECT_FOR {
-            status.ended = Some(format!("lost the connection to the relay: {why}"));
-            self.reconnect = None;
-            status.reconnecting = None;
-            return;
-        }
-        reconnect.next_try = now + reconnect_delay(reconnect.attempts);
-        reconnect.attempts += 1;
-        reconnect.hello_sent = false;
-        status.reconnecting = Some(reconnect.since);
-    }
-
-    /// Opens a new connection when the next try is due, and asks for this player's seat back.
-    fn try_reconnect(&mut self) {
-        let Some(reconnect) = &mut self.reconnect else { return };
-        if reconnect.hello_sent || Instant::now() < reconnect.next_try {
-            return;
-        }
-        match Socket::connect(&socket_url(&self.server, &Join::Match(self.match_id.clone()))) {
-            Ok(socket) => {
-                let hello = ClientMessage::Hello { protocol: PROTOCOL, version: self.version.clone(), name: self.name.clone(), token: Some(self.token.clone()) };
-                socket.send(serde_json::to_string(&hello).expect("hello serializes"));
-                self.socket = Some(socket);
-                reconnect.hello_sent = true;
-            }
-            Err(why) => self.lost(why),
-        }
+        self.link.leave();
     }
 
     /// Drops the connection as a network failure would, and tries again only after `away`.
     /// For tests of coming back.
     #[doc(hidden)]
     pub fn drop_connection_for(&mut self, away: Duration) {
-        self.lost("dropped by a test".into());
-        if let Some(reconnect) = &mut self.reconnect {
-            reconnect.next_try = Instant::now() + away;
-        }
+        self.link.drop_for(away);
     }
 }
 
@@ -443,7 +428,10 @@ pub fn connect_and_wait(server: &str, join: &Join, name: &str, units_hash: u64, 
             Step::Started(online) => return Ok(*online),
             Step::Waiting(connecting, Some(news)) => {
                 if last.as_ref() != Some(&news) {
-                    let Waiting::Joined { match_id, players, capacity, countdown, .. } = &news;
+                    let Waiting::Joined { match_id, players, capacity, countdown, reconnecting, .. } = &news;
+                    if *reconnecting {
+                        println!("lost the connection to the relay: trying again");
+                    }
                     let names: Vec<&str> = players.iter().map(|player| player.name.as_str()).collect();
                     let starting = countdown.map(|seconds| format!("; starting in {seconds} s")).unwrap_or_default();
                     println!("online match {match_id}: {} of {capacity} players ({}){starting}; others join with --online {server} --join {match_id}", players.len(), names.join(", "));

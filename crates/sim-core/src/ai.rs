@@ -180,6 +180,7 @@ const LATE_ENERGY_INCOME: i64 = 40;
 const EARLY_ENERGY_SHARE: i64 = 12;
 const LATE_ENERGY_SHARE: i64 = 16;
 
+#[derive(Clone)]
 struct Roster {
     /// Its faction's units raised in the field, too big for a factory (T4), in the data's order.
     giants: Vec<BlueprintId>,
@@ -678,6 +679,7 @@ impl Skill {
     }
 }
 
+#[derive(Clone)]
 pub struct AiBrain {
     team: Team,
     /// The player it plays: whose units, economy, and commander are its own.
@@ -721,6 +723,7 @@ pub struct AiBrain {
     foes: std::collections::BTreeMap<SimId, tactics::Foe>,
 }
 
+#[derive(Clone)]
 struct NavalPlan {
     sites: Vec<(u32, u32)>,
     enemy_water: Option<Vec2Fp>,

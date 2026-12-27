@@ -6,7 +6,7 @@ The file's header lists every field. This page walks through writing a level fro
 
 ## 1. Pick a map and lay out the bases
 
-A level is fought on a map that comes with the game (`highland`, `twin_passes`, `saddleback`, `stillwater`, `scattered_isles`, `caldera`, `sunken_road`, `lantern_atoll`). Coordinates are in world units, with +x east and +y north; one terrain cell is 20 units. To see a map from above with its deposits:
+A level is fought on a map that comes with the game (`highland`, `twin_passes`, `saddleback`, `stillwater`, `scattered_isles`, `caldera`, `sunken_road`, `lantern_atoll`, `whetstone`, `dovetail`, `hoarfrost_sound`, `saltreach`). Coordinates are in world units, with +x east and +y north; one terrain cell is 20 units. To see a map from above with its deposits:
 
 ```sh
 cargo run --release --example map_picture -- twin_passes twin_passes.ppm

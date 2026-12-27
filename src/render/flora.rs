@@ -21,6 +21,10 @@ pub enum Flora {
     Volcanic,
     /// Palms and lush broadleaf trees among pale rocks.
     Tropical,
+    /// Conifers under snow and a few bare trees, among dark rocks capped with it.
+    Winter,
+    /// What grows in the arid climate, but next to nothing underfoot.
+    Salt,
 }
 
 impl Flora {
@@ -30,6 +34,8 @@ impl Flora {
             "saddleback" | "sunken_road" => Self::Arid,
             "twin_passes" | "caldera" => Self::Volcanic,
             "scattered_isles" | "lantern_atoll" => Self::Tropical,
+            "hoarfrost_sound" => Self::Winter,
+            "saltreach" => Self::Salt,
             _ => Self::Temperate,
         }
     }
@@ -39,9 +45,10 @@ impl Flora {
     fn tree(self, pick: f32) -> Shape {
         let shares: &[(Shape, f32)] = match self {
             Self::Temperate => &[(Shape::Tree, 0.55), (Shape::Broadleaf, 1.0)],
-            Self::Arid => &[(Shape::Shrub, 0.5), (Shape::Broadleaf, 0.78), (Shape::Snag, 1.0)],
+            Self::Arid | Self::Salt => &[(Shape::Shrub, 0.5), (Shape::Broadleaf, 0.78), (Shape::Snag, 1.0)],
             Self::Volcanic => &[(Shape::Tree, 0.6), (Shape::Snag, 1.0)],
             Self::Tropical => &[(Shape::Palm, 0.6), (Shape::Broadleaf, 1.0)],
+            Self::Winter => &[(Shape::Tree, 0.82), (Shape::Snag, 1.0)],
         };
         shares.iter().find(|(_, upto)| pick < *upto).map_or(shares[shares.len() - 1].0, |(shape, _)| *shape)
     }
@@ -50,9 +57,10 @@ impl Flora {
     fn stone(self) -> [f32; 3] {
         match self {
             Self::Temperate => [0.47, 0.44, 0.40],
-            Self::Arid => [0.58, 0.44, 0.32],
+            Self::Arid | Self::Salt => [0.58, 0.44, 0.32],
             Self::Volcanic => [0.29, 0.27, 0.27],
             Self::Tropical => [0.52, 0.48, 0.42],
+            Self::Winter => [0.38, 0.39, 0.42],
         }
     }
 
@@ -61,9 +69,10 @@ impl Flora {
     fn cap(self) -> ([f32; 3], f32) {
         match self {
             Self::Temperate => ([0.26, 0.36, 0.17], 0.45),
-            Self::Arid => ([0.72, 0.62, 0.50], 0.4),
+            Self::Arid | Self::Salt => ([0.72, 0.62, 0.50], 0.4),
             Self::Volcanic => ([0.16, 0.15, 0.15], 0.4),
             Self::Tropical => ([0.22, 0.40, 0.16], 0.5),
+            Self::Winter => ([0.80, 0.84, 0.88], 0.8),
         }
     }
 
@@ -71,8 +80,9 @@ impl Flora {
     fn leaves(self, shape: Shape) -> [f32; 3] {
         match (shape, self) {
             (Shape::Tree, Self::Volcanic) => [0.15, 0.28, 0.15],
+            (Shape::Tree, Self::Winter) => [0.34, 0.44, 0.40],
             (Shape::Tree, _) => [0.19, 0.37, 0.15],
-            (Shape::Broadleaf, Self::Arid) => [0.36, 0.40, 0.22],
+            (Shape::Broadleaf, Self::Arid | Self::Salt) => [0.36, 0.40, 0.22],
             (Shape::Broadleaf, Self::Tropical) => [0.20, 0.46, 0.13],
             (Shape::Broadleaf, _) => [0.31, 0.46, 0.15],
             (Shape::Palm, _) => [0.26, 0.47, 0.18],
@@ -205,7 +215,7 @@ mod tests {
     /// Every climate's woods hold more than one species, and only trees; rocks are only rocks.
     #[test]
     fn each_climate_grows_its_own_mix() {
-        for flora in [Flora::Temperate, Flora::Arid, Flora::Volcanic, Flora::Tropical] {
+        for flora in [Flora::Temperate, Flora::Arid, Flora::Volcanic, Flora::Tropical, Flora::Winter, Flora::Salt] {
             let mut trees: Vec<Shape> = (0..400).map(|id| species(WreckKind::Tree, flora, id, [f64::from(id) * 97.0, f64::from(id % 13) * 211.0])).collect();
             trees.sort_by_key(|shape| *shape as usize);
             trees.dedup();

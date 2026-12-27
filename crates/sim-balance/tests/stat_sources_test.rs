@@ -445,7 +445,8 @@ fn the_missiles_reach_and_hit_by_their_rules() {
     let db = BlueprintDb::standard();
     let table = targets();
     let missiles = &table["missiles"];
-    let sides: Vec<f64> = BUNDLED.iter().map(|name| f64::from(bundled(name).expect("a bundled map").map_units)).collect();
+    // The smallest is the standard 10 km: a 5 km duel map, on which everything is close, sets nothing.
+    let sides: Vec<f64> = BUNDLED.iter().map(|name| f64::from(bundled(name).expect("a bundled map").map_units)).filter(|&side| side >= 10_240.0).collect();
     let smallest = sides.iter().copied().fold(f64::MAX, f64::min);
     let largest = sides.iter().copied().fold(0.0, f64::max);
     let reach = |weapon: &WeaponDef| weapon.range.to_num::<f64>();

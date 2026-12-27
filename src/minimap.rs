@@ -86,7 +86,8 @@ fn from_screen(channel: u8) -> f32 {
 }
 
 /// The land seen from above, `side` pixels a side, row by row from the map's top edge: water
-/// darker with depth, grass from low to high and lusher where it is damp, sand along the shore,
+/// darker with depth, grass from low to high and lusher where it is damp, sand along the shore
+/// and over a salt pan,
 /// rock where it is steep, and lit by the same sun as the land on screen, with the hills'
 /// shadows (render/land.rs), so that hills stand out the same way in both.
 pub fn land_colors(heights: &HeightField, water_level: f64, climate: &Climate, side: usize) -> Vec<Color32> {
@@ -123,7 +124,9 @@ pub fn land_colors(heights: &HeightField, water_level: f64, climate: &Climate, s
                 let rise = ((height - water_level.max(lowest)) / span) as f32;
                 let grass = hud::lerp_color(hud::lerp_color(palette.low, palette.high, rise), palette.lush, texel(2) * 0.5);
                 let shore = if height - water_level < 4.0 { 1.0 - ((height - water_level) / 4.0) as f32 } else { 0.0 };
-                let ground = hud::lerp_color(grass, palette.sand, shore * 0.8);
+                // Or a salt pan, up to the height the climate gives it.
+                let sand = if height < f64::from(climate.sand[3]) { 1.0 } else { shore * 0.8 };
+                let ground = hud::lerp_color(grass, palette.sand, sand);
                 hud::lerp_color(ground, palette.rock, ((slope - 0.35) / 0.4).clamp(0.0, 1.0))
             };
             let lit = |channel: u8| (f32::from(channel) * light).clamp(0.0, 255.0) as u8;

@@ -101,6 +101,7 @@ struct Climate {
     dirt_damp: vec4<f32>,
     rock: vec4<f32>,
     rock_warm: vec4<f32>,
+    // Sand, and the height the ground is a salt pan of it up to, or 0 for none.
     sand: vec4<f32>,
     pebble: vec4<f32>,
     // Light from the open sky above and from the ground below, and from the sun.
@@ -2145,6 +2146,12 @@ fn shade_terrain(input: TerrainOutput, surface: vec4<f32>, height: f32) -> vec4<
     // Scree in the hollows at the foot of slopes: broken stone, paler, in a pebbly spread.
     let foot = smoothstep(0.04, 0.16, surface.w + ragged * 0.2) * smoothstep(0.04, 0.14, 1.0 - smooth_normal.z) * (1.0 - steep);
     base = mix(base, mix(climate.pebble.rgb, rock_tint, 0.5) * (1.0 + pattern.g * 2.2), foot * 0.75);
+    // A salt pan over all the low ground, its edge ragged, crusted in paler and duller patches.
+    if (climate.sand.w > 0.0) {
+        let salt = (1.0 - smoothstep(-5.0, 5.0, height - climate.sand.w + ragged * 30.0)) * (1.0 - steep);
+        let crust = climate.sand.rgb * (0.84 + 0.26 * growth) * (1.0 - 0.16 * bare) * (1.0 + pattern.g * 0.7 + detail.g * 0.6);
+        base = mix(base, crust, salt * 0.94);
+    }
     // Sand along the shore, a little above the water, rippled by the wind: a beach a few
     // strides wide along the water's edge (the shore field), its inland edge wandering.
     let sand_detail = 1.0 + detail.a * 0.45;

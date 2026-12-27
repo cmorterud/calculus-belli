@@ -8,6 +8,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::replay::MapRef;
 use crate::sim::commands::{PlayerCommand, SimCommand};
+use crate::sim::components::PlayerId;
 
 pub const PROTOCOL: u32 = 3;
 
@@ -31,6 +32,23 @@ pub struct PlayerInfo {
     /// Ready to start: the match starts once every seat is taken and every player is ready.
     #[serde(default)]
     pub ready: bool,
+    /// The AI commands their units: they left, or were away for longer than the match waits.
+    #[serde(default)]
+    pub ai: bool,
+    /// They left the match, rather than dropping out of it.
+    #[serde(default)]
+    pub left: bool,
+}
+
+/// Why the match waits for a player.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WaitReason {
+    /// They dropped out.
+    #[default]
+    Away,
+    /// Their game is behind the others': still loading, or catching up.
+    Behind,
 }
 
 /// A player the match is paused for, and how long it will still wait for them.
@@ -39,6 +57,15 @@ pub struct AwaitedPlayer {
     pub slot: u8,
     pub name: String,
     pub seconds_left: u32,
+    #[serde(default)]
+    pub why: WaitReason,
+}
+
+/// A player whose game cannot keep up, for whom the clock runs slower.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SlowPlayer {
+    pub slot: u8,
+    pub name: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -72,6 +99,22 @@ impl RawTurn {
     pub fn read(&self) -> Vec<PlayerCommand> {
         self.commands.iter().filter_map(|value| PlayerCommand::deserialize(value).ok()).collect()
     }
+
+    /// Whose units change hands with this turn: to the AI (true), or back to their player.
+    pub fn handovers(&self) -> Vec<(PlayerId, bool)> {
+        #[derive(Deserialize)]
+        struct Handover {
+            player: PlayerId,
+            control: Control,
+        }
+        #[derive(Deserialize, PartialEq)]
+        #[serde(rename_all = "lowercase")]
+        enum Control {
+            Ai,
+            Player,
+        }
+        self.commands.iter().filter_map(|value| Handover::deserialize(value).ok()).map(|given| (given.player, given.control == Control::Ai)).collect()
+    }
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -83,14 +126,24 @@ pub enum ClientMessage {
         name: String,
         #[serde(skip_serializing_if = "Option::is_none")]
         token: Option<String>,
+        /// The first turn this game lacks: 0 when it starts afresh.
+        from: u32,
     },
     Orders {
         commands: Vec<SimCommand>,
+        /// How many orders this game sent before these, so that the relay knows any sent twice.
+        seq: u32,
     },
     /// The world's checksum after `tick`, as text, since JavaScript numbers cannot hold a u64.
     Hash {
         tick: u32,
         checksum: String,
+        /// How many mismatches this game has gone back for (`ServerMessage::Desync`).
+        round: u32,
+    },
+    /// Asks for the turn log from this turn on.
+    Log {
+        from: u32,
     },
     /// Ready to start, or not after all.
     Ready {
@@ -110,8 +163,13 @@ pub enum ClientMessage {
         at: [i32; 2],
     },
     Leave,
+    /// Every second: that this game is there, how far it has played, and whether its player's
+    /// part in the match is over.
     Ping {
         id: u32,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        tick: Option<u32>,
+        out: bool,
     },
 }
 
@@ -124,8 +182,25 @@ pub enum ServerMessage {
     Turn(RawTurn),
     /// Every turn so far that had commands, for a player who joins late or comes back; every
     /// turn before `next_turn` that is not here had none.
-    Catchup { turns: Vec<RawTurn>, next_turn: u32 },
-    Desync { tick: u32, checksums: Vec<SlotChecksum> },
+    Catchup {
+        turns: Vec<RawTurn>,
+        next_turn: u32,
+        /// How many mismatches there have been so far.
+        #[serde(default)]
+        round: u32,
+    },
+    /// Every player's world was the same after this tick.
+    Checked { tick: u32 },
+    /// The worlds differ after this tick. Everyone goes back to the last checked tick and plays on
+    /// from there by the relay's log; `lasting` says that this did not help.
+    Desync {
+        tick: u32,
+        checksums: Vec<SlotChecksum>,
+        #[serde(default)]
+        round: u32,
+        #[serde(default = "yes")]
+        lasting: bool,
+    },
     Ended { reason: String },
     Error { message: String },
     Pong { id: u32 },
@@ -133,6 +208,8 @@ pub enum ServerMessage {
     Paused { waiting: Vec<AwaitedPlayer> },
     /// The turn clock runs again.
     Resumed,
+    /// The clock runs slower than normal for these players; none, at normal speed.
+    Pace { slowed_for: Vec<SlowPlayer> },
     /// The match starts in this many seconds, or (`None`) the countdown stopped.
     Countdown { seconds: Option<u32> },
     /// A rematch exists, with this match's seats and tokens; `asked` are the players who want it.
@@ -140,6 +217,11 @@ pub enum ServerMessage {
     /// Chat and pings from the player in `slot`; the sender is sent their own.
     Chat { slot: u8, team: bool, text: String },
     Mark { slot: u8, team: bool, kind: MarkKind, at: [i32; 2] },
+}
+
+/// A relay from before `lasting` does nothing about a mismatch.
+const fn yes() -> bool {
+    true
 }
 
 /// This build, as far as playing the same match goes: the game's version, which names the
@@ -152,7 +234,7 @@ pub fn build_version(units_hash: u64) -> String {
 mod tests {
     use super::*;
     use crate::math::fp::{Fp, Vec2Fp};
-    use crate::sim::components::{PlayerId, SimId};
+    use crate::sim::components::SimId;
 
     #[test]
     fn messages_read_as_the_relay_writes_them() {
@@ -162,6 +244,10 @@ mod tests {
         // The command this build cannot read is dropped; the other stays.
         assert_eq!(turn.read(), vec![PlayerCommand { player: PlayerId(1), command: SimCommand::Stop { units: vec![SimId(4)] } }]);
 
+        let handed: ServerMessage = serde_json::from_str(r#"{"t":"turn","turn":8,"commands":[{"player":1,"control":"ai"},{"player":0,"control":"player"},{"player":0,"command":{"Stop":{"units":[4]}}}]}"#).unwrap();
+        let ServerMessage::Turn(handed) = handed else { panic!("a turn") };
+        assert_eq!((handed.handovers(), handed.read().len()), (vec![(PlayerId(1), true), (PlayerId(0), false)], 1));
+
         let start: ServerMessage = serde_json::from_str(r#"{"t":"start","settings":{"seed":9,"map":"Skirmish","per_team":1,"fog":true,"version":"v"},"players":[{"slot":0,"name":"Ann","connected":true}],"turn_ms":100,"hash_every":100}"#).unwrap();
         assert!(matches!(start, ServerMessage::Start { settings: MatchSettings { seed: 9, map: MapRef::Skirmish, .. }, .. }));
     }
@@ -169,10 +255,10 @@ mod tests {
     #[test]
     fn orders_go_out_tagged_and_exact() {
         let goal = Vec2Fp::new(Fp::from_bits(123_457), Fp::from_bits(-5));
-        let text = serde_json::to_string(&ClientMessage::Orders { commands: vec![SimCommand::Move { units: vec![SimId(3)], goal }] }).unwrap();
-        assert_eq!(text, r#"{"t":"orders","commands":[{"Move":{"units":[3],"goal":[123457,-5]}}]}"#);
-        let hello = serde_json::to_string(&ClientMessage::Hello { protocol: 1, version: "v".into(), name: "Ann".into(), token: None }).unwrap();
-        assert_eq!(hello, r#"{"t":"hello","protocol":1,"version":"v","name":"Ann"}"#);
+        let text = serde_json::to_string(&ClientMessage::Orders { commands: vec![SimCommand::Move { units: vec![SimId(3)], goal }], seq: 4 }).unwrap();
+        assert_eq!(text, r#"{"t":"orders","commands":[{"Move":{"units":[3],"goal":[123457,-5]}}],"seq":4}"#);
+        let hello = serde_json::to_string(&ClientMessage::Hello { protocol: 1, version: "v".into(), name: "Ann".into(), token: None, from: 0 }).unwrap();
+        assert_eq!(hello, r#"{"t":"hello","protocol":1,"version":"v","name":"Ann","from":0}"#);
         let mark = serde_json::to_string(&ClientMessage::Mark { team: true, kind: MarkKind::Help, at: [40, -7] }).unwrap();
         assert_eq!(mark, r#"{"t":"mark","team":true,"kind":"help","at":[40,-7]}"#);
     }

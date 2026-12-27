@@ -19,6 +19,28 @@ export const PAUSE_GRACE_MS = 2000;
 /** How long a match waits, paused, for a dropped player before it carries on without them. */
 export const RECONNECT_WAIT_MS = 60_000;
 
+/** The longest one player can keep a match waiting in all, however often they drop out. */
+export const MAX_WAIT_MS = 180_000;
+
+/**
+ * A player whose game has been silent this long has dropped out, though their connection never
+ * closed: a phone that lost its signal, or a laptop that went to sleep, says no goodbye. Games
+ * ping every second.
+ */
+export const SILENT_MS = 5000;
+
+/** A connection silent this long is closed, so that a match nobody plays can end. */
+export const DEAD_MS = 90_000;
+
+/** A player this many turns behind has caught up: a ping's age and the way here count as turns. */
+export const CAUGHT_UP = 20;
+/** Past this many turns behind, a player's game cannot keep up, and the clock runs slower for it... */
+export const SLOW_BEHIND = 30;
+/** ...down to this share of its normal speed... */
+export const SLOWEST = 0.5;
+/** ...and past this many it stops until they have caught up. */
+export const HOLD_BEHIND = 100;
+
 /** Once every seat is taken and everyone is ready, the match starts after this long. */
 export const COUNTDOWN_MS = 3000;
 
@@ -44,6 +66,10 @@ export interface PlayerInfo {
   connected: boolean;
   /** Ready to start: the match starts once every seat is taken and every player is ready. */
   ready: boolean;
+  /** The AI commands their units: they left, or were away for longer than the match waits. */
+  ai: boolean;
+  /** They left the match, rather than dropping out of it. */
+  left: boolean;
 }
 
 /** A command from one player, as the replay file stores it. */
@@ -51,6 +77,21 @@ export interface PlayerCommand {
   player: number;
   command: unknown;
 }
+
+/**
+ * Who commands a player's units from this turn on: the AI, which every game runs for itself, or
+ * the player again. It stands in a turn, ahead of the commands, so every game switches on the
+ * same tick, and one that plays the log again does too.
+ */
+export interface Handover {
+  player: number;
+  control: "ai" | "player";
+}
+
+export type TurnEntry = PlayerCommand | Handover;
+
+/** Why the match waits for a player: they dropped out, or their game is behind the others'. */
+export type WaitReason = "away" | "behind";
 
 /** What a ping on the map says. */
 export const MARK_KINDS = ["look", "attack", "help"] as const;
@@ -63,9 +104,13 @@ export const MAX_TALK = 8;
 export const TALK_WINDOW_MS = 10_000;
 
 export type ClientMessage =
-  | { t: "hello"; protocol: number; version: string; name: string; token?: string }
-  | { t: "orders"; commands: unknown[] }
-  | { t: "hash"; tick: number; checksum: string }
+  | { t: "hello"; protocol: number; version: string; name: string; token?: string; /** The first turn this game lacks: 0 for one starting afresh. */ from?: number }
+  /** `seq` counts the orders this game sent before these, so that any sent twice, around a drop, count once. */
+  | { t: "orders"; commands: unknown[]; seq?: number }
+  /** `round` is how many mismatches the game has gone back for (`desync`). */
+  | { t: "hash"; tick: number; checksum: string; round?: number }
+  /** Asks for the turn log from this turn on (`catchup`). */
+  | { t: "log"; from: number }
   | { t: "ready"; ready: boolean }
   /** Asks for a rematch: the same players and map, sides swapped, a new seed. */
   | { t: "rematch" }
@@ -74,22 +119,32 @@ export type ClientMessage =
   /** A ping on the map, in whole world units, to the sender's team or to everyone. */
   | { t: "mark"; team: boolean; kind: MarkKind; at: [number, number] }
   | { t: "leave" }
-  | { t: "ping"; id: number };
+  /** Sent every second. `tick` is how far this game has played; `out`, that this player's part in the match is over. */
+  | { t: "ping"; id: number; tick?: number; out?: boolean };
 
 export type ServerMessage =
   | { t: "welcome"; match_id: string; slot: number; token: string; settings: MatchSettings; players: PlayerInfo[] }
   | { t: "players"; players: PlayerInfo[] }
   | { t: "start"; settings: MatchSettings; players: PlayerInfo[]; turn_ms: number; hash_every: number }
-  | { t: "turn"; turn: number; commands: PlayerCommand[] }
-  | { t: "catchup"; turns: { turn: number; commands: PlayerCommand[] }[]; next_turn: number }
-  | { t: "desync"; tick: number; checksums: { slot: number; checksum: string }[] }
+  | { t: "turn"; turn: number; commands: TurnEntry[] }
+  | { t: "catchup"; turns: { turn: number; commands: TurnEntry[] }[]; next_turn: number; round: number }
+  /** Everyone's world was the same after this tick. */
+  | { t: "checked"; tick: number }
+  /**
+   * The worlds differ after this tick. Every game goes back to the last checked tick and plays
+   * on from there by the relay's log, sending its checksums again with this `round`. `lasting`
+   * says that this has been tried and they differ still.
+   */
+  | { t: "desync"; tick: number; checksums: { slot: number; checksum: string }[]; round: number; lasting: boolean }
   | { t: "ended"; reason: string }
   | { t: "error"; message: string }
   | { t: "pong"; id: number }
   /** The match is paused until these players come back, or until each one's wait runs out. */
-  | { t: "paused"; waiting: { slot: number; name: string; seconds_left: number }[] }
+  | { t: "paused"; waiting: { slot: number; name: string; seconds_left: number; why: WaitReason }[] }
   /** The match goes on: everyone is back, or the wait for those still away ran out. */
   | { t: "resumed" }
+  /** The clock runs slower than normal for these players, whose games cannot keep up; none, at normal speed. */
+  | { t: "pace"; slowed_for: { slot: number; name: string }[] }
   /** The match starts in this many seconds, or (null) the countdown stopped. */
   | { t: "countdown"; seconds: number | null }
   /** A rematch exists, with the same seats (and tokens) as this match; `asked` are the players who asked. */
@@ -98,6 +153,8 @@ export type ServerMessage =
   | { t: "chat"; slot: number; team: boolean; text: string }
   | { t: "mark"; slot: number; team: boolean; kind: MarkKind; at: [number, number] };
 
-/** The most commands one player may send in a turn, and the largest message accepted. */
+/** The most of one player's commands in a turn: the rest go in the next ones, up to MAX_QUEUED. */
 export const MAX_COMMANDS_PER_TURN = 256;
+export const MAX_QUEUED = 4096;
+/** The largest message accepted. */
 export const MAX_MESSAGE_BYTES = 64 * 1024;
