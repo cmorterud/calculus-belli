@@ -1,0 +1,168 @@
+id = "saltreach"
+name = "Saltreach"
+kind = "shaped"
+size_km = 20
+players = 8
+seed = 8086
+resources = "normal"
+reclaim = "some"
+terrain = "hilly"
+
+start = [2400, 8000]
+teams = [
+  [[2400, 8000], [2400, 13200]],
+  [[2200, 2600], [2400, 8000], [2400, 13200], [2200, 18200]],
+]
+deposits = [
+  [10000, 9700], [10100, 9800], [9900, 10100], [9800, 9800],
+  [9300, 4300], [9400, 4400], [9250, 4500],
+  [11200, 6900], [11300, 7000],
+  [8000, 12200], [8100, 12300], [8000, 12450],
+  [7600, 7600], [7700, 7700],
+  [8600, 16200], [8700, 16300],
+  [10100, 1500], [10200, 1600],
+  [7300, 1500], [7400, 1600],
+  [7400, 19000], [7500, 19100],
+  [4500, 5300], [4600, 5400],
+  [4100, 11600], [4200, 11700],
+  [4400, 16100], [4500, 16200],
+  [800, 5300], [900, 5400],
+  [800, 10800], [900, 10900],
+  [800, 15900], [900, 16000],
+  [4200, 1200], [4300, 1300],
+  [4300, 19300], [4400, 19200],
+]
+vents = [[3500, 7000], [3500, 14600], [3300, 3500], [3300, 17200], [9500, 10700], [8700, 5000], [7000, 14300]]
+
+# The pan: a dead level salt flat from the north edge to the south, a cliff's height under the
+# uplands on either side of it.
+[[level]]
+points = [[11200, -3000], [10900, 600], [9700, 2700], [10900, 5000], [9500, 7600], [10500, 9300], [10240, 10240]]
+widths = [3700, 3900, 3500, 4300, 3700, 4500, 4300]
+edge = 80
+height = 190
+
+# Bays it has eaten into the uplands between their stairs.
+[[level]]
+points = [[6300, 5500], [5500, 5900]]
+widths = [900, 520]
+edge = 80
+height = 190
+
+[[level]]
+points = [[6300, 15000], [5700, 15300]]
+widths = [1000, 700]
+edge = 80
+height = 190
+
+# The Pier: a spur of the upland run out into the pan, level with it, for guns to stand on.
+[[level]]
+points = [[5000, 10700], [6500, 10500], [7500, 10800]]
+widths = [420, 300, 440]
+edge = 80
+height = 300
+
+# The stairs: four ways down off each upland.
+[[level]]
+points = [[5450, 3600], [6450, 3700]]
+width = 260
+edge = 90
+height = [300, 190]
+
+[[level]]
+points = [[4950, 8300], [6050, 8300]]
+width = 340
+edge = 90
+height = [300, 190]
+
+[[level]]
+points = [[4950, 12900], [6100, 12700]]
+width = 340
+edge = 90
+height = [300, 190]
+
+[[level]]
+points = [[5400, 17300], [6700, 17200]]
+width = 260
+edge = 90
+height = [300, 190]
+
+# Tables standing in the pan, each with one ramp on the side away from the middle.
+[[level]]
+points = [[9000, 6300], [9700, 6600]]
+width = 420
+edge = 70
+height = 300
+
+[[level]]
+points = [[7900, 6000], [8800, 6250]]
+width = 130
+edge = 60
+height = [190, 300]
+
+[[level]]
+points = [[8300, 14300], [8700, 14900]]
+width = 380
+edge = 70
+height = 300
+
+[[level]]
+points = [[7300, 14900], [8250, 14650]]
+width = 130
+edge = 60
+height = [190, 300]
+
+[[rocks]]
+at = [3700, 9700]
+radius = 380
+count = 24
+
+[[rocks]]
+at = [4300, 14800]
+radius = 380
+count = 24
+
+[[rocks]]
+at = [8800, 8300]
+radius = 350
+count = 22
+
+[[rocks]]
+at = [9400, 17800]
+radius = 350
+count = 20
+
+[[forest]]
+at = [900, 9400]
+radius = 480
+count = 28
+
+[[forest]]
+at = [4200, 6600]
+radius = 420
+count = 24
+
+[[forest]]
+at = [900, 19300]
+radius = 480
+count = 28
+
+[[landmark]]
+name = "The Pan"
+at = [10240, 10240]
+
+[[landmark]]
+name = "West Pier"
+at = [7300, 10750]
+
+[[landmark]]
+name = "East Pier"
+at = [13180, 9730]
+
+[[landmark]]
+name = "Anvil Table"
+at = [9350, 6450]
+
+[[landmark]]
+name = "Hammer Table"
+at = [11130, 14030]

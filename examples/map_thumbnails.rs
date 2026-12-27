@@ -45,7 +45,7 @@ fn main() {
     let out = std::path::PathBuf::from(args.next().expect("the folder to write to"));
     let mut names: Vec<String> = args.collect();
     if names.is_empty() {
-        names = ["skirmish", "highland", "twin_passes", "saddleback", "stillwater", "scattered_isles", "caldera", "sunken_road", "lantern_atoll", "generate"].map(String::from).to_vec();
+        names = ["skirmish", "highland", "twin_passes", "saddleback", "stillwater", "scattered_isles", "caldera", "sunken_road", "lantern_atoll", "whetstone", "dovetail", "hoarfrost_sound", "saltreach", "generate"].map(String::from).to_vec();
     }
     for name in names {
         let picture = match name.as_str() {

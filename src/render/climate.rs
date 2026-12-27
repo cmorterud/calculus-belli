@@ -24,6 +24,8 @@ pub struct Climate {
     pub dirt_damp: [f32; 4],
     pub rock: [f32; 4],
     pub rock_warm: [f32; 4],
+    /// Sand along the shore, and in its last component the height, on a dry map, that the ground
+    /// is a salt pan of it up to, or 0 for none.
     pub sand: [f32; 4],
     pub pebble: [f32; 4],
     /// The light from the sky, from the ground below, and from the sun.
@@ -133,6 +135,36 @@ pub const TROPICAL: Climate = Climate {
     haze: [0.64, 0.72, 0.80, 0.9],
 };
 
+/// Snow over frozen ground and dark rock, by cold, slate-colored water.
+pub const WINTER: Climate = Climate {
+    grass_low: rgb(0.40, 0.44, 0.50),
+    grass_high: rgb(0.54, 0.57, 0.62),
+    grass_dry: rgb(0.50, 0.51, 0.51),
+    grass_lush: rgb(0.31, 0.36, 0.41),
+    dirt: rgb(0.27, 0.26, 0.25),
+    dirt_damp: rgb(0.16, 0.16, 0.17),
+    rock: rgb(0.20, 0.21, 0.23),
+    rock_warm: rgb(0.26, 0.25, 0.25),
+    sand: rgb(0.34, 0.35, 0.36),
+    pebble: rgb(0.25, 0.26, 0.28),
+    sky: rgb(0.29, 0.35, 0.47),
+    ground_bounce: rgb(0.26, 0.28, 0.32),
+    sun: rgb(1.20, 1.08, 0.90),
+    absorption: rgb(0.19, 0.075, 0.05),
+    water_deep: rgb(0.018, 0.06, 0.095),
+    sky_horizon: rgb(0.66, 0.71, 0.77),
+    sky_zenith: rgb(0.28, 0.40, 0.57),
+    haze: [0.68, 0.73, 0.79, 1.3],
+};
+
+/// Dry ochre scrub on the uplands over a white salt pan, under a hot, pale sky.
+pub const SALT: Climate = Climate {
+    grass_low: rgb(0.42, 0.36, 0.25),
+    grass_high: rgb(0.31, 0.25, 0.14),
+    sand: [0.62, 0.60, 0.55, 225.0],
+    ..ARID
+};
+
 impl Climate {
     /// The climate of the map by this name. Maps not in the table are temperate.
     pub fn for_map(name: &str) -> Self {
@@ -140,6 +172,8 @@ impl Climate {
             "saddleback" | "sunken_road" => ARID,
             "twin_passes" | "caldera" => VOLCANIC,
             "scattered_isles" | "lantern_atoll" => TROPICAL,
+            "hoarfrost_sound" => WINTER,
+            "saltreach" => SALT,
             _ => TEMPERATE,
         }
     }

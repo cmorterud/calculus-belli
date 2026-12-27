@@ -1,0 +1,123 @@
+id = "dovetail"
+name = "Dovetail"
+kind = "shaped"
+size_km = 10
+players = 4
+seed = 6407
+resources = "normal"
+reclaim = "lots"
+terrain = "hilly"
+
+start = [1300, 1400]
+# The teams interlock: Blue in the south-west corner and past the middle, Red the other way
+# about, so that every player's nearest neighbor is an enemy.
+teams = [[[1300, 1400], [6940, 5340]]]
+deposits = [
+  [1500, 8300], [1600, 8400], [1400, 8450],
+  [2700, 9200], [2800, 9300],
+  [600, 6900], [700, 7000],
+  [2500, 6900], [2600, 7000],
+  [4900, 8000], [5000, 8100],
+  [700, 4300], [800, 4400],
+  [3200, 3200], [3300, 3300],
+  [500, 2500], [580, 2600],
+  [2500, 500], [2600, 580],
+  [5000, 9500], [5100, 9600],
+  [4600, 4100],
+  [6900, 7000], [7000, 7100],
+  [7000, 9000], [7100, 9100],
+]
+vents = [[1900, 8000], [2300, 1700], [3300, 5900], [1500, 5600], [5300, 7300]]
+
+# The wall round the corner base, with three doors in it: north, north-east and east.
+[[raise]]
+points = [[1050, 3350], [1600, 3080], [2150, 3130], [2620, 2700]]
+widths = [60, 150, 220, 80]
+edge = 190
+height = 290
+profile = "round"
+rough = 110
+
+[[raise]]
+points = [[3170, 2180], [3600, 2000], [3680, 1450], [4000, 850]]
+widths = [80, 210, 150, 60]
+edge = 190
+height = 290
+profile = "round"
+rough = 110
+
+[[raise]]
+points = [[-300, 3000], [150, 3350], [480, 3420]]
+widths = [300, 170, 60]
+edge = 190
+height = 290
+profile = "round"
+rough = 110
+
+# The Tenon: the ridge through the middle, between the two inner bases.
+[[raise]]
+points = [[4350, 7500], [4480, 6900], [4950, 6450], [4900, 5800], [5250, 5450], [5120, 5120]]
+widths = [60, 190, 130, 210, 120, 170]
+edge = 200
+height = 330
+profile = "round"
+rough = 130
+
+# A range between the inner base and the open ground in the corner.
+[[raise]]
+points = [[1250, 6150], [1900, 6350], [2500, 6150], [3150, 6550], [3500, 7050]]
+widths = [60, 170, 130, 200, 70]
+edge = 190
+height = 270
+profile = "round"
+rough = 110
+
+[[raise]]
+points = [[3500, 8200], [3850, 8700], [3700, 9250], [3950, 9650]]
+widths = [60, 190, 150, 60]
+edge = 190
+height = 270
+profile = "round"
+rough = 110
+
+[[forest]]
+at = [600, 5500]
+radius = 450
+count = 32
+
+[[forest]]
+at = [2000, 7400]
+radius = 380
+count = 26
+
+[[forest]]
+at = [4500, 2600]
+radius = 420
+count = 30
+
+[[forest]]
+at = [600, 9500]
+radius = 400
+count = 28
+
+[[rocks]]
+at = [4300, 9500]
+radius = 280
+count = 18
+
+[[rocks]]
+at = [2500, 4100]
+radius = 240
+count = 16
+
+[[landmark]]
+name = "The Tenon"
+at = [5120, 5120]
+
+[[landmark]]
+name = "West Mortise"
+at = [1900, 8700]
+
+[[landmark]]
+name = "East Mortise"
+at = [8340, 1540]

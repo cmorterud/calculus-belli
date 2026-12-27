@@ -163,7 +163,7 @@ fn every_sea_has_its_floor_at_the_sea_depth() {
         with_water += 1;
         assert_eq!(depth, floor, "{name}: its sea goes {} units deep, not {SEA_DEPTH_UNITS}", f64::from(depth) / 16.0);
     }
-    // Twin Passes, Stillwater, Scattered Isles, Lantern Atoll, the eight generated maps, both
-    // grounds, and the sandbox; Highland, Saddleback, Caldera and Sunken Road are dry.
-    assert_eq!(with_water, 15, "every map with water was looked at");
+    // Twin Passes, Stillwater, Scattered Isles, Lantern Atoll, Hoarfrost Sound, the eight generated
+    // maps, both grounds, and the sandbox; the other bundled maps are dry.
+    assert_eq!(with_water, 16, "every map with water was looked at");
 }
