@@ -13,7 +13,7 @@ use sim_engine::render::pipeline::UiFrame;
 use sim_engine::sim::components::SimId;
 use sim_engine::sim::config::TERRAIN_CELL_UNITS;
 use sim_engine::sim::world::SimSnapshot;
-use sim_engine::tutorial::TutorialAction;
+use sim_engine::tutorial::{Seen, TutorialAction, View};
 use sim_engine::ui::{ArmedOrder, OrderHandle, UiAction};
 
 use super::game::Game;
@@ -70,7 +70,17 @@ impl Game {
         let snapshot = staged.unwrap_or_else(|| Arc::clone(&self.session.current));
         let selected = self.hands.selection.selected().to_vec();
         if let Some(tutorial) = self.tutorial.as_mut() {
-            tutorial.update(&sim_engine::tutorial::Seen { snapshot: &snapshot, selected: &selected, db: &self.map.blueprints, focus: self.camera.focus(), altitude: self.camera.altitude() });
+            tutorial.update(&Seen { snapshot: &snapshot, selected: &selected, db: &self.map.blueprints, focus: self.camera.focus(), altitude: self.camera.altitude() });
+            if self.preferences.settings.lessons_done != tutorial.finished() {
+                self.preferences.settings.lessons_done = tutorial.finished().to_vec();
+            }
+            let hold = tutorial.holds_clock();
+            if hold != self.lesson_held {
+                self.lesson_held = hold;
+                if let Some(driver) = &self.session.driver {
+                    driver.set_paused(hold);
+                }
+            }
         }
         let mut trails = if self.plan.is_match { ui::build_trails(&self.session.previous, &snapshot, alpha, &selected) } else { Vec::new() };
         ui::estimate_arrivals(&mut trails, &snapshot, &self.map.blueprints);
@@ -114,7 +124,8 @@ impl Game {
         let open_deposits: Vec<[f64; 3]> = open_sites.iter().map(|&cell| site_position(cell, site_footprint, &self.map.heights)).collect();
         let snapped_deposit = placement_spot.filter(|cell| open_sites.contains(cell)).map(|cell| site_position(cell, site_footprint, &self.map.heights));
         let group_rows = self.hands.control_groups.in_use(&snapshot.units);
-        let game_paused = self.session.driver.as_ref().is_some_and(SimDriver::is_paused);
+        // A lesson holding the clock while a step is read is not a pause of the player's.
+        let game_paused = !self.lesson_held && self.session.driver.as_ref().is_some_and(SimDriver::is_paused);
         if self.hands.selection.selected() != self.last_selected.as_slice() {
             ui::reset_build_tiers(&self.egui_context);
             self.last_selected = self.hands.selection.selected().to_vec();
@@ -360,8 +371,15 @@ impl Game {
         if let Some((blue, red, tier)) = self.plan.scenario_start {
             ui::scenario_score(ctx, &shown.snapshot, &self.map.blueprints, [blue, red], tier, self.plan.fog);
         }
-        if let Some(tutorial) = self.tutorial.as_mut() {
-            tutorial.show(ctx, &self.camera, &self.map.heights, &self.map.blueprints, shown.pixels_per_point, &mut asked.lessons);
+        if self.tutorial.is_some() || self.guide.is_some() {
+            let seen = Seen { snapshot: &shown.snapshot, selected: &shown.selected, db: &self.map.blueprints, focus: self.camera.focus(), altitude: self.camera.altitude() };
+            let view = View { seen: &seen, camera: &self.camera, heights: &self.map.heights, pixels_per_point: shown.pixels_per_point };
+            if let Some(tutorial) = self.tutorial.as_mut() {
+                tutorial.show(ctx, &view, &mut asked.lessons);
+            }
+            if let Some(guide) = self.guide.as_mut() {
+                asked.lessons.extend(guide.show(ctx, &view).map(TutorialAction::Look));
+            }
         }
         if let Some(campaign) = self.campaign.as_mut() {
             // Without the briefing, as when a test runs the level.
@@ -392,6 +410,7 @@ impl Game {
                         names: &self.watcher.names,
                         map: &self.plan.map_name,
                         can_restart: self.session.online.is_none(),
+                        easy_is_next: self.plan.easy_is_next(),
                         world: self.session.tally.as_ref().filter(|_| self.preferences.settings.world_tally).and_then(|tally| tally.line.lock().ok().map(|line| line.clone())),
                     };
                     if let Some(link) = self.summary_state.share.poll() {

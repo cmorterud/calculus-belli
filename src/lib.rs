@@ -16,6 +16,7 @@ pub mod game_menu;
 #[cfg(target_arch = "wasm32")]
 pub mod crash;
 pub mod driver;
+pub mod guide;
 pub mod hud;
 pub mod icons;
 pub mod input;

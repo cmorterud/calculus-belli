@@ -7,13 +7,14 @@ use sim_engine::input::feedback::MarkerKind;
 use sim_engine::input::selection::ControlGroups;
 use sim_engine::sim::commands::SimCommand;
 use sim_engine::sim::scenario::MapSource;
+use sim_engine::tutorial::{Look, TutorialAction};
 use sim_engine::ui::{ArmedOrder, UiAction};
 
 use winit::event_loop::ActiveEventLoop;
 
 use super::game::{Game, STARTING_ALTITUDE};
 use super::interface::Asked;
-use super::online::open_campaign_level;
+use super::online::{open_campaign_level, open_match_against};
 use super::orders::{issue_minimap_order, start_load, stop_selection};
 use super::replays::{VaultSave, keep_in_vault, report_vault, vault_action};
 use super::session::{close_menu, leave_game, open_menu, player_team, toggle_pause};
@@ -44,15 +45,34 @@ impl Game {
             }
         }
         // A lesson to start: a match of its own, on the same ground as every lesson.
-        for sim_engine::tutorial::TutorialAction::Start(index) in lessons {
-            if let Some(tutorial) = self.tutorial.as_mut() {
-                tutorial.start(index);
-                self.plan.map_source = MapSource::Lesson(tutorial.lesson());
-                actions.push(UiAction::Restart);
-                let lesson = tutorial.lesson();
-                let start = lesson.commander.or_else(|| lesson.blue.first().and_then(|group| group.at)).unwrap_or_default();
-                let [x, y, altitude] = lesson.camera.unwrap_or([start[0], start[1], STARTING_ALTITUDE as i32]);
-                self.camera.look_at(f64::from(x), f64::from(y), f64::from(altitude));
+        for action in lessons {
+            match action {
+                TutorialAction::Start(index) => {
+                    if let Some(tutorial) = self.tutorial.as_mut() {
+                        tutorial.start(index);
+                        self.plan.map_source = MapSource::Lesson(tutorial.lesson());
+                        actions.push(UiAction::Restart);
+                        let lesson = tutorial.lesson();
+                        let start = lesson.commander.or_else(|| lesson.blue.first().and_then(|group| group.at)).unwrap_or_default();
+                        let [x, y, altitude] = lesson.camera.unwrap_or([start[0], start[1], STARTING_ALTITUDE as i32]);
+                        self.camera.look_at(f64::from(x), f64::from(y), f64::from(altitude));
+                    }
+                }
+                TutorialAction::Look(Look { at: [x, y], altitude, screen, half_width, across }) => {
+                    self.camera.look_at(x, y, altitude);
+                    let ground = |along: f64| self.camera.screen_to_ground([screen[0] + along, screen[1]], &self.map.heights);
+                    if let (Some([left, _]), Some([right, _])) = (ground(-half_width), ground(half_width)) {
+                        let higher = across / (right - left).max(1.0);
+                        if higher > 1.0 {
+                            self.camera.set_altitude(self.camera.altitude() * higher);
+                        }
+                    }
+                    // Then along by as much as that spot on the screen is off it.
+                    if let Some([shown_x, shown_y]) = self.camera.screen_to_ground(screen, &self.map.heights) {
+                        self.camera.look_at(2.0 * x - shown_x, 2.0 * y - shown_y, 0.0);
+                    }
+                }
+                TutorialAction::FirstMatch => open_match_against("beginner", true),
             }
         }
         for action in campaign {
@@ -268,6 +288,10 @@ impl Game {
                 if let Some(driver) = &self.session.driver {
                     driver.set_speed(speed);
                 }
+            }
+            UiAction::PlayEasyAi => {
+                report_vault(keep_in_vault(&mut self.session, VaultSave::Now));
+                open_match_against("easy", false);
             }
             UiAction::Restart => {
                 report_vault(keep_in_vault(&mut self.session, VaultSave::Now));

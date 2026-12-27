@@ -25,6 +25,7 @@ use sim_engine::render::scene::{MapFeatures, WorldScene};
 use sim_engine::replay::{MapRef, Replay};
 use sim_engine::sim::components::{SimId, Team};
 use sim_engine::sim::scenario::MapSource;
+use sim_engine::guide::Guide;
 use sim_engine::tutorial::Tutorial;
 use sim_engine::ui::{QuickSelectState, UiAction};
 
@@ -95,6 +96,10 @@ pub struct Game {
     /// The tutorial walking the player through its lessons, each a match of its own on the same
     /// ground.
     pub tutorial: Option<Tutorial>,
+    /// Whether the tutorial has stopped the clock, for a step that is read first.
+    pub lesson_held: bool,
+    /// The guide through a first match, over a match against the AI.
+    pub guide: Option<Guide>,
     pub watcher: Watcher,
     pub opening: Opening,
     pub hands: Hands,
@@ -192,7 +197,12 @@ impl Game {
         let map = read_map(&plan.map_source, &scenario);
         let climate = climate_of(&plan.map_source);
         let campaign = plan.level.map(CampaignPanel::new);
-        let tutorial = plan.lesson.map(|index| Tutorial::new(sim_engine::sim::lessons::all(), index));
+        let preferences = Preferences::new(options.autotest_seconds.is_none(), options);
+        let tutorial = plan.lesson.map(|index| Tutorial::new(sim_engine::sim::lessons::all(), index, preferences.settings.lessons_done.clone()));
+        let guide = plan.guide.then(|| {
+            let start = scenario.world.starts[player_team().enemy().index()];
+            Guide::new([raw_to_world(start.x.to_bits()), raw_to_world(start.y.to_bits())])
+        });
         let autotest = options.autotest_seconds.map(|seconds| Autotest::new(seconds, options.capture_dir.clone(), options.look_at));
 
         let viewer = plan.viewer(watch_view);
@@ -289,10 +299,12 @@ impl Game {
             opening: Opening::new(plan.has_opening(), plan.waits_for_opening(), campaign.is_some(), opening_view),
             campaign,
             tutorial,
+            lesson_held: false,
+            guide,
             watcher,
             hands: Hands::new(&map),
             hearing: Hearing::new(sound),
-            preferences: Preferences::new(autotest.is_none(), options),
+            preferences,
 
             #[cfg(target_arch = "wasm32")]
             menu_mirror: {
@@ -342,6 +354,7 @@ impl Game {
     pub fn start_again(&mut self) {
         self.session = Session::start(self.plan.scenario(), self.plan.source(), self.driver_options, self.plan.record(), self.plan.recipe());
         self.session.tally = self.plan.local_tally();
+        self.lesson_held = false;
         // The match opens again, a campaign level's after its briefing.
         self.opening.again(self.campaign.is_some());
     }

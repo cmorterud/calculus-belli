@@ -119,9 +119,11 @@ Usage: sim-engine [options]
                          --terrain <flat|hilly|rugged>
                          --water <some|lots>          not for passes, which has none
                          --map-seed <number>          (default 1)
-  --ai <easy|normal|hard>
+  --ai <beginner|easy|normal|hard>
                        How well the AI opponent plays (default easy; normal in the
                        playtest). --ai turtle is normal with --strategy turtle
+  --guide              Show a new player what to do, step by step, through a match against
+                       the AI (data/tutorial.toml): Beginner unless --ai says otherwise
   --strategy <name>    What the AI opponent plays (data/ai_strategies.toml): balanced
                        (the default; turtle in the playtest), rush, tech, air, naval,
                        turtle, which builds up and defends and never attacks, or random
@@ -305,6 +307,8 @@ pub struct Options {
     pub generate: Option<sim_engine::sim::maps::Choices>,
     /// How hard the AI opponent plays: easy unless asked otherwise.
     pub difficulty: Option<Difficulty>,
+    /// Show the guide through a first match (`sim_engine::guide`).
+    pub guide: bool,
     /// What it plays, by its id in data/ai_strategies.toml, or "random": balanced unless asked.
     pub strategy: Option<String>,
     /// How well Blue and Red play in a soak.
@@ -445,6 +449,7 @@ fn options_from(get: impl Fn(&str) -> Option<String>) -> Options {
         (options.difficulty, options.strategy) = parse_opponent(&name).map_or((None, None), |(difficulty, strategy)| (Some(difficulty), strategy));
     }
     options.strategy = get("strategy").filter(|name| is_strategy(name)).or(options.strategy);
+    options.guide = get("guide").and_then(|name| parse_switch(&name)) == Some(true);
     options.per_team = get("teams").and_then(|name| parse_teams(&name)).unwrap_or(1);
     // Blue's and Red's factions, as `--factions`: a key that is not a faction leaves both the
     // Garrison Corps.
@@ -528,10 +533,11 @@ fn parse_arguments(mut args: impl Iterator<Item = String>) -> Result<Options, St
             "--terrain" => options.generate.get_or_insert_default().terrain = Some(value("--terrain")?),
             "--water" => options.generate.get_or_insert_default().water = Some(value("--water")?),
             "--ai" => {
-                let (difficulty, strategy) = parse_opponent(&value("--ai")?).ok_or("--ai needs easy, normal or hard, or turtle")?;
+                let (difficulty, strategy) = parse_opponent(&value("--ai")?).ok_or("--ai needs beginner, easy, normal or hard, or turtle")?;
                 options.difficulty = Some(difficulty);
                 options.strategy = strategy.or(options.strategy.take());
             }
+            "--guide" => options.guide = true,
             "--teams" => {
                 options.per_team = parse_teams(&value("--teams")?).ok_or("--teams needs 1v1, 2v2, 3v3, or 4v4")?;
             }
@@ -540,7 +546,7 @@ fn parse_arguments(mut args: impl Iterator<Item = String>) -> Result<Options, St
                 let pair: Vec<Option<Difficulty>> = names.split(',').map(Difficulty::from_name).collect();
                 match pair.as_slice() {
                     [Some(blue), Some(red)] => options.soak_difficulties = Some([*blue, *red]),
-                    _ => return Err("--difficulties needs two of easy, normal and hard, with a comma between".to_string()),
+                    _ => return Err("--difficulties needs two of beginner, easy, normal and hard, with a comma between".to_string()),
                 }
             }
             "--strategies" => {
@@ -686,6 +692,7 @@ mod tests {
             ("--watch --view blue --fog off", "watch&view=blue&fog=off"),
             ("--ai normal --teams 2v2", "ai=normal&teams=2v2"),
             ("--ai hard", "ai=hard"),
+            ("--ai beginner --guide", "ai=beginner&guide=on"),
             ("--ai turtle", "ai=turtle"),
             ("--strategy random", "strategy=random"),
             ("--scenario torpedo_swarm", "scenario=torpedo_swarm"),
@@ -708,7 +715,7 @@ mod tests {
             (
                 (&options.map, options.seed, options.watch, options.view, options.no_fog, options.battle),
                 (options.difficulty, &options.strategy, options.per_team.max(1), &options.scenario, &options.tutorial, &options.campaign),
-                (options.quality, options.bloom, options.bloom_given),
+                (options.quality, options.bloom, options.bloom_given, options.guide),
             )
         )
     }

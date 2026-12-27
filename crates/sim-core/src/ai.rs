@@ -488,6 +488,11 @@ struct Sighting {
 /// matches, the soak among them, play normally unless a soak asks otherwise (`--difficulties`).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Difficulty {
+    /// For someone's first match: Easy, with half its army, one factory of each kind, nothing
+    /// above T1, and only a few units at a time sent to attack, from fifteen minutes in. An army of
+    /// T1 tanks sent all together beats it, which is all the tutorial teaches
+    /// (`tests/tutorial_test.rs`).
+    Beginner,
     /// A small economy and a small army, slow to react and to climb the tech tree, waiting
     /// twelve minutes before it attacks and then in small waves, and without missiles,
     /// discharge, or its commander in the fight.
@@ -498,10 +503,14 @@ pub enum Difficulty {
     Hard,
 }
 
+/// An income percentage no income reaches (`Skill::tech_percent`).
+const NEVER_PERCENT: i64 = 1_000_000;
+
 impl Difficulty {
     /// From its name, as given on the command line or in the page address.
     pub fn from_name(name: &str) -> Option<Self> {
         match name {
+            "beginner" => Some(Self::Beginner),
             "easy" => Some(Self::Easy),
             "normal" => Some(Self::Normal),
             "hard" => Some(Self::Hard),
@@ -511,6 +520,22 @@ impl Difficulty {
 
     const fn skill(self) -> Skill {
         match self {
+            Self::Beginner => Skill {
+                max_engineers: 2,
+                max_factories: 1,
+                max_air_factories: 0,
+                max_point_defenses: 0,
+                first_wave: 3,
+                largest_wave: 5,
+                max_army: 7,
+                max_aircraft: 0,
+                max_fleet: 2,
+                first_attack_tick: 9_000,
+                // It never climbs the tech tree.
+                tech_percent: NEVER_PERCENT,
+                first_upgrade_tick: u32::MAX,
+                ..Self::Easy.skill()
+            },
             Self::Easy => Skill {
                 think_interval: THINK_INTERVAL * 3,
                 income_share: (1, 2),

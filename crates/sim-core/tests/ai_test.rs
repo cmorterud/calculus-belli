@@ -1,6 +1,7 @@
 //! The scripted opponent: full matches, replays, and playing by the player's rules.
 
 use sim_core::ai::{advance_ai_vs_ai, play_match, replay_match, AiBrain, Difficulty};
+use sim_core::sim::blueprints::BlueprintId;
 use sim_core::sim::commands::SimCommand;
 use sim_core::math::fp::{fp_int, Fp, Vec2Fp};
 use sim_core::sim::components::{Blueprinted, Position, Team, UnitStats};
@@ -642,6 +643,35 @@ fn an_easy_ai_builds_and_attacks_but_not_at_once() {
     assert!(extractors >= 4, "it took deposits: {extractors}");
     let first_attack = first_attack.expect("it attacked");
     assert!(first_attack >= 7_200, "it attacked at tick {first_attack}, before twelve minutes");
+}
+
+/// Beginner is for a first match: nobody comes for fifteen minutes, then only a few at a time,
+/// it never leaves T1, and a player who does nothing is still alive after half an hour.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "release only")]
+fn a_beginner_ai_leaves_a_new_player_time() {
+    // 7 land units, 2 ships, 2 engineers, and the commander.
+    const MOST: usize = 12;
+    let mut world = scenario::skirmish(4).world;
+    let mut brain = AiBrain::with_difficulty(Team::Red, 4, world.starts, Difficulty::Beginner);
+    let mut first_attack = None;
+    for _ in 0..18_000 {
+        let commands = brain.think(&world);
+        if first_attack.is_none() && commands.iter().any(|command| matches!(command, SimCommand::AttackMove { .. })) {
+            first_attack = Some(world.current_tick);
+        }
+        world.advance_tick(&commands);
+        if world.current_tick.is_multiple_of(600) {
+            assert!(mobile_units(&world, Team::Red) <= MOST, "{} units at tick {}", mobile_units(&world, Team::Red), world.current_tick);
+            for unit in world.snapshot().units.iter().filter(|unit| unit.team == Team::Red) {
+                let blueprint = world.blueprints.get(BlueprintId(unit.blueprint));
+                assert!(blueprint.is_commander() || blueprint.tier == 1, "it built a {} at tick {}", blueprint.name, world.current_tick);
+            }
+        }
+    }
+    let first_attack = first_attack.expect("it attacked");
+    assert!(first_attack >= 9_000, "it attacked at tick {first_attack}, before fifteen minutes");
+    assert_eq!(world.match_result, None, "it beat a player who does nothing within half an hour");
 }
 
 /// On islands, where a yard is wanted from the start, the Naval AI takes extractors before its

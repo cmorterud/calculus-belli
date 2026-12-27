@@ -270,32 +270,68 @@ pub fn online_match_end_window(ctx: &egui::Context, result: sim_engine::sim::wor
 pub fn open_campaign_level(level: usize) {
     let id = &sim_engine::sim::campaign::all()[level].id;
     #[cfg(target_arch = "wasm32")]
-    if let Some(window) = web_sys::window() {
-        if let Ok(url) = web_sys::Url::new(&window.location().href().unwrap_or_default()) {
-            url.search_params().set("campaign", id);
+    go_to(&[("campaign", Some(id))]);
+    #[cfg(not(target_arch = "wasm32"))]
+    start_game_with(&["--campaign", "--level", id]);
+}
+
+/// Leaves for a match against this AI on the same map, or the skirmish map from the tutorial, with
+/// the first match's guide or without.
+pub fn open_match_against(ai: &str, guided: bool) {
+    #[cfg(target_arch = "wasm32")]
+    go_to(&[("tutorial", None), ("ai", Some(ai)), ("guide", guided.then_some("on"))]);
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let mut args = vec!["--ai", ai];
+        args.extend(guided.then_some("--guide"));
+        start_game_with(&args);
+    }
+}
+
+/// Loads the page again with these options in its address set, or taken out, and the rest kept.
+#[cfg(target_arch = "wasm32")]
+fn go_to(options: &[(&str, Option<&str>)]) {
+    let Some(window) = web_sys::window() else { return };
+    super::page::ask_before_leaving(false);
+    if let Ok(url) = web_sys::Url::new(&window.location().href().unwrap_or_default()) {
+        for (name, value) in options {
+            match value {
+                Some(value) => url.search_params().set(name, value),
+                None => url.search_params().delete(name),
+            }
+        }
+        // Once the page has kept the match in the replay vault.
+        if !sim_engine::replay_vault::web::then_go(&url.href()) {
             let _ = window.location().set_href(&url.href());
         }
     }
-    #[cfg(not(target_arch = "wasm32"))]
-    {
-        // The same options, with this level instead of the last.
-        let mut args: Vec<String> = Vec::new();
-        let mut given = std::env::args().skip(1);
-        while let Some(arg) = given.next() {
-            match arg.as_str() {
-                "--campaign" => {}
-                "--level" => {
-                    given.next();
-                }
-                _ => args.push(arg),
+}
+
+/// Starts the desktop game again with the options it was given and these, less those that pick
+/// another match to play.
+#[cfg(not(target_arch = "wasm32"))]
+fn start_game_with(new: &[&str]) {
+    let args = options_to_keep(std::env::args().skip(1)).into_iter().chain(new.iter().map(|arg| (*arg).to_string()));
+    match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(args).spawn()) {
+        Ok(_) => std::process::exit(0),
+        Err(error) => eprintln!("cannot start the match: {error}; start the game with {}", new.join(" ")),
+    }
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+fn options_to_keep(given: impl Iterator<Item = String>) -> Vec<String> {
+    let mut kept = Vec::new();
+    let mut given = given;
+    while let Some(arg) = given.next() {
+        match arg.as_str() {
+            "--campaign" | "--tutorial" | "--guide" => {}
+            "--level" | "--lesson" | "--ai" => {
+                given.next();
             }
-        }
-        args.extend(["--campaign".to_string(), "--level".to_string(), id.clone()]);
-        match std::env::current_exe().and_then(|exe| std::process::Command::new(exe).args(&args).spawn()) {
-            Ok(_) => std::process::exit(0),
-            Err(error) => eprintln!("cannot open the mission: {error}; start it with --campaign --level {id}"),
+            _ => kept.push(arg),
         }
     }
+    kept
 }
 
 /// Goes into the rematch's waiting room, ready: the page loads again with its join link, or the

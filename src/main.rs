@@ -41,7 +41,7 @@ fn main() {
     }
     #[cfg(not(target_arch = "wasm32"))]
     env_logger::init();
-    let options = match parse_options() {
+    let mut options = match parse_options() {
         Ok(Some(options)) => options,
         // The page is asking which map to play.
         Ok(None) => return,
@@ -53,6 +53,10 @@ fn main() {
         }
     };
     let seed = options.seed.unwrap_or(DEFAULT_SEED);
+    // The tutorial goes on from where the player got to. A test run starts at its first lesson.
+    if options.tutorial == Some(None) && options.autotest_seconds.is_none() {
+        options.tutorial = Some(sim_engine::tutorial::next_lesson(&sim_engine::settings::load().lessons_done));
+    }
     let map_source = match map_choice(&options) {
         Ok(source) => source,
         Err(message) => return cannot_start(&message),

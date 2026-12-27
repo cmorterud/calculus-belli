@@ -289,6 +289,12 @@ pub fn face_shapes(rect: Rect, hovered: bool, chosen: bool, enabled: bool) -> Ve
     shapes
 }
 
+/// The button that a panel most wants pressed: larger than the rest, and filled in the accent.
+pub fn main_button(ui: &mut Ui, text: impl Into<String>) -> Response {
+    let text = egui::RichText::new(text).size(LEAD).strong().family(strong_family()).color(Color32::from_rgb(20, 18, 12));
+    ui.add(egui::Button::new(text).fill(GLOW).min_size(Vec2::new(96.0, 28.0)))
+}
+
 /// A square button. `paint` draws what is on it, inside its rim. Clicks with either button
 /// count, so callers can tell them apart.
 pub fn square_button(ui: &mut Ui, size: Vec2, chosen: bool, enabled: bool, paint: impl FnOnce(&egui::Painter, Rect)) -> Response {
