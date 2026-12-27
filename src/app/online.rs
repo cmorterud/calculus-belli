@@ -383,7 +383,8 @@ fn connection_lines(status: &OnlineStatus, slot: u8, now: web_time::Instant) -> 
             }
         }
     }
-    for slow in &status.slowed_for {
+    // While the match waits, how fast it would run is beside the point.
+    for slow in status.slowed_for.iter().filter(|_| status.paused_for.is_empty()) {
         lines.push((if slow.slot == slot { "The match runs slower: this machine cannot keep up".to_string() } else { format!("The match runs slower: {}'s machine cannot keep up", slow.name) }, false));
     }
     if status.backlog > 20 {
@@ -416,7 +417,7 @@ mod tests {
     use std::time::Duration;
 
     use sim_engine::net::lockstep::{Awaited, Desync};
-    use sim_engine::net::protocol::{PlayerInfo, WaitReason};
+    use sim_engine::net::protocol::{PlayerInfo, SlowPlayer, WaitReason};
     use web_time::Instant;
 
     use super::*;
@@ -436,6 +437,9 @@ mod tests {
         status.players_changed = Some(now);
         status.paused_for = vec![Awaited { slot: 1, name: "Ben".into(), until: now + Duration::from_secs(42), why: WaitReason::Away }];
         assert_eq!(said(&status, 0, now), ["Paused: waiting for Ben to reconnect (0:42). Then the AI plays for them."]);
+        status.slowed_for = vec![SlowPlayer { slot: 1, name: "Ben".into() }];
+        assert_eq!(said(&status, 0, now).len(), 1, "not that it runs slower as well");
+        status.slowed_for.clear();
         status.paused_for[0].why = WaitReason::Behind;
         assert_eq!(said(&status, 1, now), ["The match is waiting for you to catch up (0:42)"]);
 
