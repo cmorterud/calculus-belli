@@ -5,7 +5,7 @@ use sim_core::math::rect::RectFp;
 use sim_core::sim::blueprints::Res;
 use sim_core::sim::commands::SimCommand;
 use sim_core::sim::combat::firing_solution;
-use sim_core::sim::components::{Blocked, Combat, DischargeOrder, ExtraWeapon, ExtraWeapons, Health, Position, Projectile, SimId, Team, Turning, Turret, Veterancy};
+use sim_core::sim::components::{Blocked, Combat, DischargeOrder, ExtraWeapon, ExtraWeapons, Health, Order, OrderKind, Position, Projectile, SimId, Team, Turning, Turret, Veterancy};
 use sim_core::sim::config::{SimConfig, TerrainStyle};
 use sim_core::sim::scenario::{self, standard_unit};
 use sim_core::sim::world::SimWorld;
@@ -1337,4 +1337,33 @@ fn anti_air_ordered_onto_a_spot_of_ground_still_fires_at_planes() {
         world.advance_tick(&[]);
     }
     assert!(world.unit_health(plane).is_none_or(|health| health < full), "it held its fire");
+}
+
+/// A unit on an attack-move whose move ended, beside a friend already on the spot, on the very
+/// tick it set out after a far enemy kept an idle order at the front of its queue (the order fuzzer,
+/// 2026-12-27: Lantern Atoll 4v4, seed 23003).
+#[test]
+fn a_unit_that_arrives_as_it_starts_a_chase_keeps_no_idle_order() {
+    let mut arrived = 0;
+    for ticks in 0..60 {
+        let mut world = SimWorld::new(SimConfig { map_units: 5_120, terrain: TerrainStyle::Flat, fog_of_war: false, ..SimConfig::default() }, 1);
+        let kind = world.blueprints.id("t1_light_walker");
+        world.spawn_mobile(kind, Team::Blue, point(1_100, 1_000));
+        let unit = world.spawn_mobile(kind, Team::Blue, point(1_000, 1_000));
+        let enemy = world.spawn_mobile(world.blueprints.id("t1_engineer"), Team::Red, point(4_000, 4_000));
+        world.advance_tick(&[SimCommand::AttackMove { units: vec![unit], goal: point(1_100, 1_000) }]);
+        for _ in 0..ticks {
+            world.advance_tick(&[]);
+        }
+        let entity = world.unit_entity(unit).unwrap();
+        let moving = |world: &SimWorld| world.ecs.get::<&Order>(entity).unwrap().kind == OrderKind::AttackMove;
+        if !moving(&world) {
+            break;
+        }
+        world.ecs.get::<&mut Combat>(entity).unwrap().target = Some(enemy);
+        world.advance_tick(&[]);
+        assert!(world.faults().is_empty(), "after {ticks} ticks: {:?}", world.faults());
+        arrived += u32::from(!moving(&world) && world.ecs.get::<&Combat>(entity).unwrap().forced_target.is_none());
+    }
+    assert!(arrived > 0, "it arrived on one of the ticks it had the enemy to chase");
 }

@@ -10,7 +10,7 @@
 
 use std::collections::BTreeMap;
 
-use crate::math::fp::{Fp, Vec3Fp};
+use crate::math::fp::{Fp, Vec2Fp, Vec3Fp, FP_FRAC_BITS};
 use crate::sim::blueprints::{BlueprintId, Res, Targets, WeaponKind};
 use crate::sim::components::{
     Artillery, BeingCaptured, Blueprinted, Combat, Construction, DischargeOrder, ExtraWeapons, Flight, Health, Intel, MoveClass, PlayerId, Position, SimId, Team, Torpedo, UnitStats, Upgrading,
@@ -21,6 +21,9 @@ use crate::sim::world::SimWorld;
 /// Strategic Bomber's pass carries it some 2,000 units past the edge, which it covers in well
 /// under that, and an idle aircraft off the map lands just inside it.
 pub const OFF_MAP_TICKS: u32 = 600;
+/// An aircraft told to bomb a spot this near the map's edge, in units, may spend its whole time
+/// off the map: it flies along the edge to it, and its passes over a corner turn outside.
+const EDGE_TARGET_UNITS: i32 = 20;
 
 /// Ticks a weapon may sit loaded, with an enemy it can certainly hit well inside its reach the
 /// whole time, before that counts as holding fire: 20 seconds. Far longer than any reload, turret
@@ -295,7 +298,8 @@ impl Invariants {
                 found.push((Rule::InPlay, Some(id), format!("{name} is at {} {}, off the map", at.x, at.y)));
             }
             if air {
-                if terrain.in_bounds(at) {
+                let bombs_the_edge = world.ecs.get::<&Combat>(entity).is_ok_and(|combat| combat.ground_target.is_some_and(|spot| near_edge(world, spot)));
+                if terrain.in_bounds(at) || bombs_the_edge {
                     self.off_map_since.remove(&id.0);
                 } else {
                     let since = *self.off_map_since.entry(id.0).or_insert(tick);
@@ -393,6 +397,13 @@ impl Invariants {
 
 const fn kind(structure: bool) -> &'static str {
     if structure { "structure" } else { "unit" }
+}
+
+/// Whether a spot is within `EDGE_TARGET_UNITS` of the map's edge.
+fn near_edge(world: &SimWorld, spot: Vec2Fp) -> bool {
+    let margin = EDGE_TARGET_UNITS << FP_FRAC_BITS;
+    let max = world.terrain.max_coordinate_raw();
+    [spot.x, spot.y].iter().any(|at| at.to_bits() < margin || at.to_bits() > max - margin)
 }
 
 fn check_economy(world: &SimWorld, found: &mut Vec<(Rule, Option<SimId>, String)>) {

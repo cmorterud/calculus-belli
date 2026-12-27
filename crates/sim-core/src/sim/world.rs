@@ -3018,7 +3018,10 @@ impl SimWorld {
     /// is given an attack order on its target, and its move waits at the front of its queue, still holding
     /// its route, until the target is destroyed. Units after the same target share a route.
     /// `chases` lists (target, unit) pairs.
+    /// One whose move ended this very tick, on its spot or in the crowd round it, has no move to
+    /// go back to, and stays (2026-12-27): it used to keep an idle order, on no route, in its queue.
     fn start_chases(&mut self, mut chases: Vec<(SimId, SimId)>) {
+        chases.retain(|&(_, unit)| self.find_unit(unit).is_some_and(|(_, entity)| self.ecs.get::<&Order>(entity).is_ok_and(|order| order.kind != OrderKind::Idle)));
         chases.sort_unstable();
         for group in chases.chunk_by(|first, second| first.0 == second.0) {
             let target = group[0].0;

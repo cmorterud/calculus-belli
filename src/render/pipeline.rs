@@ -496,8 +496,18 @@ impl Renderer {
     /// last frame: a structure finished, begun or gone. Only the ground round those is worked
     /// out and sent again: for the whole map it took long enough to miss frames.
     fn grade_ground(&mut self, pads: &[Pad]) {
-        for area in self.drawn.update(pads) {
+        let areas = self.drawn.update(pads);
+        for &area in &areas {
             self.upload_ground(area);
+        }
+        // Graded ground bends where the hill may not have, so how coarse it can be drawn changes too.
+        if let Some(strays) = self.strays.as_mut().filter(|_| !areas.is_empty()) {
+            let ground = self.drawn.graded();
+            for area in areas {
+                strays.update(ground.heights(), ground.samples(), ground.units_per_step(), area);
+            }
+            let blocks = self.block_layout.blocks();
+            write_area(&self.queue, self.stray_view.texture(), 0, [0; 2], [blocks; 2], bytemuck::cast_slice(&strays.field));
         }
     }
 
