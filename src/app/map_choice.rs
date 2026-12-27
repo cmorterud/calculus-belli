@@ -15,8 +15,16 @@ pub fn map_choice(options: &Options) -> Result<MapSource, String> {
     // A team match, on a map with starts for that many a side (GAME_SPECIFICATION.md §17.2).
     let per_team = options.per_team.max(1);
     source.teams(per_team).ok_or_else(|| {
-        format!("this map has no starts for {per_team}v{per_team}: Saddleback holds 2v2 and 3v3, Stillwater 2v2, Scattered Isles 2v2 and 4v4, and a generated map 2v2 with 4 starts and 4v4 with 8")
+        let holding: Vec<&str> = maps::BUNDLED.into_iter().filter(|name| maps::settings(name).is_some_and(|map| holds(map.players, per_team))).collect();
+        let holding = if holding.is_empty() { "no map that comes with the game does".to_string() } else { format!("{} do", holding.join(", ")) };
+        format!("this map has no starts for {per_team}v{per_team}: {holding}, and a generated map holds 2v2 with 4 players and 4v4 with 8")
     })
+}
+
+/// Whether a map for `players` has starts for that many a side: a map for more than two holds a
+/// 2v2 as well as a match for all of them.
+fn holds(players: u32, per_team: usize) -> bool {
+    players as usize == per_team * 2 || (per_team == 2 && players > 2)
 }
 
 fn map_without_teams(options: &Options) -> Result<MapSource, String> {
@@ -130,6 +138,12 @@ mod tests {
     fn a_team_match_needs_a_map_with_the_starts() {
         let on = |map: &str, per_team| map_choice(&Options { map: Some(map.into()), per_team, ..Options::default() });
         assert_eq!(on("saddleback", 3).expect("Saddleback holds 3v3").per_team(), 3);
-        assert!(on("saddleback", 4).is_err());
+        // The answer names every map that does hold it, and none that does not.
+        for per_team in 2..=4 {
+            let answer = refused(&Options { map: Some("highland".into()), per_team, ..Options::default() });
+            for name in maps::BUNDLED {
+                assert_eq!(answer.contains(name), on(name, per_team).is_ok(), "{name} at {per_team}v{per_team}: {answer}");
+            }
+        }
     }
 }
