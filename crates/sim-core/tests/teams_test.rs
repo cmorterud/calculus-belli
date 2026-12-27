@@ -230,3 +230,34 @@ fn a_player_who_goes_out_loses_what_an_ally_carries_for_them() {
     assert!(cargo(&world).is_empty(), "gone with their player");
     assert_eq!(world.faults(), vec![]);
 }
+
+/// An order cancelled because nothing leads there is told to the player who gave it: until
+/// 2026-12-27, to their whole team, so that an AI ally's lost orders were shown as the player's.
+#[test]
+fn a_lost_order_is_told_to_the_player_who_gave_it() {
+    let (mut world, commanders) = two_on_two();
+    for along in 200..=210 {
+        for (x, y) in [(along, 200), (along, 210), (200, along), (210, along)] {
+            world.terrain.set_structure_cells(x, y, 1, true);
+        }
+    }
+    world.flow_field.invalidate();
+    world.advance_tick(&[SimCommand::Move { units: vec![commanders[1]], goal: point(205 * 20 + 10, 205 * 20 + 10) }]);
+    for _ in 0..20 {
+        world.advance_tick(&[]);
+    }
+    let told = [0, 1, 2, 3].map(|player| world.snapshot_for_player(PlayerId(player)).orders_cancelled);
+    assert_eq!(told, [0, 1, 0, 0]);
+}
+
+/// What a commander makes is shown for every player's: only the first two players' were looked at,
+/// so Red's commanders in a team match showed as making nothing.
+#[test]
+fn every_players_commander_shows_what_it_makes() {
+    let (mut world, commanders) = two_on_two();
+    world.advance_tick(&[]);
+    for (player, commander) in commanders.into_iter().enumerate() {
+        let view = world.snapshot_for_player(PlayerId(player as u8));
+        assert!(view.rates.iter().any(|rates| rates.id == commander && rates.energy_income > 0), "player {player}: {:?}", view.rates);
+    }
+}

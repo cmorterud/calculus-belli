@@ -2782,13 +2782,14 @@ impl SimWorld {
         rates
     }
 
-    /// A team's finished structures, and its commander: what makes resources and pays upkeep.
+    /// A team's finished structures, and its players' commanders: what makes resources and pays
+    /// upkeep.
     fn finished_earners(&self, team: Team) -> impl Iterator<Item = (SimId, hecs::Entity)> + '_ {
-        let commander = self.commanders[team.index()].and_then(|id| self.find_unit(id).map(|(_, entity)| (id, entity)));
+        let commanders = self.commanders.iter().flatten().filter_map(|&id| self.find_unit(id).map(|(_, entity)| (id, entity)));
         self.structures
             .iter()
             .copied()
-            .chain(commander)
+            .chain(commanders)
             .filter(move |&(_, entity)| self.ecs.get::<&UnitStats>(entity).is_ok_and(|stats| stats.team == team) && self.ecs.get::<&Construction>(entity).is_err())
     }
 

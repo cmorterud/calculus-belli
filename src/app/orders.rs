@@ -126,7 +126,9 @@ pub fn start_load(session: &Session, selection: &Selection, map: &MapInfo, feedb
         if orders.is_empty() {
             feedback.show_rejected(None, "No room aboard the selected transports");
         } else {
-            feedback.show_orders(&orders, None, &map.blueprints, "");
+            let (orders, held) = spare_enhancing(session, orders);
+            let reason = if held { sim_engine::input::orders::ENHANCING_HELD } else { "" };
+            feedback.show_orders(&orders, None, &map.blueprints, reason);
             for order in orders {
                 session.send(order);
             }

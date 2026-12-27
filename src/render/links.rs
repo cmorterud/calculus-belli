@@ -189,6 +189,11 @@ pub fn build_wiring_instances(links: &[([i32; 3], [i32; 3])], units: &[UnitView]
     structures.sort_unstable_by_key(|unit| (unit.x, unit.y));
     let at = |point: [i32; 3]| structures.binary_search_by_key(&(point[0], point[1]), |unit| (unit.x, unit.y)).ok().map(|index| structures[index]);
     let raw = |value: i32| f64::from(value) * RAW_TO_WORLD;
+    // On a slope a structure stands level at the highest ground under it, above where the
+    // simulation has its middle, and the ground is graded up to it: cables lie there too.
+    let mut slabs: Vec<([i32; 2], f64)> = out.pads.iter().map(|pad| (pad.center.map(|axis| (axis / RAW_TO_WORLD).round() as i32), pad.level)).collect();
+    slabs.sort_unstable_by_key(|slab| slab.0);
+    let level = |point: [i32; 3]| slabs.binary_search_by_key(&[point[0], point[1]], |slab| slab.0).map_or(raw(point[2]), |index| slabs[index].1);
     let lift = f64::from(CABLE_DEPTH) * 0.5;
     let phase = (time * CABLE_PULSE_RATE).fract();
     for &(giver, receiver) in links {
@@ -207,7 +212,7 @@ pub fn build_wiring_instances(links: &[([i32; 3], [i32; 3])], units: &[UnitView]
         let width = (CABLE_WIDTH as f64).min((giver_margin + receiver_margin) * CABLE_WIDTH_SHARE) as f32;
         let [low, high] = [low, high].map(|point| [point[0] + normal[0] * shift, point[1] + normal[1] * shift]);
         // On the floor, on the foundations, which may stand at two heights on a slope.
-        let floor = (raw(giver[2]).max(raw(receiver[2]))) + FOUNDATION_TOP;
+        let floor = level(giver).max(level(receiver)) + FOUNDATION_TOP;
         let inset = |from: [f64; 2], to: [f64; 2]| [from[0] + (to[0] - from[0]) * CABLE_INSET, from[1] + (to[1] - from[1]) * CABLE_INSET, floor + lift];
         let (start, end) = (inset(low, high), inset(high, low));
         if let Some(cable) = stretched(start, end, width, CABLE_DEPTH, CABLE_SHEATH, CABLE_GLOW, eye) {
@@ -377,5 +382,26 @@ mod tests {
         build_wiring_instances(&[link], &[factory], 0.25, [0.0; 3], &mut alone);
         assert_eq!(alone.total(), 0);
         assert_eq!(seam([0.0, 0.0], 40.0, [50.0, 50.0], 10.0), None, "corners only");
+    }
+
+    /// On a slope the wiring lies on the slabs the structures stand on, not on the ground under
+    /// their middles, which the slabs and the graded ground cover.
+    #[test]
+    fn wiring_on_a_slope_lies_on_the_slabs() {
+        let raw = |value: i32| value << 12;
+        let mut structures = [unit(1, 100.0), unit(2, 120.0)];
+        for structure in &mut structures {
+            (structure.is_structure, structure.radius) = (true, raw(10));
+        }
+        let links = [([raw(100), 0, 0], [raw(120), 0, 0])];
+        let cable = |pads: Vec<crate::render::grading::Pad>| {
+            let mut out = InstanceBatches::default();
+            out.pads = pads;
+            build_wiring_instances(&links, &structures, 0.0, [0.0; 3], &mut out);
+            out.shape(Shape::Cable)[0].model_matrix[3][2]
+        };
+        let pad = |x: f64, level: f64| crate::render::grading::Pad { center: [x, 0.0], half: 11.0, level, built: true };
+        let (flat, sloped) = (cable(Vec::new()), cable(vec![pad(100.0, 6.0), pad(120.0, 9.0)]));
+        assert!((sloped - flat - 9.0).abs() < 1e-3, "on the higher slab: {flat} then {sloped}");
     }
 }

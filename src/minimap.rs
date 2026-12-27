@@ -4,6 +4,8 @@
 //! selection there.
 #![allow(clippy::disallowed_types)]
 
+use std::sync::Arc;
+
 use egui::{Align2, Color32, Pos2, Rect, Sense, Stroke, Vec2};
 
 use crate::hud;
@@ -204,7 +206,8 @@ const REMEMBERED_DIM: f32 = 0.55;
 pub struct Minimap {
     land: Option<egui::TextureHandle>,
     fog: Option<egui::TextureHandle>,
-    fog_tick: Option<u32>,
+    /// The fog the picture was made from, to tell when a new snapshot brings another.
+    fog_shown: Option<Arc<Vec<u8>>>,
 }
 
 impl Minimap {
@@ -221,8 +224,10 @@ impl Minimap {
         let land_id = land.id();
         // The fog, as dark where out of sight, updated when a new snapshot brings it.
         if let (Some(fog), Some(side)) = (&snapshot.fog, fog_side) {
-            if self.fog_tick != Some(snapshot.tick) {
-                self.fog_tick = Some(snapshot.tick);
+            // By the fog itself, not the tick: a paused match shows another side's sight on the
+            // same tick.
+            if self.fog.is_none() || self.fog_shown.as_ref().is_none_or(|shown| !Arc::ptr_eq(shown, fog)) {
+                self.fog_shown = Some(Arc::clone(fog));
                 let pixels = fog.iter().map(|&seen| if seen == u8::MAX { Color32::TRANSPARENT } else { Color32::from_black_alpha(130) }).collect();
                 let image = egui::ColorImage::new([side, side], pixels);
                 match &mut self.fog {

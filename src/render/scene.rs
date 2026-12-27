@@ -78,6 +78,8 @@ pub struct WorldScene {
     /// The map's ground, and the same graded round finished structures' slabs as the terrain
     /// draws it (grading.rs), for what stands on it: cover, gulls, explosions' scorch.
     ground: GradedGround,
+    /// The last snapshot drawn, by its tick, to tell when a replay is wound back.
+    tick: u32,
 }
 
 impl WorldScene {
@@ -85,13 +87,18 @@ impl WorldScene {
         let mut motion = Motion::new();
         // Structures stand level on slopes, on a slab down to the ground.
         motion.set_ground(ground.clone());
-        Self { motion, effects: Effects::new(), domes: Domes::default(), looks, ground: GradedGround::new(ground.clone()) }
+        Self { motion, effects: Effects::new(), domes: Domes::default(), looks, ground: GradedGround::new(ground.clone()), tick: 0 }
     }
 
     /// Adds the world's instances for one frame to `out`, and notes what changed between the
     /// two snapshots, so call it every frame, in order.
     pub fn build(&mut self, frame: &FrameInputs<'_>, map: &MapFeatures, out: &mut InstanceBatches) -> FrameCounts {
         let FrameInputs { previous, current, alpha, eye, .. } = *frame;
+        if current.tick < self.tick {
+            self.motion.wound_back();
+            self.effects.wound_back();
+        }
+        self.tick = current.tick;
         let (motion, effects, looks) = (&mut self.motion, &mut self.effects, &self.looks);
         motion.time = (f64::from(previous.tick) + alpha) * TICK_DURATION.as_secs_f64();
         motion.wave_time = frame.wave_time;
@@ -155,5 +162,34 @@ impl WorldScene {
         self.domes.note(previous, current, motion.time);
         self.domes.build(&previous.shields, &frame.shown.shields, alpha, motion.time, eye, out);
         counts
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::sim::world::{ProjectileKind, ProjectileView};
+
+    /// Winding a replay back forgets shots and blasts still to come: until 2026-12-27 every gun
+    /// that had fired stayed kicked back until the replay came round to its shot again.
+    #[test]
+    fn winding_a_replay_back_forgets_what_is_still_to_come() {
+        let ground = HeightField::new(3, vec![0; 9], 100.0, 1.0 / 16.0);
+        let mut scene = WorldScene::new(Vec::new(), &ground);
+        let map = MapFeatures { wall_cells: Vec::new(), deposits: Vec::new(), vents: Vec::new(), water: None, water_level: -1.0e6, cell: 20.0, flora: Flora::Temperate };
+        let shell = ProjectileView { id: SimId(9), team: crate::sim::components::Team::Blue, source: SimId(1), kind: ProjectileKind::Shell, x: 0, y: 0, z: 1 << 12, splash: 20 << 12, from: Some([0, 0, 1 << 12]) };
+        let at = |tick: u32, projectiles: Vec<ProjectileView>| SimSnapshot { tick, projectiles, ..SimSnapshot::default() };
+        let draw = |scene: &mut WorldScene, previous: &SimSnapshot, current: &SimSnapshot| {
+            let palette = Palette::default();
+            let frame = FrameInputs { previous, current, alpha: 0.5, eye: [0.0, 0.0, 50.0], selected: &[], palette: &palette, shown: current, beams: None, beam_time: 0.0, wave_time: 0.0, ground_cover: false };
+            scene.build(&frame, &map, &mut InstanceBatches::default());
+        };
+        draw(&mut scene, &at(99, Vec::new()), &at(100, vec![shell]));
+        draw(&mut scene, &at(100, vec![shell]), &at(101, Vec::new()));
+        assert!(!scene.effects.is_empty(), "the shell burst");
+        assert!(scene.motion.has_shots(), "and its gun kicked");
+        let back = at(60, Vec::new());
+        draw(&mut scene, &back, &back);
+        assert!(scene.effects.is_empty() && !scene.motion.has_shots());
     }
 }

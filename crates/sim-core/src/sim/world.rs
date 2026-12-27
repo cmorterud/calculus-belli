@@ -1194,9 +1194,9 @@ pub struct SimWorld {
     pub(super) upkeep_paid: Vec<(SimId, Res)>,
     /// Units whose order was cancelled this tick because they cannot reach it, sorted by `SimId`.
     pub(super) unreachable: Vec<SimId>,
-    /// How many orders each team has had cancelled that way, for telling the player.
+    /// How many orders each player has had cancelled that way, for telling them.
     /// Only for showing, so it is not part of the checksum.
-    orders_cancelled: [u32; 2],
+    orders_cancelled: Vec<u32>,
     max_mobile_radius: i32,
     max_structure_radius: i32,
     pending_shots: Vec<PendingShot>,
@@ -1343,7 +1343,7 @@ impl SimWorld {
             work_demand: Vec::new(),
             upkeep_paid: Vec::new(),
             unreachable: Vec::new(),
-            orders_cancelled: [0; 2],
+            orders_cancelled: vec![0; 2],
             max_mobile_radius: 0,
             max_structure_radius: 0,
             pending_shots: Vec::new(),
@@ -1393,6 +1393,7 @@ impl SimWorld {
         self.tallies = vec![PlayerTally::default(); teams.len()];
         self.commanders = vec![None; teams.len()];
         self.eliminated = vec![false; teams.len()];
+        self.orders_cancelled = vec![0; teams.len()];
         self.player_starts = vec![Vec2Fp::ZERO; teams.len()];
     }
 
@@ -3088,8 +3089,8 @@ impl SimWorld {
                 combat.ground_target = None;
             }
             self.end_patrol(id, entity);
-            let team = self.ecs.get::<&UnitStats>(entity).expect("units have stats").team;
-            self.orders_cancelled[team.index()] = self.orders_cancelled[team.index()].saturating_add(1);
+            let owner = self.ecs.get::<&UnitStats>(entity).expect("units have stats").owner;
+            self.orders_cancelled[owner.index()] = self.orders_cancelled[owner.index()].saturating_add(1);
         }
         self.unreachable = units;
     }
@@ -5354,7 +5355,7 @@ impl SimWorld {
             spending,
             idle_factories,
             idle_engineers,
-            orders_cancelled: viewer.map_or(0, |viewer| self.orders_cancelled[viewer.index()]),
+            orders_cancelled: player.map_or(0, |player| self.orders_cancelled[player.index()]),
             paused: viewer.map_or_else(Vec::new, |viewer| self.paused_for(viewer)),
             veterans: self
                 .veterans

@@ -20,12 +20,15 @@ fn world() -> (SimWorld, SimId, SimId) {
     (world, commander, factory)
 }
 
+/// An order for the commander or the factory, given a unit that does not exist and a generator.
+type Order = fn(SimId, SimId, BlueprintId, BlueprintId) -> SimCommand;
+
 /// Each order alone does nothing at all: the world is the one that was given no order.
 #[test]
 fn an_order_for_what_there_is_none_of_does_nothing() {
     let none = BlueprintId(u16::MAX);
     let generator = world().0.blueprints.id("power_generator");
-    let orders: Vec<fn(SimId, SimId, BlueprintId, BlueprintId) -> SimCommand> = vec![
+    let orders: Vec<Order> = vec![
         |unit, _, none, _| SimCommand::Build { units: vec![unit], blueprint: none, cell_x: 60, cell_y: 60, queued: false },
         |unit, _, _, generator| SimCommand::Build { units: vec![unit], blueprint: generator, cell_x: u32::MAX, cell_y: 60, queued: false },
         |unit, _, _, generator| SimCommand::Build { units: vec![unit], blueprint: generator, cell_x: 60, cell_y: 256, queued: false },
