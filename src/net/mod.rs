@@ -11,6 +11,8 @@ pub mod lockstep;
 pub mod protocol;
 pub mod socket;
 pub mod talk;
+#[cfg(target_arch = "wasm32")]
+pub mod ticker;
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};

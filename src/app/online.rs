@@ -68,6 +68,15 @@ pub async fn play_online(options: Options, join: Join) {
     if web_sys::Url::new(&window.location().href().unwrap_or_default()).is_ok_and(|url| url.search_params().has("ready")) {
         let _ = js_sys::Reflect::set(&window, &"simOnlineReady".into(), &true.into());
     }
+    // The player may well look at another tab while they wait, to send the invite.
+    let waker = std::rc::Rc::new(std::cell::RefCell::new(None::<js_sys::Function>));
+    let wake = std::rc::Rc::clone(&waker);
+    let ticker = sim_engine::net::ticker::Ticker::start(50, move || {
+        let waiting = wake.borrow_mut().take();
+        if let Some(waiting) = waiting {
+            let _ = waiting.call0(&wasm_bindgen::JsValue::NULL);
+        }
+    });
     let mut told_ready = None;
     let online = loop {
         connecting = match connecting.poll() {
@@ -101,8 +110,9 @@ pub async fn play_online(options: Options, join: Join) {
                 connecting
             }
         };
-        sleep_ms(50).await;
+        next_tick(&waker).await;
     };
+    drop(ticker);
     online_lobby(None);
     let map_source = match online.settings.map.resolve(online.settings.per_team) {
         Ok(source) => source,
@@ -196,13 +206,10 @@ fn saved_token(server: &str, join: &Join) -> Option<String> {
     (seat.server.trim_end_matches('/') == server.trim_end_matches('/') && seat.match_id == id.trim().to_lowercase()).then_some(seat.token)
 }
 
+/// Waits for the waiting room's next tick, which calls what this leaves in `waker`.
 #[cfg(target_arch = "wasm32")]
-async fn sleep_ms(ms: i32) {
-    let promise = js_sys::Promise::new(&mut |resolve, _| {
-        if let Some(window) = web_sys::window() {
-            let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms);
-        }
-    });
+async fn next_tick(waker: &std::rc::Rc<std::cell::RefCell<Option<js_sys::Function>>>) {
+    let promise = js_sys::Promise::new(&mut |resolve, _| *waker.borrow_mut() = Some(resolve));
     let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
 }
 

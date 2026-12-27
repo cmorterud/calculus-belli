@@ -59,6 +59,8 @@ interface Seat {
   ai?: boolean;
   /** How long the match has waited for this player in all, in milliseconds. */
   waited?: number;
+  /** Their part in the match is over: they are out of it, or it has been decided. */
+  out?: boolean;
 }
 
 /** What the relay knows of a player's game, from its pings. A game from before pings has none. */
@@ -68,8 +70,6 @@ interface Link {
   tick: number;
   /** It has yet to catch up since it connected, or since the match started. */
   settling: boolean;
-  /** This player's part in the match is over: they are out of it, or it has been decided. */
-  out: boolean;
   /** The match has waited for it to catch up as long as it will, for now. */
   excused: boolean;
 }
@@ -278,7 +278,7 @@ export class Match extends DurableObject<Env> {
     this.absent.delete(seat.slot);
     const from = Number.isInteger(hello.from) ? Math.max(0, hello.from!) : null;
     if (from === null) this.links.delete(seat.slot);
-    else this.links.set(seat.slot, { heard: Date.now(), tick: Math.min(from, meta.nextTurn), settling: true, out: false, excused: false });
+    else this.links.set(seat.slot, { heard: Date.now(), tick: Math.min(from, meta.nextTurn), settling: true, excused: false });
     // A game starting afresh counts its orders from none again.
     if (!from) this.received.delete(seat.slot);
     if (seat.left && meta.phase === "running") seat.left = false;
@@ -408,7 +408,11 @@ export class Match extends DurableObject<Env> {
     if (!link || !seat) return;
     const wasSilent = this.isSilent(slot);
     link.heard = Date.now();
-    link.out = !!ping.out;
+    // Stored, so that a relay that restarts does not wait for them.
+    if (!!seat.out !== !!ping.out) {
+      seat.out = !!ping.out;
+      void this.save();
+    }
     if (Number.isInteger(ping.tick)) link.tick = Math.min(ping.tick!, this.meta!.nextTurn);
     if (wasSilent && this.meta!.phase === "waiting") this.checkCountdown();
     if (this.meta!.phase === "running" && this.meta!.nextTurn - link.tick <= CAUGHT_UP) {
@@ -491,7 +495,8 @@ export class Match extends DurableObject<Env> {
     if (![...reporting].every((s) => seen.has(s))) return;
     this.agreed.set(tick, String(checksum));
     for (const old of this.hashes.keys()) if (old <= tick) this.hashes.delete(old);
-    this.broadcast({ t: "checked", tick });
+    // Only to those compared: one still catching up has yet to show that its world is the same.
+    this.broadcast({ t: "checked", tick }, (to) => seen.has(to));
   }
 
   private async leave(slot: number, socket: WebSocket) {
@@ -511,7 +516,7 @@ export class Match extends DurableObject<Env> {
     socket.close(1000, "left");
     this.disconnect(socket);
     // Their army fights on for whoever is still playing.
-    if (seat && meta.phase === "running" && !this.links.get(slot)?.out) this.handOver(seat, true);
+    if (seat && meta.phase === "running" && !seat.out) this.handOver(seat, true);
     if (this.meta!.seats.every((s) => s.left)) await this.end("everyone left");
   }
 
@@ -657,7 +662,7 @@ export class Match extends DurableObject<Env> {
   /** Whether the match waits for this player now, why, and for how much longer. */
   private awaited(seat: Seat, now: number): Awaited | null {
     const link = this.links.get(seat.slot);
-    if (seat.left || seat.ai || link?.out) return null;
+    if (seat.left || seat.ai || seat.out) return null;
     const longest = Number(this.env.RECONNECT_WAIT_MS) || RECONNECT_WAIT_MS;
     const allowance = MAX_WAIT_MS - (seat.waited ?? 0);
     const away = this.absent.get(seat.slot) ?? this.silentSince(seat.slot);
@@ -687,7 +692,7 @@ export class Match extends DurableObject<Env> {
     const slow: { slot: number; name: string }[] = [];
     for (const seat of this.meta!.seats) {
       const link = this.links.get(seat.slot);
-      if (!link || seat.left || seat.ai || link.out || link.excused || link.settling || this.isSilent(seat.slot)) continue;
+      if (!link || seat.left || seat.ai || seat.out || link.excused || link.settling || this.isSilent(seat.slot)) continue;
       const behind = this.meta!.nextTurn - link.tick;
       if (behind > SLOW_BEHIND) slow.push({ slot: seat.slot, name: seat.name });
       furthest = Math.max(furthest, behind);

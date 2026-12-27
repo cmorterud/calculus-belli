@@ -167,6 +167,22 @@ describe("a match on bad connections", { concurrency: true }, () => {
     finish(a, b);
   });
 
+  test("a tick is checked only for those who were compared", async () => {
+    const { id, a, b } = await started();
+    await until("some play", () => a.known > 30);
+    b.close();
+    const back = player(id, b.welcome.token, "Ben");
+    back.slow = 0; // Not caught up at all yet.
+    await back.join();
+    a.send({ t: "hash", tick: 100, checksum: "x", round: 0 });
+    await a.next((m) => m.t === "checked");
+    await sleep(200);
+    assert.ok(!back.inbox.some((m) => m.t === "checked"), "told of a check it had no part in");
+    back.send({ t: "hash", tick: 100, checksum: "x", round: 0 });
+    assert.equal((await back.next((m) => m.t === "checked")).tick, 100);
+    finish(a, back);
+  });
+
   test("games that differ go back once, and are told when that does not help", async () => {
     const { a, b } = await started();
     const report = (tick, one, two, round) => [[a, one], [b, two]].forEach(([game, checksum]) => game.send({ t: "hash", tick, checksum, round }));
@@ -209,5 +225,15 @@ test("a match goes on after the relay restarts, with no turn's number used twice
   const [turn] = [...back.turns].find(([, commands]) => commands.some((c) => c.command === "after"));
   assert.ok(turn >= played, `turn ${turn} was used again after ${played}`);
   assert.deepEqual([...back.repeats, ...back.gaps], []);
-  finish(back, ben);
+  // Ben is beaten and closes the game. The relay still knows that after it restarts again.
+  ben.out = true;
+  await sleep(600);
+  ben.close();
+  relay.stop("SIGKILL");
+  await sleep(500);
+  await relay.start();
+  const last = await player(id, a.welcome.token, "Ann").join(back.known);
+  await sleep(3000);
+  assert.ok(!last.inbox.some((m) => m.t === "paused"), "waited for a player who is out");
+  finish(back, last);
 });

@@ -67,8 +67,9 @@ up, another handover gives them their army back.
 behind, the relay runs the clock slower, down to half speed (`pace`), so that its player can still
 play; 10 s behind, it waits for them.
 
-**In a hidden browser tab** no frames run, so a timer keeps the match going (`driver::Background`):
-looking at another tab holds nobody up.
+**In a hidden browser tab** no frames run, so a worker's timer keeps the match going
+(`net::ticker`): looking at another tab holds nobody up. The page's own timers would not do: Chrome
+slows them to one a minute once a tab has been hidden for five.
 
 **When the relay restarts**, which it does each time the website is published, every connection
 closes. The turn log is stored as it goes, and the number of the next turn every 20 turns, so the

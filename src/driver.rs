@@ -428,7 +428,7 @@ const CATCH_UP_TICKS: u32 = 50;
 const FEW_TICKS: u32 = 3;
 
 /// How long the page's simulation of an online match may work at a time while its tab is hidden:
-/// the browser then wakes it about once a second, and draws nothing.
+/// the browser may wake it only now and then, and draws nothing.
 #[cfg(target_arch = "wasm32")]
 const HIDDEN_BUDGET: Duration = Duration::from_millis(500);
 
@@ -587,7 +587,7 @@ fn source_done(world: &SimWorld, source: CommandSource) -> bool {
 pub struct SimDriver {
     mode: std::rc::Rc<std::cell::RefCell<Mode>>,
     /// Keeps an online match going while the tab is hidden, when no frames do.
-    in_background: Option<Background>,
+    in_background: Option<crate::net::ticker::Ticker>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -595,42 +595,23 @@ fn shared(mode: Mode) -> std::rc::Rc<std::cell::RefCell<Mode>> {
     std::rc::Rc::new(std::cell::RefCell::new(mode))
 }
 
-/// A timer that runs an online match while its tab is hidden. The browser stops the frames then,
-/// and without them this player's game would stand still and hold up everyone's, though all they
-/// did was look at another tab.
+/// How often an online match runs while its tab is hidden, in milliseconds.
 #[cfg(target_arch = "wasm32")]
-struct Background {
-    timer: i32,
-    _tick: wasm_bindgen::closure::Closure<dyn FnMut()>,
-}
+const HIDDEN_EVERY_MS: i32 = 250;
 
+/// Runs an online match while its tab is hidden. The browser stops the frames then, and without
+/// them this player's game would stand still and hold up everyone's, though all they did was look
+/// at another tab.
 #[cfg(target_arch = "wasm32")]
-impl Background {
-    const EVERY_MS: i32 = 250;
-
-    fn start(mode: &std::rc::Rc<std::cell::RefCell<Mode>>) -> Option<Self> {
-        use wasm_bindgen::JsCast;
-        let window = web_sys::window()?;
-        let document = window.document()?;
-        let mode = std::rc::Rc::downgrade(mode);
-        let tick = wasm_bindgen::closure::Closure::<dyn FnMut()>::new(move || {
-            let Some(mode) = mode.upgrade().filter(|_| document.hidden()) else { return };
-            if let Mode::Inline(state) = &mut *mode.borrow_mut() {
-                state.advance_as(true);
-            };
-        });
-        let timer = window.set_interval_with_callback_and_timeout_and_arguments_0(tick.as_ref().unchecked_ref(), Self::EVERY_MS).ok()?;
-        Some(Self { timer, _tick: tick })
-    }
-}
-
-#[cfg(target_arch = "wasm32")]
-impl Drop for Background {
-    fn drop(&mut self) {
-        if let Some(window) = web_sys::window() {
-            window.clear_interval_with_handle(self.timer);
-        }
-    }
+fn run_while_hidden(mode: &std::rc::Rc<std::cell::RefCell<Mode>>) -> Option<crate::net::ticker::Ticker> {
+    let document = web_sys::window()?.document()?;
+    let mode = std::rc::Rc::downgrade(mode);
+    Some(crate::net::ticker::Ticker::start(HIDDEN_EVERY_MS, move || {
+        let Some(mode) = mode.upgrade().filter(|_| document.hidden()) else { return };
+        if let Mode::Inline(state) = &mut *mode.borrow_mut() {
+            state.advance_as(true);
+        };
+    }))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -705,7 +686,7 @@ impl SimDriver {
         let mut state = Inline::new(scenario, CommandSource::Player, true, DriverOptions { viewer, ..DriverOptions::default() }, None, false);
         state.online = Some(online);
         let mode = shared(Mode::Inline(Box::new(state)));
-        let in_background = Background::start(&mode);
+        let in_background = run_while_hidden(&mode);
         Self { mode, in_background }
     }
 
