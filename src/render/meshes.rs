@@ -641,6 +641,13 @@ pub enum Shape {
     SurveyMeridian,
     /// One of Meridian's two lasers.
     SurveyMeridianLaser,
+    /// The Isobath, the Directorate's T4 walker: a broad low disc of terraces, each edged with a
+    /// line of light as a chart's depth lines are, with a laser on each side of it.
+    SurveyIsobath,
+    /// Its three legs, which fold under it as it wades in (`UnitLook::stoop`).
+    SurveyIsobathLegs,
+    /// Its laser, on its pad.
+    SurveyIsobathLaser,
     /// The Directorate's T4 bomber, Ecliptic: a great ring of a wing round a long body, its
     /// engines on the ring, laying a stick of bombs from a bay along its keel.
     SurveyEcliptic,
@@ -873,7 +880,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 425] = [
+    pub const ALL: [Self; 428] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -1168,6 +1175,9 @@ impl Shape {
         Self::DreadnoughtTurret,
         Self::SurveyMeridian,
         Self::SurveyMeridianLaser,
+        Self::SurveyIsobath,
+        Self::SurveyIsobathLegs,
+        Self::SurveyIsobathLaser,
         Self::SurveyEcliptic,
         Self::Footing,
         Self::BreakersHeavyTankHull,
@@ -1574,20 +1584,20 @@ impl Shape {
 
     /// Whether the shape is a pair of legs, which swing as the unit walks.
     pub const fn walks(self) -> bool {
-        matches!(self, Self::CommanderLegs | Self::BotLegs | Self::HeavyWalkerLegs | Self::FieldRigLegs | Self::SurveyBotLegs | Self::SurveyHeavyWalkerLegs | Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs
+        matches!(self, Self::CommanderLegs | Self::BotLegs | Self::HeavyWalkerLegs | Self::FieldRigLegs | Self::SurveyBotLegs | Self::SurveyHeavyWalkerLegs | Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs | Self::SurveyIsobathLegs
             | Self::BreakersBotLegs | Self::BreakersHeavyWalkerLegs | Self::BreakersShearLegs | Self::BreakersCommanderLegs | Self::BreakersFieldRigLegs)
     }
 
     /// Whether the shape is a rig's three or four legs, spread wide, which lean from the knee or
     /// hip with their feet level (`motion::TROT`).
     pub const fn trots(self) -> bool {
-        matches!(self, Self::BreakersCommanderLegs | Self::BreakersFieldRigLegs | Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs)
+        matches!(self, Self::BreakersCommanderLegs | Self::BreakersFieldRigLegs | Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs | Self::SurveyIsobathLegs)
     }
 
-    /// Whether the shape is the legs of one of the Survey Directorate's rigs, whose ring or hoop
-    /// is there in place of the halo its other units carry.
+    /// Whether the shape is the legs of one of the Survey Directorate's rigs or its Isobath, whose
+    /// ring or hoop is there in place of the halo its other units carry.
     pub const fn rings(self) -> bool {
-        matches!(self, Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs)
+        matches!(self, Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs | Self::SurveyIsobathLegs)
     }
 
     /// How long a walker's legs are, from hip to sole, as a share of its size: its stride is
@@ -1597,6 +1607,7 @@ impl Shape {
             Self::CommanderLegs | Self::FieldRigLegs => 0.38,
             Self::SurveyCommanderLegs => 0.48,
             Self::SurveyFieldRigLegs => 0.44,
+            Self::SurveyIsobathLegs => 0.38,
             // From the knee, for legs that step from there.
             Self::BreakersCommanderLegs => 0.52,
             Self::BreakersFieldRigLegs => 0.74,
@@ -1873,7 +1884,7 @@ impl Shape {
     /// Whether the shape is a laser's turret, whose beam leaves its lens and which flashes as
     /// its own laser fires.
     pub const fn is_laser_turret(self) -> bool {
-        matches!(self, Self::LaserTurret | Self::SurveyLaserTurret | Self::SurveyMeridianLaser | Self::BreakersLaserTurret)
+        matches!(self, Self::LaserTurret | Self::SurveyLaserTurret | Self::SurveyMeridianLaser | Self::SurveyIsobathLaser | Self::BreakersLaserTurret)
     }
 
     pub fn stride_share(self) -> f32 {
@@ -2138,6 +2149,9 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::DreadnoughtTurret => garrison::ships::dreadnought_turret(mesh),
         Shape::SurveyMeridian => directorate::land::meridian(mesh),
         Shape::SurveyMeridianLaser => directorate::land::meridian_laser(mesh),
+        Shape::SurveyIsobath => directorate::land::isobath(mesh),
+        Shape::SurveyIsobathLegs => directorate::land::isobath_legs(mesh),
+        Shape::SurveyIsobathLaser => directorate::land::isobath_laser(mesh),
         Shape::BreakersHeavyTankHull => breakers::land::heavy_tank_hull(mesh),
         Shape::BreakersHeavyTank => breakers::land::heavy_tank(mesh),
         Shape::BreakersTankHull => breakers::land::tank_hull(mesh),
@@ -2590,6 +2604,7 @@ const fn occlusion_ground(shape: Shape) -> Option<bool> {
         | Shape::DreadnoughtTurret
         | Shape::SurveyMeridian
         | Shape::SurveyMeridianLaser
+        | Shape::SurveyIsobathLaser
         | Shape::BreakersFrigate
         | Shape::BreakersDestroyer
         | Shape::BreakersCruiser

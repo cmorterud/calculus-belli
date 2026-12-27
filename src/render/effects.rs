@@ -1321,7 +1321,7 @@ impl Effects {
             // From the lens of the turret that fired it, if its unit is in sight.
             let from = raw_point(from[0], from[1], from[2]);
             let shooter = current.units.binary_search_by_key(&struck.source, |unit| unit.id).ok().map(|index| &current.units[index]);
-            let from = shooter.and_then(|unit| looks.get(usize::from(unit.blueprint)).map(|look| super::instances::laser_muzzle(look, unit, struck.id, from, to))).unwrap_or(from);
+            let from = shooter.and_then(|unit| looks.get(usize::from(unit.blueprint)).map(|look| super::instances::laser_muzzle(look, unit, struck.id, from, to, water))).unwrap_or(from);
             // Beams fired in the same tick flash one after another within it, as shells burst.
             let born = arrival + strike_offset(struck.id);
             self.beams.push_back(LaserBeam { from, to, born, color: team.map(|channel| channel + (1.0 - channel) * LASER_WHITEN) });
@@ -1880,7 +1880,7 @@ impl Effects {
             let look = looks.get(usize::from(unit.blueprint));
             let tracked = look.is_some_and(|look| look.base.is_some_and(Shape::leaves_tracks) || look.shape.leaves_tracks());
             // Heavy walkers leave footprints instead, a pair a stride, and kick up dust.
-            let stomps = look.and_then(|look| look.base).filter(|legs| matches!(legs, Shape::HeavyWalkerLegs | Shape::CommanderLegs | Shape::SurveyHeavyWalkerLegs | Shape::SurveyCommanderLegs | Shape::BreakersHeavyWalkerLegs | Shape::BreakersCommanderLegs));
+            let stomps = look.and_then(|look| look.base).filter(|legs| matches!(legs, Shape::HeavyWalkerLegs | Shape::CommanderLegs | Shape::SurveyHeavyWalkerLegs | Shape::SurveyCommanderLegs | Shape::SurveyIsobathLegs | Shape::BreakersHeavyWalkerLegs | Shape::BreakersCommanderLegs));
             if !(tracked || stomps.is_some()) || unit.built_permille < 1000 {
                 return;
             }

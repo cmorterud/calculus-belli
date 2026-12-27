@@ -1246,6 +1246,9 @@ pub struct UnitLook {
     /// How it gets about, which decides how it is drawn moving. `Stands` from `unit_look`;
     /// `unit_looks` sets it.
     pub moves: Moves,
+    /// How far a walker's body comes down over its legs with the sea over it, as a share of its
+    /// size: enough to hide one too tall for the sea to cover standing. Zero for all but Isobath.
+    pub stoop: f32,
 }
 
 /// How a unit gets about, for drawing it moving: a vehicle's hull rides its tracks or wheels
@@ -1501,6 +1504,25 @@ const T2_ARTILLERY_GUN_REACH: [f32; 2] = [1.55, 1.55];
 const T3_ARTILLERY_GUN_REACH: [f32; 2] = [1.3, 1.3 / T3_ARTILLERY_HEIGHT_SHARE];
 const T3_ARTILLERY_HEIGHT_SHARE: f32 = 0.6;
 
+/// How far Isobath stoops under the sea, and how high its legs' tops stand when it does not, both
+/// as shares of its size (`UnitLook::stoop`).
+const ISOBATH_STOOP: f32 = 0.24;
+const STOOPING_LEGS: f32 = 0.4;
+/// The depth it stands at its full height in, as a share of the depth that hides it.
+const STANDS_AT: f64 = 0.7;
+
+/// How far down a walker's body is drawn over its legs, in world units, as it stands in the sea with
+/// its feet at `ground`: all the way by the depth that hides it.
+fn stooped(look: &UnitLook, ground: f64, water: Option<f64>) -> f64 {
+    if look.stoop == 0.0 {
+        return 0.0;
+    }
+    // It stands up over the last of the depth that hides it, to fire clear of the water.
+    let hidden = f64::from(crate::sim::world::STOOPED_UNITS);
+    let share = water.map_or(0.0, |water| ((water - ground - hidden * STANDS_AT) / (hidden * (1.0 - STANDS_AT))).clamp(0.0, 1.0));
+    f64::from(look.stoop * look.size) * share * share * (3.0 - 2.0 * share)
+}
+
 /// Maps a blueprint to its look. Unknown keys fall back to a plain cube.
 pub fn unit_look(key: &str) -> UnitLook {
     let look = |shape, tint, height_share| UnitLook {
@@ -1519,6 +1541,7 @@ pub fn unit_look(key: &str) -> UnitLook {
         guns: [None; GUNS],
         flies: false,
         moves: Moves::Stands,
+        stoop: 0.0,
     };
     let turret = |weapon, at, aft| {
         Some(TurretMount {
@@ -1874,6 +1897,20 @@ pub fn unit_look(key: &str) -> UnitLook {
             ]),
             ..look(Shape::BreakersCourser, Some([1.00, 0.55, 0.80]), 1.0)
         },
+        // Isobath: a laser between each two legs, and an anti-air gun over each leg.
+        "isobath" => UnitLook {
+            base: Some(Shape::SurveyIsobathLegs),
+            stoop: ISOBATH_STOOP,
+            turrets: mounts([
+                mount(Shape::SurveyIsobathLaser, 0, [0.0, 0.31, -0.06], false, 0.95),
+                mount(Shape::SurveyIsobathLaser, 1, [-0.257, -0.17, -0.06], false, 0.95),
+                mount(Shape::SurveyIsobathLaser, 2, [0.257, -0.17, -0.06], false, 0.95),
+                ship_mount(Shape::ShipAntiAir, 3, [-0.29, 0.193, -0.058], 76.0),
+                ship_mount(Shape::ShipAntiAir, 3, [0.29, 0.193, -0.058], 76.0),
+                ship_mount(Shape::ShipAntiAir, 3, [0.0, -0.35, -0.058], 76.0),
+            ]),
+            ..look(Shape::SurveyIsobath, Some([0.45, 0.85, 1.00]), 1.0)
+        },
         // Ecliptic: the Strategic Bomber's length grown with the square root of its cost.
         "ecliptic" => UnitLook { length: 98.0, ..look(Shape::SurveyEcliptic, Some([0.85, 0.80, 0.60]), 0.5) },
         // An experimental is drawn as a placeholder until its designer has a model made for it
@@ -2120,12 +2157,13 @@ fn mounted_turrets(
 /// top of its unit, for what the ground hides from it, which is far above a turret on a deck: a
 /// beam drawn from there would hang in the air beside the gun. `from` itself if the unit has no
 /// laser turret drawn.
-pub(super) fn laser_muzzle(look: &UnitLook, unit: &UnitView, beam: SimId, from: [f64; 3], to: [f64; 3]) -> [f64; 3] {
+pub(super) fn laser_muzzle(look: &UnitLook, unit: &UnitView, beam: SimId, from: [f64; 3], to: [f64; 3], water: Option<f64>) -> [f64; 3] {
     let Some((mount, foot)) = laser_turret(look, unit, beam, from, [to[0], to[1]]) else { return from };
     let (dx, dy) = (to[0] - foot[0], to[1] - foot[1]);
     let length = dx.hypot(dy).max(1e-6);
     let [forward, up] = super::meshes::LASER_LENS.map(|share| f64::from(share * look.size * mount.scale));
-    [foot[0] + dx / length * forward, foot[1] + dy / length * forward, foot[2] + up]
+    let down = stooped(look, f64::from(unit.z - unit.radius) * RAW_TO_WORLD, water);
+    [foot[0] + dx / length * forward, foot[1] + dy / length * forward, foot[2] + up - down]
 }
 
 /// How far off a gun may be aimed and still be taken to have fired a shell, as the cosine of the
@@ -2641,7 +2679,8 @@ pub fn build_unit_instances(
                                 body
                             }
                         });
-                        let upper = if look.is_some_and(|look| look.base.is_some()) {
+                        // Isobath's guns are all on turrets that stand on its body, which keeps over its legs.
+                        let upper = if look.is_some_and(|look| look.base.is_some() && look.stoop == 0.0) {
                             update_heading(
                                 &mut motion.headings,
                                 unit,
@@ -2695,6 +2734,12 @@ pub fn build_unit_instances(
                     }),
                     _ => None,
                 });
+                // Isobath comes down over its legs as it wades in, so that the sea covers it: its legs
+                // fold as far, with their feet where they were.
+                let down = look.map_or(0.0, |look| stooped(look, center[2] - f64::from(drawn) * 0.5, motion.water));
+                let fold = 1.0 - (down / f64::from(drawn * STOOPING_LEGS)) as f32;
+                let legs_at = [center[0], center[1], center[2] - f64::from(drawn * (1.0 - fold)) * 0.5];
+                center[2] -= down;
                 let tilted = |mut part: UnitInstanceRaw| {
                     if let Some((tilt, _)) = &riding {
                         tilt.apply(&mut part, eye);
@@ -2750,8 +2795,8 @@ pub fn build_unit_instances(
                         let stride = striding.map_or(0, |(_, (phase, _))| byte(phase));
                         let mut part = tilted(animated(
                             painted(
-                                center,
-                                [drawn; 3],
+                                legs_at,
+                                [drawn, drawn, drawn * fold],
                                 body,
                                 color,
                                 hull,
@@ -3499,6 +3544,22 @@ mod tests {
                 assert!(footprints_apart(*a, *b), "{alike}, look alike from above");
             }
         }
+    }
+
+    /// Isobath is too tall for the sea to cover, and stoops under it: where the simulation hides it,
+    /// nothing drawn of it may stand out of the water.
+    #[test]
+    fn a_stooped_walker_is_drawn_all_under_the_depth_that_hides_it() {
+        let db = BlueprintDb::standard();
+        let look = unit_looks(&db)[usize::from(db.id("isobath").0)];
+        let set = super::super::meshes::MeshSet::build();
+        let top = |shape: Shape, up: f32, scale: f32| up + scale * set.indices[set.ranges[shape as usize].start as usize..set.ranges[shape as usize].end as usize].iter().map(|&index| set.vertices[index as usize].position[2]).fold(f32::MIN, f32::max);
+        let highest = look.turrets.iter().flatten().map(|mount| top(mount.shape, mount.at[2], mount.scale)).fold(top(look.shape, 0.0, 1.0), f32::max);
+        let deep = f64::from(crate::sim::world::STOOPED_UNITS);
+        let height = |water: Option<f64>| f64::from((highest + 0.5) * look.size) - stooped(&look, 0.0, water);
+        assert!(height(Some(deep)) < deep, "it stands {:.0} tall in water {deep} deep", height(Some(deep)));
+        assert!(height(None) > deep * 1.3, "and far taller ashore: {:.0}", height(None));
+        assert_eq!(stooped(&look, 0.0, Some(deep * STANDS_AT)), 0.0, "it is up by the time it fires clear of the water");
     }
 
     /// A submarine runs with its middle a little below the water (`dived_depth`), so nothing on it
@@ -4860,7 +4921,7 @@ mod tests {
         let raw = |value: f64| (value * 4096.0) as i32;
         // The aft laser is mounted 31 astern, and the simulation fires it from the unit's top.
         let (from, to) = ([0.0, -31.0, 40.0], [300.0, -31.0, 0.0]);
-        let muzzle = laser_muzzle(look, &ship, SimId(9), from, to);
+        let muzzle = laser_muzzle(look, &ship, SimId(9), from, to, None);
         let lens = super::super::meshes::LASER_LENS.map(|share| f64::from(share * look.size));
         assert!((muzzle[0] - lens[0]).abs() < 0.01 && (muzzle[1] + 31.0).abs() < 0.01, "the lens is out from the aft mount towards the target: {muzzle:?}");
         assert!((muzzle[2] - (f64::from(-0.2 * look.size) + lens[1])).abs() < 0.01 && muzzle[2] < 0.0, "at the turret's height on the quarterdeck: {muzzle:?}");
