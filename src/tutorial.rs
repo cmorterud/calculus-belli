@@ -21,7 +21,7 @@ pub const PAN_DISTANCE: f64 = 400.0;
 /// How many times higher or lower the camera has to go for a zoom step.
 pub const ZOOM_FACTOR: f64 = 1.6;
 /// Raw `Fp` units in a world unit.
-const RAW_PER_UNIT: f64 = 4096.0;
+pub(crate) const RAW_PER_UNIT: f64 = 4096.0;
 /// The ring's color: the green of a go-here marker.
 const RING_COLOR: Color32 = Color32::from_rgb(120, 235, 140);
 pub(crate) const PANEL_WIDTH: f32 = 360.0;
@@ -56,7 +56,7 @@ pub struct Progress {
     pub under_way: bool,
 }
 
-fn is_players(unit: &UnitView) -> bool {
+pub(crate) fn is_players(unit: &UnitView) -> bool {
     unit.team == Team::Blue && !unit.ally && !unit.remembered
 }
 
@@ -191,7 +191,7 @@ pub(crate) struct Walk {
     under_way: bool,
     camera_start: Option<CameraStart>,
     /// What has to be selected first, if a step to build something finds nothing selected that can.
-    hint: Option<String>,
+    pub(crate) hint: Option<String>,
     /// Whether what the step is about has been brought into view.
     looked: bool,
 }

@@ -80,6 +80,11 @@ pub struct Guide {
     pub title: String,
     /// Shown before its first step.
     pub intro: String,
+    /// Shown in its last step once an attack has cost the player their army.
+    pub beaten: String,
+    /// Shown in its last step once the player's army stands where the enemy started, as the enemy
+    /// commander may be off building nearby.
+    pub close_by: String,
     pub step: Vec<Step>,
 }
 
@@ -198,6 +203,11 @@ impl Guide {
         let mut problems: Vec<String> = self.step.iter().enumerate().flat_map(|(index, step)| step.problems(db).into_iter().map(move |detail| format!("first match: step {}: {detail}", index + 1))).collect();
         if self.step.last().is_none_or(|step| step.goal != Goal::Win) {
             problems.push("first match: its last step should be to win".to_string());
+        }
+        for text in [&self.beaten, &self.close_by] {
+            if fill(text, db).contains('{') {
+                problems.push(format!("first match: no such unit in: {text}"));
+            }
         }
         for (index, step) in self.step.iter().enumerate() {
             if step.hold || matches!(step.goal, Goal::Reach | Goal::Destroy) {

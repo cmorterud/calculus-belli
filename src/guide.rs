@@ -6,8 +6,11 @@
 use egui::{Align2, Color32, Pos2, Stroke, Vec2};
 
 use crate::hud;
-use crate::sim::lessons::{self, Goal};
-use crate::tutorial::{draw_ring, show_step, Look, View, Walk, PANEL_TOP, PANEL_WIDTH, QUICK_SELECT_CLEARANCE};
+use crate::sim::blueprints::BlueprintId;
+use crate::sim::components::Team;
+use crate::sim::lessons::{self, fill, Goal};
+use crate::sim::world::UnitView;
+use crate::tutorial::{draw_ring, is_players, show_step, Look, Seen, View, Walk, RAW_PER_UNIT, PANEL_TOP, PANEL_WIDTH, QUICK_SELECT_CLEARANCE};
 
 /// The enemy's start, on the ground and on the minimap.
 const ENEMY_COLOR: Color32 = Color32::from_rgb(255, 104, 88);
@@ -20,6 +23,7 @@ pub struct Guide {
     walk: Walk,
     /// Where the enemy started, for the last step to mark.
     enemy_start: [f64; 2],
+    army: Army,
     put_away: bool,
     /// The tick of the snapshot last seen: a lower one means the match restarted.
     last_tick: u32,
@@ -27,7 +31,7 @@ pub struct Guide {
 
 impl Guide {
     pub fn new(enemy_start: [f64; 2]) -> Self {
-        Self { guide: lessons::first_match(), walk: Walk::default(), enemy_start, put_away: false, last_tick: 0 }
+        Self { guide: lessons::first_match(), walk: Walk::default(), enemy_start, army: Army::default(), put_away: false, last_tick: 0 }
     }
 
     pub fn step_index(&self) -> usize {
@@ -39,6 +43,7 @@ impl Guide {
     pub fn show(&mut self, ctx: &egui::Context, view: &View) -> Option<Look> {
         if view.seen.snapshot.tick < self.last_tick {
             self.walk = Walk::default();
+            self.army = Army::default();
         }
         self.last_tick = view.seen.snapshot.tick;
         self.walk.follow(&self.guide.step, view.seen);
@@ -55,6 +60,7 @@ impl Guide {
         if step.goal == Goal::Win {
             draw_ring(ctx, view, self.enemy_start, ENEMY_RING, ENEMY_COLOR);
             mark_minimap(ctx, view, self.enemy_start);
+            self.walk.hint = self.army.hint(&self.guide, self.enemy_start, view.seen);
         }
         let mut skip = false;
         let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("guide"), Align2::RIGHT_TOP, Vec2::new(-QUICK_SELECT_CLEARANCE, PANEL_TOP));
@@ -87,6 +93,39 @@ impl Guide {
     }
 }
 
+/// The player's army through the last step, to tell when an attack has cost them most of it.
+#[derive(Default)]
+struct Army {
+    most: usize,
+    lost: bool,
+}
+
+impl Army {
+    /// What the last step adds to its text: what to do once an attack has failed, or where to look
+    /// once the army is there and the enemy commander is not.
+    fn hint(&mut self, guide: &lessons::Guide, enemy_start: [f64; 2], seen: &Seen) -> Option<String> {
+        let blueprint = |unit: &UnitView| (unit.blueprint != u16::MAX).then(|| seen.db.get(BlueprintId(unit.blueprint)));
+        let army: Vec<&UnitView> = seen.snapshot.units.iter().filter(|unit| is_players(unit) && unit.built_permille >= 1000 && blueprint(unit).is_some_and(|unit| unit.is_combat_unit() && !unit.is_commander())).collect();
+        if self.beaten(army.len()) {
+            return Some(guide.beaten.clone());
+        }
+        let there = |unit: &&UnitView| (f64::from(unit.x) / RAW_PER_UNIT - enemy_start[0]).hypot(f64::from(unit.y) / RAW_PER_UNIT - enemy_start[1]) < ENEMY_RING;
+        let commander_seen = seen.snapshot.units.iter().any(|unit| unit.team != Team::Blue && !unit.remembered && blueprint(unit).is_some_and(|unit| unit.is_commander()));
+        (army.iter().any(there) && !commander_seen).then(|| fill(&guide.close_by, seen.db))
+    }
+
+    /// Whether the player's last attack was beaten back, with `now` units left. An army of a dozen
+    /// is one to attack with again.
+    fn beaten(&mut self, now: usize) -> bool {
+        self.most = self.most.max(now);
+        if self.lost && now >= 12 {
+            *self = Self { most: now, lost: false };
+        }
+        self.lost |= self.most >= 8 && now * 4 <= self.most;
+        self.lost
+    }
+}
+
 /// A pulsing circle on the minimap, over it as it last drew.
 fn mark_minimap(ctx: &egui::Context, view: &View, at: [f64; 2]) {
     let Some(rect) = ctx.data(|data| data.get_temp::<egui::Rect>(egui::Id::unique(crate::minimap::MAP_RECT))) else {
@@ -99,4 +138,21 @@ fn mark_minimap(ctx: &egui::Context, view: &View, at: [f64; 2]) {
     let painter = ctx.layer_painter(egui::LayerId::new(egui::Order::Foreground, egui::Id::unique("guide minimap mark"))).with_clip_rect(rect);
     painter.circle_stroke(center, 11.0, Stroke::new(3.5_f32, Color32::from_black_alpha(140)));
     painter.circle_stroke(center, 10.0, Stroke::new(2.2_f32, ENEMY_COLOR.gamma_multiply(pulse)));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_attack_is_beaten_once_most_of_the_army_is_gone() {
+        let mut army = Army::default();
+        assert!(!army.beaten(2), "an army still being built");
+        assert!(!army.beaten(20));
+        assert!(!army.beaten(9), "losses, but still a fight");
+        assert!(army.beaten(5));
+        assert!(army.beaten(11), "building the next one");
+        assert!(!army.beaten(15), "ready to attack again");
+        assert!(army.beaten(3), "beaten again");
+    }
 }

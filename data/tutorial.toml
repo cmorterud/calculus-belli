@@ -34,6 +34,8 @@
 [first_match]
 title = "Your first match"
 intro = "Build an army, find the enemy commander, and destroy it. The enemy leaves you alone for a good while, so take your time."
+beaten = "That attack was beaten back, but the enemy lost units too. Queue another fifteen tanks, wait until they're all out, and send them together."
+close_by = "You've reached the enemy's base. If its {name:command_rig} isn't in the circle, it's just outside: look around, and send your army on to it."
 
 [[first_match.step]]
 text = "This is your commander, the {name:command_rig}. It builds your base, and if it's destroyed you lose. Click it to select it. [Space] always brings the camera back to it."
