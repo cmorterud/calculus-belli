@@ -136,3 +136,21 @@ fn a_fuzzed_match_keeps_every_rule_and_replays() {
     assert!(report.is_empty(), "rules broken:\n{}", report.join("\n"));
     assert!(outcome.replay_matches, "the replay played differently");
 }
+
+/// The world's books (`SimWorld::faults`): a unit that loses what a list is for but stays in the
+/// list, which has crashed matches minutes later, is caught.
+#[test]
+fn a_unit_left_in_a_list_it_does_not_belong_in_is_caught() {
+    let (mut world, _) = started();
+    assert_eq!(world.faults(), vec![]);
+    let (id, entity) = commander(&world);
+    world.ecs.remove_one::<sim_core::sim::components::Builder>(entity).expect("commanders build");
+    assert_eq!(world.faults(), vec![(Some(id), "in the builders list without what it is for".to_string())]);
+    // The match-wide rule looks once every `BOOKS_EVERY` ticks.
+    while !world.current_tick.is_multiple_of(sim_core::invariants::BOOKS_EVERY) {
+        world.current_tick += 1;
+    }
+    let mut checks = Invariants::new();
+    checks.check(&world);
+    assert_eq!(checks.first().map(|broken| (broken.rule, broken.unit)), Some((Rule::Books, Some(id))));
+}

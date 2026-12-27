@@ -1601,7 +1601,9 @@ impl AiBrain {
             if is_commander && center.distance_squared(&self.home) > wide_mul(leash, leash) {
                 continue;
             }
-            if forces.extractors.contains(&cell) || planned.contains(&cell) {
+            // Its allies' too: in team matches its engineers walked to every extractor an ally had
+            // on their side of the map, found it taken, and tried them all again a few minutes on.
+            if forces.extractors.contains(&cell) || planned.contains(&cell) || world.stands_on(self.team, cell.0, cell.1) {
                 continue;
             }
             let recently_tried = self.deposit_attempts.iter().any(|&(tried, tick)| {

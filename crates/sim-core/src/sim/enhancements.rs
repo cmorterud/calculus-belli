@@ -393,7 +393,8 @@ impl SimWorld {
                 self.pending_hits.push((other, health.max(Fp::from_bits(1)), Some(id)));
             }
         }
-        let ground = self.terrain.height_at(destination);
+        // On the ground, not half in it.
+        let ground = self.terrain.height_at(destination) + stats.radius;
         self.ecs.get::<&mut Position>(entity).expect("units have positions").0 = Vec3Fp::new(destination.x, destination.y, ground);
         if let Ok(mut velocity) = self.ecs.get::<&mut Velocity>(entity) {
             velocity.0 = Vec3Fp::ZERO;

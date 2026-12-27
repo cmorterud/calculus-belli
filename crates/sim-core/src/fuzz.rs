@@ -7,6 +7,12 @@
 //! send. When a rule breaks, or the simulation panics, the run keeps its replay, which plays the
 //! match to that tick exactly, in the game as in a test.
 //!
+//! Since 2026-12-27 a run also plays the match as the rest of the game would: with players of
+//! any faction, difficulty and strategy; drawn for every player and for a watcher now and then;
+//! going on from a copy of the world, as a replay's timeline does; and with orders no copy of the
+//! game sends but anyone online could (`hostile_order`), cut down to their sender's own units as
+//! theirs are (`SimWorld::owned_by`). None of these may break a rule, panic or part the replay.
+//!
 //! The random orders draw from a generator of their own, seeded from the match's seed: the
 //! simulation's own never sees them, so a fuzz run is as deterministic as any match.
 
@@ -16,9 +22,9 @@ use crate::invariants::{Invariants, Violation};
 use crate::math::fp::{Fp, Vec2Fp, FP_FRAC_BITS};
 use crate::math::rng::SimRng;
 use crate::replay::{MapRef, Replay};
-use crate::sim::blueprints::{BlueprintId, UnitClass};
+use crate::sim::blueprints::{BlueprintId, EnhancementId, FactionId, UnitClass};
 use crate::sim::commands::{PlayerCommand, SimCommand};
-use crate::sim::components::{Blueprinted, Builder, MoveClass, PlayerId, Position, SimId, UnitStats};
+use crate::sim::components::{Blueprinted, BuildTask, Builder, FinishJob, MoveClass, Order, OrderKind, PlayerId, Position, SimId, UnitStats};
 use crate::sim::config::TERRAIN_CELL_UNITS;
 use crate::sim::world::{MatchResult, SimWorld};
 
@@ -38,11 +44,20 @@ pub struct FuzzSettings {
     /// Whether the AIs play too. Without them, only random orders move anything, and a match
     /// rarely gets past its first factory.
     pub ai: bool,
+    /// Whether the players' factions, and the AIs' difficulties and strategies, are any, picked
+    /// by the seed, or all Garrison Corps, Normal and Balanced.
+    pub mixed: bool,
+    /// Each player's chance each tick of an order only a broken or a hostile program would send,
+    /// in thousandths, from the end of the quiet ticks.
+    pub hostile_permille: u32,
+    /// Every this many ticks, the world is drawn for each player and for a watcher, and every
+    /// tenth time, the match goes on from a copy of it.
+    pub look_every: u32,
 }
 
 impl Default for FuzzSettings {
     fn default() -> Self {
-        Self { map: MapRef::Skirmish, per_team: 1, max_ticks: 18_000, orders_permille: 20, quiet_ticks: 1_200, ai: true }
+        Self { map: MapRef::Skirmish, per_team: 1, max_ticks: 18_000, orders_permille: 20, quiet_ticks: 1_200, ai: true, mixed: true, hostile_permille: 10, look_every: 50 }
     }
 }
 
@@ -72,14 +87,24 @@ impl FuzzOutcome {
 pub fn fuzz_match(settings: &FuzzSettings, seed: u64, mut invariants: Invariants) -> Result<FuzzOutcome, String> {
     let source = settings.map.resolve(settings.per_team)?;
     let mut world = source.scenario(seed).world;
+    let mut rng = SimRng::new(seed ^ 0xF0F0_5EED_0DDE_57A7);
+    let mut levels = vec![(Difficulty::Normal, Strategy::balanced()); world.players.len()];
+    if settings.mixed {
+        let factions = world.blueprints.factions().len() as u32;
+        for (player, level) in levels.iter_mut().enumerate() {
+            world.set_faction(PlayerId(player as u8), FactionId(rng.below(factions) as u8));
+            // Easy hardly builds, so it is the rarest.
+            let difficulty = [Difficulty::Easy, Difficulty::Normal, Difficulty::Normal, Difficulty::Hard, Difficulty::Hard, Difficulty::Hard][rng.below(6) as usize];
+            *level = (difficulty, &Strategy::all()[rng.below(Strategy::all().len() as u32) as usize]);
+        }
+    }
     let header = Replay::header_for(&world, seed, settings.map.clone(), settings.per_team, |slot| format!("Fuzz {}", slot + 1));
     let mut replay = Replay::new(header);
     let mut brains: Vec<AiBrain> = if settings.ai {
-        (0..world.players.len()).map(|player| AiBrain::for_player(&world, PlayerId(player as u8), seed, Difficulty::Normal, Strategy::balanced())).collect()
+        (0..world.players.len()).map(|player| AiBrain::for_player(&world, PlayerId(player as u8), seed, levels[player].0, levels[player].1)).collect()
     } else {
         Vec::new()
     };
-    let mut rng = SimRng::new(seed ^ 0xF0F0_5EED_0DDE_57A7);
     let mut panic = None;
     while world.current_tick < settings.max_ticks && world.match_result.is_none() {
         let tick = world.current_tick;
@@ -91,11 +116,24 @@ pub fn fuzz_match(settings: &FuzzSettings, seed: u64, mut invariants: Invariants
                         commands.push(PlayerCommand { player: PlayerId(player as u8), command });
                     }
                 }
+                if tick >= settings.quiet_ticks && rng.below(1000) < settings.hostile_permille {
+                    let player = PlayerId(player as u8);
+                    commands.extend(hostile_order(&world, player, &mut rng).and_then(|order| world.owned_by(player, &order)).map(|command| PlayerCommand { player, command }));
+                }
             }
             replay.record(tick, &commands);
             let bare: Vec<SimCommand> = commands.into_iter().map(|given| given.command).collect();
             world.advance_tick(&bare);
             replay.after_tick(&world);
+            if settings.look_every > 0 && world.current_tick.is_multiple_of(settings.look_every) {
+                let _ = world.snapshot();
+                for player in 0..world.players.len() {
+                    let _ = world.snapshot_for_player(PlayerId(player as u8));
+                }
+                if world.current_tick.is_multiple_of(settings.look_every * 10) {
+                    world = world.clone();
+                }
+            }
         }));
         if let Err(payload) = step {
             let message = payload.downcast_ref::<&str>().map(ToString::to_string).or_else(|| payload.downcast_ref::<String>().cloned()).unwrap_or_else(|| "a panic with no message".to_string());
@@ -340,4 +378,109 @@ pub fn random_order(world: &SimWorld, player: PlayerId, rng: &mut SimRng) -> Opt
         _ => SimCommand::AttackMove { units: all_ids(&aircraft), goal: point(world, rng, None) },
     };
     Some(command)
+}
+
+/// An order no copy of the game sends, but anyone online could: a unit twice, someone else's, long
+/// dead or never made; a point off the map, or as far off as a number goes; a cell or a unit type
+/// there is none of; another player's route; a task its builder could not have been given. The
+/// caller cuts it down to what its sender owns, as every order online is (`SimWorld::owned_by`).
+pub fn hostile_order(world: &SimWorld, player: PlayerId, rng: &mut SimRng) -> Option<SimCommand> {
+    let own: Vec<SimId> = world.units.iter().filter(|unit| world.owns(player, unit.0)).map(|unit| unit.0).filter(|id| world.commanders[usize::from(player.0)] != Some(*id) || rng.below(10) == 0).collect();
+    let one = pick(rng, &own)?;
+    let any_unit = |rng: &mut SimRng| match rng.below(8) {
+        0 => SimId(u32::MAX),
+        1 => SimId(rng.below(world.next_sim_id + 5)),
+        2 => pick(rng, &world.wrecks).map_or(one, |wreck| wreck.0),
+        3 => pick(rng, &world.projectiles).map_or(one, |projectile| projectile.0),
+        4 => pick(rng, &world.carried).map_or(one, |carried| carried.0),
+        _ => pick(rng, &world.units).map_or(one, |unit| unit.0),
+    };
+    let extreme = |rng: &mut SimRng| match rng.below(5) {
+        0 => i32::MIN,
+        1 => i32::MAX,
+        2 => 0,
+        3 => -1,
+        _ => rng.below(u32::MAX) as i32,
+    };
+    let wild_point = |rng: &mut SimRng| if rng.below(2) == 0 { point(world, rng, None) } else { Vec2Fp::new(Fp::from_bits(extreme(rng)), Fp::from_bits(extreme(rng))) };
+    let wild_cell = |rng: &mut SimRng| match rng.below(4) {
+        0 => u32::MAX,
+        1 => world.terrain.cells_per_side() as u32 - 1,
+        2 => 0,
+        _ => rng.below(world.terrain.cells_per_side() as u32 + 4),
+    };
+    // A type of unit there is, whoever builds it, or one there is not.
+    let wild_type = |rng: &mut SimRng| if rng.below(6) == 0 { BlueprintId(rng.below(65_536) as u16) } else { pick(rng, &world.units).and_then(|unit| world.ecs.get::<&Blueprinted>(unit.1).ok().map(|unit| unit.0)).filter(|_| rng.below(3) == 0).unwrap_or(BlueprintId(rng.below(world.blueprints.iter().count() as u32) as u16)) };
+    // Their own, some of them twice, in no order, with some that are not theirs.
+    let mut units = some_of(rng, &own, 8);
+    for _ in 0..rng.below(4) {
+        let extra = if rng.below(2) == 0 { units[rng.below(units.len() as u32) as usize] } else { any_unit(rng) };
+        units.insert(rng.below(units.len() as u32 + 1) as usize, extra);
+    }
+    let wild_order = |rng: &mut SimRng| {
+        // Mostly the route of an order somebody is on.
+        let theirs = pick(rng, &world.units).and_then(|unit| world.ecs.get::<&Order>(unit.1).ok().map(|order| *order)).unwrap_or(Order::IDLE);
+        let kind = [OrderKind::Idle, OrderKind::Move, OrderKind::AttackMove, OrderKind::Attack, OrderKind::Refit, theirs.kind][rng.below(6) as usize];
+        Order { kind, route: if rng.below(4) == 0 { rng.below(u32::MAX) } else { theirs.route }, slot: Some(wild_point(rng)), slot_ticks: rng.below(u32::MAX), ..theirs }
+    };
+    let task = match rng.below(8) {
+        0 | 1 => BuildTask::Build { blueprint: wild_type(rng), cell_x: wild_cell(rng), cell_y: wild_cell(rng), site: (rng.below(2) == 0).then(|| any_unit(rng)) },
+        2 => BuildTask::Walk { order: wild_order(rng), started: rng.below(2) == 0 },
+        3 => BuildTask::Assist { target: any_unit(rng) },
+        4 => BuildTask::Reclaim { target: any_unit(rng) },
+        5 => BuildTask::Repair { target: any_unit(rng) },
+        6 => BuildTask::Capture { target: any_unit(rng) },
+        _ => BuildTask::Finish { target: any_unit(rng), job: [FinishJob::Unseen, FinishJob::Work, FinishJob::Item { progress: i64::MIN }][rng.below(3) as usize] },
+    };
+    let count = if rng.below(2) == 0 { u32::MAX } else { rng.below(300) };
+    let yes = rng.below(2) == 0;
+    Some(match rng.below(42) {
+        0 => SimCommand::Move { units, goal: wild_point(rng) },
+        1 => SimCommand::AttackMove { units, goal: wild_point(rng) },
+        2 => SimCommand::Follow { units, target: any_unit(rng) },
+        3 => SimCommand::Attack { units, target: any_unit(rng) },
+        4 => SimCommand::QueueAttack { units, target: any_unit(rng) },
+        5 => SimCommand::AttackGround { units, point: wild_point(rng) },
+        6 => {
+            let points = (0..rng.below(4)).map(|_| wild_point(rng)).collect();
+            SimCommand::Patrol { units, points, queued: yes }
+        }
+        7 => SimCommand::QueueMove { units, goal: wild_point(rng), attack: yes },
+        8 => SimCommand::SpreadAttack { units, goal: wild_point(rng), queued: yes },
+        9 => SimCommand::FormationMove { units, goal: wild_point(rng), attack: yes, queued: rng.below(2) == 0 },
+        10 | 11 => {
+            let inner = match rng.below(4) {
+                0 => SimCommand::Stop { units },
+                1 => SimCommand::Faced { facing: wild_point(rng), order: Box::new(SimCommand::Move { units, goal: wild_point(rng) }) },
+                2 => SimCommand::FormationMove { units, goal: wild_point(rng), attack: yes, queued: rng.below(2) == 0 },
+                _ => SimCommand::QueueMove { units, goal: wild_point(rng), attack: yes },
+            };
+            SimCommand::Faced { facing: wild_point(rng), order: Box::new(inner) }
+        }
+        12..=16 => SimCommand::QueueTask { units, task },
+        17 => SimCommand::MoveOrder { units, task, goal: wild_point(rng) },
+        18 => SimCommand::MoveBuild { units, task, cell_x: wild_cell(rng), cell_y: wild_cell(rng) },
+        19 | 20 => SimCommand::Build { units, blueprint: wild_type(rng), cell_x: wild_cell(rng), cell_y: wild_cell(rng), queued: yes },
+        21 => SimCommand::Assist { units, target: any_unit(rng) },
+        22 => SimCommand::Reclaim { units, target: any_unit(rng) },
+        23 => SimCommand::Repair { units, target: any_unit(rng) },
+        24 => SimCommand::Capture { units, target: any_unit(rng) },
+        25 => SimCommand::Finish { units, target: any_unit(rng) },
+        26 => SimCommand::QueueUnit { factory: one, blueprint: wild_type(rng), count },
+        27 => SimCommand::RemoveQueued { factory: one, blueprint: wild_type(rng) },
+        28 => SimCommand::Upgrade { units },
+        29 => SimCommand::SetRally { factory: one, point: wild_point(rng) },
+        30 => SimCommand::SetFerry { factory: one, transport: any_unit(rng) },
+        31 => SimCommand::SetCloak { units, on: yes },
+        32 => SimCommand::SetSurfaced { units, surfaced: yes },
+        33 => SimCommand::Enhance { units, enhancement: EnhancementId(rng.below(40) as u16) },
+        34 => SimCommand::Load { units, transport: any_unit(rng) },
+        35 => SimCommand::Unload { transports: units, point: wild_point(rng) },
+        36 => SimCommand::Teleport { units, point: wild_point(rng) },
+        37 => SimCommand::Refit { units, staging: any_unit(rng) },
+        38 => SimCommand::Dock { units, staging: Some(any_unit(rng)), queued: yes },
+        39 => SimCommand::BuildMissiles { silos: units, count },
+        40 => SimCommand::Discharge { unit: one, target: any_unit(rng) },
+        _ => SimCommand::SetPaused { units, paused: yes },
+    })
 }

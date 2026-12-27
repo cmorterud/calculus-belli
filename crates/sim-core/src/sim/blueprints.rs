@@ -1703,6 +1703,11 @@ impl BlueprintDb {
         self.enhancements.iter().filter(move |enhancement| enhancement.units.contains(&blueprint))
     }
 
+    /// Whether there is such a blueprint, the data's or a faction's copy.
+    pub fn contains(&self, id: BlueprintId) -> bool {
+        usize::from(id.0) < self.blueprints.len()
+    }
+
     pub fn get(&self, id: BlueprintId) -> &Blueprint {
         &self.blueprints[id.0 as usize]
     }

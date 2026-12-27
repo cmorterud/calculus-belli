@@ -211,3 +211,22 @@ fn each_player_of_a_team_has_a_view_of_their_own() {
     let own = world.snapshot_for_player(PlayerId(0));
     assert_eq!((own.economy, own.idle_engineers), (team.economy, team.idle_engineers));
 }
+
+/// Whoever goes out takes what they have aboard an ally's transport with them (2026-12-27): those
+/// units stayed in play, belonging to nobody in the match.
+#[test]
+fn a_player_who_goes_out_loses_what_an_ally_carries_for_them() {
+    let (mut world, commanders) = two_on_two();
+    let tank = world.spawn_mobile_for(world.blueprints.id("t1_medium_tank"), PlayerId(0), point(5_000, 5_000));
+    let transport = world.spawn_mobile_for(world.blueprints.id("t1_light_transport"), PlayerId(1), point(5_100, 5_000));
+    world.advance_tick(&[SimCommand::Load { units: vec![tank], transport }]);
+    for _ in 0..100 {
+        world.advance_tick(&[]);
+    }
+    let cargo = |world: &SimWorld| world.ecs.get::<&sim_core::sim::components::Transport>(world.unit_entity(transport).unwrap()).unwrap().cargo.clone();
+    assert_eq!(cargo(&world), vec![tank], "aboard");
+    self_destruct(&mut world, &[commanders[0]]);
+    assert!(world.eliminated[0]);
+    assert!(cargo(&world).is_empty(), "gone with their player");
+    assert_eq!(world.faults(), vec![]);
+}

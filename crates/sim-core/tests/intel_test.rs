@@ -271,3 +271,15 @@ fn a_stealthed_enemy_on_radar_is_not_fired_at() {
     run(&mut world, 400);
     assert_eq!(world.unit_health(enemy), Some(world.blueprints.get(world.blueprints.id("t1_engineer")).health), "hidden in the field, it is no target");
 }
+
+/// Only a unit with a cloak can be told to cloak (2026-12-27): online, a changed game could cloak a
+/// radar, which paid nothing for it.
+#[test]
+fn a_structure_with_no_cloak_cannot_be_cloaked() {
+    let mut world = foggy_world();
+    let radar = structure(&mut world, "radar", Team::Blue, 60, 60);
+    world.advance_tick(&[SimCommand::SetCloak { units: vec![radar], on: true }]);
+    run(&mut world, 5);
+    let intel = *world.ecs.get::<&Intel>(world.unit_entity(radar).unwrap()).unwrap();
+    assert!(!intel.cloak_on && !intel.cloaked);
+}

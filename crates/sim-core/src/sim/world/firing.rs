@@ -563,7 +563,10 @@ impl SimWorld {
 impl Gunner<'_, '_, '_, '_> {
     fn take_turn(mut self) {
         let ground = self.combat.ground_target;
-        let (may_pick, swap_kept) = self.follow_orders(ground);
+        // The spot of a ground attack is nothing to a main weapon that cannot hit the ground: told
+        // to shell a spot along with the tanks beside it, anti-air held its fire at every plane.
+        let spot = ground.filter(|_| self.main.hits.ground && !self.main.tractor);
+        let (may_pick, swap_kept) = self.follow_orders(spot);
         if (self.combat.target.is_none() || swap_kept) && may_pick && self.can_fire && self.shooter.searches {
             self.search();
         }
@@ -574,10 +577,10 @@ impl Gunner<'_, '_, '_, '_> {
         if self.discharge_target.is_some_and(|target| self.shooter.field.locate(target).is_none()) {
             self.out.after.finished_discharges.push(self.shooter.id);
         }
-        let laid = self.aim(ground);
+        let laid = self.aim(spot);
         self.fire_discharge(&laid);
         let mut fired = self.fire_at_target(&laid);
-        if let Some(spot) = ground.filter(|_| self.main.hits.ground && !self.main.tractor) {
+        if let Some(spot) = spot {
             fired |= self.fire_at_ground(&laid, spot);
         }
         self.fire_extras(ground, fired, free_to_chase);
@@ -603,7 +606,7 @@ impl Gunner<'_, '_, '_, '_> {
         // A missile launcher picks no targets itself, and fires only the missiles it has built.
         let picks_targets = self.launcher.as_ref().is_none_or(|launcher| launcher.automatic);
         if let Some(spot) = ground {
-            if main.bombs || !main.hits.ground || main.spot_in_reach(&shooter, spot) {
+            if main.bombs || main.spot_in_reach(&shooter, spot) {
                 combat.target = None;
                 return (false, false);
             }
@@ -776,6 +779,8 @@ impl Gunner<'_, '_, '_, '_> {
         let Self { shooter, main, .. } = *self;
         let field = shooter.field;
         let target = self.discharge_target.and_then(|target| field.locate(target)).or_else(|| self.combat.target.and_then(|target| field.locate(target)));
+        // On its way to a spot out of reach, it aims at what it fires at meanwhile (`follow_orders`).
+        let ground = ground.filter(|&spot| main.bombs || target.is_none() || main.spot_in_reach(&shooter, spot));
         // A gun on a turret aims and fires from where the turret sits on the hull.
         let gun = shooter.gun_position(self.turret.as_deref());
         let turreted = self.turret.is_some();

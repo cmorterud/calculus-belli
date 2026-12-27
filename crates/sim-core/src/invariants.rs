@@ -31,6 +31,10 @@ pub const IDLE_WEAPON_TICKS: u32 = 200;
 /// is noted every tick, which is cheap; the search for targets is not.
 pub const WEAPON_LOOK_EVERY: u32 = 10;
 
+/// How often, in ticks, the world's books are gone over (`Rule::Books`). What is wrong with them
+/// stays wrong until the unit is gone, so nothing is missed by looking once a second.
+pub const BOOKS_EVERY: u32 = 10;
+
 /// Which rule broke.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Rule {
@@ -62,6 +66,10 @@ pub enum Rule {
     WeaponIdle,
     /// A match's result, once decided, does not change.
     MatchResult,
+    /// The world's books agree (`SimWorld::faults`): every list holds the units with what it is
+    /// for, every route is held by the orders it counts, every structure has the cells it stands
+    /// on, and every unit carried is aboard one transport.
+    Books,
 }
 
 impl Rule {
@@ -80,10 +88,11 @@ impl Rule {
             Self::Commanders => "commanders",
             Self::WeaponIdle => "weapon-idle",
             Self::MatchResult => "match-result",
+            Self::Books => "books",
         }
     }
 
-    pub const ALL: [Self; 13] = [
+    pub const ALL: [Self; 14] = [
         Self::UnitList,
         Self::IndexLists,
         Self::FreshIds,
@@ -97,6 +106,7 @@ impl Rule {
         Self::Commanders,
         Self::WeaponIdle,
         Self::MatchResult,
+        Self::Books,
     ];
 
     pub fn from_name(name: &str) -> Option<Self> {
@@ -203,6 +213,9 @@ impl Invariants {
         check_economy(world, &mut found);
         check_commanders(world, &mut found);
         self.check_weapons(world, &mut found);
+        if tick.is_multiple_of(BOOKS_EVERY) {
+            found.extend(world.faults().into_iter().map(|(unit, detail)| (Rule::Books, unit, detail)));
+        }
         match (self.result, world.match_result) {
             (Some(was), now) if now != Some(was) => found.push((Rule::MatchResult, None, format!("the result was {was:?} and is now {now:?}"))),
             _ => self.result = world.match_result,
