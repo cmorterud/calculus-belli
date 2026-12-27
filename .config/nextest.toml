@@ -11,7 +11,13 @@ slow-timeout = { period = "60s" }
 final-status-level = "fail"
 
 # Start the longest tests first, so they overlap with the hundreds of short ones instead of
-# finishing alone at the end. full_army_passes_the_navigation_gate alone runs about 4 minutes.
+# finishing alone at the end. full_army_passes_the_navigation_gate alone runs about 8 minutes, on
+# one core, so it goes ahead of the rest: started with them, it once waited 3 minutes for a core
+# and every other test had finished long before it.
 [[profile.ci.overrides]]
-filter = 'test(full_army_passes_the_navigation_gate) | test(ai_matches_finish_and_replay_exactly) | test(t3_aircraft_are_as_good_a_buy_against_their_army_as_t2s) | binary(maps_play_test) | binary(teams_test)'
+filter = 'test(full_army_passes_the_navigation_gate)'
 priority = 100
+
+[[profile.ci.overrides]]
+filter = 'test(ai_matches_finish_and_replay_exactly) | test(t3_aircraft_are_as_good_a_buy_against_their_army_as_t2s) | binary(maps_play_test) | binary(teams_test)'
+priority = 90
