@@ -2113,7 +2113,9 @@
       button.textContent = ready ? 'Ready: click to wait' : "I'm ready";
       button.classList.toggle('is-ready', ready);
       const open = state.capacity - state.players.length;
-      document.getElementById('lobby-about').textContent = open > 0
+      document.getElementById('lobby-about').textContent = state.reconnecting
+        ? 'The connection was lost. Reconnecting…'
+        : open > 0
         ? `Send the invite link to ${open === 1 ? 'your opponent' : `${open} more players`}. The match starts once every seat is taken and everyone is ready.`
         : 'Everyone is here. The match starts once everyone is ready.';
       clearInterval(lobbyCountdown);
