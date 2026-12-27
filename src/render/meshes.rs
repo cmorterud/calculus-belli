@@ -1531,7 +1531,7 @@ impl Shape {
             // A Directorate or a Breakers' extractor's spindle bores steadily; a generator's rings turn slowly.
             Self::SurveyExtractor | Self::SurveyExtractorT2 | Self::SurveyExtractorT3 | Self::BreakersExtractor | Self::BreakersExtractorT2 | Self::BreakersExtractorT3 => Some(0.4),
             Self::SurveyGenerator | Self::SurveyGeneratorT2 | Self::SurveyGeneratorT3 => Some(0.15),
-            Self::SurveyDeepScan => Some(0.08),
+            Self::DeepScan | Self::SurveyDeepScan => Some(0.08),
             // The emitters round a rising Directorate structure circle it (`RAISE_RING_TURNS`).
             Self::SurveyRaiseRing => Some(0.2),
             _ => None,
