@@ -16,6 +16,8 @@ use crate::tutorial::{draw_ring, is_players, show_step, Look, Seen, View, Walk, 
 const ENEMY_COLOR: Color32 = Color32::from_rgb(255, 104, 88);
 /// The ring's radius round the enemy's start, in world units.
 const ENEMY_RING: f64 = 260.0;
+/// The same round the enemy commander, once it has been seen.
+const COMMANDER_RING: f64 = 90.0;
 
 /// The guide being followed in this match.
 pub struct Guide {
@@ -23,7 +25,7 @@ pub struct Guide {
     walk: Walk,
     /// Where the enemy started, for the last step to mark.
     enemy_start: [f64; 2],
-    army: Army,
+    hunt: Hunt,
     put_away: bool,
     /// The tick of the snapshot last seen: a lower one means the match restarted.
     last_tick: u32,
@@ -31,7 +33,7 @@ pub struct Guide {
 
 impl Guide {
     pub fn new(enemy_start: [f64; 2]) -> Self {
-        Self { guide: lessons::first_match(), walk: Walk::default(), enemy_start, army: Army::default(), put_away: false, last_tick: 0 }
+        Self { guide: lessons::first_match(), walk: Walk::default(), enemy_start, hunt: Hunt::default(), put_away: false, last_tick: 0 }
     }
 
     pub fn step_index(&self) -> usize {
@@ -43,7 +45,7 @@ impl Guide {
     pub fn show(&mut self, ctx: &egui::Context, view: &View) -> Option<Look> {
         if view.seen.snapshot.tick < self.last_tick {
             self.walk = Walk::default();
-            self.army = Army::default();
+            self.hunt = Hunt::default();
         }
         self.last_tick = view.seen.snapshot.tick;
         self.walk.follow(&self.guide.step, view.seen);
@@ -58,9 +60,10 @@ impl Guide {
         }
         let look = self.walk.mark(ctx, step, view);
         if step.goal == Goal::Win {
-            draw_ring(ctx, view, self.enemy_start, ENEMY_RING, ENEMY_COLOR);
-            mark_minimap(ctx, view, self.enemy_start);
-            self.walk.hint = self.army.hint(&self.guide, self.enemy_start, view.seen);
+            self.walk.hint = self.hunt.follow(&self.guide, self.enemy_start, view.seen);
+            let (at, radius) = self.hunt.last_seen.map_or((self.enemy_start, ENEMY_RING), |at| (at, COMMANDER_RING));
+            draw_ring(ctx, view, at, radius, ENEMY_COLOR);
+            mark_minimap(ctx, view, at);
         }
         let mut skip = false;
         let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("guide"), Align2::RIGHT_TOP, Vec2::new(-QUICK_SELECT_CLEARANCE, PANEL_TOP));
@@ -93,25 +96,38 @@ impl Guide {
     }
 }
 
-/// The player's army through the last step, to tell when an attack has cost them most of it.
+/// The last step: the player's army, to tell when an attack has cost them most of it, and where
+/// they last saw the enemy commander.
 #[derive(Default)]
-struct Army {
+struct Hunt {
     most: usize,
     lost: bool,
+    last_seen: Option<[f64; 2]>,
 }
 
-impl Army {
-    /// What the last step adds to its text: what to do once an attack has failed, or where to look
-    /// once the army is there and the enemy commander is not.
-    fn hint(&mut self, guide: &lessons::Guide, enemy_start: [f64; 2], seen: &Seen) -> Option<String> {
+impl Hunt {
+    /// What the step adds to its text: what to do once an attack has failed, where the enemy
+    /// commander is, or where to look for it once the army is there and it is not.
+    fn follow(&mut self, guide: &lessons::Guide, enemy_start: [f64; 2], seen: &Seen) -> Option<String> {
         let blueprint = |unit: &UnitView| (unit.blueprint != u16::MAX).then(|| seen.db.get(BlueprintId(unit.blueprint)));
-        let army: Vec<&UnitView> = seen.snapshot.units.iter().filter(|unit| is_players(unit) && unit.built_permille >= 1000 && blueprint(unit).is_some_and(|unit| unit.is_combat_unit() && !unit.is_commander())).collect();
-        if self.beaten(army.len()) {
-            return Some(guide.beaten.clone());
-        }
-        let there = |unit: &&UnitView| (f64::from(unit.x) / RAW_PER_UNIT - enemy_start[0]).hypot(f64::from(unit.y) / RAW_PER_UNIT - enemy_start[1]) < ENEMY_RING;
-        let commander_seen = seen.snapshot.units.iter().any(|unit| unit.team != Team::Blue && !unit.remembered && blueprint(unit).is_some_and(|unit| unit.is_commander()));
-        (army.iter().any(there) && !commander_seen).then(|| fill(&guide.close_by, seen.db))
+        let place = |unit: &UnitView| [f64::from(unit.x) / RAW_PER_UNIT, f64::from(unit.y) / RAW_PER_UNIT];
+        let units = &seen.snapshot.units;
+        let army: Vec<&UnitView> = units.iter().filter(|unit| is_players(unit) && unit.built_permille >= 1000 && blueprint(unit).is_some_and(|unit| unit.is_combat_unit() && !unit.is_commander())).collect();
+        let commander = units.iter().find(|unit| unit.team != Team::Blue && !unit.remembered && blueprint(unit).is_some_and(|unit| unit.is_commander())).map(place);
+        self.last_seen = commander.or(self.last_seen);
+        let there = || army.iter().map(|unit| place(unit)).any(|[x, y]| (x - enemy_start[0]).hypot(y - enemy_start[1]) < ENEMY_RING);
+        let text = if self.beaten(army.len()) {
+            &guide.beaten
+        } else if commander.is_some() {
+            &guide.found
+        } else if self.last_seen.is_some() {
+            &guide.last_seen
+        } else if there() {
+            &guide.close_by
+        } else {
+            return None;
+        };
+        Some(fill(text, seen.db))
     }
 
     /// Whether the player's last attack was beaten back, with `now` units left. An army of a dozen
@@ -119,7 +135,7 @@ impl Army {
     fn beaten(&mut self, now: usize) -> bool {
         self.most = self.most.max(now);
         if self.lost && now >= 12 {
-            *self = Self { most: now, lost: false };
+            (self.most, self.lost) = (now, false);
         }
         self.lost |= self.most >= 8 && now * 4 <= self.most;
         self.lost
@@ -146,7 +162,7 @@ mod tests {
 
     #[test]
     fn an_attack_is_beaten_once_most_of_the_army_is_gone() {
-        let mut army = Army::default();
+        let mut army = Hunt::default();
         assert!(!army.beaten(2), "an army still being built");
         assert!(!army.beaten(20));
         assert!(!army.beaten(9), "losses, but still a fight");

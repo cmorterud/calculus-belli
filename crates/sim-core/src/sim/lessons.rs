@@ -85,6 +85,9 @@ pub struct Guide {
     /// Shown in its last step once the player's army stands where the enemy started, as the enemy
     /// commander may be off building nearby.
     pub close_by: String,
+    /// Shown in its last step while the enemy commander is in sight, and once it is out of it again.
+    pub found: String,
+    pub last_seen: String,
     pub step: Vec<Step>,
 }
 
@@ -204,7 +207,7 @@ impl Guide {
         if self.step.last().is_none_or(|step| step.goal != Goal::Win) {
             problems.push("first match: its last step should be to win".to_string());
         }
-        for text in [&self.beaten, &self.close_by] {
+        for text in [&self.beaten, &self.close_by, &self.found, &self.last_seen] {
             if fill(text, db).contains('{') {
                 problems.push(format!("first match: no such unit in: {text}"));
             }
