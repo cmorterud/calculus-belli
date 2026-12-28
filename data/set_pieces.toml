@@ -117,7 +117,7 @@ camera = [
 name = "strategic_strike"
 title = "A strategic missile flattens a shielded base in the hills, and the army waiting behind it rolls in through the smoke"
 map = "highland"
-blue_faction = "breakers"
+blue_faction = "garrison"
 red_faction = "directorate"
 blue = [
     { unit = "t2_heavy_tank", count = 16, at = [4300, 3000], columns = 8 },

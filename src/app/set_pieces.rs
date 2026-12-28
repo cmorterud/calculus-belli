@@ -42,7 +42,7 @@ pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
     /// As the polish views: effects are followed from a minute before the first frame.
     const LEAD_TICKS: u32 = 600;
     // The README's, unless a file is given, such as the trailer's (data/trailer.toml).
-    let pieces = match &options.set_pieces_file {
+    let mut pieces = match &options.set_pieces_file {
         None => set_pieces::all(),
         Some(path) => match std::fs::read_to_string(path).map_err(|error| error.to_string()).and_then(|text| set_pieces::read(&text)) {
             Ok(pieces) => pieces,
@@ -57,6 +57,9 @@ pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
     }
     if let Some(problem) = pieces.iter().filter(|piece| wanted(&piece.name)).flat_map(set_pieces::SetPiece::problems).next() {
         return cannot_start(&format!("set pieces: {problem}"));
+    }
+    if let Some(tick) = options.set_pieces_still {
+        pieces = pieces.iter().map(|piece| piece.still(tick)).collect();
     }
     let fps = options.set_pieces_fps.unwrap_or(20.0);
     let event_loop = EventLoop::new().expect("event loop starts");

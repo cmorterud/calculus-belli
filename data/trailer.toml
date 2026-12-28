@@ -394,7 +394,7 @@ camera = [
 name = "nuke"
 title = "A strategic missile ends a shielded Survey Directorate base"
 map = "sunken_road"
-blue_faction = "breakers"
+blue_faction = "garrison"
 red_faction = "directorate"
 blue = [
     { unit = "t3_heavy_walker", count = 10, at = [4100, 13600], columns = 10 },

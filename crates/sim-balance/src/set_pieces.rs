@@ -224,6 +224,11 @@ impl SetPiece {
         (0..count).map(|index| f64::from(self.start) + index as f64 * step).filter(|&time| !skipped(time)).collect()
     }
 
+    /// The piece as one picture, of the moment at `tick`.
+    pub fn still(&self, tick: u32) -> SetPiece {
+        SetPiece { start: tick, end: tick, skip: Vec::new(), planetfall: false, speed: 1.0, ..self.clone() }
+    }
+
     /// Where the camera is at a game time, in ticks: on a key, or eased between the two either
     /// side of it, held at the first and last key outside them, and held on a key until the
     /// next one if that is a cut. `ground` gives the point on the ground a key looks at: its own
@@ -444,6 +449,19 @@ mod tests {
                 let at = world.ecs.get::<&Position>(entity).expect("units have positions").0.xy();
                 assert!(world.terrain.passable_for(stats.move_class, at), "{}: {id:?} ({:?}) at {}, {} cannot stand there", piece.name, stats.move_class, at.x, at.y);
             }
+        }
+    }
+
+    /// Each screenshot (data/screenshots.toml) is one picture of a moment its shot films.
+    #[test]
+    fn every_screenshot_is_a_moment_of_a_shot() {
+        let file: toml::Table = include_str!("../../../data/screenshots.toml").parse().expect("data/screenshots.toml parses");
+        let pieces = trailer();
+        for shot in file["screenshot"].as_array().expect("a list") {
+            let (name, tick) = (&shot["name"], shot["tick"].as_integer().expect("a tick") as u32);
+            let piece = pieces.iter().find(|piece| Some(piece.name.as_str()) == shot["piece"].as_str()).unwrap_or_else(|| panic!("{name}: no such shot"));
+            assert!((piece.start..=piece.end).contains(&tick), "{name}: its shot does not film tick {tick}");
+            assert_eq!(piece.still(tick).frame_ticks(20.0), [f64::from(tick)], "{name}");
         }
     }
 

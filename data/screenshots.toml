@@ -1,0 +1,82 @@
+# The launch screenshots: which moment of which of the trailer's shots (data/trailer.toml) each is.
+# scripts/screenshots.py retakes them, and docs/launch-media.md says how.
+#
+#   name   the picture's file name
+#   piece  the shot it is a moment of
+#   tick   when, in ticks of the game, ten a second
+
+[[screenshot]]
+name = "01-base-garrison-corps-hoarfrost-sound"
+piece = "base_garrison"
+tick = 7030
+
+[[screenshot]]
+name = "02-base-survey-directorate-whetstone"
+piece = "base_directorate"
+tick = 7030
+
+[[screenshot]]
+name = "03-base-breakers-union-saltreach"
+piece = "zoom_out"
+tick = 14000
+
+[[screenshot]]
+name = "04-zoomed-out-saltreach"
+piece = "zoom_out"
+tick = 14060
+
+[[screenshot]]
+name = "05-land-battle-caldera"
+piece = "caldera_clash"
+tick = 100
+
+[[screenshot]]
+name = "06-sea-battle-hoarfrost-sound"
+piece = "sound_battle"
+tick = 51
+
+[[screenshot]]
+name = "07-air-bombers-on-a-fleet"
+piece = "swarm"
+tick = 112
+
+[[screenshot]]
+name = "08-t4-rampart"
+piece = "rampart"
+tick = 53
+
+[[screenshot]]
+name = "09-t4-dreadnoughts"
+piece = "dreadnoughts"
+tick = 45
+
+[[screenshot]]
+name = "10-t4-isobath"
+piece = "isobath"
+tick = 300
+
+[[screenshot]]
+name = "11-t4-courser"
+piece = "courser"
+tick = 30
+
+[[screenshot]]
+name = "12-t4-meridian"
+piece = "meridian"
+tick = 40
+
+[[screenshot]]
+name = "13-t4-ecliptic"
+piece = "ecliptic"
+tick = 34
+
+[[screenshot]]
+name = "14-nuclear-strike"
+piece = "nuke"
+tick = 292
+
+# Not one to post: the ground of the link preview (scripts/launch_art.py).
+[[screenshot]]
+name = "title"
+piece = "title"
+tick = 53

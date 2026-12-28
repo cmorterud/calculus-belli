@@ -50,13 +50,20 @@ makes them from the footage and the score. Its first comment says how.
 
 ## Screenshots and still art
 
-For a screenshot, copy a piece to a file of your own, set `start` to the tick and `end` to the
-next, and film it at `--set-pieces-size 3840x2160`. For one with the interface, use `--autotest`
-with `--look-at`, `--capture` and `--capture-ui`.
+`data/screenshots.toml` lists the screenshots: each is one tick of one of the trailer's shots.
+`scripts/screenshots.py` takes them at 3840x2160, and one more with the game's interface, in about
+three minutes with no graphics card:
 
-`scripts/launch_art.py` draws the YouTube banner, channel picture and thumbnail from three of
-them, and the website's link preview from the trailer's `title` piece, which
-`scripts/site_media.sh card` runs.
+```bash
+cargo build --release
+scripts/screenshots.py screenshots                      # all of them
+scripts/screenshots.py screenshots 14-nuclear-strike    # one
+```
+
+To look for a better moment, change its tick and take that one again.
+
+`scripts/launch_art.py` draws the YouTube banner, channel picture and thumbnail from them. The
+website's link preview is drawn the same way, by `scripts/site_media.sh card`.
 
 ## What to keep in mind
 

@@ -5,8 +5,8 @@ banner, picture and trailer thumbnail (docs/launch-media.md).
     scripts/launch_art.py <screenshots dir> <commander.png> <out dir>
     scripts/launch_art.py <screenshots dir> --link-preview <picture.png>    # that one alone
 
-The screenshots are 16:9 pictures from the shots, named title.jpg, sea-battle.jpg and
-nuclear-strike.jpg. The commander is its portrait, drawn large:
+The screenshots are those scripts/screenshots.py takes. The commander is its portrait, drawn
+large:
 
     cargo run --release --example portrait_sheet -- --tile 900 --only command_rig --out commander.png
 
@@ -62,7 +62,7 @@ def link_preview(shots):
 
 def banner(shots):
     # Phones and desktops show only the middle 1546x423 of it, and televisions all of it.
-    picture = shade(cover(Image.open(shots / "sea-battle.jpg"), 2560, 1440), [0.25, 0.62, 0.7, 0.62, 0.25])
+    picture = shade(cover(Image.open(shots / "06-sea-battle-hoarfrost-sound.jpg"), 2560, 1440), [0.25, 0.62, 0.7, 0.62, 0.25])
     write(picture, (1280, 722), NAME, 170, WHITE, "ms")
     write(picture, (1280, 800), "Every shot simulated.", 58, TEXT, "ms", "Regular")
     write(picture, (1280, 882), "Free in your browser \u00b7 calculusbelli.com", 46, BRASS, "ms")
@@ -82,7 +82,7 @@ def channel_picture(commander):
 
 
 def thumbnail(shots):
-    picture = shade(cover(Image.open(shots / "nuclear-strike.jpg"), 1280, 720), [0, 0, 0.15, 0.75], across=False)
+    picture = shade(cover(Image.open(shots / "14-nuclear-strike.jpg"), 1280, 720), [0, 0, 0.15, 0.75], across=False)
     write(picture, (50, 596), NAME, 132, WHITE)
     write(picture, (56, 672), "Launch trailer", 56, BRASS)
     return picture
