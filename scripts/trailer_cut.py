@@ -30,7 +30,7 @@ GRAPHITE, BRASS, WHITE, MUTED = "0x0b0d0c", "0xe6bd66", "0xeceee8", "0xc9cdc3"
 # stays, and its caption: a line, or a small line over a large one.
 TRAILER = [
     ("planetfall", 1.0, 6.0, None),
-    ("first_factory", 8.0, 3.0, None),
+    ("first_factory", 5.5, 3.0, None),
     ("base_grows", 0.5, 6.0, "Build an economy"),
     ("base_garrison", 1.0, 3.0, ("Three factions", "Garrison Corps")),
     ("base_directorate", 1.0, 3.0, ("Three factions", "Survey Directorate")),
@@ -80,6 +80,8 @@ CLIPS = {
     "isobath-walks-ashore": [("isobath", 0.5, 9.0, None)],
     "nuclear-strike": [("nuke", 2.0, 4.9, None), ("nuke", 7.0, 5.0, None)],
 }
+# These two have next to no sound of their own.
+CLIP_SCORES = {"base-in-nine-seconds": "0:0.3,9:0.8", "zoom-out": "0:0.5,7:0.8"}
 CARD_SECONDS = 6.0
 
 
@@ -129,32 +131,40 @@ def stills(shots, footage, folder, out):
 
 
 def cut(name, shots, curve, footage, folder, out):
-    """Joins the shots with their sounds; with a curve, over the score and with the last card."""
+    """Joins the shots with their sounds; with a curve, over the score. A whole film, not a clip,
+    ends on the last card, and is louder and larger."""
+    whole = name in CUTS
     inputs, graph, films, sounds = [], [], "", ""
     for index, (piece, start, length, words) in enumerate(shots):
         inputs += ["-ss", start, "-t", length, "-i", footage / f"{piece}.mp4", "-ss", start, "-t", length, "-i", footage / f"{piece}.wav"]
-        fade = ",fade=in:d=0.6" if index == 0 and curve else ""
+        fade = ",fade=in:d=0.6" if index == 0 and whole else ""
         graph.append(f"[{index * 2}:v]setpts=PTS-STARTPTS,fps={FPS},trim=duration={length},setsar=1{caption(words, length, folder)}{fade}[v{index}]")
         # A hair of fade at each end, or a cut in the middle of a sound clicks.
         graph.append(f"[{index * 2 + 1}:a]asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length},afade=in:d=0.03,afade=out:st={length - 0.06}:d=0.06[a{index}]")
         films += f"[v{index}]"
         sounds += f"[a{index}]"
-    count, seconds = len(shots), sum(shot[2] for shot in shots)
+    count, seconds, following = len(shots), sum(shot[2] for shot in shots), len(shots) * 2
+    total = seconds
+    if whole:
+        total += CARD_SECONDS
+        inputs += ["-f", "lavfi", "-t", CARD_SECONDS, "-i", f"color={GRAPHITE}:s={SIZE[0]}x{SIZE[1]}:r={FPS}"]
+        graph.append(f"[{following}:v]setsar=1,{card(folder)}[v{count}]")
+        films += f"[v{count}]"
+        following += 1
+    size = "" if whole else "scale=1920:-2:flags=lanczos,"
+    graph.append(f"{films}concat=n={count + whole}:v=1:a=0,{size}format=yuv420p[film]")
+    graph.append(f"{sounds}concat=n={count}:v=0:a=1,apad,atrim=duration={total},afade=out:st={seconds - 0.2}:d={1.5 if whole else 0.2}[fight]")
+    mix = "[fight]"
     if curve:
         score = folder / "score.wav"
-        total = seconds + CARD_SECONDS
         run("cargo", "run", "--quiet", "--release", "--manifest-path", ROOT / "Cargo.toml", "--example", "film_score", "--", score, total, curve)
-        inputs += ["-f", "lavfi", "-t", CARD_SECONDS, "-i", f"color={GRAPHITE}:s={SIZE[0]}x{SIZE[1]}:r={FPS}", "-i", score]
-        graph.append(f"[{count * 2}:v]setsar=1,{card(folder)}[v{count}]")
-        graph.append(f"{films}[v{count}]concat=n={count + 1}:v=1:a=0,format=yuv420p[film]")
-        graph.append(f"{sounds}concat=n={count}:v=0:a=1,apad,atrim=duration={total},afade=out:st={seconds - 0.2}:d=1.5[fight]")
-        graph.append(f"[{count * 2 + 1}:a]afade=out:st={total - 2.5}:d=2.5[score]")
-        graph.append("[fight][score]amix=inputs=2:normalize=0,loudnorm=I=-14:TP=-1:LRA=11,aresample=48000[sound]")
-    else:
-        graph.append(f"{films}concat=n={count}:v=1:a=0,scale=1920:-2:flags=lanczos,format=yuv420p[film]")
-        graph.append(f"{sounds}concat=n={count}:v=0:a=1,loudnorm=I=-16:TP=-1:LRA=11,aresample=48000[sound]")
+        inputs += ["-i", score]
+        end = 2.5 if whole else 0.8
+        graph.append(f"[{following}:a]afade=out:st={total - end}:d={end}[score]")
+        mix = "[fight][score]amix=inputs=2:normalize=0,"
+    graph.append(f"{mix}loudnorm=I={-14 if whole else -16}:TP=-1:LRA=11,aresample=48000[sound]")
     run("ffmpeg", "-loglevel", "error", "-y", *inputs, "-filter_complex", ";".join(graph), "-map", "[film]", "-map", "[sound]",
-        "-c:v", "libx264", "-preset", "medium", "-crf", 18 if curve else 24, "-profile:v", "high", "-bf", 2, "-g", FPS // 2,
+        "-c:v", "libx264", "-preset", "medium", "-crf", 18 if whole else 24, "-profile:v", "high", "-bf", 2, "-g", FPS // 2,
         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", out / f"{name}.mp4")
     print(out / f"{name}.mp4")
 
@@ -167,7 +177,7 @@ def main():
     parser.add_argument("--stills", action="store_true")
     options = parser.parse_args()
     options.out.mkdir(parents=True, exist_ok=True)
-    films = {name: (shots, curve) for name, (shots, curve) in CUTS.items()} | {name: (shots, None) for name, shots in CLIPS.items()}
+    films = {name: (shots, curve) for name, (shots, curve) in CUTS.items()} | {name: (shots, CLIP_SCORES.get(name)) for name, shots in CLIPS.items()}
     for name in options.films or films:
         shots, curve = films[name]
         with tempfile.TemporaryDirectory() as folder:
