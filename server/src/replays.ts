@@ -16,6 +16,11 @@
  *  `counter`, which the rest of the site's pages carry. */
 const COUNTER_TAG = `<script data-goatcounter="https://calculusbelli.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>`;
 
+/** The player counts, which come first (assets/web/player-counts.js). */
+const COUNTS_TAG = `<script src="/player-counts.js" data-counts="on"></script>`;
+/** The line at the foot, the same as src/site.rs's `footer`. */
+const FOOTER = `<footer class="sitefoot"><a href="/privacy/">Privacy</a><a href="mailto:contact@calculusbelli.com">Contact</a></footer>`;
+
 /** The replay file's largest size, gzip'd. A 30-minute 4v4 is about 52 KB. */
 export const MAX_REPLAY_BYTES = 2 * 1024 * 1024;
 /** Its largest size unpacked. */
@@ -301,6 +306,7 @@ ${wide ? `<meta property="og:image:width" content="1200">\n<meta property="og:im
 <meta name="twitter:image:alt" content="${escape(described)}">
 <link rel="icon" href="/thumbnail.png">
 ${SHARED_STYLE}
+${COUNTS_TAG}
 <style>
   body { margin: 0; background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.5; }
   a { color: var(--brass-strong); }
@@ -350,6 +356,7 @@ ${header(siteName)}
   </div>
   <p class="hint">A replay is the match's orders, played through the simulation again. After an update to the game it may play out differently from the match above, or no longer play. In the match, <kbd>V</kbd> switches whose sight, and <kbd>-</kbd> and <kbd>=</kbd> the speed.</p>
 </main>
+${FOOTER}
 ${COUNTER_TAG}
 </body>
 </html>`;
@@ -389,6 +396,7 @@ ${SHARED_STYLE}
 <body>
 ${header(siteName)}
 <main><h1>No such replay</h1><p>This link does not lead to a shared replay. It may have been cut short when it was copied. <a href="/#watch">Watch another match</a>, or <a href="/">go to ${escape(siteName)}</a>.</p></main>
+${FOOTER}
 </body>
 </html>`,
     { status: 404, headers: { "content-type": "text/html; charset=utf-8" } },

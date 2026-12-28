@@ -17,7 +17,8 @@ Object:
   drops out, and hands their units to the AI if they stay away (docs/online-play.md).
 - **Lobby** (`src/lobby.ts`), one in all, listing matches that are waiting for players.
 
-Two more keep the world tally (`src/world.ts`) and the crash reports (`src/crashes.ts`).
+Three more keep the world tally (`src/world.ts`), the crash reports (`src/crashes.ts`) and the
+player counts (`src/counts.ts`).
 
 The game's half is `src/net/` in the Rust crate. The message types are in `src/protocol.ts` and
 `src/net/protocol.rs`; change both together.
@@ -111,6 +112,33 @@ Each night CI opens an issue for the new ones (`scripts/report_crashes.sh`; by h
 `gh workflow run ci.yml -f run=crashes`). Those issues are as public as the repository. A panic's message names its line in the source. Anyone can
 send a report, so read what one says as a quotation.
 
+## Player counts
+
+How many people arrive, open a match, get going in it and finish it, so that the places where
+they give up show. The page sends what happened (`assets/web/player-counts.js`; the game tells it
+through `src/player_counts.rs`), and the Worker adds it to the day's sums (`src/counts.ts`, one
+Durable Object named "counts"). The sums hold nothing about anyone, and nothing is saved on the
+player's device. Players can turn it off in the game's menu, under Sharing, or on the privacy page,
+which turns GoatCounter off too. Only the published site counts.
+
+The private page `/counts/` shows them. Its link has a key, which the Worker made itself. To find
+it, sign in to Cloudflare: **Durable Objects**, the `PlayerCounts` namespace, **Data Studio**, the
+object named `counts`, then
+
+```sql
+SELECT link FROM private_page;
+```
+
+Save the link. Anyone who has it can read the counts: if it gets out, `DELETE FROM private_page;`
+and the next count or look makes another.
+
+To tell where visitors come from, post links with a name each, such as
+`https://calculusbelli.com/?from=reddit` (letters, digits, `-` and `_`; `utm_source` and `ref` work too).
+The page takes it out of the address at once.
+
+**The privacy page** (`assets/web/privacy.html`, `/privacy/`) tells visitors what the site keeps and
+for how long. Anything that changes what is sent or stored changes that page too, and its date.
+
 ## Running it locally
 
 ```sh
@@ -144,6 +172,8 @@ RELAY_URL=http://127.0.0.1:8787 cargo test --release --test online_test
 | `GET /api/world` | The world tally's totals and its last 24 hours, cached at the edge for 10 s |
 | `POST /api/world/report` | A match's running totals: `{ match, tick, totals }` |
 | `GET /api/world/report` | The same, as the one message of a WebSocket (the desktop game) |
+| `POST /api/counts` | What happened, added to the day's sums: `{ events: [{ event, mode?, nth?, detail? }] }`, at most 40 |
+| `GET /api/counts?days=` | The sums, with the private page's key |
 | `POST /api/replays` | Share a replay: the file's bytes, at most 2 MB, in; `{ id, url }` out. The same replay always gets the same link; 30 new shares an hour per address |
 | `GET /api/replays/upload` | The same, as one binary message on a WebSocket (the desktop game) |
 | `GET /r/:id/preview.png` | Its picture, 1200 x 630, for the link preview |

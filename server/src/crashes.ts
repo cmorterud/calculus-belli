@@ -133,9 +133,9 @@ export class CrashLog extends DurableObject<Env> {
   }
 }
 
-/** Whether a request brings the list's key, as "Authorization: Bearer <key>". The hashes are as long
+/** Whether a request brings this key, as "Authorization: Bearer <key>". The hashes are as long
  *  as each other whatever was sent, and comparing them takes as long however much of it is right. */
-async function hasKey(request: Request, key: string | undefined): Promise<boolean> {
+export async function sameKey(request: Request, key: string | undefined): Promise<boolean> {
   const given = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
   if (!key || !given) return false;
   const hash = (words: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(words));
@@ -147,7 +147,7 @@ export async function crashRoute(request: Request, url: URL, env: Env, json: (bo
   const log = env.CRASHES.get(env.CRASHES.idFromName("crashes"));
   if (url.pathname === "/api/crashes") {
     if (request.method !== "GET") return json({ error: "GET the list" }, 405);
-    if (!(await hasKey(request, env.CRASH_LIST_KEY))) return json({ error: "the list needs its key" }, 401);
+    if (!(await sameKey(request, env.CRASH_LIST_KEY))) return json({ error: "the list needs its key" }, 401);
     const hours = Number(url.searchParams.get("hours") ?? 24);
     if (!(hours > 0 && hours <= 24 * 60)) return json({ error: "hours is from 1 to 1440" }, 400);
     return json(await log.list(hours));

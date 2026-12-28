@@ -308,8 +308,9 @@ fn go_to(options: &[(&str, Option<&str>)]) {
             }
         }
         // Once the page has kept the match in the replay vault.
-        if !sim_engine::replay_vault::web::then_go(&url.href()) {
-            let _ = window.location().set_href(&url.href());
+        let href = sim_engine::player_counts::carried(&url.href());
+        if !sim_engine::replay_vault::web::then_go(&href) {
+            let _ = window.location().set_href(&href);
         }
     }
 }
@@ -352,7 +353,7 @@ fn join_rematch(end: &OnlineEnd, match_id: &str) {
         if let Ok(url) = web_sys::Url::new(&rejoin_link(&href, match_id)) {
             url.search_params().set("ready", "1");
             url.search_params().set("name", &end.name);
-            let _ = window.location().set_href(&url.href());
+            let _ = window.location().set_href(&sim_engine::player_counts::carried(&url.href()));
         }
     }
     #[cfg(not(target_arch = "wasm32"))]
