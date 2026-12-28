@@ -1056,12 +1056,8 @@ jobs:
             exit 1
           fi
           npm ci
-          # Shared replays need the R2 bucket, made once by hand (server/README.md). Until it is
-          # there, publish without its binding: everything else goes out, and sharing says it is off.
-          if ! npx wrangler r2 bucket list 2>/dev/null | grep -qw 'calculus-belli-replays'; then
-            echo "::warning::No R2 bucket calculus-belli-replays (or the token cannot see R2): published with sharing replays off. See server/README.md."
-            sed -i '/^\[\[r2_buckets\]\]/,/^bucket_name/d' wrangler.toml
-          fi
+          # The token needs no R2 permission (server/README.md, "The token's permissions"), so
+          # nothing here may ask Cloudflare about buckets.
           # The key that reads the crash list (server/src/crashes.ts).
           key=$(../scripts/crash_list_key.sh)
           echo "{\"CRASH_LIST_KEY\": \"$key\"}" > "$RUNNER_TEMP/keys.json"

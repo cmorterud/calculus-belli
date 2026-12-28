@@ -24,8 +24,9 @@ custom_domain = true
 # The game's name, for shared replays' pages (data/site.toml has it for the rest of the site).
 SITE_NAME = "Calculus Belli"
 
-# Shared replays (src/replays.ts). The bucket is made once by hand (server/README.md); CI leaves
-# this binding out of a deploy, and sharing off, until it exists.
+# Shared replays (src/replays.ts). The bucket is made once by hand (server/README.md). While the
+# live Worker has this same binding, wrangler asks nothing about the bucket, so the deploy token
+# needs no R2 permission.
 [[r2_buckets]]
 binding = "REPLAYS"
 bucket_name = "calculus-belli-replays"
