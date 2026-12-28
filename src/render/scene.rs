@@ -104,7 +104,7 @@ impl WorldScene {
         motion.wave_time = frame.wave_time;
         motion.water = map.water;
         motion.note_gun_aims(&previous.gun_aims, &current.gun_aims);
-        motion.note_shots(&previous.projectiles, &current.projectiles, &current.units, looks);
+        motion.note_shots(&previous.projectiles, &current.projectiles, &current.landed, &current.units, looks);
         motion.note_doors(&previous.silo_doors, &current.silo_doors);
         motion.note_arms(&previous.arms, &current.arms);
         motion.note_beams(&current.landed, &current.units, looks);

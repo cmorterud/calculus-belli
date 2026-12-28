@@ -86,7 +86,7 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
     let mut artillery: Option<SoundEvent> = None;
     let artillery_zoom = closeness(listener.zoom, ARTILLERY_FULL_ZOOM, ARTILLERY_SILENT_ZOOM);
     // Fired this tick: a new shell or missile, seen leaving its gun.
-    for projectile in &current.projectiles {
+    for projectile in current.fired() {
         let Some([x, y, z]) = projectile.from else { continue };
         if previous.projectiles.binary_search_by_key(&projectile.id, |seen| seen.id).is_ok() {
             continue;

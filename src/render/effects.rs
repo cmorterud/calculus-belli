@@ -12,7 +12,7 @@ use super::instances::{
 use super::meshes::Shape;
 use crate::sim::blueprints::FactionId;
 use crate::sim::components::{SimId, WreckKind};
-use crate::sim::world::{ProjectileKind, ProjectileView, SimSnapshot, UnitView, WreckMotion, WreckView};
+use crate::sim::world::{point_blank, ProjectileKind, ProjectileView, SimSnapshot, UnitView, WreckMotion, WreckView};
 
 /// The most puffs kept at once. The oldest go first, so that a huge battle cannot slow the frame.
 const MAX_PUFFS: usize = 6_000;
@@ -1249,9 +1249,9 @@ impl Effects {
                 color,
             });
         }
-        merge_by_id(&current.projectiles, &previous.projectiles, |projectile| projectile.id, |still_there, last_seen| {
+        let mut strike = |last_seen: &ProjectileView| {
             // The surface flare replaces the shell's ordinary explosion and ground scar.
-            if still_there.is_some() || current.shield_impacts.binary_search_by_key(&last_seen.id, |hit| hit.projectile).is_ok() {
+            if current.shield_impacts.binary_search_by_key(&last_seen.id, |hit| hit.projectile).is_ok() {
                 return;
             }
             let struck = current.landed.binary_search_by_key(&last_seen.id, |landed| landed.id).ok().map(|index| &current.landed[index]);
@@ -1316,7 +1316,17 @@ impl Effects {
                 let radius = if strategic { size * 0.6 } else { (least * 1.4).max(blast * 0.55) };
                 self.scar(spot, radius, !strategic, time, seed);
             }
+        };
+        merge_by_id(&current.projectiles, &previous.projectiles, |projectile| projectile.id, |still_there, last_seen| {
+            if still_there.is_none() {
+                strike(last_seen);
+            }
         });
+        // One that struck within the tick it was fired in was last seen at its gun.
+        for struck in point_blank(&current.landed) {
+            let [x, y, z] = struck.from.unwrap_or([struck.x, struck.y, struck.z]);
+            strike(&ProjectileView { x, y, z, ..*struck });
+        }
         // A shell's look is kept while it flies, and for the frames that draw it on to where it
         // struck.
         let known = |projectiles: &[ProjectileView], id: SimId| projectiles.binary_search_by_key(&id, |projectile| projectile.id).is_ok();
@@ -2321,6 +2331,48 @@ mod tests {
         let shells = drawn.shape(Shape::Shell);
         assert_eq!(shells.len(), 1, "drawn on its way to where it struck");
         assert!((shells[0].model_matrix[3][0] - 127.5).abs() < 0.01, "halfway there");
+    }
+
+    /// Two commanders close enough for their shells to strike within the tick they are fired in:
+    /// every shot still flashes at its gun, kicks it back, flies across and bursts. None of it
+    /// was drawn until 2026-12-28, as no snapshot shows such a shell in flight.
+    #[test]
+    fn commanders_firing_point_blank_are_drawn_firing() {
+        use crate::math::fp::{fp_int, Vec2Fp};
+        use crate::sim::{config::{SimConfig, TerrainStyle}, world::SimWorld};
+        let mut world = SimWorld::new(SimConfig { map_units: 5_120, terrain: TerrainStyle::Flat, ..SimConfig::default() }, 1);
+        let rig = world.blueprints.id("command_rig");
+        for (team, x) in [(Team::Blue, 1_000), (Team::Red, 1_060)] {
+            world.spawn_mobile(rig, team, Vec2Fp::new(fp_int(x), fp_int(1_000)));
+        }
+        let looks = crate::render::instances::unit_looks(&world.blueprints);
+        let (mut motion, mut effects) = (crate::render::instances::Motion::new(), Effects::new());
+        let mut before = world.snapshot();
+        let mut fired = 0;
+        for tick in 0..100 {
+            world.advance_tick(&[]);
+            let now = world.snapshot();
+            let struck: Vec<_> = crate::sim::world::point_blank(&now.landed).copied().collect();
+            assert!(now.projectiles.is_empty(), "too close for a shell to be seen in flight");
+            motion.time = f64::from(tick) * 0.1;
+            motion.note_shots(&before.projectiles, &now.projectiles, &now.landed, &now.units, &looks);
+            let mut out = InstanceBatches::default();
+            crate::render::instances::build_unit_instances(&before.units, &now.units, 0.5, [0.0; 3], &[], &looks, &[], &Default::default(), &mut motion, &mut out);
+            let bursts = effects.puffs.len();
+            effects.note_events(&before, &now, motion.time, &|_, _| 0.0, None, &looks);
+            let launches = motion.take_launches();
+            assert_eq!(launches.len(), struck.len(), "each shot leaves its gun");
+            assert!(launches.iter().all(|launch| launch.bore > 0.0), "from a barrel");
+            if !struck.is_empty() {
+                assert!(effects.puffs.len() > bursts, "and bursts");
+                let mut drawn = InstanceBatches::default();
+                crate::render::instances::build_projectile_instances(&before.projectiles, &now.projectiles, &now.landed, 0.5, [0.0; 3], &|shot| effects.shot(shot), &|_| None, None, &mut drawn);
+                assert_eq!(drawn.total(), struck.len() * 2, "a streak and its glow for each, on the way");
+            }
+            fired += struck.len();
+            before = now;
+        }
+        assert!(fired > 10, "they fought: {fired}");
     }
 
     /// Shells from several guns that strike in the same tick burst one after another within

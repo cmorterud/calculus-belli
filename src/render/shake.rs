@@ -31,8 +31,7 @@ pub fn artillery_jolt(previous: &SimSnapshot, current: &SimSnapshot, blueprints:
         })
     };
     current
-        .projectiles
-        .iter()
+        .fired()
         .filter(|projectile| projectile.kind == ProjectileKind::Shell && previous.projectiles.binary_search_by_key(&projectile.id, |seen| seen.id).is_err())
         .filter_map(|projectile| projectile.from.filter(|_| shaker(projectile.source)))
         .map(|[x, y, _]| {

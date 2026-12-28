@@ -61,11 +61,7 @@ impl FightHeat {
             return;
         }
         let mut count = 0.0;
-        for projectile in current
-            .projectiles
-            .iter()
-            .filter(|projectile| projectile.from.is_some())
-        {
+        for projectile in current.fired() {
             if previous
                 .projectiles
                 .binary_search_by_key(&projectile.id, |seen| seen.id)
