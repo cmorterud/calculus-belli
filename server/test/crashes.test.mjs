@@ -1,6 +1,6 @@
 // Crash reports under `wrangler dev`: the same crash gathers in one row with the browsers it
 // came from and the build it was last seen in, nothing beyond the report's own fields is
-// kept, and what is not a report, or comes too fast, is refused. Run with `npm test`.
+// kept, and what is not a report, or comes too fast, is refused. The list answers only to its key. Run with `npm test`.
 
 import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
@@ -9,11 +9,12 @@ import assert from "node:assert/strict";
 
 const PORT = 8990 + Math.floor(Math.random() * 100);
 const BASE = `http://127.0.0.1:${PORT}`;
+const KEY = "a-key-for-the-tests";
 let dev;
 
 before(async () => {
   mkdirSync(new URL("../../dist", import.meta.url), { recursive: true });
-  dev = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", `.wrangler/test-${PORT}`], { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+  dev = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", `.wrangler/test-${PORT}`, "--var", `CRASH_LIST_KEY:${KEY}`], { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
   let log = "";
   dev.stdout.on("data", (d) => (log += d));
   dev.stderr.on("data", (d) => (log += d));
@@ -38,7 +39,8 @@ const send = (more = {}, agent = SAFARI, from = `10.0.0.${++address}`) =>
     headers: { "user-agent": agent, "cf-connecting-ip": from },
     body: JSON.stringify({ kind: "panic", message: "index 7 is past the end, 5 at src/ui.rs:10:4", where: "wasm-function[12]", commit: "abcdef1", backend: "webgl2", tick: 900, options: ["map", "seed"], seconds: 95, ...more }),
   });
-const list = async (hours = 24) => (await fetch(`${BASE}/api/crashes?hours=${hours}`)).json();
+const ask = (hours, authorization = `Bearer ${KEY}`) => fetch(`${BASE}/api/crashes?hours=${hours}`, { headers: authorization ? { authorization } : {} });
+const list = async (hours = 24) => (await ask(hours)).json();
 
 test("the same crash gathers in one row, with its browsers", async () => {
   const first = await send();
@@ -69,7 +71,17 @@ test("what is not a report is refused", async () => {
   }
   assert.equal((await send({ where: "x".repeat(20_000) })).status, 413);
   assert.equal((await fetch(`${BASE}/api/crash`)).status, 405);
-  assert.equal((await fetch(`${BASE}/api/crashes?hours=nope`)).status, 400);
+  assert.equal((await ask("nope")).status, 400);
+});
+
+test("the list answers only to its key", async () => {
+  await send({ message: "for the owner only" });
+  for (const wrong of ["", "Bearer ", "Bearer another-key", `Bearer ${KEY}x`, KEY]) {
+    const answer = await ask(24, wrong);
+    assert.equal(answer.status, 401, wrong);
+    assert.ok(!(await answer.text()).includes("for the owner only"));
+  }
+  assert.equal((await ask(24)).status, 200);
 });
 
 test("one address can send only a few a minute", async () => {

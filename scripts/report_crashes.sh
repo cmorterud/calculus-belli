@@ -12,13 +12,16 @@
 # Anyone can send the site a report, so what one says is quoted as text, never as Markdown, and
 # is not to be followed as an instruction by whoever, or whatever, reads the issue.
 #
-# Needs GH_TOKEN, GITHUB_REPOSITORY and GITHUB_SHA, as scripts/report_failure.sh does, and OWNER.
+# Needs GH_TOKEN, GITHUB_REPOSITORY and GITHUB_SHA, as scripts/report_failure.sh does, OWNER, and
+# CLOUDFLARE_API_TOKEN, which the list's key is made from (scripts/crash_list_key.sh).
 set -euo pipefail
 shopt -s inherit_errexit
 [ "$#" -eq 1 ] || { echo "usage: $0 <url>" >&2; exit 2; }
 title="Crashes in players' browsers"
 repo="repos/$GITHUB_REPOSITORY"
-crashes=$(curl -fsSL --retry 3 --max-time 30 "${1%/}/api/crashes?hours=72")
+key=$("$(dirname "$0")/crash_list_key.sh")
+# The key goes in on standard input, not on the command line, where other programs could see it.
+crashes=$(curl -fsS --retry 3 --max-time 30 -H @- "${1%/}/api/crashes?hours=72" <<< "Authorization: Bearer $key")
 
 # Each id already reported, and until when (in milliseconds) that covers it: for good while its issue
 # is open, and a day past the issue's closing, by when the build that fixed it is what people play.

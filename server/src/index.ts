@@ -15,7 +15,8 @@
 //   GET  /api/world/report            the same as one message on a WebSocket, for the desktop
 //                                     game, which has a WebSocket client and no HTTP one
 //   POST /api/crash                   a crash in a player's browser (src/crashes.ts)
-//   GET  /api/crashes?hours=          the crashes seen lately, each with how often and where
+//   GET  /api/crashes?hours=          the crashes seen lately, each with how often and where,
+//                                     for whoever has its key
 //   POST /api/replays                 share a replay: its file's bytes  ->  { id, url }
 //   GET  /api/replays/upload          the same as one binary message on a WebSocket, for the desktop
 //   GET  /r/:id                       a shared replay's page, with its link preview

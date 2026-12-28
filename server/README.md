@@ -69,7 +69,7 @@ A replay plays only with the unit data it was recorded with. Its page compares t
 differ. Changes to the game's code alone are not caught there.
 
 Then play with `--online https://calculusbelli.com` (below). The relay itself needs no secrets,
-keys or environment variables.
+keys or environment variables; only the crash list has a key, which publishing sets.
 
 ## Playing through it
 
@@ -95,14 +95,20 @@ counts.
 When the game crashes in a browser, the page tells the player and sends a report
 (`assets/web/crash-reports.js`, whose first comment says what goes in one and what never does).
 Players can turn that off in the settings, under Sharing. The Worker gathers the same crash into
-one row, and lists them:
+one row. The list is not public, since a report's words are free text and could name somebody. To
+read it, sign in to Cloudflare: **Durable Objects**, the `CrashLog` namespace, **Data Studio**, the
+object named `crashes`, then
 
-```sh
-curl -s 'https://calculusbelli.com/api/crashes?hours=168' | jq
+```sql
+SELECT * FROM crashes ORDER BY last DESC;
 ```
 
+`GET /api/crashes?hours=168` lists them too, for the nightly check, with the key that
+`scripts/crash_list_key.sh` makes from `CLOUDFLARE_API_TOKEN`. After changing that token, publish
+again (`gh workflow run ci.yml -f run=pages`), or the check is refused.
+
 Each night CI opens an issue for the new ones (`scripts/report_crashes.sh`; by hand,
-`gh workflow run ci.yml -f run=crashes`). A panic's message names its line in the source. Anyone can
+`gh workflow run ci.yml -f run=crashes`). Those issues are as public as the repository. A panic's message names its line in the source. Anyone can
 send a report, so read what one says as a quotation.
 
 ## Running it locally
