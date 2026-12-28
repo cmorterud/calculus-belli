@@ -48,6 +48,16 @@ It keeps 80 beats a minute, so a bar is 3 seconds: cut on those.
 `scripts/trailer_cut.py` holds the timeline of the trailer, the short cut and the clips, and
 makes them from the footage and the score. Its first comment says how.
 
+## Screenshots and still art
+
+For a screenshot, copy a piece to a file of your own, set `start` to the tick and `end` to the
+next, and film it at `--set-pieces-size 3840x2160`. For one with the interface, use `--autotest`
+with `--look-at`, `--capture` and `--capture-ui`.
+
+`scripts/launch_art.py` draws the YouTube banner, channel picture and thumbnail from three of
+them, and the website's link preview from the trailer's `title` piece, which
+`scripts/site_media.sh card` runs.
+
 ## What to keep in mind
 
 - Everything in it is the game as it plays: real units with their real numbers, no mock-ups.

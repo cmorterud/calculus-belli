@@ -16,7 +16,8 @@ on the web reads it:
   placeholders, filled when the site is published (a local `trunk serve` shows the game's
   name in their place);
 - the unit database and scenarios pages put it in their titles, descriptions and cards;
-- `examples/generate_social_assets.rs` draws it on the link preview picture.
+- `scripts/launch_art.py` draws it on the link preview picture, and `examples/generate_social_assets.rs`
+  on the icon.
 
 Every page shares one look and one header: the colors, the lettering and the bar along the top are
 in `assets/web/site.css`. The header is written in three places that have to list the same links:

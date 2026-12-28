@@ -434,3 +434,31 @@ camera = [
     { tick = 381, look_at = [200, 0, 130], follow = { side = "blue", units = ["t3_heavy_walker"] }, yaw = 75, pitch = 16, cut = true },
     { tick = 460, look_at = [240, 0, 150], follow = { side = "blue", units = ["t3_heavy_walker"] }, yaw = 85, pitch = 18 },
 ]
+
+[[piece]]
+name = "title"
+title = "The Rampart fires with room for the game's name on the left: a still, for the link preview"
+map = "sunken_road"
+red_faction = "directorate"
+blue = [
+    { unit = "rampart", count = 1, at = [4200, 13600] },
+    { unit = "t3_heavy_walker", count = 4, at = [4330, 13760], columns = 4 },
+    { unit = "t2_heavy_tank", count = 12, at = [4330, 13440], columns = 6 },
+    { unit = "t2_mobile_flak", count = 3, at = [4100, 13600], columns = 3 },
+]
+red = [
+    { unit = "t3_heavy_shield", cell = [293, 679] },
+    { unit = "t3_heavy_point_defense", cell = [286, 678] },
+    { unit = "t3_heavy_point_defense", cell = [290, 690] },
+    { unit = "t3_heavy_point_defense", cell = [290, 670] },
+    { unit = "power_generator_t3", cell = [304, 676] },
+    { unit = "mass_fabricator_t3", cell = [304, 688] },
+]
+order = [
+    { tick = 0, side = "blue", units = ["rampart"], kind = "attack_move", at = [5900, 13600] },
+]
+start = 53
+end = 54
+camera = [
+    { tick = 53, look_at = [-66, 10, 86], follow = { side = "blue", units = ["rampart"] }, yaw = 2, pitch = 16.5 },
+]

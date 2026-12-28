@@ -4,11 +4,11 @@
 #
 #     scripts/site_media.sh stills    # assets/web/art: moments from the videos in docs/media
 #     scripts/site_media.sh maps      # assets/web/maps: each map from above, as the game draws it
-#     scripts/site_media.sh card      # the social preview card and the icon, from the unit portraits
+#     scripts/site_media.sh card      # the link preview picture, from a shot of the trailer's, and the icon
 #     scripts/site_media.sh           # all of them, in that order
 #
 # Needs ffmpeg; the maps and the card also need Rust and a graphics card or Mesa's software
-# renderer, and the card a display or xvfb-run.
+# renderer, and the card a display or xvfb-run, and Python with Pillow.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
@@ -45,18 +45,21 @@ maps() {
 }
 
 card() {
-  # The units drawn large, for they are several times a button's size here.
   local made
   made=$(mktemp -d)
-  windowed cargo run --release --example portrait_sheet -- --tile 384 --out "$made/portraits.png" \
-    --only land_factory_t1,t3_siege_walker,t2_heavy_tank,command_rig,t2_gunship
+  windowed cargo run --release -- --quality high --set-pieces "$made" --set-pieces-file data/trailer.toml \
+    --set-pieces-only title --set-pieces-fps 5 --set-pieces-size 2400x1350
+  ffmpeg -loglevel error -y -i "$made/title/frame_00000.bmp" -q:v 2 "$made/title.jpg"
+  python3 scripts/launch_art.py "$made" --link-preview assets/web/social-preview.png
+  # The commander drawn large, for it is several times a button's size on the icon.
+  windowed cargo run --release --example portrait_sheet -- --tile 384 --out "$made/portraits.png" --only command_rig
   cargo run --release --example generate_social_assets -- "$made/portraits.png"
   rm -r "$made"
 }
 
 # Runs a command that opens a window, on a made-up screen where there is none.
 windowed() {
-  if [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xvfb-run > /dev/null; then xvfb-run -a "$@"; else "$@"; fi
+  if [ -z "${DISPLAY:-}${WAYLAND_DISPLAY:-}" ] && command -v xvfb-run > /dev/null; then xvfb-run -a -s "-screen 0 2400x1350x24" "$@"; else "$@"; fi
 }
 
 for part in ${*:-stills maps card}; do

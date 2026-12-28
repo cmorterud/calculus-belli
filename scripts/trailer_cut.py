@@ -15,8 +15,10 @@ import argparse
 import pathlib
 import subprocess
 import tempfile
+import tomllib
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
+NAME = tomllib.loads((ROOT / "data/site.toml").read_text())["name"]
 SIZE = (2560, 1440)
 FPS = 60
 SEMIBOLD = ROOT / "assets/fonts/IBMPlexSans-SemiBold.ttf"
@@ -67,7 +69,7 @@ CUTS = {
     "trailer": (TRAILER, "0:0.05,15:0.25,26:0.4,30:0.8,45:1,69:1,72:0.7,74:1,80:0.3,86:0.1"),
     "short": (SHORT, "0:0.3,9:0.7,18:1,24:0.6,28:0.1"),
 }
-# Each shows one thing, with the sounds of the fight alone.
+# Each shows one thing, with the sounds of the fight alone, small enough to post anywhere.
 CLIPS = {
     "planetfall": [("planetfall", 0.0, 7.0, None)],
     "base-in-nine-seconds": [("base_grows", 0.0, 8.9, None)],
@@ -107,7 +109,7 @@ def card(folder):
     """The last picture: the game's name, its motto and where to play it."""
     show = lambda at: f":alpha='clip((t-{at})/0.6,0,1)'"
     return ",".join([
-        text("Calculus Belli", folder, SEMIBOLD, 230, WHITE, "(w-tw)/2", 470, show(0.2)),
+        text(NAME, folder, SEMIBOLD, 230, WHITE, "(w-tw)/2", 470, show(0.2)),
         text("Every shot simulated.", folder, REGULAR, 76, MUTED, "(w-tw)/2", 760, show(0.9)),
         text("Play free in your browser", folder, SEMIBOLD, 54, MUTED, "(w-tw)/2", 960, show(1.5)),
         text("calculusbelli.com", folder, SEMIBOLD, 92, BRASS, "(w-tw)/2", 1030, show(1.5)),
@@ -149,10 +151,10 @@ def cut(name, shots, curve, footage, folder, out):
         graph.append(f"[{count * 2 + 1}:a]afade=out:st={total - 2.5}:d=2.5[score]")
         graph.append("[fight][score]amix=inputs=2:normalize=0,loudnorm=I=-14:TP=-1:LRA=11,aresample=48000[sound]")
     else:
-        graph.append(f"{films}concat=n={count}:v=1:a=0,format=yuv420p[film]")
+        graph.append(f"{films}concat=n={count}:v=1:a=0,scale=1920:-2:flags=lanczos,format=yuv420p[film]")
         graph.append(f"{sounds}concat=n={count}:v=0:a=1,loudnorm=I=-16:TP=-1:LRA=11,aresample=48000[sound]")
     run("ffmpeg", "-loglevel", "error", "-y", *inputs, "-filter_complex", ";".join(graph), "-map", "[film]", "-map", "[sound]",
-        "-c:v", "libx264", "-preset", "medium", "-crf", 18 if curve else 20, "-profile:v", "high", "-bf", 2, "-g", FPS // 2,
+        "-c:v", "libx264", "-preset", "medium", "-crf", 18 if curve else 24, "-profile:v", "high", "-bf", 2, "-g", FPS // 2,
         "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", out / f"{name}.mp4")
     print(out / f"{name}.mp4")
 
