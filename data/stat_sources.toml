@@ -754,6 +754,27 @@ turning = "rule: its tier's line unit's circle ([constants] hull_turning)"
 timing = "rule: its reload, shell flight, blast and spread are its role's in balance::t3_land_roles, and its turret's swivel is balance::turret_swivel"
 sensors = "rule: its role's sight over its reach in balance::t3_land_roles"
 
+[units.t3_maul]
+health = "rule: its role's time to kill in balance::t3_land_roles, splitting the strength its duel target solves"
+body = "rule: its role's radius in balance::t3_land_roles"
+damage = "rule: its role's time to kill in balance::t3_land_roles, splitting the strength its duel target solves"
+range = "rule: its role's reach in balance::t3_land_roles, a multiple of [anchor] range"
+speed = "rule: its role's speed in balance::t3_land_roles, a multiple of [anchor] speed"
+turning = "rule: its tier's line unit's circle ([constants] hull_turning)"
+timing = "rule: its reload, shell flight, blast and spread are its role's in balance::t3_land_roles, and its turret's swivel is balance::turret_swivel"
+sensors = "rule: its role's sight over its reach in balance::t3_land_roles"
+
+[units.t3_zenith]
+health = "rule: the strength its cost buys at the price list's rate, at the Cruiser's time to kill by the model's step from T2 to T3 ([missile_cruiser], balance::derive_missile_cruiser)"
+body = "rule: its tier's line unit's radius in its domain, [radii] land, navy and air (D2, the design owner's pick, 2026-12-02)"
+damage = "rule: the strength its cost buys at the price list's rate, split over its volley ([missile_cruiser], balance::derive_missile_cruiser); its anti-air gun the Battleship's"
+range = "rule: the Cruiser's missiles' reach by the model's step from T2 to T3, the same share of it its least range (balance::derive_missile_cruiser); its anti-air gun the Battleship's"
+speed = "rule: the Cruiser's (balance::derive_missile_cruiser)"
+turning = "rule: its tightest arc is as many of its own radii as the anchor's, [constants] hull_arc_anchor; its turn rate is its tier's line unit's circle ([constants] hull_turning)"
+timing = "rule: its missiles at the Cruiser's reload, speed, cruise height and blast, twice as many a volley ([missile_cruiser] salvo_over_cruiser); its anti-air gun the Battleship's"
+sensors = "rule: its radar the Cruiser's, by its missiles' reach over the Cruiser's, and its sonar the Cruiser's; its vision is its tier's line unit's, of its domain's line ([price_list] line), the navy's for a ship or a structure on the water (balance::tier_sight)"
+special = "anchor: its missile defense mount [constants] tactical_defense_mount and tactical_defense_mounts, the design owner's"
+
 [units.t2_torpedo_boat]
 health = "rule: [model] role_time_to_kill sub_hunter, splitting its strength"
 body = "rule: its tier's line unit's radius in its domain, [radii] land, navy and air (D2, the design owner's pick, 2026-12-02)"

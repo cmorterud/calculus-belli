@@ -77,7 +77,7 @@ Usage: sim-engine [options]
                        --soak, by their ids in data/factions.toml (default
                        garrison,garrison)
   --balance            Measure the unit data with the balance harness's duels (BALANCE.md)
-  --balance-derive <t1|t2|t3|t1-air|air-bases|counters|factions|own-weapons|quality|structures|battle-line|domains|list|enhancements|factories|sources|stat-sources|family <name>|unit <key>|experimental <key>>
+  --balance-derive <t1|t2|t3|t1-air|air-bases|counters|missile-cruiser|factions|own-weapons|quality|structures|battle-line|domains|list|enhancements|factories|sources|stat-sources|family <name>|unit <key>|experimental <key>>
                        Derive a tier of land units' numbers, or T1 air's, from
                        data/balance_targets.toml, priced by duels against the tiers below as
                        the unit data has them; with air-bases, the Mobile Flak's gun from

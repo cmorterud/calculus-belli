@@ -225,6 +225,8 @@ struct Roster {
     own_ship: BlueprintId,
     battleship: BlueprintId,
     battlecruiser: BlueprintId,
+    /// Two ships of a T3 fleet's twenty-two: the faction's own missile cruiser, where it has one.
+    missile_cruiser: BlueprintId,
     energy_storage: BlueprintId,
     torpedo_boat: BlueprintId,
     mobile_shield: BlueprintId,
@@ -297,12 +299,15 @@ impl Roster {
             own_ship: first(&["t2_escort_corvette", "t2_cutter", "t2_cruiser"]),
             battleship: id("t3_battleship"),
             battlecruiser: id("t3_battlecruiser"),
+            // The Survey Directorate sends these along where the Garrison Corps has two of its corvettes.
+            missile_cruiser: first(&["t3_zenith", "t2_escort_corvette", "t2_cruiser"]),
             // The Survey Directorate hunts submarines with the Fathom.
             torpedo_boat: first(&["t2_torpedo_boat", "t2_fathom"]),
             energy_storage: id("energy_storage"),
             mobile_shield: id("t2_mobile_shield"),
             hovercraft: id("t2_assault_hovercraft"),
-            heavy_walker: id("t3_heavy_walker"),
+            // The Breakers' Union fields the Maul in its place.
+            heavy_walker: first(&["t3_heavy_walker", "t3_maul"]),
             radars: [id("radar"), id("radar_t2")],
             shield: id("shield_generator"),
             tactical_launcher: id("tactical_missile_launcher"),
@@ -2143,8 +2148,8 @@ impl AiBrain {
                         // cost, since they carry its anti-air and anti-torpedo charges, and
                         // capital ships without them are torpedo bombers' prey (2026-11-24).
                         _ => {
-                            let (bs, bc, cr, de, co) = (roster.battleship, roster.battlecruiser, roster.cruiser, roster.destroyer, roster.escort_corvette);
-                            let order = [bs, cr, de, cr, co, cr, cr, de, cr, co, cr, bc, cr, de, cr, co, cr, cr, de, cr, co, cr];
+                            let (bs, bc, cr, de, co, mc) = (roster.battleship, roster.battlecruiser, roster.cruiser, roster.destroyer, roster.escort_corvette, roster.missile_cruiser);
+                            let order = [bs, cr, de, cr, mc, cr, cr, de, cr, co, cr, bc, cr, de, cr, mc, cr, cr, de, cr, co, cr];
                             order[self.unit_counter as usize % order.len()]
                         }
                     }

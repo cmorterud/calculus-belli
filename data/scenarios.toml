@@ -907,7 +907,7 @@ blue = [
     { unit = "rampart", count = 1, at = [2_480, 700] },
     { unit = "dreadnought", count = 1, at = [2_100, 700] },
     { unit = "t3_battleship", count = 1, at = [2_100, 980] },
-    { unit = "t3_heavy_walker", count = 3, at = [2_480, 860], columns = 3 },
+    { unit = "t3_maul", count = 3, at = [2_480, 860], columns = 3 },
     { unit = "t3_mobile_artillery", count = 3, at = [2_480, 960], columns = 3 },
 ]
 red = [{ unit = "t1_medium_tank", count = 40, at = [4_700, 4_500], columns = 10 }]

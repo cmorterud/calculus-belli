@@ -719,6 +719,10 @@ pub enum Target {
     /// This unit's strength per materiel, as the unit data has it, times this: one unit priced
     /// as another with a premium or a discount, with no duel in it (`[missiles]`).
     Relative(&'static str, f64),
+    /// As strong as a unit with a shield of its own: the duel's score is even between the shield
+    /// down, as in the harness's duels, which give no energy, and up, its health counted as the
+    /// unit's own, each as its factions field it.
+    EvenAcrossShield(&'static str),
 }
 
 /// A number in data/balance_targets.toml.
@@ -988,6 +992,16 @@ pub fn t3_land_roles() -> Vec<Role> {
         // The Breakers' Union's raider (the design owner, 2026-12-22): the T1 raider's job, by the
         // T1 raider's rules over its own tier's line unit, as it stands over the anchor.
         t3_raider(&line),
+        // The Breakers' Union's tank, in the Heavy Walker's place (the design owner, 2026-12-28):
+        // the line's job with one hard shot at a time, its reload over the Heavy Tank's as that is
+        // over the Medium Tank's, 1.2, to the nearest tick, and no shield.
+        Role {
+            unit: "t3_maul",
+            role: "tank",
+            reload_seconds: 1.4,
+            target: Target::EvenAcrossShield("t3_heavy_walker"),
+            ..line.clone()
+        },
         // No artillery role: since its blast went wide (2026-11-21), Mobile Heavy Artillery is set
         // by the hits it takes and deals ([kills] in data/balance_targets.toml), a glass cannon,
         // as the strategic bomber is. Priced by the walk-in duel, with a wide blast, it wiped out
@@ -1065,6 +1079,35 @@ pub fn price(db: &BlueprintDb, anchor: &Anchor, role: &Role, materiel: f64) -> f
             let trial = Arc::new(apply(db, anchor, role, strength));
             let side = |id: BlueprintId| Side { unit: id, count: count(trial.get(id)), tactics: Tactics::AttackMove };
             mirrored(&trial, side(trial.id(role.unit)), side(trial.id(against)), 1.0).score
+        }),
+        Target::EvenAcrossShield(against) => nearest_strength(0.0, true, |strength| {
+            // Against that unit as the data has it, not as the roles before this one solved it.
+            let its = BlueprintDb::standard();
+            let its = its.get(its.id(against)).clone();
+            let down = apply(db, anchor, role, strength).with_unit(db.id(against), |unit| *unit = its);
+            let up = down.with_unit(down.id(against), |unit| {
+                let shield = unit.shield.take().expect("a shield of its own");
+                unit.health += shield.health;
+            });
+            // As [factions] t3_line has them fight: each as the factions that have it field it, as
+            // many of one as of the other, since they cost the same.
+            let squadrons = 10;
+            let score = |trial: BlueprintDb| {
+                let trial = Arc::new(trial);
+                let fielded = |key: &str| {
+                    let id = trial.id(key);
+                    trial.factions().iter().filter(|faction| trial.get(id).fielded_by(faction.id)).map(|faction| trial.variant(id, faction.id)).collect::<Vec<_>>()
+                };
+                let mut scores = Vec::new();
+                for ours in fielded(role.unit) {
+                    for theirs in fielded(against) {
+                        let [ours, theirs] = [ours, theirs].map(|id| Side { unit: id, count: squadrons, tactics: Tactics::AttackMove });
+                        scores.push(mirrored_on(&trial, Field::new(Ground::Land, 3), &[ours], &[theirs], 1.0).score);
+                    }
+                }
+                scores.iter().sum::<f64>() / scores.len() as f64
+            };
+            (score(down) + score(up)) / 2.0
         }),
         // A siege shortens as the attackers' damage grows.
         Target::Siege(position, target) => nearest_strength(target, false, |strength| {
@@ -2423,6 +2466,60 @@ pub fn derive_cutter(base: &BlueprintDb) -> (BlueprintDb, f64) {
     (Arc::try_unwrap(db).unwrap_or_else(|db| (*db).clone()), score)
 }
 
+/// The Survey Directorate's missile cruiser (`[missile_cruiser]`, 2026-12-28): the Cruiser's
+/// missiles a tier up, at a cost between the Cruiser's and a capital ship's, as strong as the
+/// ability price list sells for it. Returns the data with it, and the list's price for it.
+pub fn derive_missile_cruiser(base: &BlueprintDb) -> (BlueprintDb, f64) {
+    let targets: toml::Table = TARGETS.parse().expect("data/balance_targets.toml is valid");
+    let table = &targets["missile_cruiser"];
+    let unit = |name: &str| base.get(base.id(table[name].as_str().unwrap_or_else(|| panic!("[missile_cruiser] {name}")))).clone();
+    let (ship, cruiser, capital) = (unit("ship"), unit("cruiser"), unit("capital"));
+    let anti_air = *unit("anti_air_from").extra_weapons.last().expect("its anti-air gun");
+    let step = |key: &str| {
+        let by_tier = targets["model"][key].as_array().expect("a number for each tier");
+        as_number(&by_tier[2]) / as_number(&by_tier[1])
+    };
+    let further = step("closing_share_land") * step("time_to_kill_tier");
+    let missiles = cruiser.weapon.expect("the Cruiser's missiles");
+    let seconds = cruiser.health.to_num::<f64>() / damage_per_second(&missiles) * step("time_to_kill_tier");
+    let cost = (cost_at(&cruiser, 3) * cost_at(&capital, 3)).sqrt();
+    let share = cost / cost_at(&capital, 3);
+    let scaled = |value: Fp, by: f64| Fp::from_num((value.to_num::<f64>() * by).round());
+    let at = |strength: f64| {
+        base.with_unit(ship.id, |unit| {
+            for (its, of) in [(&mut unit.mass, capital.mass), (&mut unit.energy, capital.energy), (&mut unit.build_time, capital.build_time)] {
+                *its = Res::from_num((of.to_num::<f64>() * share).round());
+            }
+            unit.speed = cruiser.speed;
+            unit.radar = scaled(cruiser.radar, further);
+            unit.health = Fp::from_num((strength * seconds.sqrt()).round());
+            let mut weapon = missiles;
+            weapon.range = scaled(missiles.range, further);
+            weapon.min_range = scaled(missiles.min_range, further);
+            let salvo = weapon.salvo.as_mut().expect("a volley");
+            salvo.shots = (f64::from(salvo.shots) * as_number(&table["salvo_over_cruiser"])).round() as u32;
+            let volley = strength / seconds.sqrt() * f64::from(weapon.reload_ticks) / TICKS_PER_SECOND as f64;
+            weapon.damage = Fp::from_num((volley / f64::from(salvo.shots)).round());
+            unit.weapon = Some(weapon);
+            unit.extra_weapons = vec![anti_air];
+        })
+    };
+    let listed = |db: &BlueprintDb| crate::price_list::price(db, &ship.key).expect("the list prices it").list;
+    // The list's price rises with strength, so halving finds the strength it sells for the cost.
+    let (mut low, mut high) = (0.0, cost * 10.0);
+    for _ in 0..40 {
+        let middle = (low + high) / 2.0;
+        if listed(&at(middle)) > cost {
+            high = middle;
+        } else {
+            low = middle;
+        }
+    }
+    let db = at(low);
+    let price = listed(&db);
+    (db, price)
+}
+
 /// The `--balance-derive counters` report: the counters' costs from the duels they win.
 pub fn derive_counters_report() {
     let base = BlueprintDb::standard();
@@ -2443,6 +2540,15 @@ pub fn derive_counters_report() {
     let unit = derived.get(derived.id("t2_cutter"));
     let gun = unit.weapon.expect("a gun");
     println!("  t2_cutter: mass = {}, energy = {}, build_time = {}, health = {}, speed = {}, turn_rate = {:?}, range = {}, reload_ticks = {}, damage = {} ([sea_raider]; the duel there {score:+.3}, as it is {:+.3})", unit.mass, unit.energy, unit.build_time, unit.health, unit.speed, unit.turn_rate, gun.range, gun.reload_ticks, gun.damage, cutters_against_line_ships(&db));
+}
+
+/// The `--balance-derive missile-cruiser` report.
+pub fn derive_missile_cruiser_report() {
+    let base = BlueprintDb::standard();
+    let (db, price) = derive_missile_cruiser(&base);
+    let unit = db.get(db.id("t3_zenith"));
+    let weapon = unit.weapon.expect("missiles");
+    println!("t3_zenith: mass = {}, energy = {}, build_time = {}, health = {}, speed = {}, radar = {}, range = {}, min_range = {}, damage = {}, salvo {:?}; list {price:.1}, cost {:.1}", unit.mass, unit.energy, unit.build_time, unit.health, unit.speed, unit.radar, weapon.range, weapon.min_range, weapon.damage, weapon.salvo, cost_at(unit, 3));
 }
 
 fn point_defense_target(key: &str) -> toml::Value {

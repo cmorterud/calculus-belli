@@ -104,3 +104,5 @@ meridian
 ecliptic
 courser
 isobath
+t3_maul
+t3_zenith

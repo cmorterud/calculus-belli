@@ -382,7 +382,7 @@ health = 16014
 footprint = 4
 vision = 580
 build_power = 90
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth", "t3_bulwark", "t3_shear"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth", "t3_bulwark", "t3_shear", "t3_maul"]
 factory_kind = "land"
 
 [[unit]]
@@ -1053,7 +1053,7 @@ vision = 580
 build_power = 90
 factory_kind = "land"
 support = true
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth", "t3_bulwark", "t3_shear"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth", "t3_bulwark", "t3_shear", "t3_maul"]
 
 [[unit]]
 id = "air_factory_t2_support"
@@ -1424,7 +1424,7 @@ vision = 1000
 build_power = 150
 factory_kind = "naval"
 on_water = true
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t3_battleship", "t3_battlecruiser", "t3_missile_sub", "t2_torpedo_boat", "t2_fathom", "t2_cutter"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t3_battleship", "t3_battlecruiser", "t3_missile_sub", "t2_torpedo_boat", "t2_fathom", "t2_cutter", "t3_zenith"]
 
 [[unit]]
 id = "naval_factory_t2_support"
@@ -1461,7 +1461,7 @@ build_power = 150
 factory_kind = "naval"
 support = true
 on_water = true
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t3_battleship", "t3_battlecruiser", "t3_missile_sub", "t2_torpedo_boat", "t2_fathom", "t2_cutter"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_frigate", "t1_attack_sub", "t2_destroyer", "t2_cruiser", "t2_escort_corvette", "t3_battleship", "t3_battlecruiser", "t3_missile_sub", "t2_torpedo_boat", "t2_fathom", "t2_cutter", "t3_zenith"]
 
 # Two twin gauss cannons, a twin railgun at aircraft, torpedoes, and an anti-torpedo charge.
 # Each twin fires both muzzles at once (the inspiration's MuzzleSalvoDelay of 0). Cost, build time, health,
@@ -2343,6 +2343,8 @@ id = "t3_heavy_walker"
 name = "Heavy Walker"
 class = "bot"
 tier = 3
+# The Breakers' Union fields the Maul in its place (the design owner, 2026-12-28).
+factions = ["garrison", "directorate"]
 mass = 360
 energy = 1800
 build_time = 2160
@@ -2792,3 +2794,52 @@ extra_weapons = [
     { range = 1088, reload_ticks = 3, projectile_speed = 90, damage = "206.6", turn_rate = 180, targets = "air" },
 ]
 # experimental end: isobath
+
+# The Breakers' Union's heavy tank, in the Heavy Walker's place (the design owner, 2026-12-28). The
+# T3 line's job at the same cost, reach, speed and time to kill, done as a tank: one hard shot
+# every 1.4 seconds in place of a stream of small ones, and all armor, with no shield. Its strength
+# is even with the Heavy Walker's between its shield up and down (balance::t3_land_roles).
+[[unit]]
+id = "t3_maul"
+name = "Maul"
+class = "tank"
+tier = 3
+factions = ["breakers"]
+mass = 360
+energy = 1800
+build_time = 2160
+health = 4403
+speed = "6.1"
+turn_rate = 120
+radius = 13
+vision = 580
+weapon = { range = 525, reload_ticks = 14, projectile_speed = 95, damage = "338.7", turn_rate = 619 }
+
+# The Survey Directorate's missile cruiser (the design owner, 2026-12-28): the Cruiser's cruise
+# missiles a tier up, eight a volley, from further off than any gun afloat. They do not home in, so
+# they are for what stands still, and missile defense stops them. It has next to no anti-air: the
+# Cruisers it sails with keep aircraft off it. By rule from the Cruiser ([missile_cruiser],
+# balance::derive_missile_cruiser).
+[[unit]]
+id = "t3_zenith"
+name = "Zenith"
+class = "tank"
+tier = 3
+factions = ["directorate"]
+mass = 2973
+energy = 25478
+build_time = 11986
+health = 18077
+speed = "9.6"
+turn_rate = 36
+turn_radius = 153
+radius = 46
+vision = 1000
+radar = 3671
+sonar = 400
+movement = "naval"
+weapon = { kind = "tactical_missile", automatic = true, artillery = true, min_range = 541, range = 3606, reload_ticks = 100, projectile_speed = 32, damage = 780, splash_radius = 11, cruise_height = 400, salvo = { shots = 8, ticks = 40 } }
+extra_weapons = [
+    { range = 1440, reload_ticks = 17, projectile_speed = 90, damage = "96.5", targets = "air", turn_rate = 180 },
+]
+missile_defense = { kind = "tactical", range = 620, reload_ticks = 18 }

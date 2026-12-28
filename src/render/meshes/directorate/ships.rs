@@ -64,6 +64,36 @@ pub fn cruiser(mesh: &mut MeshBuilder) {
     mesh.survey_mast(-0.12, 0.0, 0.4, 0.06);
 }
 
+pub fn zenith(mesh: &mut MeshBuilder) {
+    // A broad round hull, and amidships, in place of a tower or a row of turrets, one gold ring
+    // with its volley's eight cells round it. The deckhouse is well aft, clear of their smoke.
+    mesh.survey_hull(&survey_side(0.125, 0.16), 0.3);
+    let (ring, cells) = (0.07, 8);
+    mesh.paint(Material::Trim);
+    mesh.frustum([0.0, ring], [-0.21, -0.165], [0.121, 0.116], 24);
+    mesh.paint(Material::Panel);
+    mesh.frustum([0.0, ring], [-0.165, -0.157], [0.106, 0.104], 24);
+    mesh.paint(Material::Hull);
+    mesh.lens([0.0, ring], -0.158, [0.05, 0.05], 0.02);
+    for cell in 0..cells {
+        let angle = (cell as f32 + 0.5) / cells as f32 * std::f32::consts::TAU;
+        let (x, y) = (0.077 * angle.sin(), ring + 0.077 * angle.cos());
+        mesh.paint(Material::Metal);
+        mesh.frustum([x, y], [-0.158, -0.151], [0.021, 0.019], 8);
+        mesh.launcher_mouth([x, y, -0.151], 0.016);
+    }
+    // Two shallow radar domes forward, one behind the other on the middle.
+    mesh.paint(Material::Glass);
+    mesh.lens([0.0, 0.27], -0.2, [0.055, 0.055], 0.05);
+    mesh.survey_teardrop(0.075, [-0.3, -0.07], 0.0);
+    mesh.survey_mast(-0.19, 0.0, 0.3, 0.06);
+    mesh.sealed(|mesh| {
+        for foot in missile_defense_mounts(Shape::SurveyZenith) {
+            mesh.missile_defense_mount(*foot, MISSILE_DEFENSE_WIDTH / 84.0);
+        }
+    });
+}
+
 pub fn battleship(mesh: &mut MeshBuilder) {
     // The biggest of them: one long, broad round hull for its three turrets.
     mesh.survey_hull(&survey_side(0.163, 0.22), 0.06);
