@@ -44,10 +44,10 @@ TRAILER = [
     ("sound_battle", 17.5, 3.0, None),
     ("swarm", 7.5, 3.0, None),
     ("swarm", 15.5, 3.0, None),
-    ("isobath", 1.5, 3.0, ("T4 \u00b7 Survey Directorate", "Isobath")),
+    ("isobath", 0.6, 3.0, ("T4 \u00b7 Survey Directorate", "Isobath")),
     ("rampart", 3.5, 3.0, ("T4 \u00b7 Garrison Corps", "Rampart")),
     ("courser", 26.6, 3.0, ("T4 \u00b7 Breakers\u2019 Union", "Courser")),
-    ("dreadnoughts", 11.2, 3.0, ("T4 \u00b7 Garrison and Breakers", "Dreadnought")),
+    ("dreadnoughts", 4.6, 3.0, ("T4 \u00b7 Garrison and Breakers", "Dreadnought")),
     ("meridian", 2.0, 3.0, ("T4 \u00b7 Survey Directorate", "Meridian")),
     ("ecliptic", 4.65, 1.5, ("T4 \u00b7 Survey Directorate", "Ecliptic")),
     ("ecliptic", 9.3, 1.5, None),
@@ -61,7 +61,7 @@ SHORT = [
     ("zoom_out", 1.5, 4.5, "Command it all from one view"),
     ("caldera_clash", 9.0, 3.0, "Every shot simulated"),
     ("sound_battle", 9.5, 3.0, None),
-    ("isobath", 2.5, 1.5, None),
+    ("isobath", 1.0, 1.5, None),
     ("swarm", 16.0, 1.5, None),
     ("nuke", 7.1, 4.5, None),
 ]
@@ -78,7 +78,7 @@ CLIPS = {
     "tank-battle": [("caldera_clash", 6.5, 8.0, None)],
     "sea-battle": [("sound_battle", 8.5, 7.5, None)],
     "bomber-swarm": [("swarm", 7.3, 6.0, None)],
-    "isobath-walks-ashore": [("isobath", 0.5, 9.0, None)],
+    "isobath-walks-ashore": [("isobath", 0.2, 9.0, None)],
     "nuclear-strike": [("nuke", 1.8, 3.2, None), ("nuke", 7.02, 6.0, None)],
 }
 # These two have next to no sound of their own.
