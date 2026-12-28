@@ -746,6 +746,15 @@ fn ticks() -> (SimSnapshot, SimSnapshot) {
     (SimSnapshot { tick: 1, ..SimSnapshot::default() }, SimSnapshot { tick: 2, ..SimSnapshot::default() })
 }
 
+/// A shell that struck within the tick it was fired in is heard leaving its gun and striking.
+#[test]
+fn a_gun_fired_point_blank_is_heard() {
+    let (previous, mut current) = ticks();
+    current.landed = vec![shell(10, 1, 0, Some([0, 0, 0]), ProjectileKind::Shell)];
+    let heard: Vec<OneShot> = events_between(&previous, &current, 0.0, true).iter().map(|event| event.sound).collect();
+    assert!(matches!(heard.as_slice(), [OneShot::Gun(_), OneShot::Impact(_)]), "{heard:?}");
+}
+
 /// A gun fired, a missile launched, a laser striking, and a shell striking are heard when on
 /// screen and zoomed in, and not otherwise; each once, for the snapshot that first shows it.
 #[test]

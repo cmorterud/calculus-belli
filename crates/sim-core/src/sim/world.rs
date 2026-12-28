@@ -709,7 +709,9 @@ pub struct SimSnapshot {
     pub tick: u32,
     pub units: Vec<UnitView>,
     pub projectiles: Vec<ProjectileView>,
-    /// Projectiles gone since the last tick, at the point where they struck, or ran out.
+    /// Projectiles gone since the last tick, at the point where they struck, or ran out. One
+    /// fired this tick too, at something within a tick's flight, says where from, and is in no
+    /// snapshot's `projectiles` (`point_blank`).
     pub landed: Vec<ProjectileView>,
     /// Direct contacts with a shield this tick, sorted by projectile ID.
     pub shield_impacts: Vec<ShieldImpactView>,
@@ -835,6 +837,20 @@ pub struct SimSnapshot {
     /// Present when fog of war is on: one byte per cell, for the renderer.
     pub fog: Option<Arc<Vec<u8>>>,
     pub match_result: Option<MatchResult>,
+}
+
+impl SimSnapshot {
+    /// Shots fired this tick: those in flight, and then those that have already struck, but for
+    /// lasers, which always have.
+    pub fn fired(&self) -> impl Iterator<Item = &ProjectileView> {
+        self.projectiles.iter().filter(|projectile| projectile.from.is_some()).chain(point_blank(&self.landed))
+    }
+}
+
+/// Of the projectiles that `landed` in a tick, those fired in it too, at something nearer than they
+/// fly in a tick. A laser's beam always is, and is drawn and heard in its own way, so not those.
+pub fn point_blank(landed: &[ProjectileView]) -> impl Iterator<Item = &ProjectileView> {
+    landed.iter().filter(|projectile| projectile.from.is_some() && projectile.kind != ProjectileKind::Beam)
 }
 
 /// A roaming storm, for drawing.
@@ -4312,7 +4328,7 @@ impl SimWorld {
             // Both lists are sorted by SimId, so one forward pass finds every match.
             let mut next_dead = 0;
             let landed = &mut self.landed;
-            let shot_down = &self.shot_down;
+            let (shot_down, launched) = (&self.shot_down, &self.launched);
             self.projectiles.retain(|&(id, entity)| {
                 if dead.get(next_dead) == Some(&id) {
                     next_dead += 1;
@@ -4320,7 +4336,12 @@ impl SimWorld {
                         // A nuclear missile shot down bursts in the air, with no strike to see or hear.
                         let nuclear_shot_down = missile.is_some_and(|missile| missile.strategic) && shot_down.binary_search(&id).is_ok();
                         if !nuclear_shot_down {
-                            landed.push(projectile_view(id, position, projectile, discharged, missile, beam));
+                            let mut view = projectile_view(id, position, projectile, discharged, missile, beam);
+                            // Fired at what it struck within the tick, no snapshot shows it in flight.
+                            if view.from.is_none() {
+                                view.from = launched.binary_search_by_key(&id, |launch| launch.0).ok().map(|index| launched[index].1);
+                            }
+                            landed.push(view);
                         }
                     }
                     ecs.despawn(entity).expect("dead projectiles are live until now");

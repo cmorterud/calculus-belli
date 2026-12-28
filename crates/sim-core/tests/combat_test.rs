@@ -1367,3 +1367,25 @@ fn a_unit_that_arrives_as_it_starts_a_chase_keeps_no_idle_order() {
     }
     assert!(arrived > 0, "it arrived on one of the ticks it had the enemy to chase");
 }
+
+/// A shell fired at something nearer than it flies in a tick is in no snapshot's shells in flight,
+/// so the snapshot it lands in says where it was fired from, for it to be drawn. One seen in flight
+/// was drawn leaving its gun then, and does not.
+#[test]
+fn a_shell_that_strikes_within_the_tick_it_was_fired_in_says_where_from() {
+    let landed = |gap: i32| {
+        let mut world = flat_world(false);
+        let rig = world.blueprints.id("command_rig");
+        world.spawn_mobile(rig, Team::Blue, point(1_000, 1_000));
+        world.spawn_mobile(rig, Team::Red, point(1_000 + gap, 1_000));
+        let mut landed = Vec::new();
+        for _ in 0..60 {
+            world.advance_tick(&[]);
+            landed.extend(world.snapshot().landed);
+        }
+        assert!(landed.len() > 4, "they fight {gap} apart");
+        landed
+    };
+    assert!(landed(60).iter().all(|shell| shell.from.is_some()));
+    assert!(landed(300).iter().all(|shell| shell.from.is_none()));
+}

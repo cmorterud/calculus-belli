@@ -10,7 +10,7 @@ use crate::sim::blueprints::{Blueprint, BlueprintDb, FactionId, Targets, WeaponD
 use crate::sim::components::{MoveClass, SimId, Team};
 use super::ride::{self, Aloft, Flight, Footing, Ride};
 use crate::player_colors::Palette;
-use crate::sim::world::{ProjectileKind, ProjectileView, ShieldView, UnitView, WorkLinkView};
+use crate::sim::world::{point_blank, ProjectileKind, ProjectileView, ShieldView, UnitView, WorkLinkView};
 
 /// How long a gun's kick and flash last after it fires, in seconds.
 const RECOIL_SECONDS: f64 = 0.3;
@@ -655,14 +655,15 @@ impl Motion {
         self.beam_shots.get(&(id, weapon)).map_or(0.0, |shot| (1.0 - (self.time - shot.at) / RECOIL_SECONDS).clamp(0.0, 1.0) as f32)
     }
 
-    /// Notes which units fired since the last snapshot: those whose shells are new in it, and
-    /// which of their guns fired each, which way and how high, so that the gun is drawn turned
-    /// and raised to fire it and the shell is drawn leaving its muzzle. `units` are the latest
-    /// snapshot's, sorted by id.
+    /// Notes which units fired since the last snapshot: those whose shells are new in it, in
+    /// flight or, fired at something close by, already `landed`. Notes too which of their guns
+    /// fired each, which way and how high, so that the gun is drawn turned and raised to fire it
+    /// and the shell is drawn leaving its muzzle. `units` are the latest snapshot's, sorted by id.
     pub fn note_shots(
         &mut self,
         previous: &[ProjectileView],
         current: &[ProjectileView],
+        landed: &[ProjectileView],
         units: &[UnitView],
         looks: &[UnitLook],
     ) {
@@ -671,86 +672,84 @@ impl Motion {
         self.launched
             .retain(|_, (_, born)| time - *born < LAUNCH_BLEND_SECONDS && *born <= time);
         self.new_shots.clear();
-        merge_by_id(
-            previous,
-            current,
-            |projectile| projectile.id,
-            |before, projectile| {
-                if before.is_some() {
-                    return;
-                }
-                let shot = self.shots.entry(projectile.source).or_insert(Shot {
+        let mut note = |before: Option<&ProjectileView>, projectile: &ProjectileView| {
+            if before.is_some() {
+                return;
+            }
+            let shot = self.shots.entry(projectile.source).or_insert(Shot {
+                shell: projectile.id,
+                at: time,
+            });
+            if projectile.id > shot.shell {
+                *shot = Shot {
                     shell: projectile.id,
                     at: time,
-                });
-                if projectile.id > shot.shell {
-                    *shot = Shot {
-                        shell: projectile.id,
-                        at: time,
-                    };
-                }
-                // Each shot is noted once, though it is new in every frame until the next snapshot.
-                let Some(from) = projectile.from else { return };
-                if self.launched.contains_key(&projectile.id) {
-                    return;
-                }
-                self.launched.insert(projectile.id, ([0.0; 3], time));
-                let Ok(index) = units.binary_search_by_key(&projectile.source, |unit| unit.id)
-                else {
-                    return;
                 };
-                let unit = &units[index];
-                let from = from.map(|axis| f64::from(axis) * RAW_TO_WORLD);
-                let now = [projectile.x, projectile.y, projectile.z]
-                    .map(|axis| f64::from(axis) * RAW_TO_WORLD);
-                let delta = [now[0] - from[0], now[1] - from[1], now[2] - from[2]];
-                let length =
-                    (delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]).sqrt();
-                let facing = unit_vector(unit.facing).unwrap_or(NORTH);
-                let direction = if length > 1e-6 {
-                    delta.map(|axis| (axis / length) as f32)
-                } else {
-                    [facing[0], facing[1], 0.0]
-                };
-                let look = looks.get(usize::from(unit.blueprint));
-                let weapon =
-                    look.map_or(0, |look| self.gun_that_fired(look, unit, projectile, from, direction));
-                let gun = look.and_then(|look| look.guns[usize::from(weapon)]);
-                let across = (f64::from(direction[0])).hypot(f64::from(direction[1]));
-                let heading = if across > 1e-6 {
-                    [
-                        (f64::from(direction[0]) / across) as f32,
-                        (f64::from(direction[1]) / across) as f32,
-                    ]
-                } else {
-                    facing
-                };
-                let pitch = gun.filter(|gun| gun.raised).map(|_| {
-                    (f64::from(direction[2]).atan2(across) as f32)
-                        .clamp(-MAX_DEPRESSION, MAX_ELEVATION)
-                });
-                let entry = self.guns.entry((unit.id, weapon)).or_insert(GunShot {
-                    at: time,
-                    heading,
-                    pitch,
-                    count: 0,
-                });
-                *entry = GunShot {
-                    at: time,
-                    heading,
-                    pitch,
-                    count: entry.count.wrapping_add(1),
-                };
-                self.new_shots.push(NewShot {
-                    projectile: *projectile,
-                    unit: unit.id,
-                    weapon,
-                    barrel: entry.count,
-                    from,
-                    direction,
-                });
-            },
-        );
+            }
+            // Each shot is noted once, though it is new in every frame until the next snapshot.
+            let Some(from) = projectile.from else { return };
+            if self.launched.contains_key(&projectile.id) {
+                return;
+            }
+            self.launched.insert(projectile.id, ([0.0; 3], time));
+            let Ok(index) = units.binary_search_by_key(&projectile.source, |unit| unit.id)
+            else {
+                return;
+            };
+            let unit = &units[index];
+            let from = from.map(|axis| f64::from(axis) * RAW_TO_WORLD);
+            let now = [projectile.x, projectile.y, projectile.z]
+                .map(|axis| f64::from(axis) * RAW_TO_WORLD);
+            let delta = [now[0] - from[0], now[1] - from[1], now[2] - from[2]];
+            let length =
+                (delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]).sqrt();
+            let facing = unit_vector(unit.facing).unwrap_or(NORTH);
+            let direction = if length > 1e-6 {
+                delta.map(|axis| (axis / length) as f32)
+            } else {
+                [facing[0], facing[1], 0.0]
+            };
+            let look = looks.get(usize::from(unit.blueprint));
+            let weapon =
+                look.map_or(0, |look| self.gun_that_fired(look, unit, projectile, from, direction));
+            let gun = look.and_then(|look| look.guns[usize::from(weapon)]);
+            let across = (f64::from(direction[0])).hypot(f64::from(direction[1]));
+            let heading = if across > 1e-6 {
+                [
+                    (f64::from(direction[0]) / across) as f32,
+                    (f64::from(direction[1]) / across) as f32,
+                ]
+            } else {
+                facing
+            };
+            let pitch = gun.filter(|gun| gun.raised).map(|_| {
+                (f64::from(direction[2]).atan2(across) as f32)
+                    .clamp(-MAX_DEPRESSION, MAX_ELEVATION)
+            });
+            let entry = self.guns.entry((unit.id, weapon)).or_insert(GunShot {
+                at: time,
+                heading,
+                pitch,
+                count: 0,
+            });
+            *entry = GunShot {
+                at: time,
+                heading,
+                pitch,
+                count: entry.count.wrapping_add(1),
+            };
+            self.new_shots.push(NewShot {
+                projectile: *projectile,
+                unit: unit.id,
+                weapon,
+                barrel: entry.count,
+                from,
+                direction,
+            });
+        };
+        merge_by_id(previous, current, |projectile| projectile.id, &mut note);
+        // Fired at something so close that it struck within the tick, it was never in flight.
+        point_blank(landed).for_each(|projectile| note(None, projectile));
     }
 
     /// Which of a unit's weapons fired a shot: of those that fire its kind of shot with its
@@ -3214,9 +3213,10 @@ pub fn build_projectile_instances(
         }
     };
     merge_by_id(previous, current, |projectile| projectile.id, &mut draw);
-    // One that struck is drawn only on its way there, from where the last tick showed it.
+    // One that struck is drawn only on its way there, from where the last tick showed it, or from
+    // its gun if it was fired since.
     merge_by_id(previous, landed, |projectile| projectile.id, |before, projectile| {
-        if before.is_some() && alpha < 1.0 {
+        if (before.is_some() || projectile.from.is_some()) && alpha < 1.0 {
             draw(before, projectile);
         }
     });
@@ -4247,13 +4247,13 @@ mod tests {
             out.shape(Shape::Tank)[0].glow[3]
         };
         let mut motion = Motion::new();
-        motion.note_shots(&[], &[], &[], &[]);
+        motion.note_shots(&[], &[], &[], &[], &[]);
         assert_eq!(action(&mut motion), 0, "nothing fired yet");
-        motion.note_shots(&[], &[shell(10, 1), shell(11, 2)], &[], &[]);
+        motion.note_shots(&[], &[shell(10, 1), shell(11, 2)], &[], &[], &[]);
         assert_eq!(action(&mut motion), 255, "it has just fired");
         motion.time = RECOIL_SECONDS * 0.5;
         // The same shell, a frame later, is not a new shot.
-        motion.note_shots(&[], &[shell(10, 1)], &[], &[]);
+        motion.note_shots(&[], &[shell(10, 1)], &[], &[], &[]);
         let halfway = action(&mut motion);
         assert!(halfway > 64 && halfway < 192, "half settled: {halfway}");
         motion.time = RECOIL_SECONDS * 2.0;
@@ -4293,7 +4293,7 @@ mod tests {
         motion.note_doors(&[], &[]);
         assert_eq!(action(&mut motion, 0.5), 0, "shut with no launch");
         // A shot of its own, such as the missile leaving, does not move them.
-        motion.note_shots(&[], &[shell(10, 3)], &[], &[]);
+        motion.note_shots(&[], &[shell(10, 3)], &[], &[], &[]);
         assert_eq!(action(&mut motion, 0.5), 0, "no recoil on a silo");
         motion.note_doors(&[(SimId(3), 400)], &[(SimId(3), 600)]);
         let (start, middle, end) = (action(&mut motion, 0.0), action(&mut motion, 0.5), action(&mut motion, 1.0));
@@ -5360,7 +5360,7 @@ mod tests {
             );
             out.clear();
         }
-        motion.note_shots(&[], &[projectile], &[gun], &looks);
+        motion.note_shots(&[], &[projectile], &[], &[gun], &looks);
         build_unit_instances(
             &[gun],
             &[gun],
@@ -5499,7 +5499,7 @@ mod tests {
             })
             .collect();
         let mut motion = Motion::new();
-        motion.note_shots(&[], &shells, &[ship], &looks);
+        motion.note_shots(&[], &shells, &[], &[ship], &looks);
         let weapons: Vec<u8> = motion.new_shots.iter().map(|shot| shot.weapon).collect();
         assert_eq!(
             weapons,
@@ -5566,7 +5566,7 @@ mod tests {
             let now = world.snapshot();
             motion.time = f64::from(tick) * 0.1;
             motion.note_gun_aims(&before.gun_aims, &now.gun_aims);
-            motion.note_shots(&before.projectiles, &now.projectiles, &now.units, &looks);
+            motion.note_shots(&before.projectiles, &now.projectiles, &now.landed, &now.units, &looks);
             let mut out = InstanceBatches::default();
             build_unit_instances(&before.units, &now.units, 1.0, [0.0; 3], &[], &looks, &[], &Palette::default(), &mut motion, &mut out);
             let launches: Vec<Launch> = motion.take_launches().into_iter().filter(|launch| launch.blueprint == rampart).collect();
@@ -5614,7 +5614,7 @@ mod tests {
         let mut motion = Motion::new();
         let aims = vec![(rampart.id, further)];
         motion.note_gun_aims(&aims, &aims);
-        motion.note_shots(&[], &[shot(10, 6, 40, 0), shot(11, 4, 0, 40)], &[rampart], &looks);
+        motion.note_shots(&[], &[shot(10, 6, 40, 0), shot(11, 4, 0, 40)], &[], &[rampart], &looks);
         let weapons: Vec<u8> = motion.new_shots.iter().map(|shot| shot.weapon).collect();
         assert_eq!(weapons, vec![6, 4]);
     }
