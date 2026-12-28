@@ -66,6 +66,9 @@ web-time = "1"
 # Online play's WebSocket on the desktop (src/net/socket.rs); the browser uses its own.
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 tungstenite = { version = "0.30", features = ["rustls-tls-webpki-roots"] }
+# The encryption under it. tungstenite asks rustls for none, and without one every wss:// connection
+# panics: online play, sharing a replay, the world tally.
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
 
 # The browser build: started from JavaScript, drawing with WebGPU or WebGL2 into a canvas.
 [target.'cfg(target_arch = "wasm32")'.dependencies]
