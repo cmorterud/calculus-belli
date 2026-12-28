@@ -2298,7 +2298,8 @@ jobs:
           git commit -m "Refresh the README's set-piece animations (${WHY})"
           git push origin "$branch"
           sizes=$(cd set-pieces && for f in *.webp *.mp4 *.jpg; do printf -- '- `%s` %s\n' "$f" "$(du -h "$f" | cut -f1)"; done)
-          videos=$(while read -r sum name; do printf -- '- [%s](%s/%s/releases/download/media/%s-%s.mp4)\n' "$name" "$GITHUB_SERVER_URL" "$REPO" "${name%.mp4}" "${sum:0:12}"; done < docs/media/videos.sha256)
+          tag="media-$(sha256sum docs/media/videos.sha256 | cut -c 1-12)"
+          videos=$(while read -r _ name; do printf -- '- [%s](%s/%s/releases/download/%s/%s)\n' "$name" "$GITHUB_SERVER_URL" "$REPO" "$tag" "$name"; done < docs/media/videos.sha256)
           body=$(printf 'The set pieces (data/set_pieces.toml) rendered again for %s, from %s.\n\n%s\n\nLook at the animations in the Files tab (rich diff) before merging, and at the videos:\n\n%s\n\nMade by [this run](%s/%s/actions/runs/%s).\n' "$WHY" "$(git rev-parse --short HEAD~1)" "$sizes" "$videos" "$GITHUB_SERVER_URL" "$REPO" "$GITHUB_RUN_ID")
           if url=$(gh api "repos/$REPO/pulls" -f title="Refresh the README's set-piece animations" -f head="$branch" -f base="$BASE" -f body="$body" --jq .html_url); then
             echo "Pull request: $url" | tee -a "$GITHUB_STEP_SUMMARY"

@@ -46,11 +46,12 @@ TRAILER = [
     ("swarm", 15.5, 3.0, None),
     ("isobath", 1.5, 3.0, ("T4 \u00b7 Survey Directorate", "Isobath")),
     ("rampart", 3.5, 3.0, ("T4 \u00b7 Garrison Corps", "Rampart")),
-    ("courser", 0.5, 3.0, ("T4 \u00b7 Breakers\u2019 Union", "Courser")),
+    ("courser", 26.6, 3.0, ("T4 \u00b7 Breakers\u2019 Union", "Courser")),
     ("dreadnoughts", 11.2, 3.0, ("T4 \u00b7 Garrison and Breakers", "Dreadnought")),
     ("meridian", 2.0, 3.0, ("T4 \u00b7 Survey Directorate", "Meridian")),
-    ("ecliptic", 3.0, 3.0, ("T4 \u00b7 Survey Directorate", "Ecliptic")),
-    ("nuke", 3.0, 3.0, None),
+    ("ecliptic", 4.65, 1.5, ("T4 \u00b7 Survey Directorate", "Ecliptic")),
+    ("ecliptic", 9.3, 1.5, None),
+    ("nuke", 1.8, 3.0, None),
     ("nuke", 7.1, 4.5, None),
     ("nuke", 18.5, 3.0, None),
 ]
@@ -78,7 +79,7 @@ CLIPS = {
     "sea-battle": [("sound_battle", 8.5, 7.5, None)],
     "bomber-swarm": [("swarm", 7.3, 6.0, None)],
     "isobath-walks-ashore": [("isobath", 0.5, 9.0, None)],
-    "nuclear-strike": [("nuke", 2.0, 4.9, None), ("nuke", 7.0, 5.0, None)],
+    "nuclear-strike": [("nuke", 1.8, 3.2, None), ("nuke", 7.02, 6.0, None)],
 }
 # These two have next to no sound of their own.
 CLIP_SCORES = {"base-in-nine-seconds": "0:0.3,9:0.8", "zoom-out": "0:0.5,7:0.8"}
