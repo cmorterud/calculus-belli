@@ -41,6 +41,7 @@ export interface Env {
   LOBBY: DurableObjectNamespace<import("./lobby").Lobby>;
   WORLD: DurableObjectNamespace<import("./world").WorldTally>;
   CRASHES: DurableObjectNamespace<import("./crashes").CrashLog>;
+  COUNTS: DurableObjectNamespace<import("./counts").PlayerCounts>;
   /** The secret that reads the crash list (src/crashes.ts). Without it nobody can. */
   CRASH_LIST_KEY?: string;
   /** Overrides RECONNECT_WAIT_MS, in milliseconds; for tests (`wrangler dev --var`). */
