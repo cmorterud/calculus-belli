@@ -96,7 +96,7 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
             .then(|| find(&current.units, projectile.source))
             .flatten()
             .filter(|unit| unit.blueprint != u16::MAX)
-            .map(|unit| blueprints.get(BlueprintId(unit.blueprint)));
+            .map(|unit| blueprints.fielded(unit.blueprint, unit.faction));
         let look = shooter.and_then(|shooter| ShotLook::fired(shooter, projectile.splash, f64::from(units_of(z)) < listener.sea));
         // A T4 unit's howitzers are as big as an installation's, and are heard as one's.
         let installation = shooter.filter(|blueprint| (blueprint.is_structure() && blueprint.weapon.is_some_and(|weapon| weapon.artillery)) || (blueprint.tier >= 4 && look == Some(ShotLook::Artillery)));

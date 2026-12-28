@@ -3,7 +3,7 @@
 //! units, and is every player's faction unless chosen, so a match without factions is unchanged.
 
 use sim_core::math::fp::{fp_int, Fp, Vec2Fp};
-use sim_core::sim::blueprints::{BlueprintDb, BlueprintId, FactionId, Res, STANDARD_DATA};
+use sim_core::sim::blueprints::{BlueprintDb, BlueprintId, FactionId, Res, WeaponKind, STANDARD_DATA};
 use sim_core::sim::commands::SimCommand;
 use sim_core::sim::components::{Blueprinted, PlayerId, SimId, Team, UnitStats};
 use sim_core::sim::config::{SimConfig, TerrainStyle};
@@ -52,7 +52,9 @@ fn a_faction_copy_keeps_strength_and_reach_and_scales_time_to_kill() {
             assert_eq!((copy.base, copy.faction, copy.key.as_str()), (unit.id, faction.id, unit.key.as_str()));
             assert_eq!((copy.mass, copy.energy, copy.build_time), (unit.mass, unit.energy, unit.build_time), "{}: cost is unchanged", unit.key);
             assert!((ratio(copy.health, unit.health) - t.sqrt()).abs() < 0.002, "{}: health", unit.key);
-            for (weapon, original) in copy.weapon.iter().chain(&copy.extra_weapons).zip(unit.weapon.iter().chain(&unit.extra_weapons)) {
+            // With the weapons this faction's copy carries, where they are its own.
+            let armed = unit.armed_for(&faction.key);
+            for (weapon, original) in copy.weapon.iter().chain(&copy.extra_weapons).zip(armed.weapon.iter().chain(&armed.extra_weapons)) {
                 assert_eq!((weapon.range, weapon.reload_ticks, weapon.projectile_speed), (original.range, original.reload_ticks, original.projectile_speed), "{}: reach is unchanged", unit.key);
                 if original.damage > Fp::ZERO {
                     assert!((ratio(weapon.damage, original.damage) - 1.0 / t.sqrt()).abs() < 0.002, "{}: damage a shot", unit.key);
@@ -116,6 +118,29 @@ fn a_faction_builds_only_what_it_fields() {
         assert_eq!(list.contains(&corvette), faction.id == FactionId::GARRISON, "{}", faction.key);
     }
     assert!(BlueprintDb::parse(STANDARD_DATA).unwrap().with_factions("version = 1\n[[faction]]\nid = \"garrison\"\nname = \"G\"\ntempo_permille = 1000\n").is_err(), "a unit naming a faction there is not is refused");
+}
+
+/// Weapons of a faction's own (`own` in data/units.toml, 2026-12-28) are that faction's alone, and
+/// are refused where they could not work: for a faction there is not, for the baseline, on a unit
+/// that is the same for everyone, or with other mounts than the unit's.
+#[test]
+fn a_faction_copy_carries_its_own_weapons_and_bad_ones_are_refused() {
+    let db = BlueprintDb::standard();
+    let cruiser = db.id("t2_cruiser");
+    for faction in db.factions() {
+        let anti_air = db.get(db.variant(cruiser, faction.id)).extra_weapons[1];
+        assert_eq!(anti_air.homing, faction.key != "breakers", "{}", faction.key);
+        assert_eq!(anti_air.kind == WeaponKind::Flak, faction.key == "breakers", "{}", faction.key);
+    }
+    let factions = include_str!("../../../data/factions.toml");
+    let refused = |from: &str, to: &str| {
+        assert!(STANDARD_DATA.contains(from), "{from}");
+        BlueprintDb::parse(&STANDARD_DATA.replacen(from, to, 1)).and_then(|db| db.with_factions(factions)).is_err()
+    };
+    assert!(!refused("[unit.own.breakers]", "[unit.own.breakers]"), "the data as it is loads");
+    assert!(refused("[unit.own.breakers]", "[unit.own.nobody]"), "a faction there is not");
+    assert!(refused("[unit.own.breakers]", "[unit.own.garrison]"), "the baseline");
+    assert!(refused("    { kind = \"flak\", range = 1200", "    { kind = \"flak\", mount = [0, 5], range = 1200"), "another mount");
 }
 
 #[test]

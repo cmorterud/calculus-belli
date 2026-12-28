@@ -1,0 +1,190 @@
+//! Weapons a faction's copy of a shared unit carries in place of its own (`[own_weapons]` in
+//! data/balance_targets.toml, `own` in data/units.toml; the design owner's pick, 2026-12-28): the
+//! Breakers' Union's flak Cruiser, quick-firing Battleship and Attack Bomber with a stick of bombs. Each
+//! is as good a buy on the whole as the unit with the shared weapons, better at some targets and
+//! worse at others, before the faction's tempo.
+
+use std::sync::Arc;
+
+use sim_core::math::fp::Fp;
+use sim_core::sim::blueprints::{BlueprintDb, SalvoDef, WeaponDef, WeaponKind};
+use sim_core::sim::grounds::Ground;
+
+use crate::balance::{bought_at, break_even_forces, force_materiel, mirrored_on, nearest_strength, one, target_number, Field, Side, TARGETS};
+
+fn table(name: &str) -> toml::Table {
+    let table: toml::Table = TARGETS.parse().expect("data/balance_targets.toml is valid");
+    table["own_weapons"][name].as_table().unwrap_or_else(|| panic!("[own_weapons.{name}]")).clone()
+}
+
+fn faction() -> String {
+    let table: toml::Table = TARGETS.parse().expect("data/balance_targets.toml is valid");
+    table["own_weapons"]["faction"].as_str().expect("[own_weapons] faction").to_string()
+}
+
+fn number(value: &toml::Value) -> f64 {
+    value.as_float().or_else(|| value.as_integer().map(|value| value as f64)).expect("a number")
+}
+
+fn text(value: &toml::Value) -> &str {
+    value.as_str().expect("a name")
+}
+
+/// The data's units with this one armed as the faction's copy is, so that fights measure its
+/// weapons alone, apart from the tempo.
+pub fn armed(db: &BlueprintDb, key: &str) -> BlueprintDb {
+    let faction = faction();
+    db.with_unit(db.id(key), |unit| *unit = unit.armed_for(&faction))
+}
+
+/// The data with a change to the weapons the faction's copy of a unit carries, the main one first.
+fn with_own(db: &BlueprintDb, key: &str, change: impl FnOnce(&mut [&mut WeaponDef])) -> BlueprintDb {
+    let faction = faction();
+    db.with_unit(db.id(key), |unit| {
+        let own = unit.own.iter_mut().find(|own| own.faction == faction).unwrap_or_else(|| panic!("{key} has weapons of {faction}'s own"));
+        change(&mut own.weapon.iter_mut().chain(&mut own.extra_weapons).collect::<Vec<_>>());
+    })
+}
+
+fn geometric_mean(values: impl Iterator<Item = f64>) -> f64 {
+    let logs: Vec<f64> = values.map(f64::ln).collect();
+    (logs.iter().sum::<f64>() / logs.len() as f64).exp()
+}
+
+/// How many times its cost of each aircraft of `[own_weapons.cruiser]` a group of the cruisers
+/// breaks even with, by the data's own weapons in `db`.
+pub fn cruisers_against_aircraft(db: &Arc<BlueprintDb>) -> Vec<(String, f64)> {
+    let table = table("cruiser");
+    let ships = [Side { count: number(&table["ships"]) as u32, ..one(db, text(&table["unit"])) }];
+    let aircraft = table["aircraft"].as_table().expect("aircraft by the tier whose prices they fight at");
+    std::thread::scope(|scope| {
+        let fights: Vec<_> = aircraft
+            .iter()
+            .map(|(key, tier)| {
+                let (ships, tier) = (&ships, number(tier) as u8);
+                scope.spawn(move || {
+                    let planes = [bought_at(db, key, force_materiel(db, ships, tier), tier)];
+                    (key.clone(), break_even_forces(db, Field::new(Ground::Water, tier), ships, &planes).efficiency)
+                })
+            })
+            .collect();
+        fights.into_iter().map(|fight| fight.join().expect("the fight ends")).collect()
+    })
+}
+
+/// The Breakers' Cruiser's flak by its rule: the data with it, and its strength over the missiles',
+/// over every aircraft together.
+pub fn derive_flak_cruiser(base: &BlueprintDb) -> (BlueprintDb, f64) {
+    let table = table("cruiser");
+    let key = text(&table["unit"]);
+    let unit = base.get(base.id(key));
+    let missiles = *unit.extra_weapons.iter().find(|weapon| weapon.homing).expect("the cruiser's anti-air missiles");
+    let flak = base.get(base.id(text(&table["flak"]))).weapon.expect("the Mobile Flak's gun");
+    let reach = base.get(base.id("t2_flak")).weapon.expect("the Flak Cannon's gun").range.to_num::<f64>() * target_number("model", "ship_anti_air_over_static");
+    let mean = |db: &BlueprintDb| geometric_mean(cruisers_against_aircraft(&Arc::new(db.clone())).into_iter().map(|(_, strength)| strength));
+    let shared = mean(base);
+    let at = |damage: f64| {
+        with_own(base, key, |weapons| {
+            let gun = weapons.iter_mut().find(|weapon| weapon.kind == WeaponKind::Flak).expect("its flak");
+            **gun = WeaponDef {
+                range: Fp::from_num(reach.round()),
+                projectile_speed: flak.projectile_speed * Fp::from_num(number(&table["shell_speed_over_flak"])),
+                splash_radius: Fp::from_num((missiles.splash_radius.to_num::<f64>() * number(&table["blast_over_missiles"])).round()),
+                damage: Fp::from_num(damage.round()),
+                turn_rate: missiles.turn_rate,
+                ..flak
+            };
+        })
+    };
+    // Around the missiles' own damage a second.
+    let around = missiles.damage.to_num::<f64>() * f64::from(missiles.shots_per_reload()) * f64::from(flak.reload_ticks) / f64::from(missiles.reload_ticks);
+    let strength = nearest_strength(1.0, true, |multiplier| mean(&armed(&at(around * multiplier), key)) / shared);
+    let db = at(around * strength);
+    let over = mean(&armed(&db, key)) / shared;
+    (db, over)
+}
+
+/// The Breakers' Battleship's guns by their rule: so many shells for each of the shared unit's, at
+/// the same damage a second.
+pub fn derive_quick_battleship(base: &BlueprintDb) -> BlueprintDb {
+    let table = table("battleship");
+    let key = text(&table["unit"]);
+    let shared = base.get(base.id(key)).clone();
+    let main = shared.weapon.expect("the battleship's guns");
+    let reload = (f64::from(main.reload_ticks) / number(&table["shells_for_one"])).round() as u32;
+    with_own(base, key, |weapons| {
+        for (weapon, shared) in weapons.iter_mut().zip(shared.weapon.iter().chain(&shared.extra_weapons)) {
+            **weapon = *shared;
+            if shared.lobbed {
+                weapon.reload_ticks = reload;
+                weapon.damage = Fp::from_num((shared.damage.to_num::<f64>() * f64::from(reload) / f64::from(main.reload_ticks)).round());
+            }
+        }
+    })
+}
+
+/// How long the bombers of `[own_weapons.bomber]` take to destroy each group of its targets, in
+/// seconds, by the data's own weapons in `db`.
+pub fn bombers_against_groups(db: &Arc<BlueprintDb>) -> Vec<(String, u32, f64)> {
+    let table = table("bomber");
+    let bombers = [Side { count: number(&table["bombers"]) as u32, ..one(db, text(&table["unit"])) }];
+    std::thread::scope(|scope| {
+        let runs: Vec<_> = table["targets"]
+            .as_array()
+            .expect("[own_weapons.bomber] targets")
+            .iter()
+            .map(|target| {
+                let (key, count) = (text(&target[0]).to_string(), number(&target[1]) as u32);
+                let bombers = &bombers;
+                scope.spawn(move || {
+                    let result = mirrored_on(db, Field::LAND, bombers, &[Side { count, ..one(db, &key) }], 1.0);
+                    (key, count, result.seconds)
+                })
+            })
+            .collect();
+        runs.into_iter().map(|run| run.join().expect("the run ends")).collect()
+    })
+}
+
+/// The Breakers' Attack Bomber's stick by its rule: the data with it, and how long it takes over the
+/// shared unit's one bomb, over every target together.
+pub fn derive_stick_bomber(base: &BlueprintDb) -> (BlueprintDb, f64) {
+    let table = table("bomber");
+    let key = text(&table["unit"]);
+    let bomb = base.get(base.id(key)).weapon.expect("its bomb");
+    let mean = |db: &BlueprintDb| geometric_mean(bombers_against_groups(&Arc::new(db.clone())).into_iter().map(|(_, _, seconds)| seconds));
+    let shared = mean(base);
+    let shots = number(&table["bombs"]) as u32;
+    let at = |damage: f64| {
+        with_own(base, key, |weapons| {
+            *weapons[0] = WeaponDef { damage: Fp::from_num(damage.round()), salvo: Some(SalvoDef { shots, ticks: number(&table["ticks"]) as u32 }), ..bomb };
+        })
+    };
+    let each = bomb.damage.to_num::<f64>() / f64::from(shots);
+    let strength = nearest_strength(1.0, false, |multiplier| mean(&armed(&at(each * multiplier), key)) / shared);
+    let db = at(each * strength);
+    let over = mean(&armed(&db, key)) / shared;
+    (db, over)
+}
+
+/// The `--balance-derive own-weapons` report.
+pub fn derive_own_weapons_report() {
+    let base = BlueprintDb::standard();
+    let faction = faction();
+    let own = |db: &BlueprintDb, key: &str| db.get(db.id(key)).armed_for(&faction);
+    let (cruiser, over) = derive_flak_cruiser(&base);
+    let flak = own(&cruiser, "t2_cruiser").extra_weapons.into_iter().find(|weapon| weapon.kind == WeaponKind::Flak).expect("its flak");
+    println!("t2_cruiser: flak range = {}, reload_ticks = {}, projectile_speed = {}, damage = {}, splash_radius = {}, spread = {}; {over:.3} of the missiles' strength on the whole", flak.range, flak.reload_ticks, flak.projectile_speed, flak.damage, flak.splash_radius, flak.spread);
+    let (missiles, flak) = (cruisers_against_aircraft(&Arc::new(base.clone())), cruisers_against_aircraft(&Arc::new(armed(&cruiser, "t2_cruiser"))));
+    for ((key, missiles), (_, flak)) in missiles.iter().zip(&flak) {
+        println!("  against {key}: missiles {missiles:.2}, flak {flak:.2}, {:.2} times", flak / missiles);
+    }
+    let gun = own(&derive_quick_battleship(&base), "t3_battleship").weapon.expect("guns");
+    println!("t3_battleship: reload_ticks = {}, damage = {}", gun.reload_ticks, gun.damage);
+    let (bomber, over) = derive_stick_bomber(&base);
+    println!("t1_bomber: damage = {} a bomb; {over:.3} of one bomb's time on the whole", own(&bomber, "t1_bomber").weapon.expect("bombs").damage);
+    let (single, stick) = (bombers_against_groups(&Arc::new(base.clone())), bombers_against_groups(&Arc::new(armed(&bomber, "t1_bomber"))));
+    for ((key, count, single), (_, _, stick)) in single.iter().zip(&stick) {
+        println!("  {count} {key}: one bomb {single:.1} s, a stick {stick:.1} s");
+    }
+}

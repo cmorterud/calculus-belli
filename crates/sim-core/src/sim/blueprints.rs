@@ -2,6 +2,7 @@
 //! The file is compiled in, so that every instance runs on identical data.
 
 use serde::Deserialize;
+use std::collections::BTreeMap;
 use std::hash::Hasher;
 use twox_hash::XxHash64;
 
@@ -469,6 +470,15 @@ pub struct MissileDefenseDef {
     pub mounts: u8,
 }
 
+/// The weapons one faction's copy of a unit carries in place of the unit's own.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct OwnWeapons {
+    /// The faction, by key.
+    pub faction: String,
+    pub weapon: Option<WeaponDef>,
+    pub extra_weapons: Vec<WeaponDef>,
+}
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub struct TorpedoDefenseDef {
     pub range: Fp,
@@ -621,6 +631,9 @@ pub struct Blueprint {
     /// The factions that field it, by key (`factions` in `data/units.toml`): empty for every
     /// faction. A unit one faction has alone, or one a faction does without (2026-12-12).
     pub roster: Vec<String>,
+    /// What factions' copies of it carry in place of its weapons (`own` in `data/units.toml`, the
+    /// design owner's ask that shared units play differently, 2026-12-28), before their tempo.
+    pub own: Vec<OwnWeapons>,
     /// The same, a bit for each faction in the order of `data/factions.toml`.
     pub fielded: u32,
 }
@@ -701,6 +714,17 @@ impl Blueprint {
     /// commander, a builder, or a missile. The rest keep the Garrison Corps' stats.
     pub fn takes_tempo(&self) -> bool {
         !self.is_structure() && !self.is_commander() && self.build_power == Fp::ZERO && self.class != UnitClass::Ammo && self.builds.is_empty()
+    }
+
+    /// This unit with the weapons a faction's copy of it carries (`own` in the unit data): its own
+    /// if it names none for them.
+    pub fn armed_for(&self, faction: &str) -> Self {
+        let mut unit = self.clone();
+        if let Some(own) = self.own.iter().find(|own| own.faction == faction) {
+            unit.weapon = own.weapon;
+            unit.extra_weapons.clone_from(&own.extra_weapons);
+        }
+        unit
     }
 
     /// Whether this unit is meant to fight, as opposed to build or produce.
@@ -985,6 +1009,17 @@ struct RawUnit {
     /// The factions that field it, by key: every faction without it.
     #[serde(default)]
     factions: Vec<String>,
+    /// Weapons a faction's copy carries in place of the unit's own, by the faction's key.
+    #[serde(default)]
+    own: BTreeMap<String, RawOwnWeapons>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawOwnWeapons {
+    weapon: Option<RawWeapon>,
+    /// Every extra weapon, not only the ones that differ.
+    extra_weapons: Option<Vec<RawWeapon>>,
 }
 
 #[derive(Deserialize)]
@@ -1351,24 +1386,44 @@ impl BlueprintDb {
             let weapon = unit.weapon.as_ref().map(parse_weapon).transpose()?;
             // Extra weapons fire shells, or steering shots at aircraft, on their own targets.
             let extra_weapons = unit.extra_weapons.iter().map(parse_weapon).collect::<Result<Vec<_>, _>>()?;
-            // Extra weapons fire shells, flak (an experimental's, 2026-12-05), artillery (an
-            // experimental's turrets, 2026-12-20), steering shots, or missiles that pick their own
-            // targets.
-            // An extra weapon lobs at the usual arc: only a main gun's can be its own.
-            if extra_weapons.iter().any(|extra| extra.arc_permille != super::combat::ARC_PERMILLE) {
-                return Err(context("only a main weapon can have an arc_permille".into()));
-            }
-            if extra_weapons.iter().any(|extra| !(matches!(extra.kind, WeaponKind::Shell | WeaponKind::Flak | WeaponKind::Laser) || (extra.kind == WeaponKind::TacticalMissile && extra.automatic))) {
-                return Err(context("extra weapons can only fire shells, flak, artillery, lasers, or automatic tactical missiles".into()));
-            }
-            if !extra_weapons.is_empty() && weapon.is_none() {
-                return Err(context("extra weapons need a main weapon".into()));
-            }
-            if weapon.is_some_and(|weapon| weapon.broadside) {
-                return Err(context("only an extra weapon fires in the main weapon's broadside".into()));
-            }
-            if extra_weapons.iter().any(|extra| extra.broadside && extra.salvo.is_some()) {
-                return Err(context("a weapon in a broadside fires one shot with it, not a volley of its own".into()));
+            let check_weapons = |weapon: Option<WeaponDef>, extra_weapons: &[WeaponDef]| -> Result<(), String> {
+                // Extra weapons fire shells, flak (an experimental's, 2026-12-05), artillery (an
+                // experimental's turrets, 2026-12-20), steering shots, or missiles that pick their own
+                // targets.
+                // An extra weapon lobs at the usual arc: only a main gun's can be its own.
+                if extra_weapons.iter().any(|extra| extra.arc_permille != super::combat::ARC_PERMILLE) {
+                    return Err(context("only a main weapon can have an arc_permille".into()));
+                }
+                if extra_weapons.iter().any(|extra| !(matches!(extra.kind, WeaponKind::Shell | WeaponKind::Flak | WeaponKind::Laser) || (extra.kind == WeaponKind::TacticalMissile && extra.automatic))) {
+                    return Err(context("extra weapons can only fire shells, flak, artillery, lasers, or automatic tactical missiles".into()));
+                }
+                if !extra_weapons.is_empty() && weapon.is_none() {
+                    return Err(context("extra weapons need a main weapon".into()));
+                }
+                if weapon.is_some_and(|weapon| weapon.broadside) {
+                    return Err(context("only an extra weapon fires in the main weapon's broadside".into()));
+                }
+                if extra_weapons.iter().any(|extra| extra.broadside && extra.salvo.is_some()) {
+                    return Err(context("a weapon in a broadside fires one shot with it, not a volley of its own".into()));
+                }
+                Ok(())
+            };
+            check_weapons(weapon, &extra_weapons)?;
+            let mut own = Vec::with_capacity(unit.own.len());
+            for (faction, weapons) in &unit.own {
+                let main = weapons.weapon.as_ref().map(parse_weapon).transpose()?.or(weapon);
+                let extras = match &weapons.extra_weapons {
+                    Some(extras) => extras.iter().map(parse_weapon).collect::<Result<Vec<_>, _>>()?,
+                    None => extra_weapons.clone(),
+                };
+                check_weapons(main, &extras)?;
+                // The same mounts, so that every faction's model carries them and a saved match,
+                // which counts them (`BlueprintDb::roster_hash`), still opens.
+                let mounts = |main: &Option<WeaponDef>, extras: &[WeaponDef]| main.iter().chain(extras).map(|weapon| (weapon.mount, weapon.aft, weapon.turn_rate.is_some())).collect::<Vec<_>>();
+                if mounts(&main, &extras) != mounts(&weapon, &extra_weapons) {
+                    return Err(context(format!("{faction}'s own weapons are as many as the unit's, mounted in the same places")));
+                }
+                own.push(OwnWeapons { faction: faction.clone(), weapon: main, extra_weapons: extras });
             }
             let death_explosion = match &unit.death_explosion {
                 None => None,
@@ -1557,6 +1612,7 @@ impl BlueprintDb {
                 upkeep: rate(&unit.upkeep)?,
                 max_stock: unit.max_stock.unwrap_or(0),
                 roster: unit.factions.clone(),
+                own,
                 fielded: u32::MAX,
             });
         }
@@ -1578,6 +1634,13 @@ impl BlueprintDb {
     /// names must be one of `self.factions`.
     fn resolve_rosters(&mut self, strict: bool) -> Result<(), String> {
         for unit in &mut self.blueprints[..self.standard_len] {
+            for own in unit.own.iter().filter(|_| strict) {
+                // The first faction builds the data's units as they are, and only what takes the
+                // tempo has a copy to carry them.
+                if !self.factions.iter().skip(1).any(|faction| faction.key == own.faction) || !unit.takes_tempo() {
+                    return Err(format!("unit {}: no copy of it for {:?} to give its own weapons", unit.key, own.faction));
+                }
+            }
             if unit.roster.is_empty() {
                 unit.fielded = u32::MAX;
                 continue;
@@ -1638,7 +1701,7 @@ impl BlueprintDb {
                     continue;
                 }
                 let id = BlueprintId(u16::try_from(self.blueprints.len()).expect("fewer than 65,536 units"));
-                let mut copy = at_tempo(&self.blueprints[index], tempo);
+                let mut copy = at_tempo(&self.blueprints[index].armed_for(&self.factions[faction].key), tempo);
                 copy.id = id;
                 copy.faction = FactionId(faction as u8);
                 self.blueprints.push(copy);
@@ -1666,6 +1729,12 @@ impl BlueprintDb {
             Some(table) if usize::from(id.0) < self.standard_len => table[usize::from(id.0)],
             _ => id,
         }
+    }
+
+    /// A unit as its owner's faction fields it, from what a snapshot says of it: the data's unit
+    /// (`UnitView::blueprint`) and the faction. For what its weapons do and how far they reach.
+    pub fn fielded(&self, blueprint: u16, faction: FactionId) -> &Blueprint {
+        self.get(self.variant(BlueprintId(blueprint), faction))
     }
 
     /// What a unit of this faction builds: those of its list the faction fields, as the data

@@ -735,6 +735,10 @@ radar = 880
 # Never eases off for a turn (the design owner, 2026-11-26).
 flight = { elevation = 264, turn_rate = 180, break_off = 640, fuel = 400, min_speed = 20 }
 weapon = { kind = "bomb", range = 800, reload_ticks = 50, projectile_speed = 20, damage = 410, splash_radius = 27 }
+# The Breakers' Union's drops a stick of small bombs for one large one ([own_weapons.bomber], 2026-12-28):
+# better over a crowd, worse on one tough target.
+[unit.own.breakers]
+weapon = { kind = "bomb", range = 800, reload_ticks = 50, projectile_speed = 20, damage = 196, splash_radius = 27, salvo = { shots = 4, ticks = 8 } }
 
 # Two shots a volley in the inspiration, one shot of twice the damage here.
 # Static anti-air is worth more for its cost than mobile ([premiums], 2026-11-25): half again as
@@ -1564,6 +1568,13 @@ extra_weapons = [
 # seconds, the same wherever it is carried, as the T2 structure's (2026-11-25). Each mount is a
 # defense of its own. The cruiser and the battleship carry two, and the battlecruiser one.
 missile_defense = { kind = "tactical", range = 620, reload_ticks = 18, mounts = 2 }
+# The Breakers' Union's has fast flak in place of its anti-air missiles ([own_weapons.cruiser],
+# 2026-12-28): better against massed aircraft, and still good, though less so, against T3's.
+[unit.own.breakers]
+extra_weapons = [
+    { range = 1255, reload_ticks = 40, projectile_speed = 60, damage = "213.7", turn_rate = 529, spread = 10 },
+    { kind = "flak", range = 1200, reload_ticks = 5, projectile_speed = 120, damage = 334, splash_radius = 100, targets = "air", turn_rate = 180, spread = 60 },
+]
 
 # Three gauss turrets, four twin anti-air guns as one (each fires both muzzles at once, 12 a
 # shell, every 1.7 seconds), and two close-in guns, as one. Cost and build time set against the
@@ -1622,6 +1633,15 @@ extra_weapons = [
     { range = 1440, reload_ticks = 17, projectile_speed = 90, damage = "96.5", targets = "air", turn_rate = 180 },
 ]
 missile_defense = { kind = "tactical", range = 620, reload_ticks = 18, mounts = 2 }
+# The Breakers' Union's fires four small shells for each of these, at the same damage a second
+# ([own_weapons.battleship], 2026-12-28).
+[unit.own.breakers]
+weapon = { range = 2990, reload_ticks = 34, projectile_speed = 150, damage = 1108, splash_radius = 15, turn_rate = 238, spread = 6, lobbed = true, mount = [0, 28] }
+extra_weapons = [
+    { range = 2990, reload_ticks = 34, projectile_speed = 150, damage = 1108, splash_radius = 15, turn_rate = 238, spread = 6, lobbed = true, mount = [0, 10], broadside = true },
+    { range = 2990, reload_ticks = 34, projectile_speed = 150, damage = 1108, splash_radius = 15, turn_rate = 238, spread = 6, lobbed = true, mount = [0, -31], aft = true, broadside = true },
+    { range = 1440, reload_ticks = 17, projectile_speed = 90, damage = "96.5", targets = "air", turn_rate = 180 },
+]
 
 # A laser cannon forward and one aft, torpedoes, one of the fleet's tactical missile defense
 # mounts, and an anti-torpedo charge. A laser's beam hits the tick it is fired, one target, with no blast.
