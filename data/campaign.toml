@@ -1895,9 +1895,9 @@ radius = 1_200
 id = "relieve"
 kind = "primary"
 title = "Reach the Third Column"
-text = "Get fifteen units through to the Column before its Rig Yard is destroyed. The way is out by the north-east door and through the Throat, where the Breakers have guns."
+text = "Get an army through to the Column before its Rig Yard is destroyed: eighteen units there, counting the few it has. The way is out by the north-east door and through the Throat, where the Breakers have guns."
 goal = "reach"
-count = 15
+count = 18
 area = "column"
 
 [[level.objective]]
