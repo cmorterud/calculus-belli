@@ -140,6 +140,7 @@ fn sound_check() {
         ("a heavy gun", audio::OneShot::Gun(0.9)),
         ("a laser", audio::OneShot::Laser),
         ("a cruise missile launched", audio::OneShot::Missile),
+        ("a torpedo launched", audio::OneShot::Torpedo),
         ("a T2 artillery installation firing", audio::OneShot::Artillery { size: 0.55, far: 0.0 }),
         ("a T3 artillery installation firing", audio::OneShot::Artillery { size: 1.0, far: 0.0 }),
         ("a T3 artillery installation firing, far off", audio::OneShot::Artillery { size: 1.0, far: 0.6 }),

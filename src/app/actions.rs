@@ -35,6 +35,9 @@ impl Game {
                 }
                 MenuAction::Leave => {
                     report_vault(keep_in_vault(&mut self.session, VaultSave::Now));
+                    if let Some(driver) = &self.session.driver {
+                        driver.leave();
+                    }
                     leave_game(target);
                 }
                 MenuAction::OpenReplays => {
@@ -191,7 +194,7 @@ impl Game {
                     chat.close();
                 }
                 // Keys held when it opens would stay held: the menu takes the keys.
-                self.hands.release_keys();
+                self.hands.release_keys(&mut self.camera);
                 open_menu(&mut self.game_menu, &self.session);
             }
             UiAction::CenterCamera([x, y]) => self.camera.look_at(f64::from(x), f64::from(y), 0.0),

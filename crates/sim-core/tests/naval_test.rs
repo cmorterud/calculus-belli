@@ -23,12 +23,17 @@ fn lake_world() -> SimWorld {
 }
 
 fn lake_world_with_fog(fog_of_war: bool) -> SimWorld {
+    lake_world_of(fog_of_war, 40)
+}
+
+/// The same lake, `deep` units deep.
+fn lake_world_of(fog_of_war: bool, deep: i32) -> SimWorld {
     let samples = CELLS + 1;
     let height = |x: usize, y: usize| {
         let (wx, wy) = (x as i32 * 20, y as i32 * 20);
         let lake = (1_400..=3_800).contains(&wx);
         let island = (2_400..=2_800).contains(&wx) && (2_000..=3_000).contains(&wy);
-        if lake && !island { -40 } else { 20 }
+        if lake && !island { -deep } else { 20 }
     };
     let heights: Vec<i16> = (0..samples * samples).map(|index| (height(index % samples, index / samples) << HEIGHT_FRAC_BITS) as i16).collect();
     // Land units cannot go where any corner is under the water.
@@ -515,6 +520,32 @@ fn a_commander_walks_the_seabed_hidden_and_silent() {
         }
     }
     assert!(was_under, "it should walk along the bottom");
+}
+
+/// The Isobath is taller than the sea is deep, and folds its legs to walk under it (`STOOPED_UNITS`):
+/// there nothing finds it but sonar and it fires nothing, and ashore again it does both.
+#[test]
+fn a_t4_walker_crosses_the_sea_floor_hidden_and_silent_and_comes_ashore_to_fight() {
+    // As deep as the maps' seas are.
+    let mut world = lake_world_of(true, sim_core::sim::terrain::SEA_DEPTH_UNITS);
+    let isobath = spawn(&mut world, "isobath", Team::Blue, point(2_000, 1_000));
+    // A hovercraft beside it, which has no sonar.
+    let watcher = spawn(&mut world, "t2_assault_hovercraft", Team::Red, point(2_000, 1_300));
+    world.ecs.get::<&mut sim_core::sim::components::Combat>(world.unit_entity(watcher).unwrap()).unwrap().range = Fp::ZERO;
+    let full = world.unit_health(watcher).unwrap();
+    for _ in 0..40 {
+        world.advance_tick(&[]);
+        assert!(!seen_by(&world, Team::Red, isobath), "hidden on the sea floor from the hovercraft over it");
+        assert_eq!(world.unit_health(watcher), Some(full), "and it cannot fire from there");
+    }
+    let goal = point(4_100, 1_000);
+    let tank = spawn(&mut world, "t1_medium_tank", Team::Red, point(4_500, 1_000));
+    world.advance_tick(&[SimCommand::AttackMove { units: vec![isobath], goal }]);
+    let killed = (0..600).any(|_| {
+        world.advance_tick(&[]);
+        world.unit_health(tank).is_none()
+    });
+    assert!(killed, "ashore it fires its lasers");
 }
 
 #[test]
@@ -1298,4 +1329,20 @@ fn the_meridian_fires_on_the_surface_and_holds_its_fire_dived() {
     world.advance_tick(&[SimCommand::SetSurfaced { units: vec![meridian], surfaced: true }]);
     assert!(beams_over(&mut world, 60) > 0, "surfaced again, it fires again");
     assert!(world.unit_health(target).is_some());
+}
+
+/// Sea where a structure stood is sea again once it is gone (2026-12-27): it was left open to land
+/// units, so tanks sent near a sonar that had been shot down made for a spot in the water.
+#[test]
+fn the_sea_under_a_structure_is_no_ground_for_tanks_once_it_is_gone() {
+    let mut world = lake_world();
+    let sonar = world.blueprints.id("t1_sonar");
+    let id = world.spawn_finished_structure(sonar, Team::Blue, 100, 50).expect("open water");
+    let footprint = *world.ecs.get::<&sim_core::sim::components::Footprint>(world.unit_entity(id).unwrap()).unwrap();
+    assert!(!world.terrain.cell_is_open(footprint.cell_x, footprint.cell_y) && !world.terrain.cell_is_navigable(footprint.cell_x, footprint.cell_y));
+    world.advance_tick(&[SimCommand::SelfDestruct { units: vec![id] }]);
+    run_ticks(&mut world, 100);
+    assert!(world.unit_entity(id).is_none(), "gone");
+    assert!(world.terrain.cell_is_navigable(footprint.cell_x, footprint.cell_y), "ships sail there again");
+    assert!(!world.terrain.cell_is_open(footprint.cell_x, footprint.cell_y), "and tanks do not");
 }

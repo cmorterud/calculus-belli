@@ -1340,6 +1340,13 @@ pub fn hotkey_action(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintD
             hotkeys::STOP => return Some(UiAction::Stop),
             _ => {}
         }
+    } else if has_weapons(snapshot, selected, db) {
+        // Gun emplacements alone have two orders (`structure_order_buttons`).
+        match letter {
+            hotkeys::ATTACK_GROUND => return Some(UiAction::Arm(ArmedOrder::AttackGround)),
+            hotkeys::STOP => return Some(UiAction::Stop),
+            _ => {}
+        }
     }
     // Silos' missile queues, when no factory's or builder's bar takes the key.
     if let Some(missiles) = missile_menu(snapshot, selected, db) {
@@ -1638,9 +1645,11 @@ pub struct OrderHandle {
 /// One icon for each order that can be moved. Orders shared by several units count once.
 pub fn order_handles(snapshot: &SimSnapshot) -> Vec<OrderHandle> {
     let raw = |value: i32| f64::from(value) / 4096.0;
+    // An ally's orders are listed too, but are theirs to move.
+    let own = |id: SimId| find_unit(snapshot, id).is_none_or(|unit| !unit.ally);
     // The task, its units, and the sum of their positions.
     let mut orders: Vec<(BuildTask, Vec<SimId>, [f64; 3])> = Vec::new();
-    for stop in &snapshot.order_stops {
+    for stop in snapshot.order_stops.iter().filter(|stop| own(stop.unit)) {
         let position = stop.position.map(raw);
         match orders.iter_mut().find(|(task, _, _)| task.is_same_order(&stop.task)) {
             Some((_, units, sum)) => {
@@ -1665,7 +1674,7 @@ pub fn order_handles(snapshot: &SimSnapshot) -> Vec<OrderHandle> {
         .collect();
     // Factories given a rally point together keep sharing it.
     let mut rallies: Vec<([i32; 3], Vec<SimId>)> = Vec::new();
-    for factory in &snapshot.factories {
+    for factory in snapshot.factories.iter().filter(|factory| own(factory.id)) {
         let Some(rally) = factory.rally else {
             continue;
         };
@@ -5739,6 +5748,20 @@ mod tests {
         assert_eq!(hotkey_action(&current, &unarmed[..1], &db, 'I', BuildTiers::default(), None), None);
     }
 
+    /// The keys on a gun emplacement's two buttons did nothing until 2026-12-27.
+    #[test]
+    fn a_gun_emplacements_keys_do_what_its_buttons_do() {
+        let db = BlueprintDb::standard();
+        let mut gun = unit(1, 0.0);
+        gun.blueprint = db.id("t1_point_defense").0;
+        gun.is_structure = true;
+        let current = snapshot(vec![gun], vec![]);
+        let press = |letter: char| hotkey_action(&current, &[SimId(1)], &db, letter, BuildTiers::default(), None);
+        assert_eq!(press(hotkeys::ATTACK_GROUND), Some(UiAction::Arm(ArmedOrder::AttackGround)));
+        assert_eq!(press(hotkeys::STOP), Some(UiAction::Stop));
+        assert_eq!(press(hotkeys::MOVE), None, "it cannot move");
+    }
+
     #[test]
     fn structures_do_not_take_unit_orders_but_a_mixed_selection_does() {
         let db = BlueprintDb::standard();
@@ -6508,6 +6531,20 @@ mod tests {
         assert_eq!(handles.len(), 2, "the one with no rally point has no handle");
         assert_eq!(handles[0].order, DraggableOrder::Rally { factories: vec![SimId(1), SimId(2)] });
         assert_eq!(handles[1].order, DraggableOrder::Rally { factories: vec![SimId(3)] });
+    }
+
+    /// In a team match an ally's rally points and orders showed handles too, which did nothing
+    /// when dragged.
+    #[test]
+    fn an_allys_orders_have_no_handles() {
+        let (own, mut ally) = (unit(1, 0.0), unit(2, 0.0));
+        ally.ally = true;
+        let mut current = snapshot(vec![own, ally], vec![]);
+        current.order_stops = vec![stop(1, walk(7), 100.0), stop(2, walk(8), 200.0)];
+        let rally = |id: u32, x: i32| FactoryView { id: SimId(id), queue: vec![], repeat: false, progress_permille: 0, rally: Some([x, 0, 0]) };
+        current.factories = vec![rally(1, 4096), rally(2, 4096)];
+        let orders: Vec<DraggableOrder> = order_handles(&current).into_iter().map(|handle| handle.order).collect();
+        assert_eq!(orders, vec![DraggableOrder::Walk { units: vec![SimId(1)], task: walk(7) }, DraggableOrder::Rally { factories: vec![SimId(1)] }]);
     }
 
     #[test]

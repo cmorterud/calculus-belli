@@ -1024,3 +1024,22 @@ red = [
     { unit = "t2_point_defense", cell = [136, 134] },
     { unit = "t3_heavy_walker", count = 20, at = [3_700, 2_560], columns = 10, order = "attack" },
 ]
+
+[[scenario]]
+id = "t4_isobath_landing"
+title = "Isobath: ashore from the sea floor"
+theme = "coast"
+ground = "shore"
+blue_faction = "directorate"
+shows = "An Isobath under the sea, its legs folded, off a beach held by three T2 point defenses, with about its own cost in Heavy Walkers coming to meet it. Under the water nothing but sonar finds it, and it fires nothing. It stands up as it wades ashore."
+try = "Move it along the sea floor past the beach and see that nothing fires at it. Then attack-move at the base. Its few anti-air guns are its weakness: Strategic Bombers beat it."
+blue = [{ unit = "isobath", count = 1, at = [900, 2_560] }]
+red = [
+    { unit = "mass_fabricator_t3", cell = [150, 118] },
+    { unit = "mass_fabricator_t3", cell = [150, 138] },
+    { unit = "power_generator_t3", cell = [160, 128] },
+    { unit = "t2_point_defense", cell = [136, 118] },
+    { unit = "t2_point_defense", cell = [136, 128] },
+    { unit = "t2_point_defense", cell = [136, 138] },
+    { unit = "t3_heavy_walker", count = 20, at = [3_700, 2_560], columns = 10, order = "attack" },
+]

@@ -46,7 +46,7 @@ Build an economy, out-produce your opponent across land, sea and air, and destro
 - **Every number on show.** The [unit database](https://calculusbelli.com/?units) lists every stat of every unit, written by the game from the data it plays with, and compares units side by side.
 - **Its own game.** An original setting, units and art, written from scratch in Rust and free under the GPL.
 
-**By the numbers:** about 62,000 lines of Rust · 1,131 tests · 96 units and structures · 51 playable balance scenarios · 5 maps plus a map generator
+**By the numbers:** about 62,000 lines of Rust · 1,131 tests · 96 units and structures · 51 playable balance scenarios · 13 maps plus a map generator
 
 <p align="center">
   <img src="docs/media/fleet_against_air.webp" width="49%" alt="Fighters dogfight over a T3 fleet while heavy gunships fan out on its cruisers through the flak">
@@ -78,7 +78,7 @@ You need [Rust](https://rustup.rs). Then:
 cargo run --release              # A skirmish against the AI, which plays easy (--ai beginner for less, --ai normal or --ai hard for more; --guide shows a new player what to do)
 cargo run --release -- --fog off # The same with no fog of war: everyone, the AI included, sees the whole map
 cargo run --release -- --battle  # The 5,000-unit stress test
-cargo run --release -- --map scattered_isles  # A map that comes with the game: highland, twin_passes, saddleback, stillwater, scattered_isles, or the hand-shaped caldera, sunken_road, or lantern_atoll
+cargo run --release -- --map scattered_isles  # A map that comes with the game: highland, twin_passes, saddleback, stillwater, scattered_isles, or the hand-shaped caldera, sunken_road, lantern_atoll, whetstone, dovetail, hoarfrost_sound, or saltreach
 cargo run --release -- --generate central_lake --map-size 10 --map-seed 7  # A map made from settings: passes, central_lake, or islands (--help lists the settings)
 cargo run --release -- --map playtest  # A sandbox: 5 of every unit, no commander to lose, against two coastal bases a turtling AI holds
 cargo run --release -- --map my_map.toml  # A map file of your own: a kind of map and its settings (docs/map-files.md)

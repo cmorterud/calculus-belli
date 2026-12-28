@@ -22,6 +22,7 @@ unit. It only reads the world, so a match plays exactly the same with the checks
 | `ownership` | A unit changes hands only by being captured, and is on its owner's team |
 | `commanders` | A player still in the match has a live commander of theirs |
 | `weapon-idle` | No weapon sits loaded for 20 s with an enemy it can certainly hit within 3/4 of its reach (weapons never idle, 2026-11-28) |
+| `books` | Every tenth tick: the world's own lists (carried units, patrols, guards, factories, fields, footprints and routes) agree with the units themselves (`sim/consistency.rs`) |
 | `match-result` | A result, once decided, does not change |
 
 The weapon check is careful to count only targets any weapon of the right kind can hit: seen,
@@ -46,7 +47,12 @@ An AI-vs-AI match, with random orders mixed into each player's own: about 12 a m
 after the first two minutes. The orders are ones a player could give, to their own units: moves,
 attack-moves, formation and faced moves, patrols, builds near builders, factory queues, cancels,
 upgrades, Discharge, enhancements, transports loading and unloading, teleports, missiles,
-self-destruct (rarely, and the commander almost never). They draw from a generator of their own
+self-destruct (rarely, and the commander almost never). Three things more happen in the command
+line's matches (`FuzzSettings`): the players' factions and the AIs' difficulties and strategies are drawn
+from the seed (`mixed`), one tick in a hundred brings an order no interface gives, as a broken or altered copy of the game could
+send online, with units that are not there or places off the map (`hostile_permille`), and the
+match is looked at as the game looks at it, its snapshots made for each side (`look_every`), so
+that a panic there is found too. They draw from a generator of their own
 seeded from the match seed, so a fuzzed match is as deterministic as any other.
 
 Each match fails on a broken rule, a panic in the simulation, or a replay that plays differently.
@@ -76,3 +82,10 @@ each bundled map and 8 Saddleback 2v2s, from a seed that moves with the date. By
   target for 5 s, as the main weapon already did (`ExtraWeapon::blocked`).
 - 2026-12-09: a commander with a Discharge order its team cannot afford walks past enemies without
   firing its gun, possibly forever (open question for the design owner).
+- 2026-12-27 (a nightly run, issue 312): a unit told to attack the ground stopped firing the guns
+  that cannot hit the ground, with aircraft overhead. Fixed in `world/firing.rs`.
+- 2026-12-27, from the `books` rule and the orders no interface gives: an order with units that are
+  not there, a place off the map or the same unit twice could stop an online match for everyone,
+  and `sensible()` now drops or cleans such orders; a unit boarding a transport when it was given
+  another order, and a transport ordered to load while it had plans, were left on both lists; a
+  player who went out left their units aboard an ally's transport.

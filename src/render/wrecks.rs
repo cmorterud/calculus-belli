@@ -7,7 +7,7 @@
 
 use super::effects::Effects;
 use super::flora::{scenery_instance, Flora};
-use super::instances::{merge_by_id, painted, wreck_instance, wreck_model_instances, InstanceBatches, Tilt, UnitLook, RAW_TO_WORLD};
+use super::instances::{merge_by_id, own_look, painted, wreck_instance, wreck_model_instances, InstanceBatches, Tilt, UnitLook, RAW_TO_WORLD};
 use super::meshes::Shape;
 use crate::sim::world::{WreckMotion, WreckView};
 
@@ -84,11 +84,11 @@ pub fn build_wreck_instances(previous: &[WreckView], current: &[WreckView], alph
         }
         let middle: [f64; 3] = std::array::from_fn(|axis| then[axis] + (now[axis] - then[axis]) * alpha);
         let velocity: [f64; 3] = std::array::from_fn(|axis| now[axis] - then[axis]);
-        let origin = effects.wreck_origin(wreck.id).filter(|(blueprint, _)| usize::from(*blueprint) < looks.len());
-        let facing = origin.map_or([0.0, 1.0], |(_, facing)| facing);
+        let origin = effects.wreck_origin(wreck.id).filter(|origin| usize::from(origin.blueprint) < looks.len());
+        let facing = origin.map_or([0.0, 1.0], |origin| origin.facing);
         let tilt = tilt(wreck, middle, radius, facing, velocity, water);
         match origin {
-            Some((blueprint, facing)) => wreck_model_instances(middle, radius, &looks[usize::from(blueprint)], facing, eye, tilt.as_ref(), out),
+            Some(origin) => wreck_model_instances(middle, radius, &own_look(origin.faction, &looks[usize::from(origin.blueprint)]), facing, eye, tilt.as_ref(), out),
             None => {
                 let mut instance = wreck_instance(middle, radius, eye);
                 if let Some(tilt) = &tilt {

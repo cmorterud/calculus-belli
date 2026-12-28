@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 
 use crate::balance::{cost_at, TARGETS};
 use crate::math::fp::Fp;
-use crate::sim::blueprints::{BlueprintDb, FactionId, UnitClass};
+use crate::sim::blueprints::{BlueprintDb, FactionId, UnitClass, TICKS_PER_SECOND};
 use crate::sim::components::Team;
 use crate::sim::grounds::Ground;
 use crate::sim::playtest_scenarios::{Group, PlaytestScenario, Theme};
@@ -388,7 +388,7 @@ fn group_item(out: &mut String, db: &BlueprintDb, group: &Group, red: bool, fact
     }
     numbers.push(format!("sight {}", number(unit.vision.to_num::<f64>(), 0)));
     if !unit.is_structure() {
-        numbers.push(format!("speed {}", number(unit.speed.to_num::<f64>(), 1)));
+        numbers.push(format!("speed {} a second", number(unit.speed.to_num::<f64>() * TICKS_PER_SECOND as f64, 1)));
     }
     let _ = write!(
         out,

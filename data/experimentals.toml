@@ -121,3 +121,22 @@ weapons = [
     { job = "air", kind = "gun", share = 0.15 },
 ]
 factions = ["breakers"]
+
+# The Directorate's line on land (2026-12-27, the design owner's pick of three): a tripod as fast as
+# the T3 line that walks the sea floor where nothing but sonar finds it, silent there, and comes
+# ashore to fight with three lasers. Its few guns at aircraft are too few for Strategic Bombers,
+# which beat it at equal cost.
+[[experimental]]
+id = "isobath"
+name = "Isobath"
+domain = "land"
+movement = "seabed"
+role = "line"
+cost = 7200
+speed_over_line = 1.0
+answer = "t3_strategic_bomber"
+weapons = [
+    { job = "surface", kind = "laser", share = 0.85 },
+    { job = "air", kind = "gun", share = 0.15 },
+]
+factions = ["directorate"]

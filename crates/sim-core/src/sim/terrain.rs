@@ -32,6 +32,9 @@ pub struct Terrain {
     heights: Vec<i16>,
     water_level: Fp,
     land_cost: Vec<u8>,
+    /// `land_cost` as it is with no structures: what the ground under one goes back to once it is
+    /// gone. Fixed once the map is made, and in `content_hash` as `land_cost` was then.
+    bare_land_cost: Vec<u8>,
     /// Open where the water is deep enough for ships. Worked out from the heights, the water,
     /// and structures, so it is not hashed.
     naval_cost: Vec<u8>,
@@ -70,6 +73,7 @@ impl Terrain {
             heights,
             water_level: Fp::from_bits(-(1000 << FP_FRAC_BITS)),
             land_cost: vec![COST_OPEN; cells * cells],
+            bare_land_cost: vec![COST_OPEN; cells * cells],
             naval_cost: Vec::new(),
             amphibious_cost: Vec::new(),
             has_water: false,
@@ -91,8 +95,8 @@ impl Terrain {
         let samples = cells + 1;
         assert_eq!(heights.len(), samples * samples, "one height per cell corner");
         assert_eq!(blocked.len(), cells * cells, "one flag per cell");
-        let land_cost = blocked.iter().map(|&blocked| if blocked { COST_IMPASSABLE } else { COST_OPEN }).collect();
-        let mut terrain = Self { map_units, cells, samples, heights, water_level, land_cost, naval_cost: Vec::new(), amphibious_cost: Vec::new(), has_water: false, content_hash: 0 };
+        let land_cost: Vec<u8> = blocked.iter().map(|&blocked| if blocked { COST_IMPASSABLE } else { COST_OPEN }).collect();
+        let mut terrain = Self { map_units, cells, samples, heights, water_level, bare_land_cost: land_cost.clone(), land_cost, naval_cost: Vec::new(), amphibious_cost: Vec::new(), has_water: false, content_hash: 0 };
         terrain.derive_costs();
         terrain.update_content_hash();
         terrain
@@ -169,6 +173,7 @@ impl Terrain {
         for y in min_y..=max_y {
             for x in min_x..=max_x {
                 self.land_cost[y * self.cells + x] = COST_IMPASSABLE;
+                self.bare_land_cost[y * self.cells + x] = COST_IMPASSABLE;
                 self.naval_cost[y * self.cells + x] = COST_IMPASSABLE;
                 self.amphibious_cost[y * self.cells + x] = COST_IMPASSABLE;
             }
@@ -183,13 +188,15 @@ impl Terrain {
     }
 
     /// Blocks or clears the land cost of a structure's cells. Structures come and go
-    /// constantly, so this skips rehashing; the checksum covers them as units instead.
+    /// constantly, so this skips rehashing; the checksum covers them as units instead. A structure
+    /// gone leaves the ground as it was before it: sea is no more open to tanks for a sonar having
+    /// stood there. It was, so tanks sent near one that had been shot down made for a spot in the
+    /// water they had no way to, and a land factory could be put there.
     pub fn set_structure_cells(&mut self, cell_x: u32, cell_y: u32, size: u32, blocked: bool) {
-        let cost = if blocked { COST_IMPASSABLE } else { COST_OPEN };
         for y in cell_y..cell_y + size {
             for x in cell_x..cell_x + size {
                 let (x, y) = (x as usize, y as usize);
-                self.land_cost[y * self.cells + x] = cost;
+                self.land_cost[y * self.cells + x] = if blocked { COST_IMPASSABLE } else { self.bare_land_cost[y * self.cells + x] };
                 // A structure on the water blocks ships too, and once gone leaves the water as it was.
                 self.naval_cost[y * self.cells + x] = if blocked { COST_IMPASSABLE } else { self.naval_cost_of(x, y) };
                 self.amphibious_cost[y * self.cells + x] = if blocked { COST_IMPASSABLE } else { self.amphibious_cost_of(x, y) };

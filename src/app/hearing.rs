@@ -168,7 +168,7 @@ impl Game {
                     (((at[0] / viewport[0]) * 2.0 - 1.0).clamp(-1.0, 1.0) as f32, on_screen)
                 })
             };
-            let listener = audio::Listener { zoom: self.camera.zoom_from_closest(), across: &across, water: audio::water_view(&points), point: &point, focus: self.camera.focus() };
+            let listener = audio::Listener { zoom: self.camera.zoom_from_closest(), across: &across, water: audio::water_view(&points), point: &point, sea: f64::from(self.map.water_level), focus: self.camera.focus() };
             let mut beds = audio::scene_levels(&self.session.current, &self.hearing.movement, &self.map.blueprints, &listener);
             for bed in &mut beds {
                 bed.level *= self.preferences.settings.ambience_gain();

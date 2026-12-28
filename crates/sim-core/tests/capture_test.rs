@@ -140,3 +140,66 @@ fn commanders_and_unfinished_structures_cannot_be_captured() {
     world.advance_tick(&[]);
     assert!(world.ecs.get::<&BeingCaptured>(world.unit_entity(unfinished).unwrap()).is_err());
 }
+
+/// Engineers helping a factory stop once it is captured from their side (2026-12-27): they went on
+/// building the enemy's army, and paying nothing for it.
+#[test]
+fn engineers_stop_helping_a_factory_that_is_captured() {
+    let mut world = world();
+    let factory = world.spawn_finished_structure(world.blueprints.id("land_factory_t1"), Team::Red, 60, 50).unwrap();
+    let helper = world.spawn_mobile(world.blueprints.id("t1_engineer"), Team::Red, point(1_350, 1_050));
+    world.advance_tick(&[SimCommand::Assist { units: vec![helper], target: factory }]);
+    let engineer = engineer(&mut world, point(1_120, 1_120));
+    world.ecs.get::<&mut sim_core::sim::components::Builder>(world.unit_entity(engineer).unwrap()).unwrap().power = fp_int(500);
+    world.advance_tick(&[SimCommand::Capture { units: vec![engineer], target: factory }]);
+    ticks_to_capture(&mut world, factory, 100).expect("it should change hands");
+    world.advance_tick(&[]);
+    let builder = world.ecs.get::<&sim_core::sim::components::Builder>(world.unit_entity(helper).unwrap()).unwrap();
+    assert!(builder.tasks.is_empty(), "it has nothing left to do: {:?}", builder.tasks);
+}
+
+/// An attack queued on a unit its own side has captured since is passed over (2026-12-27): the
+/// tank shot its own side's factory down.
+#[test]
+fn a_queued_attack_on_a_unit_captured_since_is_passed_over() {
+    let mut world = world();
+    let factory = world.spawn_finished_structure(world.blueprints.id("land_factory_t1"), Team::Red, 60, 50).unwrap();
+    let tank = world.spawn_mobile(world.blueprints.id("t2_heavy_tank"), Team::Blue, point(3_000, 3_000));
+    world.advance_tick(&[SimCommand::Move { units: vec![tank], goal: point(1_600, 1_400) }]);
+    world.advance_tick(&[SimCommand::QueueAttack { units: vec![tank], target: factory }]);
+    let engineer = engineer(&mut world, point(1_120, 1_120));
+    world.ecs.get::<&mut sim_core::sim::components::Builder>(world.unit_entity(engineer).unwrap()).unwrap().power = fp_int(500);
+    world.advance_tick(&[SimCommand::Capture { units: vec![engineer], target: factory }]);
+    ticks_to_capture(&mut world, factory, 100).expect("it should change hands");
+    let health = world.unit_health(factory).unwrap();
+    for _ in 0..1_200 {
+        world.advance_tick(&[]);
+    }
+    let combat = *world.ecs.get::<&Combat>(world.unit_entity(tank).unwrap()).unwrap();
+    assert_eq!(combat.forced_target, None);
+    assert!(world.unit_health(factory).unwrap() >= health, "its own side shot at it");
+}
+
+/// In a team match a capture is paid for by the player whose builder does it, who gets the unit
+/// (2026-12-27): both went to the team's first player, whoever's builder it was.
+#[test]
+fn an_allys_capture_is_the_allys_to_pay_for_and_to_keep() {
+    use sim_core::sim::components::PlayerId;
+    let config = SimConfig { map_units: 5_120, terrain: TerrainStyle::Flat, fog_of_war: false, ..SimConfig::default() };
+    let mut world = SimWorld::new(config, 1);
+    world.set_players(&[Team::Blue, Team::Blue, Team::Red, Team::Red]);
+    for economy in &mut world.economies {
+        for value in [&mut economy.base_energy_capacity, &mut economy.energy_capacity, &mut economy.energy] {
+            *value = Res::from_num(100_000);
+        }
+    }
+    let generator = world.spawn_finished_structure(world.blueprints.id("power_generator"), Team::Red, 60, 50).unwrap();
+    let engineer = world.spawn_mobile_for(world.blueprints.id("t1_engineer"), PlayerId(1), point(1_150, 1_010));
+    let before = [world.economies[0].energy, world.economies[1].energy];
+    world.advance_tick(&[SimCommand::Capture { units: vec![engineer], target: generator }]);
+    ticks_to_capture(&mut world, generator, 200).expect("it should change hands");
+    let stats = *world.ecs.get::<&UnitStats>(world.unit_entity(generator).unwrap()).unwrap();
+    assert_eq!(stats.owner, PlayerId(1));
+    assert!(world.economies[0].energy >= before[0], "the first player paid for it");
+    assert!(world.economies[1].energy < before[1], "the capturer did not");
+}

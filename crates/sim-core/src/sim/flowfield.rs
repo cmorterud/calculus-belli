@@ -858,6 +858,16 @@ impl FlowField {
         }
     }
 
+    /// Every route there is, of every kind, and how many orders it counts on it, for checking that
+    /// each is handed back (`SimWorld::faults`).
+    pub fn references(&self) -> BTreeMap<u32, u32> {
+        let mut all: BTreeMap<u32, u32> = self.routes.iter().map(|(&id, route)| (id, route.references)).collect();
+        for other in self.naval.as_deref().into_iter().chain(self.amphibious.as_deref()).chain(self.wide.values().map(|wide| &**wide)) {
+            all.extend(other.references());
+        }
+        all
+    }
+
     pub fn goal(&self, id: u32) -> Option<Vec2Fp> {
         self.holder(id)?.routes.get(&id).map(|route| route.goal)
     }
@@ -902,7 +912,12 @@ impl FlowField {
             match locate(target) {
                 None => route.follow = None,
                 Some(position) => {
-                    if terrain.unit_cell_of(position) != route.goal_cell {
+                    // A target on ground no unit of this field can stand on, as a structure is,
+                    // is never in the goal's cell, which is the nearest one open. Asking only
+                    // that, every order to attack a structure found its way again each second and
+                    // built every field on it anew, out of its player's share of each tick's.
+                    let cell = terrain.unit_cell_of(position);
+                    if cell != route.goal_cell && cell != terrain.unit_cell_of(route.goal) {
                         route.last_reroute_tick = tick;
                         reroutes.push((id, position));
                     }

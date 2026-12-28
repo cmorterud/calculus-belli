@@ -4,7 +4,7 @@ name: CI
 # run started:
 #
 # - A pull request into main: the checks main requires (provenance, both test suites, clippy,
-#   the determinism matrix, the browser build), the small soak when it changes something the
+#   the determinism matrix, the browser build), a one-runner soak when it changes something the
 #   soak plays, and the relay test and landscape pictures when it touches what they cover.
 #   Nothing is ever deployed from a pull request.
 # - A push to main: the same checks, Autotest, and the website: built beside the tests and
@@ -141,7 +141,10 @@ jobs:
   # Compiling used to take nearly all of the time, so each job builds for itself and keeps its
   # own cache instead of sharing artifacts. The balance duels now take most of a release run
   # (about 13 of its 20 test minutes on 2026-12-04, when a slow runner pushed the whole job past
-  # its 30-minute limit), so they run in a job of their own beside the other release tests.
+  # its 30-minute limit), so they run in a job of their own beside the other release tests. So do
+  # the test files that play long matches or cross the largest map (LONG_TESTS), since 2026-12-27:
+  # in one job, the release tests were the slowest check a pull request waited for, at 16 minutes,
+  # and one test took 8 of the 11 its tests ran for.
   build-and-test:
     name: ${{ matrix.name }}
     if: ${{ github.event_name == 'pull_request' || github.ref == 'refs/heads/main' && github.event_name == 'push' || inputs.run == 'checks' }}
@@ -156,7 +159,11 @@ jobs:
           - name: Release tests
             profile: release
             flags: --release
-            tests: all-but-balance
+            tests: most
+          - name: Long tests (release)
+            profile: release
+            flags: --release
+            tests: long
           - name: Balance duels (release)
             profile: release
             flags: --release
@@ -166,14 +173,18 @@ jobs:
             profile: unoptimized
             flags: ""
             tests: all
+    env:
+      # The test files the long tests job runs, and the release tests job leaves out.
+      LONG_TESTS: navigation_test maps_play_test ai_test hard_ai_test teams_test
     steps:
       - uses: actions/checkout@v7
 
       # The runner comes with toolchains this project never uses; removing them frees many
-      # gigabytes for the build.
+      # gigabytes for the build. It takes one to two minutes, so it goes on behind the next steps:
+      # the space is needed only once most of the build is done.
       - name: Free disk space
         run: |
-          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          nohup sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL > /dev/null 2>&1 &
           df -h /
 
       # The audio library needs the system's sound headers to compile. The package mirrors
@@ -198,12 +209,14 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          # The two release jobs share one cache: whichever saves first keeps it.
+          # The three release jobs share one cache: whichever saves first keeps it.
           key: ${{ runner.os }}-${{ env.RUST_VERSION }}-${{ matrix.profile }}-${{ hashFiles('Cargo.lock') }}
           restore-keys: |
             ${{ runner.os }}-${{ env.RUST_VERSION }}-${{ matrix.profile }}-
 
+      # The long tests job builds only its own test files, below.
       - name: Build
+        if: matrix.tests != 'long'
         run: cargo build --locked ${{ matrix.flags }}
 
       # nextest runs the tests of every test file at once, where `cargo test` runs one file after
@@ -214,7 +227,8 @@ jobs:
         with:
           tool: cargo-nextest
 
-      # The balance duels run in a job of their own; the release tests run everything else.
+      # The balance duels and the long tests run in jobs of their own; the release tests run
+      # everything else, so a new test file is never left out.
       - name: Test
         env:
           TESTS: ${{ matrix.tests }}
@@ -222,8 +236,13 @@ jobs:
           case "$TESTS" in
             balance)
               cargo nextest run --locked ${{ matrix.flags }} --profile ci --test balance_test ;;
-            all-but-balance)
-              cargo nextest run --locked ${{ matrix.flags }} --profile ci --lib --bins --tests -E 'not binary(balance_test)'
+            long)
+              # shellcheck disable=SC2086
+              cargo nextest run --locked ${{ matrix.flags }} --profile ci $(printf -- '--test %s ' $LONG_TESTS) ;;
+            most)
+              # shellcheck disable=SC2086
+              cargo nextest run --locked ${{ matrix.flags }} --profile ci --lib --bins --tests \
+                -E "not (binary(balance_test) $(printf '| binary(%s) ' $LONG_TESTS))"
               cargo test --locked ${{ matrix.flags }} --doc ;;
             *)
               cargo nextest run --locked ${{ matrix.flags }} --profile ci
@@ -234,7 +253,7 @@ jobs:
       # the release tests job.
       # Lint and the benchmarks run even when the tests failed, so one run shows every problem.
       - name: Lint
-        if: ${{ !cancelled() && matrix.tests == 'all-but-balance' }}
+        if: ${{ !cancelled() && matrix.tests == 'most' }}
         run: cargo clippy --locked --release --all-targets -- -D warnings
 
       # So that a failure from a full disk says so.
@@ -244,10 +263,11 @@ jobs:
 
       # Compiled but not run: timing limits would give false failures on shared runners.
       - name: Check that benchmarks compile
-        if: ${{ !cancelled() && matrix.tests == 'all-but-balance' }}
+        if: ${{ !cancelled() && matrix.tests == 'most' }}
         run: cargo bench --no-run --locked
 
-  # The check main's rules require: the release tests and the balance duels both passed.
+  # The check main's rules require: the release tests, the long tests and the balance duels all
+  # passed.
   release-gate:
     name: Build and test (release)
     needs: build-and-test
@@ -255,12 +275,12 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Require both release jobs to pass
+      - name: Require every release job to pass
         env:
           RESULT: ${{ needs.build-and-test.result }}
         run: |
           if [ "$RESULT" != success ]; then
-            echo "::error::Release tests or balance duels did not succeed: $RESULT"
+            echo "::error::Release tests, long tests or balance duels did not succeed: $RESULT"
             exit 1
           fi
 
@@ -674,27 +694,52 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-${{ env.RUST_VERSION }}-release-
 
-      - name: Pictures from this branch
+      # A view the renderer crashed on is missing, so pictures with any missing are not kept for
+      # other runs.
+      - id: after
+        name: Pictures from this branch
         run: |
+          set -o pipefail
           cargo build --locked --release
-          scripts/landscape_maps.sh ./target/release/sim-engine pictures/after $MAPS
-          scripts/polish_views.sh ./target/release/sim-engine polish/after
+          { scripts/landscape_maps.sh ./target/release/sim-engine pictures/after $MAPS
+            scripts/polish_views.sh ./target/release/sim-engine polish/after; } | tee after.log
+          if ! grep -q "no complete pictures" after.log; then
+            echo "keep=$(scripts/main_pictures.sh name HEAD)" >> "$GITHUB_OUTPUT"
+          fi
+
+      # The main this pull request is merged with here. Its pictures were often taken already: by
+      # the pull request that became it, or by another one compared with it.
+      - id: before
+        name: Main's pictures from an earlier run
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if scripts/main_pictures.sh fetch HEAD^1 kept && [ -d kept/pictures ] && [ -d kept/polish ]; then
+            mv kept/pictures pictures/before
+            mv kept/polish polish/before
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
 
       # Main's build of the same program, if it has `--landscape` yet.
-      - name: Pictures from main
-        if: github.event_name == 'pull_request'
+      - id: draw
+        name: Pictures from main
+        if: steps.before.outputs.found != 'true'
         run: |
-          git worktree add ../base "origin/${{ github.base_ref }}"
+          set -o pipefail
+          git worktree add ../base HEAD^1
           cd ../base
           if ! grep -rq -- '--landscape' src; then
             echo "main has no --landscape yet; only this branch's pictures are kept."
             exit 0
           fi
           CARGO_TARGET_DIR="$GITHUB_WORKSPACE/target" cargo build --locked --release
-          "$GITHUB_WORKSPACE/scripts/landscape_maps.sh" "$GITHUB_WORKSPACE/target/release/sim-engine" "$GITHUB_WORKSPACE/pictures/before" $MAPS
+          "$GITHUB_WORKSPACE/scripts/landscape_maps.sh" "$GITHUB_WORKSPACE/target/release/sim-engine" "$GITHUB_WORKSPACE/pictures/before" $MAPS | tee "$GITHUB_WORKSPACE/before.log"
           # The polish views come from this branch's list, so main's build must have `--polish`.
           if grep -rq -- '--polish' src; then
-            "$GITHUB_WORKSPACE/scripts/polish_views.sh" "$GITHUB_WORKSPACE/target/release/sim-engine" "$GITHUB_WORKSPACE/polish/before"
+            "$GITHUB_WORKSPACE/scripts/polish_views.sh" "$GITHUB_WORKSPACE/target/release/sim-engine" "$GITHUB_WORKSPACE/polish/before" | tee -a "$GITHUB_WORKSPACE/before.log"
+            if ! grep -q "no complete pictures" "$GITHUB_WORKSPACE/before.log"; then
+              echo "keep=$(cd "$GITHUB_WORKSPACE" && scripts/main_pictures.sh name HEAD^1)" >> "$GITHUB_OUTPUT"
+            fi
           else
             echo "main has no --polish yet; only this branch's polish views are kept."
           fi
@@ -720,6 +765,37 @@ jobs:
             polish/pairs
             polish/after
           if-no-files-found: error
+
+      # Kept for later pull requests, under a name that says what they are pictures of
+      # (scripts/main_pictures.sh).
+      - name: Lay out the pictures to keep
+        run: |
+          for side in after before; do
+            mkdir -p "keep/$side"
+            if [ -d "pictures/$side" ]; then cp -r "pictures/$side" "keep/$side/pictures"; fi
+            if [ -d "polish/$side" ]; then cp -r "polish/$side" "keep/$side/polish"; fi
+          done
+          ls keep/*
+
+      - name: Keep this branch's pictures
+        if: steps.after.outputs.keep
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.after.outputs.keep }}
+          path: keep/after
+          compression-level: 0
+          retention-days: 14
+          overwrite: true
+
+      - name: Keep main's pictures
+        if: steps.draw.outputs.keep && steps.draw.outputs.keep != steps.after.outputs.keep
+        uses: actions/upload-artifact@v7
+        with:
+          name: ${{ steps.draw.outputs.keep }}
+          path: keep/before
+          compression-level: 0
+          retention-days: 14
+          overwrite: true
 
   # The game run in a window, as the local gates do: a full AI match fast-forwarded to tick 10,000
   # and then watched for a minute, and the 5,000-unit battle for half a minute. The runner has no
@@ -902,7 +978,7 @@ jobs:
   # after the one the site serves (scripts/plan_publish.sh), so that a broken build or an older one
   # never replaces what is there. It need not be main's newest: on a busy day another merge always
   # lands before the checks finish, and nothing would go out.
-  # The soak does not hold it back: each pull request played its smaller soak before it merged,
+  # The soak does not hold it back: each pull request played a match of each kind before it merged,
   # and the full soak runs nightly. A publish run by hand (`-f run=pages`) skips the checks.
   # It deploys the site and the relay as one Cloudflare Worker (server/wrangler.toml), with the
   # repository secrets CLOUDFLARE_API_TOKEN and CLOUDFLARE_ACCOUNT_ID (server/README.md).
@@ -1050,11 +1126,15 @@ jobs:
           VERSION: ${{ needs.site-deploy.outputs.version }}
         run: scripts/stamp_release.sh "$VERSION" "$GITHUB_SHA"
 
-  # Splits the matches into shards of seeds. A pull request plays 14 skirmish matches, 7 on each
-  # bundled map, 4 of each team match, and 2 4v4s, packed onto four runners: the account runs only
-  # about 20 jobs at once, and its old soak of thirteen runners kept a busy day's pull requests
-  # waiting hours for one. A night runs one shard per runner. A pull request or a night that changes nothing the soak runs (the
-  # drawing, the sound, the interface, the docs) plays no soak at all. A night on main that
+  # Splits the matches into shards of seeds. A pull request plays one match on each map at each
+  # team size, all on one runner: enough to catch what fails often, in less time than the release
+  # tests take. The account runs only about 20 jobs at once, and on 2026-12-22 a soak of four
+  # runners was the last required check to finish on every pull request of a busy morning. The
+  # night plays every one of these matches again among its own, so what one runner misses is found
+  # by the next day; before merging a risky change to movement, targeting or the AI, run the full
+  # soak by hand on its branch (`-f run=soak`). A night runs one shard per runner. A pull request
+  # or a night that changes nothing the soak runs (the drawing, the sound, the interface, the
+  # docs) plays no soak at all. A night on main that
   # changes something the soak runs plays the 200 skirmish
   # matches of the exit criteria and 120 on each bundled map (Highland, Twin Passes, Saddleback,
   # Stillwater, and Scattered Isles): enough matches that a side winning 60% of them stands out
@@ -1141,18 +1221,16 @@ jobs:
 
       - id: plan
         env:
-          # A nightly run plays the full soak in shards of 25. A pull request plays a small one,
-          # every map and team size but a third of the matches it once did, packed onto four
-          # runners (PR_RUNNERS) so that two or three pull requests can soak at once: enough to
-          # catch a match that never ends, a replay that differs, or a panic. The night plays
-          # the rest.
-          SKIRMISH: ${{ (github.event_name == 'pull_request' || inputs.run == 'checks') && '14' || inputs.skirmish_matches || '200' }}
-          BUNDLED: ${{ (github.event_name == 'pull_request' || inputs.run == 'checks') && '7' || inputs.bundled_matches || '120' }}
+          # A nightly run plays the full soak in shards of 25. A pull request plays one match of
+          # each kind, packed onto PR_RUNNERS runners: enough to catch a match that never ends, a
+          # replay that differs, or a panic, where it happens often. The night plays the rest.
+          SKIRMISH: ${{ (github.event_name == 'pull_request' || inputs.run == 'checks') && '1' || inputs.skirmish_matches || '200' }}
+          BUNDLED: ${{ (github.event_name == 'pull_request' || inputs.run == 'checks') && '1' || inputs.bundled_matches || '120' }}
           SHARD: ${{ inputs.shard_size || '25' }}
           ISLES_SHARD: ${{ inputs.shard_size || '25' }}
-          TEAMS: ${{ (github.event_name == 'pull_request' || inputs.run == 'checks') && '4' || inputs.team_matches || '60' }}
-          FOURS: ${{ (github.event_name == 'pull_request' || inputs.run == 'checks') && '2' || inputs.four_team_matches || '20' }}
-          PR_RUNNERS: ${{ (github.event_name == 'pull_request' || inputs.run == 'checks') && '4' || '0' }}
+          TEAMS: ${{ (github.event_name == 'pull_request' || inputs.run == 'checks') && '1' || inputs.team_matches || '60' }}
+          FOURS: ${{ (github.event_name == 'pull_request' || inputs.run == 'checks') && '1' || inputs.four_team_matches || '20' }}
+          PR_RUNNERS: ${{ (github.event_name == 'pull_request' || inputs.run == 'checks') && '1' || '0' }}
           MAPS: ${{ inputs.maps || '' }}
           FIRST_SEED: ${{ inputs.first_seed || '1' }}
         run: |
@@ -1179,7 +1257,14 @@ jobs:
                                            ("sunken_road", int(os.environ["BUNDLED"]), "", shard),
                                            ("sunken_road", int(os.environ["TEAMS"]), "3v3", shard),
                                            ("lantern_atoll", int(os.environ["BUNDLED"]), "", isles_shard),
-                                           ("lantern_atoll", int(os.environ["FOURS"]), "4v4", shard)]:
+                                           ("lantern_atoll", int(os.environ["FOURS"]), "4v4", shard),
+                                           ("whetstone", int(os.environ["BUNDLED"]), "", shard),
+                                           ("dovetail", int(os.environ["BUNDLED"]), "", shard),
+                                           ("dovetail", int(os.environ["TEAMS"]), "2v2", shard),
+                                           ("hoarfrost_sound", int(os.environ["BUNDLED"]), "", shard),
+                                           ("hoarfrost_sound", int(os.environ["TEAMS"]), "3v3", shard),
+                                           ("saltreach", int(os.environ["BUNDLED"]), "", isles_shard),
+                                           ("saltreach", int(os.environ["FOURS"]), "4v4", shard)]:
               if only and map_name not in only:
                   continue
               for first in range(start, start + matches, size):
@@ -1190,9 +1275,9 @@ jobs:
                   shards.append({"name": f"{label} {first}-{first + count - 1}",
                                  "args": f"{map_arg}--soak {count} --seed {first}{team_arg}"})
           # A pull request packs its shards onto PR_RUNNERS runners, longest first onto the
-          # runner with the least to do, by each match's minutes on a runner (measured on CI,
-          # 2026-12-04 and 05). A runner plays its shards one after another, each with a log of
-          # its own.
+          # runner with the least to do, by each match's minutes on a runner whose every core has a
+          # match to play (measured on CI, 2026-12-04 and 05). A runner plays its shards as many
+          # at once as it has cores, each with a log of its own.
           runners = int(os.environ["PR_RUNNERS"])
           if runners > 0:
               minutes = {"skirmish": 0.24, "highland": 0.21, "twin_passes": 0.25, "saddleback": 0.2,
@@ -1200,7 +1285,11 @@ jobs:
                          "saddleback 3v3": 0.81, "stillwater 2v2": 0.52, "scattered_isles 2v2": 0.67,
                          "scattered_isles 4v4": 1.32, "caldera": 0.22, "caldera 2v2": 0.5,
                          "sunken_road": 0.3, "sunken_road 3v3": 0.9, "lantern_atoll": 0.45,
-                         "lantern_atoll 4v4": 1.4}
+                         "lantern_atoll 4v4": 1.4,
+                         # Guesses from like maps, 2026-12-27.
+                         "whetstone": 0.2, "dovetail": 0.25, "dovetail 2v2": 0.5,
+                         "hoarfrost_sound": 0.35, "hoarfrost_sound 3v3": 0.9,
+                         "saltreach": 0.4, "saltreach 4v4": 1.4}
               def cost(shard):
                   label, seeds = shard["name"].rsplit(" ", 1)
                   first, last = map(int, seeds.split("-"))
@@ -1211,7 +1300,8 @@ jobs:
                   b["cost"] += cost(shard)
                   b["names"].append(shard["name"])
                   b["args"].append(shard["args"])
-              shards = [{"name": ", ".join(b["names"]), "args": " | ".join(b["args"])} for b in bins if b["args"]]
+              shards = [{"name": "one of each" if runners == 1 else ", ".join(b["names"]), "args": " | ".join(b["args"])}
+                        for b in bins if b["args"]]
           print("shards=" + json.dumps(shards))
           EOF
 
@@ -1272,7 +1362,10 @@ jobs:
     strategy:
       # Every shard reports, so that one run shows every failing seed.
       fail-fast: false
-      max-parallel: 40
+      # A night's shards take eight runners at a time. GitHub often starts the night hours late, in
+      # the middle of the day, when pull requests need the rest of the account's 20 or so. A soak
+      # by hand has someone waiting for it.
+      max-parallel: ${{ github.event_name == 'schedule' && 8 || 40 }}
       matrix:
         include: ${{ fromJSON(needs.plan.outputs.shards) }}
     steps:
@@ -1292,21 +1385,30 @@ jobs:
 
       # Tick times are reported but not gated: on a shared runner they measure its other load
       # as much as the game. Unfinished matches, replay mismatches, and panics still fail.
-      # A shard's args may hold several soaks, split by " | " (a pull request's packed runner),
-      # played one after another, each to a log of its own. Every one plays even if one fails.
+      # A shard's args may hold several soaks, split by " | " (a pull request's packed runner).
+      # Each is a single match, which can use only one core, so as many play at once as the runner
+      # has cores, each to a log of its own. Every one plays even if one fails.
       - name: Soak
         env:
           SOAK_ARGS: ${{ matrix.args }}
         run: |
           set -o pipefail
-          status=0
-          i=0
-          while IFS= read -r -u 3 args; do
-            [ -n "$args" ] || continue
-            i=$((i + 1))
+          if [[ "$SOAK_ARGS" != *" | "* ]]; then
             # shellcheck disable=SC2086
-            ./sim-engine $args --threads "$(nproc)" --no-tick-gate | tee "soak-$i.txt" || status=1
-          done 3< <(printf '%s\n' "$SOAK_ARGS" | sed 's/ | /\n/g')
+            ./sim-engine $SOAK_ARGS --threads "$(nproc)" --no-tick-gate | tee soak-1.txt
+            exit
+          fi
+          printf '%s\n' "$SOAK_ARGS" | sed 's/ | /\n/g' | nl -w1 -s' ' > soaks.list
+          status=0
+          # xargs starts the next soak as each ends, in the order given: longest first.
+          xargs -P "$(nproc)" -L1 bash -c \
+            'i=$1; shift; ./sim-engine "$@" --threads 1 --no-tick-gate > "soak-$i.txt" 2>&1 || { echo "Failed: $*"; exit 1; }' _ \
+            < soaks.list || status=1
+          while read -r i args; do
+            echo "::group::$args"
+            cat "soak-$i.txt"
+            echo "::endgroup::"
+          done < soaks.list
           exit $status
 
       - uses: actions/upload-artifact@v7
@@ -1428,7 +1530,7 @@ jobs:
             quarter=$(( (MATCHES + 3) / 4 ))
             eighth=$(( (MATCHES + 7) / 8 ))
             runs=("--fuzz $MATCHES")
-            for map in highland twin_passes saddleback stillwater scattered_isles caldera sunken_road lantern_atoll; do
+            for map in highland twin_passes saddleback stillwater scattered_isles caldera sunken_road lantern_atoll whetstone dovetail hoarfrost_sound saltreach; do
               runs+=("--map $map --fuzz $quarter")
             done
             runs+=("--map saddleback --teams 2v2 --fuzz $eighth")
@@ -1700,7 +1802,7 @@ jobs:
                   return 1.0
               k = min(a, b)
               return min(1.0, 2 * sum(comb(n, i) for i in range(k + 1)) / 2 ** n)
-          WATER = {"twin_passes", "stillwater", "scattered_isles", "lantern_atoll"}
+          WATER = {"twin_passes", "stillwater", "scattered_isles", "lantern_atoll", "hoarfrost_sound"}
           DOMAINS = ["base", "land", "hover", "naval", "air"]
           pairs, overall, problems, spending = {}, {}, [], {}
           for path in sorted(glob.glob("strategy-soak-*/soak.txt")):

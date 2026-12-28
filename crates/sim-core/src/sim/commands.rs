@@ -121,6 +121,59 @@ pub enum SimCommand {
     SetFerry { factory: SimId, transport: SimId },
 }
 
+impl SimCommand {
+    /// The units it gives orders to, if it takes a list of them. Not what it aims at, nor the one
+    /// factory or commander some commands are for, nor the units of the order in a `Faced`.
+    pub fn units_mut(&mut self) -> Option<&mut Vec<SimId>> {
+        match self {
+            Self::Move { units, .. }
+            | Self::AttackMove { units, .. }
+            | Self::Follow { units, .. }
+            | Self::Stop { units }
+            | Self::Attack { units, .. }
+            | Self::AttackGround { units, .. }
+            | Self::Patrol { units, .. }
+            | Self::QueueMove { units, .. }
+            | Self::QueueAttack { units, .. }
+            | Self::SpreadAttack { units, .. }
+            | Self::FormationMove { units, .. }
+            | Self::QueueTask { units, .. }
+            | Self::MoveOrder { units, .. }
+            | Self::MoveBuild { units, .. }
+            | Self::Build { units, .. }
+            | Self::Assist { units, .. }
+            | Self::Reclaim { units, .. }
+            | Self::Repair { units, .. }
+            | Self::Finish { units, .. }
+            | Self::Capture { units, .. }
+            | Self::Upgrade { units }
+            | Self::CancelTask { units, .. }
+            | Self::SetCloak { units, .. }
+            | Self::SetSurfaced { units, .. }
+            | Self::Enhance { units, .. }
+            | Self::Load { units, .. }
+            | Self::Teleport { units, .. }
+            | Self::SelfDestruct { units }
+            | Self::SetPaused { units, .. }
+            | Self::Refit { units, .. }
+            | Self::Dock { units, .. }
+            | Self::BuildMissiles { silos: units, .. }
+            | Self::RemoveMissiles { silos: units, .. }
+            | Self::SetMissileRepeat { silos: units, .. }
+            | Self::CancelUpgrade { units } => Some(units),
+            Self::Unload { transports, .. } => Some(transports),
+            Self::Faced { .. }
+            | Self::Discharge { .. }
+            | Self::QueueUnit { .. }
+            | Self::ClearQueue { .. }
+            | Self::RemoveQueued { .. }
+            | Self::SetRepeat { .. }
+            | Self::SetRally { .. }
+            | Self::SetFerry { .. } => None,
+        }
+    }
+}
+
 /// A command and the player who gave it: what a replay records and what goes between players
 /// online. The simulation applies `command` as it is; `player` says whose it was.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]

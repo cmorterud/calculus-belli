@@ -190,3 +190,25 @@ fn a_convoy_that_gets_through_loses_the_level() {
     assert!(matches!(status.outcome, Some((Outcome::Lost, _))));
     assert!(director.tagged("haul_1") > 0);
 }
+
+/// The enemy's factories captured are as good as destroyed (2026-12-27): the objective to destroy
+/// them could never be done once the player had taken one instead.
+#[test]
+fn capturing_what_an_objective_is_to_destroy_does_it() {
+    let (mut world, mut director) = first_level();
+    let factories = director.tagged_units("red_factories").to_vec();
+    assert!(!factories.is_empty());
+    for &factory in &factories {
+        let at = world.unit_position(factory).expect("standing").xy();
+        let engineer = world.spawn_mobile(world.blueprints.id("t3_engineer"), Team::Blue, at + sim_core::math::fp::Vec2Fp::new(sim_core::math::fp::fp_int(70), sim_core::math::fp::fp_int(0)));
+        world.ecs.get::<&mut sim_core::sim::components::Builder>(world.unit_entity(engineer).unwrap()).unwrap().power = sim_core::math::fp::fp_int(5_000);
+        world.economies[0].energy_capacity = sim_core::sim::blueprints::Res::from_num(1_000_000);
+        world.economies[0].base_energy_capacity = world.economies[0].energy_capacity;
+        world.economies[0].energy = world.economies[0].energy_capacity;
+        world.advance_tick(&[SimCommand::Capture { units: vec![engineer], target: factory }]);
+        let next = world.current_tick + 60;
+        play(&mut world, &mut director, next);
+        assert!(world.owns(sim_core::sim::components::PlayerId(0), factory), "captured");
+    }
+    assert!(director.tagged_units("red_factories").is_empty());
+}

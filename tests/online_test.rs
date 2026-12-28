@@ -18,6 +18,11 @@ use sim_engine::sim::commands::SimCommand;
 use sim_engine::sim::scenario::Scenario;
 use sim_engine::sim::world::SimWorld;
 
+#[path = "support/bad_network.rs"]
+mod bad_network;
+
+use bad_network::BadNetwork;
+
 const TICKS: u32 = 250;
 
 struct Player {
@@ -80,7 +85,7 @@ fn two_players_stay_in_step_through_the_relay() {
                 let orders = if index == 0 { vec![SimCommand::Move { units: vec![blue], goal: east(blue) }] } else { vec![SimCommand::Move { units: vec![red], goal: east(red) }, SimCommand::Move { units: vec![blue], goal: west(blue) }] };
                 player.online.send(orders);
             }
-            player.online.poll(player.world.current_tick);
+            player.online.poll(&player.world);
             while player.world.current_tick < TICKS {
                 let Some(commands) = player.online.next_tick(&player.world, &player.opening) else { break };
                 player.world.advance_tick(&commands);
@@ -98,7 +103,7 @@ fn two_players_stay_in_step_through_the_relay() {
     let settle = Instant::now();
     while settle.elapsed() < Duration::from_millis(500) {
         for player in &mut players {
-            player.online.poll(player.world.current_tick);
+            player.online.poll(&player.world);
         }
         for (player, heard) in players.iter().zip(&mut heard) {
             heard.extend(player.online.talk().take_heard());
@@ -125,12 +130,17 @@ fn two_players_stay_in_step_through_the_relay() {
     assert!(x(&a.world, red) > x(&start, red) + Fp::from_num(100), "the guest's commander went where the guest sent it");
     for player in &mut players {
         player.online.leave();
-        player.online.poll(TICKS);
+        player.online.poll(&player.world);
     }
 }
 
 /// Hosts a match and joins it as a second player, returning both once it has started.
 fn start_pair(server: &str, seed: u64) -> (OnlineMatch, OnlineMatch) {
+    start_pair_across([server, server], seed)
+}
+
+/// `start_pair`, with the host and the guest each reaching the relay by an address of their own.
+fn start_pair_across([server, guests]: [&str; 2], seed: u64) -> (OnlineMatch, OnlineMatch) {
     let units_hash = sim_engine::sim::blueprints::BlueprintDb::standard().content_hash();
     let settings = MatchSettings { seed, map: MapRef::Skirmish, per_team: 1, fog: true, version: build_version(units_hash) };
     let mut host = Connecting::start(server, &Join::Host(settings), "Host", units_hash, None).expect("host connects");
@@ -138,7 +148,7 @@ fn start_pair(server: &str, seed: u64) -> (OnlineMatch, OnlineMatch) {
     loop {
         host = match host.poll().expect("hosting works") {
             Step::Waiting(host, Some(Waiting::Joined { match_id, .. })) => {
-                let mut guest = Connecting::start(server, &Join::Match(match_id), "Guest", units_hash, None).expect("guest connects");
+                let mut guest = Connecting::start(guests, &Join::Match(match_id), "Guest", units_hash, None).expect("guest connects");
                 guest.set_ready(true);
                 let guest = std::thread::spawn(move || wait(guest, |_| {}));
                 let host = wait(host, |_| {});
@@ -154,13 +164,22 @@ fn start_pair(server: &str, seed: u64) -> (OnlineMatch, OnlineMatch) {
 }
 
 /// Polls both players and runs every tick that has come, until `done` says so or time is up.
-fn play_until(players: &mut [Player], seconds: u64, mut done: impl FnMut(&[Player]) -> bool) {
+fn play_until(players: &mut [Player], seconds: u64, done: impl FnMut(&[Player]) -> bool) {
+    play_up_to(players, u32::MAX, seconds, done);
+}
+
+/// `play_until`, with nobody playing past tick `last`.
+fn play_up_to(players: &mut [Player], last: u32, seconds: u64, mut done: impl FnMut(&[Player]) -> bool) {
     let deadline = Instant::now() + Duration::from_secs(seconds);
     while !done(players) {
         assert!(Instant::now() < deadline, "timed out at ticks {:?}", players.iter().map(|p| p.world.current_tick).collect::<Vec<_>>());
         for player in players.iter_mut() {
-            player.online.poll(player.world.current_tick);
-            while let Some(commands) = player.online.next_tick(&player.world, &player.opening) {
+            player.online.poll(&player.world);
+            if let Some(checked) = player.online.go_back() {
+                player.world = checked;
+            }
+            while player.world.current_tick < last {
+                let Some(commands) = player.online.next_tick(&player.world, &player.opening) else { break };
                 player.world.advance_tick(&commands);
                 player.online.ran(&player.world);
             }
@@ -209,9 +228,148 @@ fn a_player_who_drops_comes_back_and_the_match_waits_for_them() {
     }
     for player in &mut players {
         player.online.leave();
-        let tick = player.world.current_tick;
-        player.online.poll(tick);
+        player.online.poll(&player.world);
     }
+}
+
+/// The relay to test against, if there is one (`RELAY_URL`).
+fn relay() -> Option<String> {
+    let server = std::env::var("RELAY_URL").ok();
+    if server.is_none() {
+        eprintln!("RELAY_URL is not set: skipping the online test");
+    }
+    server
+}
+
+fn player(online: OnlineMatch) -> Player {
+    let Scenario { world, opening_commands } = online.scenario().expect("the map builds");
+    Player { online, world, opening: opening_commands }
+}
+
+fn commander(player: &Player) -> sim_engine::sim::components::SimId {
+    player.world.units.iter().map(|&(id, _)| id).find(|&id| player.world.owns(player.online.player, id)).expect("a unit")
+}
+
+/// Sends a player's commander east, and returns where it stood.
+fn send_east(player: &mut Player) -> Fp {
+    let id = commander(player);
+    let at = player.world.unit_position(id).unwrap();
+    player.online.send(vec![SimCommand::Move { units: vec![id], goal: Vec2Fp::new(at.x + Fp::from_num(300), at.y) }]);
+    at.x
+}
+
+/// Plays both to the same tick, `more` on from here, and checks that they play the same match and
+/// that nothing is wrong with it. Each stops there: one across a slow network is always a few
+/// ticks behind the other, and would be on the same one only by chance.
+fn in_step_after(players: &mut [Player], more: u32) {
+    let from = players.iter().map(|player| player.world.current_tick).max().unwrap();
+    let last = from + more;
+    play_up_to(players, last, 60, |p| p.iter().all(|player| player.world.current_tick == last));
+    assert_eq!(players[0].world.compute_checksum(), players[1].world.compute_checksum());
+    for player in players {
+        let status = player.online.status();
+        let status = status.lock().unwrap();
+        assert_eq!((status.desync, status.ended.clone(), status.reconnecting), (None, None, None));
+    }
+}
+
+fn leave(players: Vec<Player>) {
+    for mut player in players {
+        player.online.leave();
+        player.online.poll(&player.world);
+    }
+}
+
+fn ai_plays_for(player: &Player, slot: usize) -> bool {
+    player.online.status().lock().unwrap().players[slot].ai
+}
+
+#[test]
+fn a_slow_uneven_connection_stays_in_step() {
+    let Some(server) = relay() else { return };
+    let network = BadNetwork::before(&server, Duration::from_millis(150));
+    let (host, guest) = start_pair_across([&server, &network.url], 21);
+    let mut players = vec![player(host), player(guest)];
+    play_until(&mut players, 20, |p| p.iter().all(|player| player.world.current_tick >= 20));
+    let from = send_east(&mut players[1]);
+    in_step_after(&mut players, 120);
+    let id = commander(&players[1]);
+    assert!(players[0].world.unit_position(id).unwrap().x > from + Fp::from_num(50), "the order arrived");
+    let round_trip = players[1].online.status().lock().unwrap().round_trip.expect("pings are answered");
+    assert!(round_trip > Duration::from_millis(280) && round_trip < Duration::from_millis(700), "{round_trip:?}");
+    leave(players);
+}
+
+#[test]
+fn a_connection_that_goes_silent_is_noticed_on_both_sides_and_loses_no_order() {
+    let Some(server) = relay() else { return };
+    let network = BadNetwork::before(&server, Duration::from_millis(10));
+    let (host, guest) = start_pair_across([&server, &network.url], 22);
+    let mut players = vec![player(host), player(guest)];
+    play_until(&mut players, 20, |p| p.iter().all(|player| player.world.current_tick >= 20));
+    network.go_silent();
+    let silent = Instant::now();
+    // The guest gives an order before anyone can know.
+    play_until(&mut players, 5, |_| silent.elapsed() > Duration::from_secs(1));
+    let from = send_east(&mut players[1]);
+    play_until(&mut players, 10, |p| p[0].online.status().lock().unwrap().paused_for.iter().any(|awaited| awaited.slot == 1));
+    play_until(&mut players, 10, |p| p[1].online.status().lock().unwrap().reconnecting.is_some());
+    network.speak();
+    play_until(&mut players, 15, |p| p.iter().all(|player| {
+        let status = player.online.status();
+        let status = status.lock().unwrap();
+        status.paused_for.is_empty() && status.reconnecting.is_none()
+    }));
+    in_step_after(&mut players, 50);
+    let id = commander(&players[1]);
+    assert!(players[0].world.unit_position(id).unwrap().x > from + Fp::from_num(20), "the order given while silent arrived");
+    leave(players);
+}
+
+#[test]
+fn the_ai_plays_for_one_who_leaves_and_hands_back_when_they_return() {
+    let Some(server) = relay() else { return };
+    let (host, guest) = start_pair(&server, 23);
+    let seat = guest.seat();
+    let mut players = vec![player(host), player(guest)];
+    play_until(&mut players, 20, |p| p.iter().all(|player| player.world.current_tick >= 20));
+    let units = |world: &SimWorld| world.units.iter().filter(|&&(id, _)| world.owns(sim_engine::sim::components::PlayerId(1), id)).count();
+    let before = units(&players[0].world);
+    let mut left = players.pop().unwrap();
+    left.online.leave();
+    left.online.poll(&left.world);
+    drop(left);
+    play_until(&mut players, 5, |p| ai_plays_for(&p[0], 1));
+    play_until(&mut players, 40, |p| units(&p[0].world) > before);
+
+    // Back, from the start, as after starting the game again.
+    let units_hash = sim_engine::sim::blueprints::BlueprintDb::standard().content_hash();
+    let back = Connecting::start(&server, &Join::Match(seat.match_id), "Guest", units_hash, Some(seat.token)).expect("connects");
+    players.push(player(wait(back, |_| {})));
+    play_until(&mut players, 20, |p| p.iter().all(|player| !ai_plays_for(player, 1)));
+    in_step_after(&mut players, 120);
+    leave(players);
+}
+
+#[test]
+fn games_that_part_go_back_to_where_they_matched() {
+    let Some(server) = relay() else { return };
+    let (host, guest) = start_pair(&server, 24);
+    let mut players = vec![player(host), player(guest)];
+    play_until(&mut players, 30, |p| p.iter().all(|player| player.world.current_tick >= 120));
+    send_east(&mut players[0]);
+    play_until(&mut players, 30, |p| p.iter().all(|player| player.world.current_tick >= 150));
+    // Something goes wrong in the guest's game alone.
+    let id = commander(&players[1]);
+    let entity = players[1].world.units.iter().find(|&&(unit, _)| unit == id).unwrap().1;
+    players[1].world.ecs.get::<&mut sim_engine::sim::components::Position>(entity).unwrap().0.x += Fp::from_num(40);
+    let mut parted = false;
+    play_until(&mut players, 20, |p| {
+        parted |= p.iter().all(|player| player.online.status().lock().unwrap().desync.is_some_and(|desync| !desync.lasting));
+        parted && p.iter().all(|player| player.online.status().lock().unwrap().desync.is_none())
+    });
+    in_step_after(&mut players, 120);
+    leave(players);
 }
 
 /// A match's last report reaches the world tally over the desktop's WebSocket, and the answer

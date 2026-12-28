@@ -201,3 +201,19 @@ fn a_field_rigs_onboard_reactor_adds_income() {
     assert_eq!(world.economies[0].mass_income - mass, Res::from_num(1));
     assert_eq!(world.economies[0].energy_income - energy, Res::from_num(100));
 }
+
+/// A teleport sets the unit down standing on the ground (2026-12-27), not half in it for a tick.
+#[test]
+fn a_teleport_lands_on_the_ground() {
+    let mut world = world_with(false);
+    let support = spawn(&mut world, "field_rig", Team::Blue, point(1_000, 1_000));
+    install(&mut world, support, "support_teleporter");
+    run(&mut world, 1);
+    let height = world.unit_position(support).unwrap().z;
+    world.advance_tick(&[SimCommand::Teleport { units: vec![support], point: point(2_000, 1_000) }]);
+    let landed = (0..300).find_map(|_| {
+        world.advance_tick(&[]);
+        world.unit_position(support).filter(|at| at.x > fp_int(1_900))
+    });
+    assert_eq!(landed.expect("it teleports").z, height);
+}

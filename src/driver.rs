@@ -127,6 +127,7 @@ pub struct SimDriver {
     paused: Arc<AtomicBool>,
     controls: Arc<Controls>,
     recording: Arc<Mutex<Option<Replay>>>,
+    online: bool,
     thread: Option<JoinHandle<DriverResult>>,
 }
 
@@ -182,6 +183,7 @@ impl SimDriver {
             paused,
             controls,
             recording,
+            online: false,
             thread: Some(thread),
         }
     }
@@ -209,6 +211,7 @@ impl SimDriver {
             paused: Arc::new(AtomicBool::new(false)),
             controls,
             recording: Arc::new(Mutex::new(None)),
+            online: true,
             thread: Some(thread),
         }
     }
@@ -275,6 +278,21 @@ impl SimDriver {
 
     pub fn is_finished(&self) -> bool {
         self.thread.as_ref().is_none_or(JoinHandle::is_finished)
+    }
+
+    /// Leaves an online match for good, before the program ends: waits a moment for the goodbye
+    /// to go out, without which the others would wait a minute for this player to come back.
+    pub fn leave(&self) {
+        if !self.online {
+            return;
+        }
+        self.stop.store(true, Ordering::Relaxed);
+        let started = Instant::now();
+        while !self.is_finished() && started.elapsed() < Duration::from_secs(1) {
+            thread::sleep(Duration::from_millis(5));
+        }
+        // The socket's own thread sends it on.
+        thread::sleep(Duration::from_millis(50));
     }
 
     /// Stops the simulation and returns its final state.
@@ -405,6 +423,15 @@ fn run(
 /// The most ticks run back to back before a snapshot goes out, when catching up on turns.
 const CATCH_UP_TICKS: u32 = 50;
 
+/// With no more turns than this to run, each gets a snapshot of its own, and a few that came in a
+/// bunch still play out evenly (`playback`).
+const FEW_TICKS: u32 = 3;
+
+/// How long the page's simulation of an online match may work at a time while its tab is hidden:
+/// the browser may wake it only now and then, and draws nothing.
+#[cfg(target_arch = "wasm32")]
+const HIDDEN_BUDGET: Duration = Duration::from_millis(500);
+
 /// How many of the turns waiting to run to run now. One at a time keeps pace with the relay;
 /// with more than a couple waiting, this machine has fallen behind (or is catching up from the
 /// start), and runs more to close the gap.
@@ -431,16 +458,24 @@ fn run_online(
     let _ = snapshots.send(Arc::new(online.view(&world, viewer)));
     while !stop.load(Ordering::Relaxed) {
         online.send(commands.try_iter().collect());
-        online.poll(world.current_tick);
-        let wanted = viewer_from_code(controls.viewer.load(Ordering::Relaxed));
+        online.poll(&world);
         let mut ran = false;
-        for _ in 0..ticks_to_run(online.backlog(world.current_tick)) {
+        if let Some(checked) = online.go_back() {
+            world = checked;
+            ran = true;
+        }
+        let wanted = viewer_from_code(controls.viewer.load(Ordering::Relaxed));
+        let ticks = ticks_to_run(online.backlog(world.current_tick));
+        for left in (0..ticks).rev() {
             let Some(tick_commands) = online.next_tick(&world, &opening_commands) else { break };
             let started = Instant::now();
             world.advance_tick(&tick_commands);
             tick_micros.store(started.elapsed().as_micros() as u32, Ordering::Relaxed);
             online.ran(&world);
             ran = true;
+            if ticks <= FEW_TICKS && left > 0 && snapshots.send(Arc::new(online.view(&world, viewer))).is_err() {
+                break;
+            }
         }
         if ran || wanted != viewer {
             viewer = wanted;
@@ -452,7 +487,7 @@ fn run_online(
         }
     }
     online.leave();
-    online.poll(world.current_tick);
+    online.poll(&world);
     DriverResult { tick: world.current_tick, checksum: world.compute_checksum() }
 }
 
@@ -550,7 +585,33 @@ fn source_done(world: &SimWorld, source: CommandSource) -> bool {
 /// whenever a frame asks for the latest snapshot.
 #[cfg(target_arch = "wasm32")]
 pub struct SimDriver {
-    mode: std::cell::RefCell<Mode>,
+    mode: std::rc::Rc<std::cell::RefCell<Mode>>,
+    /// Keeps an online match going while the tab is hidden, when no frames do.
+    in_background: Option<crate::net::ticker::Ticker>,
+}
+
+#[cfg(target_arch = "wasm32")]
+fn shared(mode: Mode) -> std::rc::Rc<std::cell::RefCell<Mode>> {
+    std::rc::Rc::new(std::cell::RefCell::new(mode))
+}
+
+/// How often an online match runs while its tab is hidden, in milliseconds.
+#[cfg(target_arch = "wasm32")]
+const HIDDEN_EVERY_MS: i32 = 250;
+
+/// Runs an online match while its tab is hidden. The browser stops the frames then, and without
+/// them this player's game would stand still and hold up everyone's, though all they did was look
+/// at another tab.
+#[cfg(target_arch = "wasm32")]
+fn run_while_hidden(mode: &std::rc::Rc<std::cell::RefCell<Mode>>) -> Option<crate::net::ticker::Ticker> {
+    let document = web_sys::window()?.document()?;
+    let mode = std::rc::Rc::downgrade(mode);
+    Some(crate::net::ticker::Ticker::start(HIDDEN_EVERY_MS, move || {
+        let Some(mode) = mode.upgrade().filter(|_| document.hidden()) else { return };
+        if let Mode::Inline(state) = &mut *mode.borrow_mut() {
+            state.advance_as(true);
+        };
+    }))
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -616,7 +677,7 @@ impl SimDriver {
     /// `start_with`, recording every command applied into a replay with this header, when
     /// there is one (`SimDriver::replay`).
     pub fn start_recorded(scenario: Scenario, source: CommandSource, paced: bool, options: DriverOptions, record_header: Option<ReplayHeader>) -> Self {
-        Self { mode: std::cell::RefCell::new(Mode::Inline(Box::new(Inline::new(scenario, source, paced, options, record_header, false)))) }
+        Self { mode: shared(Mode::Inline(Box::new(Inline::new(scenario, source, paced, options, record_header, false)))), in_background: None }
     }
 
     /// Starts an online match on the page: ticks run as their turns arrive from the relay, and
@@ -624,7 +685,9 @@ impl SimDriver {
     pub fn start_online(scenario: Scenario, online: OnlineMatch, viewer: Option<Team>) -> Self {
         let mut state = Inline::new(scenario, CommandSource::Player, true, DriverOptions { viewer, ..DriverOptions::default() }, None, false);
         state.online = Some(online);
-        Self { mode: std::cell::RefCell::new(Mode::Inline(Box::new(state))) }
+        let mode = shared(Mode::Inline(Box::new(state)));
+        let in_background = run_while_hidden(&mode);
+        Self { mode, in_background }
     }
 
     /// `start_recorded`, with the simulation in a Web Worker, built there again from `recipe`,
@@ -634,7 +697,7 @@ impl SimDriver {
         match crate::sim_worker::Remote::start(recipe.clone(), &scenario, source, paced, options) {
             Some(worker) => {
                 let recording = record_header.clone().map(Replay::new);
-                Self { mode: std::cell::RefCell::new(Mode::Worker(Box::new(Remote { worker, recipe, source, paced, options, recording, record_header }))) }
+                Self { mode: shared(Mode::Worker(Box::new(Remote { worker, recipe, source, paced, options, recording, record_header }))), in_background: None }
             }
             None => {
                 if !matches!(source, CommandSource::Replay(_)) {
@@ -787,9 +850,21 @@ impl SimDriver {
         }
     }
 
+    /// Tells the other players of an online match that this one is leaving it for good.
+    pub fn leave(&self) {
+        if let Mode::Inline(state) = &mut *self.mode.borrow_mut() {
+            if let Some(online) = &mut state.online {
+                online.leave();
+            }
+        }
+    }
+
     /// Stops the simulation and returns its final state.
     pub fn finish(self) -> DriverResult {
-        match self.mode.into_inner() {
+        drop(self.in_background);
+        // The timer holds it only while it runs, which it cannot be doing now.
+        let mode = std::rc::Rc::try_unwrap(self.mode).ok().expect("nothing else holds the simulation");
+        match mode.into_inner() {
             Mode::Inline(state) => state.result(),
             Mode::Worker(remote) => remote.worker.finish(),
         }
@@ -882,16 +957,26 @@ impl Inline {
     /// up, at most the speed's worth and no more than `FRAME_TICK_BUDGET` of work, so slow
     /// ticks slow the game instead of stalling the page to catch up.
     pub(crate) fn advance(&mut self) {
+        self.advance_as(false);
+    }
+
+    /// `hidden` is for an online match in a tab that does not show.
+    fn advance_as(&mut self, hidden: bool) {
         const FRAME_TICK_BUDGET: Duration = Duration::from_millis(12);
         let started = Instant::now();
         if let Some(online) = self.online.as_mut() {
             online.send(std::mem::take(&mut self.pending));
-            online.poll(self.world.current_tick);
+            online.poll(&self.world);
             let mut ran = false;
+            if let Some(checked) = online.go_back() {
+                self.world = checked;
+                ran = true;
+            }
             // Far behind (back from a drop, or joining a match long under way): spend more of
             // each frame catching up, still drawing now and then to show the progress.
-            let budget = if online.backlog(self.world.current_tick) > 100 { FRAME_TICK_BUDGET * 4 } else { FRAME_TICK_BUDGET };
-            for _ in 0..ticks_to_run(online.backlog(self.world.current_tick)) {
+            let budget = if hidden { HIDDEN_BUDGET } else if online.backlog(self.world.current_tick) > 100 { FRAME_TICK_BUDGET * 4 } else { FRAME_TICK_BUDGET };
+            let ticks = ticks_to_run(online.backlog(self.world.current_tick));
+            for left in (0..ticks).rev() {
                 let Some(commands) = online.next_tick(&self.world, &self.opening) else { break };
                 let tick_started = Instant::now();
                 self.world.advance_tick(&commands);
@@ -901,6 +986,13 @@ impl Inline {
                 if started.elapsed() > budget {
                     break;
                 }
+                if ticks <= FEW_TICKS && left > 0 && !hidden {
+                    self.snapshots.push_back(Arc::new(online.view(&self.world, self.viewer)));
+                }
+            }
+            if hidden && ran {
+                // Nobody takes them: only how things stand now matters when the tab shows again.
+                self.snapshots.clear();
             }
             if ran {
                 self.snapshots.push_back(Arc::new(online.view(&self.world, self.viewer)));

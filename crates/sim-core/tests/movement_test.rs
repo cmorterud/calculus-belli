@@ -213,3 +213,20 @@ fn a_unit_goes_round_a_friend_standing_in_its_way() {
         assert!(shoved < 20.0, "it shoved the {blocker} {shoved:.0} out of its way");
     }
 }
+
+/// An order to attack a structure finds its way once, not again each second (2026-12-27): the
+/// structure's own cells are closed, so it was never where the way ended, and was taken to have
+/// moved.
+#[test]
+fn an_attack_on_a_structure_builds_its_fields_once() {
+    let config = SimConfig { map_units: 5_120, terrain: TerrainStyle::Flat, fog_of_war: false, ..SimConfig::default() };
+    let mut world = SimWorld::new(config, 1);
+    let target = world.spawn_finished_structure(world.blueprints.id("wall"), sim_core::sim::components::Team::Red, 200, 200).expect("room");
+    let tank = world.spawn_mobile(world.blueprints.id("t1_medium_tank"), sim_core::sim::components::Team::Blue, Vec2Fp::new(fp_int(600), fp_int(600)));
+    world.advance_tick(&[SimCommand::Attack { units: vec![tank], target }]);
+    for _ in 0..200 {
+        world.advance_tick(&[]);
+    }
+    let built = world.flow_field.field_builds_total();
+    assert!(built <= 16, "{built} fields built, for a map of 16 sectors");
+}

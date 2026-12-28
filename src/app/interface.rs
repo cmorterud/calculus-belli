@@ -421,7 +421,7 @@ impl Game {
             }
         }
         if let Some(status) = self.session.online.as_ref().and_then(|status| status.lock().ok().map(|status| status.clone())) {
-            online_banner(ctx, &status);
+            online_banner(ctx, &status, self.session.online_end.as_ref().map_or(0, |end| end.slot));
         }
     }
 }

@@ -270,3 +270,51 @@ fn a_ferry_must_be_a_transport_of_the_same_side() {
     let ferry = world.ecs.get::<&sim_core::sim::components::Factory>(world.unit_entity(factory).unwrap()).unwrap().ferry;
     assert_eq!(ferry, None);
 }
+
+/// Told to stop beside its transport, a unit does not get in (2026-12-27): the order left it
+/// boarding, and it was gone from the map a moment later.
+#[test]
+fn a_unit_told_to_stop_does_not_board() {
+    let mut world = test_world();
+    let transport = spawn(&mut world, "t1_light_transport", 2_000, 2_000);
+    let bot = spawn(&mut world, "t1_light_walker", 2_030, 2_000);
+    world.advance_tick(&[SimCommand::Load { units: vec![bot], transport }, SimCommand::Stop { units: vec![bot] }]);
+    run(&mut world, 20);
+    assert!(cargo(&world, transport).is_empty(), "nobody got in");
+    assert!(world.unit_entity(bot).is_some());
+}
+
+/// A transport told to pick units up drops the patrol it was on (2026-12-27): it flew on along it
+/// with the units walking after it whenever it came to the end of a leg.
+#[test]
+fn a_transport_on_patrol_comes_for_the_units_it_is_told_to_load() {
+    let mut world = test_world();
+    let transport = spawn(&mut world, "t1_light_transport", 1_000, 1_000);
+    let bot = spawn(&mut world, "t1_light_walker", 2_000, 2_000);
+    world.advance_tick(&[SimCommand::Patrol { units: vec![transport], points: vec![point(4_500, 1_000), point(1_000, 1_000)], queued: false }]);
+    run(&mut world, 20);
+    world.advance_tick(&[SimCommand::Load { units: vec![bot], transport }]);
+    assert!(world.ecs.get::<&sim_core::sim::components::Patrol>(world.unit_entity(transport).unwrap()).is_err(), "off its patrol");
+    run(&mut world, 300);
+    assert_eq!(cargo(&world, transport), vec![bot]);
+}
+
+/// A field rig earns its player as much aboard a transport as on its feet (2026-12-27): its
+/// income went when something else next made the economy be reckoned up, and not before.
+#[test]
+fn a_field_rig_earns_as_much_aboard_a_transport() {
+    let mut world = test_world();
+    let transport = spawn(&mut world, "t2_transport", 1_500, 1_500);
+    let rig = spawn(&mut world, "field_rig", 1_600, 1_600);
+    run(&mut world, 1);
+    let income = world.economies[0].mass_income;
+    assert!(income > Res::ZERO);
+    world.advance_tick(&[SimCommand::Load { units: vec![rig], transport }]);
+    run(&mut world, 300);
+    assert_eq!(cargo(&world, transport), vec![rig]);
+    // A storage going up makes the economy be reckoned up again.
+    let storage = id(&world, "mass_storage");
+    world.spawn_finished_structure(storage, Team::Blue, 100, 100).expect("room");
+    run(&mut world, 2);
+    assert_eq!(world.economies[0].mass_income, income);
+}

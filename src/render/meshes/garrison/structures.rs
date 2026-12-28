@@ -112,18 +112,44 @@ pub fn sonar(mesh: &mut MeshBuilder) {
     mesh.ball([0.0, 0.0, 0.38], 0.09, 8, 4);
 }
 
+/// Three slab arrays about a lit core, turning slowly on a tripod.
 pub fn deep_scan(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Hull);
-    mesh.frustum([0.0, 0.0], [-0.5, -0.36], [0.48, 0.42], 8);
-    mesh.paint(Material::Metal);
-    for index in 0..3 {
-        let angle = index as f32 / 3.0 * std::f32::consts::TAU + 0.3;
-        mesh.beam([angle.cos() * 0.34, angle.sin() * 0.34, -0.36], [angle.cos() * 0.12, angle.sin() * 0.12, -0.05], 0.025, 0.025);
-    }
+    mesh.frustum([0.0, 0.0], [-0.5, -0.38], [0.48, 0.42], 5);
     mesh.paint(Material::Trim);
-    mesh.ball([0.0, 0.0, 0.16], 0.3, 10, 6);
-    mesh.paint(Material::Glow);
-    mesh.frustum([0.0, 0.0], [0.12, 0.2], [0.305, 0.305], 14);
+    mesh.frustum([0.0, 0.0], [-0.38, -0.34], [0.36, 0.33], 5);
+    let turned = |index: usize| (index as f32 / 3.0 * std::f32::consts::TAU + 0.3).sin_cos();
+    for index in 0..3 {
+        let (sin, cos) = turned(index);
+        mesh.paint(Material::Metal);
+        mesh.beam([cos * 0.32, sin * 0.32, -0.36], [cos * 0.07, sin * 0.07, -0.06], 0.032, 0.032);
+        mesh.paint(Material::Hull);
+        mesh.bevel([cos * 0.32 - 0.06, sin * 0.32 - 0.06, -0.38], [cos * 0.32 + 0.06, sin * 0.32 + 0.06, -0.27], 0.02);
+    }
+    mesh.paint(Material::Metal);
+    mesh.frustum([0.0, 0.0], [-0.12, -0.03], [0.1, 0.16], 5);
+    mesh.moving(motion::SPIN, [0.0; 3], |mesh| {
+        mesh.paint(Material::Hull);
+        mesh.frustum([0.0, 0.0], [-0.03, 0.04], [0.2, 0.2], 5);
+        mesh.paint(Material::Glow);
+        mesh.frustum([0.0, 0.0], [0.04, 0.4], [0.13, 0.09], 5);
+        for index in 0..3 {
+            let (sin, cos) = turned(index);
+            // Each slab leans back from the core as it rises: `out` from the middle, `along` its face.
+            let at = |out: f32, along: f32, z: f32| Vec3::new(cos * out - sin * along, sin * out + cos * along, z);
+            let slab = |near: [f32; 2], far: [f32; 2], half: [f32; 2], z: [f32; 2]| {
+                [0, 1].map(|end| [at(near[end], -half[end], z[end]), at(far[end], -half[end], z[end]), at(far[end], half[end], z[end]), at(near[end], half[end], z[end])])
+            };
+            mesh.paint(Material::Trim);
+            let [bottom, top] = slab([0.17, 0.29], [0.215, 0.335], [0.15, 0.23], [0.02, 0.45]);
+            mesh.cuboid(bottom, top);
+            mesh.paint(Material::Metal);
+            let [bottom, top] = slab([0.225, 0.309], [0.243, 0.327], [0.11, 0.17], [0.07, 0.37]);
+            mesh.cuboid(bottom, top);
+        }
+        mesh.paint(Material::Metal);
+        mesh.frustum([0.0, 0.0], [0.4, 0.5], [0.04, 0.012], 5);
+    });
 }
 
 pub fn storage(mesh: &mut MeshBuilder) {
@@ -291,16 +317,58 @@ pub fn shield_generator(mesh: &mut MeshBuilder) {
     mesh.frustum([0.0, 0.0], [0.35, 0.5], [0.3, 0.1], 8);
 }
 
+/// An armored box launcher raised between two cheeks on a turntable, its ram under it, with a
+/// blast wall behind and a fire control hut beside.
 pub fn missile_launcher(mesh: &mut MeshBuilder) {
-    mesh.block([-0.5, -0.5, -0.5], [0.5, 0.5, -0.15]);
     mesh.paint(Material::Hull);
-    mesh.beam([0.0, -0.3, -0.1], [0.0, 0.36, 0.36], 0.18, 0.1);
+    mesh.bevel([-0.5, -0.5, -0.5], [0.5, 0.5, -0.32], 0.1);
+    mesh.paint(Material::Trim);
+    mesh.frustum([0.0, 0.0], [-0.32, -0.27], [0.4, 0.38], 8);
+    mesh.paint(Material::Metal);
+    mesh.frustum([0.0, 0.0], [-0.27, -0.2], [0.33, 0.31], 8);
+    // The cheeks, cut back at the front, and the launcher's hinge through them.
+    for side in [-1.0_f32, 1.0] {
+        let (inner, outer) = (side * 0.2, side * 0.28);
+        let (low, high) = (inner.min(outer), inner.max(outer));
+        mesh.paint(Material::Hull);
+        mesh.cuboid(
+            [Vec3::new(low, -0.3, -0.2), Vec3::new(high, -0.3, -0.2), Vec3::new(high, 0.22, -0.2), Vec3::new(low, 0.22, -0.2)],
+            [Vec3::new(low, -0.24, 0.1), Vec3::new(high, -0.24, 0.1), Vec3::new(high, -0.04, 0.1), Vec3::new(low, -0.04, 0.1)],
+        );
+    }
+    mesh.paint(Material::Metal);
+    mesh.beam([-0.3, -0.14, 0.02], [0.3, -0.14, 0.02], 0.045, 0.045);
+    mesh.beam([0.0, 0.2, -0.2], [0.0, 0.14, 0.12], 0.04, 0.04);
+    // The launcher: a gunmetal box, banded in the team's color, its lid armored in it too.
+    mesh.paint(Material::Hull);
+    mesh.beam([0.0, -0.32, -0.08], [0.0, 0.36, 0.36], 0.17, 0.11);
+    mesh.paint(Material::Trim);
+    mesh.beam([0.0, -0.24, 0.09], [0.0, 0.16, 0.35], 0.13, 0.02);
+    mesh.beam([0.0, 0.24, 0.282], [0.0, 0.3, 0.321], 0.185, 0.125);
     mesh.launcher_mouth([0.0, 0.37, 0.37], 0.1);
+    // The blast wall leans away from the exhaust.
+    mesh.paint(Material::Metal);
+    mesh.beam([-0.24, -0.45, -0.2], [0.24, -0.45, -0.2], 0.025, 0.12);
+    mesh.paint(Material::Hull);
+    mesh.bevel([0.3, 0.2, -0.32], [0.46, 0.44, -0.12], 0.03);
+    mesh.paint(Material::Glow);
+    mesh.block([0.33, 0.438, -0.22], [0.43, 0.446, -0.17]);
 }
 
-/// The fleet's mount, large, on a base of its own.
+/// The fleet's mount, large, on an armored base of its own, with a magazine at each corner that
+/// feeds it.
 pub fn missile_defense(mesh: &mut MeshBuilder) {
-    mesh.frustum([0.0, 0.0], [-0.5, -0.25], [0.5, 0.4], 6);
+    mesh.paint(Material::Hull);
+    mesh.bevel([-0.48, -0.48, -0.5], [0.48, 0.48, -0.4], 0.07);
+    mesh.frustum([0.0, 0.0], [-0.4, -0.28], [0.36, 0.3], 8);
+    mesh.paint(Material::Trim);
+    mesh.frustum([0.0, 0.0], [-0.28, -0.25], [0.31, 0.28], 8);
+    for (x, y) in [(-0.33_f32, -0.33_f32), (0.33, -0.33), (-0.33, 0.33), (0.33, 0.33)] {
+        mesh.paint(Material::Metal);
+        mesh.bevel([x - 0.1, y - 0.1, -0.4], [x + 0.1, y + 0.1, -0.22], 0.035);
+        mesh.paint(Material::Trim);
+        mesh.bevel([x - 0.075, y - 0.075, -0.22], [x + 0.075, y + 0.075, -0.19], 0.02);
+    }
     mesh.missile_defense_mount([0.0, 0.0, -0.25], 0.46);
 }
 
@@ -309,10 +377,17 @@ pub fn missile_defense(mesh: &mut MeshBuilder) {
 /// and a vent beside it.
 pub fn nuke_silo(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Hull);
-    mesh.block([-0.49, -0.49, -0.5], [0.49, 0.49, 0.1]);
+    mesh.bevel([-0.49, -0.49, -0.5], [0.49, 0.49, 0.1], 0.1);
+    // Armored buttresses at its corners.
+    for (x, y) in [(-0.38_f32, -0.38_f32), (0.38, -0.38), (-0.38, 0.38)] {
+        mesh.bevel([x - 0.1, y - 0.1, -0.5], [x + 0.1, y + 0.1, 0.24], 0.035);
+        mesh.paint(Material::Trim);
+        mesh.bevel([x - 0.07, y - 0.07, 0.24], [x + 0.07, y + 0.07, 0.28], 0.025);
+        mesh.paint(Material::Hull);
+    }
     // A band of the team's color round its top, and the rails the leaves run on.
     mesh.paint(Material::Trim);
-    mesh.block([-0.5, -0.5, -0.06], [0.5, 0.5, 0.06]);
+    mesh.bevel([-0.5, -0.5, -0.06], [0.5, 0.5, 0.06], 0.1);
     for y in [-0.25_f32, 0.21] {
         mesh.block([-0.46, y, 0.1], [0.46, y + 0.04, 0.13]);
     }
@@ -339,13 +414,34 @@ pub fn nuke_silo(mesh: &mut MeshBuilder) {
     mesh.frustum([0.36, 0.38], [0.1, 0.36], [0.09, 0.06], 6);
 }
 
+/// A bunker of four launch cells, each a six-sided tube under an armored lid with a lit seam, about
+/// a tracking mast.
 pub fn strategic_interceptor_silo(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Hull);
-    mesh.frustum([0.0, 0.0], [-0.5, 0.15], [0.5, 0.48], 10);
+    mesh.bevel([-0.5, -0.5, -0.5], [0.5, 0.5, -0.1], 0.14);
+    mesh.paint(Material::Trim);
+    mesh.bevel([-0.44, -0.44, -0.1], [0.44, 0.44, -0.05], 0.12);
     for (x, y) in [(-0.22_f32, -0.22_f32), (0.22, -0.22), (-0.22, 0.22), (0.22, 0.22)] {
+        mesh.paint(Material::Hull);
+        mesh.frustum([x, y], [-0.05, 0.2], [0.18, 0.155], 5);
+        mesh.paint(Material::Metal);
+        mesh.frustum([x, y], [0.2, 0.26], [0.13, 0.13], 5);
+        // The lid is in two leaves, light showing between them.
+        mesh.paint(Material::Glow);
+        mesh.block([x - 0.012, y - 0.1, 0.26], [x + 0.012, y + 0.1, 0.3]);
         mesh.paint(Material::Trim);
-        mesh.frustum([x, y], [0.15, 0.5], [0.12, 0.12], 6);
+        for side in [-1.0_f32, 1.0] {
+            let (low, high) = ((side * 0.018).min(side * 0.11), (side * 0.018).max(side * 0.11));
+            mesh.bevel([x + low, y - 0.11, 0.26], [x + high, y + 0.11, 0.33], 0.02);
+        }
     }
+    // Service trenches cross between the cells to the mast at their middle.
+    mesh.paint(Material::Metal);
+    mesh.block([-0.42, -0.025, -0.05], [0.42, 0.025, 0.0]);
+    mesh.block([-0.025, -0.42, -0.05], [0.025, 0.42, 0.0]);
+    mesh.frustum([0.0, 0.0], [-0.05, 0.42], [0.045, 0.02], 5);
+    mesh.paint(Material::Glow);
+    mesh.frustum([0.0, 0.0], [0.42, 0.5], [0.035, 0.012], 5);
 }
 
 /// A lattice mast over an equipment hut, with a turning antenna on top.
@@ -371,21 +467,63 @@ pub fn radar(mesh: &mut MeshBuilder) {
     });
 }
 
+/// A faceted spire of black glass gripped by four raking buttresses, with no light but at its tip.
 pub fn stealth_generator(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Hull);
-    mesh.frustum([0.0, 0.0], [-0.5, 0.5], [0.3, 0.0], 8);
+    mesh.bevel([-0.48, -0.48, -0.5], [0.48, 0.48, -0.36], 0.14);
     mesh.paint(Material::Trim);
-    for z in [-0.35_f32, -0.05, 0.25] {
-        let radius = 0.5 - (z + 0.5) * 0.4;
-        mesh.frustum([0.0, 0.0], [z, z + 0.06], [radius, radius], 12);
+    mesh.bevel([-0.36, -0.36, -0.36], [0.36, 0.36, -0.32], 0.1);
+    mesh.paint(Material::Glass);
+    let facets = [[-0.12_f32, -0.26_f32], [0.12, -0.26], [0.26, -0.12], [0.26, 0.12], [0.12, 0.26], [-0.12, 0.26], [-0.26, 0.12], [-0.26, -0.12]];
+    mesh.prism(&facets, [-0.32, 0.02], [0.82, 1.0]);
+    mesh.prism(&facets, [0.02, 0.4], [1.0, 0.34]);
+    for (x, y) in [(-1.0_f32, -1.0_f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+        mesh.paint(Material::Hull);
+        mesh.beam([x * 0.37, y * 0.37, -0.4], [x * 0.235, y * 0.235, 0.06], 0.05, 0.05);
+        mesh.beam([x * 0.235, y * 0.235, 0.04], [x * 0.08, y * 0.08, 0.38], 0.036, 0.036);
+        mesh.paint(Material::Trim);
+        mesh.bevel([x * 0.245 - 0.06, y * 0.245 - 0.06, 0.01], [x * 0.245 + 0.06, y * 0.245 + 0.06, 0.1], 0.02);
     }
+    mesh.paint(Material::Trim);
+    mesh.frustum([0.0, 0.0], [0.37, 0.43], [0.12, 0.09], 4);
+    mesh.paint(Material::Glow);
+    mesh.frustum([0.0, 0.0], [0.43, 0.5], [0.045, 0.01], 4);
 }
 
+/// Three steam stacks piped from a wellhead that glows in its armored collar.
 pub fn geothermal_plant(mesh: &mut MeshBuilder) {
-    mesh.frustum([0.0, 0.0], [-0.5, -0.15], [0.48, 0.44], 12);
+    mesh.paint(Material::Hull);
+    mesh.bevel([-0.48, -0.48, -0.5], [0.48, 0.48, -0.34], 0.15);
+    mesh.paint(Material::Trim);
+    mesh.bevel([-0.41, -0.41, -0.34], [0.41, 0.41, -0.29], 0.13);
+    // The wellhead: light under a frame of four girders.
+    mesh.paint(Material::Metal);
+    mesh.frustum([0.0, -0.02], [-0.29, -0.16], [0.17, 0.14], 5);
+    mesh.paint(Material::Glow);
+    mesh.moving(motion::PULSE, [0.0; 3], |mesh| mesh.frustum([0.0, -0.02], [-0.16, -0.1], [0.11, 0.08], 5));
     for (x, y) in [(-0.22_f32, -0.15_f32), (0.22, -0.15), (0.0, 0.25)] {
         mesh.paint(Material::Metal);
-        mesh.frustum([x, y], [-0.15, 0.5], [0.09, 0.06], 8);
+        mesh.beam([x * 0.3, (y + 0.02) * 0.3 - 0.02, -0.2], [x, y, -0.2], 0.03, 0.03);
+        mesh.paint(Material::Hull);
+        mesh.frustum([x, y], [-0.29, 0.0], [0.13, 0.09], 5);
+        mesh.paint(Material::Metal);
+        mesh.frustum([x, y], [0.0, 0.42], [0.075, 0.06], 8);
+        mesh.paint(Material::Trim);
+        mesh.frustum([x, y], [0.2, 0.28], [0.088, 0.085], 5);
+        mesh.paint(Material::Hull);
+        mesh.frustum([x, y], [0.42, 0.49], [0.075, 0.082], 5);
+        mesh.paint(Material::Glow);
+        mesh.frustum([x, y], [0.49, 0.497], [0.05, 0.05], 5);
+    }
+    // The turbine hall, in the corner the stacks leave.
+    for side in [-1.0_f32, 1.0] {
+        let x = side * 0.29;
+        mesh.paint(Material::Hull);
+        mesh.bevel([x - 0.09, 0.1, -0.29], [x + 0.09, 0.36, -0.12], 0.04);
+        mesh.paint(Material::Metal);
+        for y in [0.16_f32, 0.23, 0.3] {
+            mesh.block([x - 0.06, y - 0.012, -0.12], [x + 0.06, y + 0.012, -0.1]);
+        }
     }
 }
 
@@ -1137,32 +1275,66 @@ pub fn fabricator_t3(mesh: &mut MeshBuilder) {
     mesh.frustum([0.0, 0.0], [0.3, 0.45], [0.24, 0.1], 12);
 }
 
+/// Four eight-sided pads, ringed in the team's color with a cross to land on, about a control
+/// tower whose glass cab leans out over them.
 pub fn airfield(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Hull);
-    mesh.block([-0.5, -0.5, -0.5], [0.5, 0.5, -0.3]);
-    mesh.paint(Material::Trim);
+    mesh.bevel([-0.5, -0.5, -0.5], [0.5, 0.5, -0.3], 0.1);
     for (x, y) in [(-0.25_f32, -0.25_f32), (0.25, -0.25), (-0.25, 0.25), (0.25, 0.25)] {
-        mesh.frustum([x, y], [-0.3, -0.24], [0.2, 0.2], 12);
+        let at = |radius: f32| -> Vec<[f32; 2]> {
+            (0..8).map(|index| (index as f32 + 0.5) * std::f32::consts::FRAC_PI_4).map(|angle| [x + angle.cos() * radius, y + angle.sin() * radius]).collect()
+        };
+        mesh.paint(Material::Trim);
+        mesh.prism(&at(0.22), [-0.3, -0.255], [1.0, 1.0]);
+        mesh.paint(Material::Metal);
+        mesh.prism(&at(0.165), [-0.255, -0.245], [1.0, 1.0]);
+        mesh.paint(Material::Trim);
+        mesh.block([x - 0.018, y - 0.1, -0.245], [x + 0.018, y + 0.1, -0.24]);
+        mesh.block([x - 0.1, y - 0.018, -0.245], [x + 0.1, y + 0.018, -0.24]);
+        // A light at the pad's outer corner.
+        mesh.paint(Material::Glow);
+        mesh.block([x * 1.68 - 0.02, y * 1.68 - 0.02, -0.3], [x * 1.68 + 0.02, y * 1.68 + 0.02, -0.26]);
     }
+    mesh.paint(Material::Hull);
+    mesh.bevel([-0.085, -0.085, -0.3], [0.085, 0.085, -0.12], 0.03);
     mesh.paint(Material::Metal);
-    mesh.frustum([0.0, 0.0], [-0.3, 0.4], [0.07, 0.05], 6);
+    mesh.frustum([0.0, 0.0], [-0.12, 0.2], [0.05, 0.04], 5);
+    mesh.paint(Material::Glass);
+    mesh.frustum([0.0, 0.0], [0.2, 0.34], [0.07, 0.12], 8);
+    mesh.paint(Material::Trim);
+    mesh.frustum([0.0, 0.0], [0.34, 0.39], [0.13, 0.09], 8);
     mesh.paint(Material::Glow);
-    mesh.block([-0.1, -0.1, 0.4], [0.1, 0.1, 0.5]);
+    mesh.frustum([0.0, 0.0], [0.39, 0.5], [0.018, 0.01], 5);
 }
 
 pub fn anti_air_gun(mesh: &mut MeshBuilder) {
     mesh.anti_air_gun([0.0, 0.0, -0.1], 1.0);
 }
 
+/// The Field Rig's yard: a rig takes shape over a well of light, under a square gantry in the
+/// team's color carried by four raking pylons, each with a welding arm reaching in.
 pub fn rig_yard(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Hull);
-    mesh.block([-0.5, -0.5, -0.5], [0.5, 0.5, -0.35]);
+    mesh.bevel([-0.5, -0.5, -0.5], [0.5, 0.5, -0.38], 0.1);
     mesh.paint(Material::Metal);
-    for (x, y) in [(-0.38_f32, -0.38_f32), (0.38, -0.38), (-0.38, 0.38), (0.38, 0.38)] {
-        mesh.frustum([x, y], [-0.35, 0.3], [0.09, 0.07], 6);
-    }
+    mesh.bevel([-0.32, -0.32, -0.38], [0.32, 0.32, -0.34], 0.1);
     mesh.paint(Material::Glow);
-    mesh.moving(motion::PULSE, [0.0; 3], |mesh| mesh.frustum([0.0, 0.0], [-0.35, -0.05], [0.26, 0.18], 12));
+    mesh.moving(motion::PULSE, [0.0; 3], |mesh| mesh.frustum([0.0, 0.0], [-0.34, -0.05], [0.22, 0.14], 8));
+    for (x, y) in [(-1.0_f32, -1.0_f32), (1.0, -1.0), (1.0, 1.0), (-1.0, 1.0)] {
+        mesh.paint(Material::Hull);
+        mesh.bevel([x * 0.4 - 0.09, y * 0.4 - 0.09, -0.38], [x * 0.4 + 0.09, y * 0.4 + 0.09, -0.2], 0.03);
+        mesh.beam([x * 0.4, y * 0.4, -0.22], [x * 0.33, y * 0.33, 0.34], 0.045, 0.045);
+        mesh.paint(Material::Metal);
+        mesh.beam([x * 0.35, y * 0.35, 0.14], [x * 0.19, y * 0.19, 0.2], 0.022, 0.022);
+        mesh.beam([x * 0.19, y * 0.19, 0.2], [x * 0.14, y * 0.14, 0.05], 0.018, 0.018);
+        mesh.paint(Material::Glow);
+        mesh.frustum([x * 0.137, y * 0.137], [0.0, 0.05], [0.012, 0.024], 5);
+        mesh.paint(Material::Hull);
+        mesh.bevel([x * 0.33 - 0.075, y * 0.33 - 0.075, 0.32], [x * 0.33 + 0.075, y * 0.33 + 0.075, 0.46], 0.025);
+    }
     mesh.paint(Material::Trim);
-    mesh.frustum([0.0, 0.0], [0.3, 0.4], [0.48, 0.42], 16);
+    for side in [-0.33_f32, 0.33] {
+        mesh.block([-0.26, side - 0.045, 0.34], [0.26, side + 0.045, 0.43]);
+        mesh.block([side - 0.045, -0.26, 0.34], [side + 0.045, 0.26, 0.43]);
+    }
 }

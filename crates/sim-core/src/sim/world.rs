@@ -35,6 +35,19 @@ pub fn dived_depth(radius: Fp) -> Fp {
     radius.min(fp_int(super::terrain::SEA_DEPTH_UNITS))
 }
 
+/// Whether the sea covers what stands with its middle at `middle`: its top is under the water. No
+/// sea is deep enough to cover a T4 seabed walker standing, so it folds its legs as it wades in, and
+/// is never taller than `STOOPED_UNITS` there (2026-12-27).
+fn under_the_sea(stats: &UnitStats, middle: Fp, water: Fp) -> bool {
+    let tall = stats.radius * 2;
+    let tall = if stats.move_class == MoveClass::Seabed { tall.min(fp_int(STOOPED_UNITS)) } else { tall };
+    middle - stats.radius + tall < water
+}
+
+/// How tall a T4 seabed walker is with its legs folded under it, a little less than the sea is deep:
+/// nine tenths of the bundled maps' seas hide it.
+pub const STOOPED_UNITS: i32 = 45;
+
 /// How far from a goal, in unit radii, a moving unit can settle against a crowd.
 /// How far off a ship's side, toward the torpedo, an anti-torpedo charge drops its decoy, how deep,
 /// and how long the decoy is drawn, in ticks (2026-11-25).
@@ -1194,9 +1207,9 @@ pub struct SimWorld {
     pub(super) upkeep_paid: Vec<(SimId, Res)>,
     /// Units whose order was cancelled this tick because they cannot reach it, sorted by `SimId`.
     pub(super) unreachable: Vec<SimId>,
-    /// How many orders each team has had cancelled that way, for telling the player.
+    /// How many orders each player has had cancelled that way, for telling them.
     /// Only for showing, so it is not part of the checksum.
-    orders_cancelled: [u32; 2],
+    orders_cancelled: Vec<u32>,
     max_mobile_radius: i32,
     max_structure_radius: i32,
     pending_shots: Vec<PendingShot>,
@@ -1343,7 +1356,7 @@ impl SimWorld {
             work_demand: Vec::new(),
             upkeep_paid: Vec::new(),
             unreachable: Vec::new(),
-            orders_cancelled: [0; 2],
+            orders_cancelled: vec![0; 2],
             max_mobile_radius: 0,
             max_structure_radius: 0,
             pending_shots: Vec::new(),
@@ -1393,6 +1406,7 @@ impl SimWorld {
         self.tallies = vec![PlayerTally::default(); teams.len()];
         self.commanders = vec![None; teams.len()];
         self.eliminated = vec![false; teams.len()];
+        self.orders_cancelled = vec![0; teams.len()];
         self.player_starts = vec![Vec2Fp::ZERO; teams.len()];
     }
 
@@ -1554,8 +1568,10 @@ impl SimWorld {
         for command in commands {
             // No order sends a unit off the map: a place past its edge is taken as the nearest
             // point on it. Units can still be out there, aircraft after a pass, and come back.
-            let command = self.onto_map(command);
-            self.apply_command(&command);
+            // Nor does one that makes no sense do anything (`sensible`).
+            if let Some(command) = self.sensible(command) {
+                self.apply_command(&command);
+            }
         }
         self.step_order_queues();
     }
@@ -1618,17 +1634,28 @@ impl SimWorld {
                 SimCommand::SelfDestruct { units } => self.command_self_destruct(units),
                 SimCommand::Refit { units, staging } => self.command_refit(units, *staging),
                 SimCommand::Dock { units, staging, queued } => self.command_dock(units, *staging, *queued),
-                SimCommand::Load { units, transport } => self.command_load(units, *transport),
+                SimCommand::Load { units, transport } => self.command_load(units, *transport, true),
                 SimCommand::Unload { transports, point } => self.command_unload(transports, *point),
                 other => self.apply_production_command(other),
             }
         }
     }
 
-    /// The command with every place it names moved onto the map.
-    fn onto_map(&self, command: &SimCommand) -> SimCommand {
+    /// The command as it can be carried out: with every place it names moved onto the map, and each
+    /// unit in it once. None if it names a type of unit, an enhancement or a cell there is none
+    /// of, or queues a task no player can give. Online, a command is whatever another machine
+    /// sent, and before this one naming a unit type past the end of the list stopped the match for
+    /// every player in it.
+    fn sensible(&self, command: &SimCommand) -> Option<SimCommand> {
         let on = |point: &Vec2Fp| self.terrain.onto_map(*point);
+        let cells = self.terrain.cells_per_side() as u32;
+        let made = |blueprint: &super::blueprints::BlueprintId| self.blueprints.contains(*blueprint).then_some(());
+        let on_a_cell = |x: &u32, y: &u32| (*x < cells && *y < cells).then_some(());
         let mut command = command.clone();
+        if let Some(units) = command.units_mut() {
+            let mut seen = BTreeSet::new();
+            units.retain(|&id| seen.insert(id));
+        }
         match &mut command {
             SimCommand::Move { goal, .. }
             | SimCommand::AttackMove { goal, .. }
@@ -1638,10 +1665,24 @@ impl SimWorld {
             | SimCommand::MoveOrder { goal, .. } => *goal = on(goal),
             SimCommand::AttackGround { point, .. } | SimCommand::Unload { point, .. } | SimCommand::Teleport { point, .. } | SimCommand::SetRally { point, .. } => *point = on(point),
             SimCommand::Patrol { points, .. } => points.iter_mut().for_each(|point| *point = on(point)),
-            SimCommand::Faced { order, .. } => **order = self.onto_map(order),
+            SimCommand::Faced { order, .. } => **order = self.sensible(order)?,
+            SimCommand::Build { blueprint, cell_x, cell_y, .. } => {
+                made(blueprint)?;
+                on_a_cell(cell_x, cell_y)?;
+            }
+            SimCommand::MoveBuild { cell_x, cell_y, .. } => on_a_cell(cell_x, cell_y)?,
+            SimCommand::QueueUnit { blueprint, .. } | SimCommand::RemoveQueued { blueprint, .. } => made(blueprint)?,
+            SimCommand::Enhance { enhancement, .. } => (usize::from(enhancement.0) < self.blueprints.enhancements().count()).then_some(())?,
+            // Builds and walks have orders of their own, which look at what the builder can build,
+            // and make the route.
+            SimCommand::QueueTask { task, .. } => match task {
+                BuildTask::Build { .. } | BuildTask::Walk { .. } => return None,
+                BuildTask::Finish { job, .. } => *job = super::components::FinishJob::Unseen,
+                BuildTask::Assist { .. } | BuildTask::Reclaim { .. } | BuildTask::Repair { .. } | BuildTask::Capture { .. } => {}
+            },
             _ => {}
         }
-        command
+        Some(command)
     }
 
     /// A spread attack (`SimCommand::SpreadAttack`): each lane of `plan_spread` attack-moves to
@@ -1754,12 +1795,23 @@ impl SimWorld {
                 self.flow_field.release(order.route);
                 return false;
             };
+            // One captured since by its own side is no enemy any more, and is left alone.
+            if self.on_one_team(id, target) {
+                self.flow_field.release(order.route);
+                return false;
+            }
             if let Some(mut combat) = self.find_unit(id).and_then(|(_, entity)| self.ecs.get::<&mut Combat>(entity).ok()) {
                 (combat.forced_target, combat.chasing) = (Some(target), false);
             }
         }
         self.set_order(id, order);
         true
+    }
+
+    /// Whether two units are on the same team.
+    pub(super) fn on_one_team(&self, a: SimId, b: SimId) -> bool {
+        let team = |id: SimId| self.find_unit(id).and_then(|(_, entity)| self.ecs.get::<&UnitStats>(entity).ok().map(|stats| stats.team));
+        team(a).is_some() && team(a) == team(b)
     }
 
     /// Whether a unit is on, or is waiting to start, an order on this route.
@@ -1920,6 +1972,14 @@ impl SimWorld {
                 self.upgrading.retain(|unit| unit.0 != id);
             }
             self.cancel_enhancement(id, entity);
+            // And boarding a transport, or setting its load down: told to stop, or to go
+            // elsewhere, beside its transport, a tank got in all the same.
+            if self.ecs.remove_one::<super::components::Boarding>(entity).is_ok() {
+                self.boarding.retain(|unit| unit.0 != id);
+            }
+            if let Ok(mut transport) = self.ecs.get::<&mut Transport>(entity) {
+                transport.unload = None;
+            }
             self.release_waiting_orders(id, entity);
             if let Ok(mut builder) = self.ecs.get::<&mut Builder>(entity) {
                 builder.tasks.clear();
@@ -2516,7 +2576,7 @@ impl SimWorld {
                 is_air: flight.is_some_and(Flight::airborne),
                 // A seabed walker under the water is as submerged as a submarine.
                 is_sub: (stats.move_class == MoveClass::Submarine && surfaced.binary_search(&id).is_err())
-                    || (stats.move_class == MoveClass::Seabed && position.0.z + stats.radius < terrain.water_level()),
+                    || (stats.move_class == MoveClass::Seabed && under_the_sea(stats, position.0.z, terrain.water_level())),
                 is_naval: (stats.move_class == MoveClass::Naval && !stats.is_structure) || (stats.move_class == MoveClass::Submarine && surfaced.binary_search(&id).is_ok()),
                 is_submarine: stats.move_class == MoveClass::Submarine,
                 is_landed: flight.is_some_and(|flight| !flight.airborne()),
@@ -2953,7 +3013,7 @@ impl SimWorld {
             let idle = self.ecs.get::<&Order>(entity).is_ok_and(|order| order.kind == OrderKind::Idle);
             if let (Some(transport), true) = (ferry, idle) {
                 if self.ferry_takes(transport, entity) {
-                    self.command_load(&[id], transport);
+                    self.command_load(&[id], transport, false);
                     continue;
                 }
             }
@@ -2971,7 +3031,10 @@ impl SimWorld {
     /// is given an attack order on its target, and its move waits at the front of its queue, still holding
     /// its route, until the target is destroyed. Units after the same target share a route.
     /// `chases` lists (target, unit) pairs.
+    /// One whose move ended this very tick, on its spot or in the crowd round it, has no move to
+    /// go back to, and stays (2026-12-27): it used to keep an idle order, on no route, in its queue.
     fn start_chases(&mut self, mut chases: Vec<(SimId, SimId)>) {
+        chases.retain(|&(_, unit)| self.find_unit(unit).is_some_and(|(_, entity)| self.ecs.get::<&Order>(entity).is_ok_and(|order| order.kind != OrderKind::Idle)));
         chases.sort_unstable();
         for group in chases.chunk_by(|first, second| first.0 == second.0) {
             let target = group[0].0;
@@ -3042,8 +3105,8 @@ impl SimWorld {
                 combat.ground_target = None;
             }
             self.end_patrol(id, entity);
-            let team = self.ecs.get::<&UnitStats>(entity).expect("units have stats").team;
-            self.orders_cancelled[team.index()] = self.orders_cancelled[team.index()].saturating_add(1);
+            let owner = self.ecs.get::<&UnitStats>(entity).expect("units have stats").owner;
+            self.orders_cancelled[owner.index()] = self.orders_cancelled[owner.index()].saturating_add(1);
         }
         self.unreachable = units;
     }
@@ -3282,7 +3345,7 @@ impl SimWorld {
             let stats = *self.ecs.get::<&UnitStats>(entity).expect("units have stats");
             let enemy = stats.team.enemy();
             let at = self.ecs.get::<&Position>(entity).expect("units have positions").0;
-            let submerged = (stats.move_class == MoveClass::Submarine && self.surfaced.binary_search(&id).is_err()) || (stats.move_class != MoveClass::Submarine && at.z + stats.radius < self.terrain.water_level());
+            let submerged = (stats.move_class == MoveClass::Submarine && self.surfaced.binary_search(&id).is_err()) || (stats.move_class != MoveClass::Submarine && under_the_sea(&stats, at.z, self.terrain.water_level()));
             if submerged && !self.visibility.senses(Sense::Sonar, enemy, at.x.to_bits(), at.y.to_bits()) {
                 concealed[enemy.index()].push(id);
             }
@@ -4352,6 +4415,14 @@ impl SimWorld {
                     self.dead_units.push(id);
                 }
             }
+            // And what they have aboard an ally's transport.
+            let aboard: Vec<SimId> = self.carried.iter().filter(|&&(_, entity)| self.ecs.get::<&UnitStats>(entity).is_ok_and(|stats| stats.owner.index() == player)).map(|unit| unit.0).collect();
+            for &(_, transport) in &self.transports {
+                self.ecs.get::<&mut Transport>(transport).expect("transport list only holds transports").cargo.retain(|id| !aboard.contains(id));
+            }
+            for id in aboard {
+                self.destroy_carried(id);
+            }
         }
         let out = |team: Team| self.players_of(team).all(|player| self.eliminated[player.index()]);
         self.match_result = match (out(Team::Blue), out(Team::Red)) {
@@ -5300,7 +5371,7 @@ impl SimWorld {
             spending,
             idle_factories,
             idle_engineers,
-            orders_cancelled: viewer.map_or(0, |viewer| self.orders_cancelled[viewer.index()]),
+            orders_cancelled: player.map_or(0, |player| self.orders_cancelled[player.index()]),
             paused: viewer.map_or_else(Vec::new, |viewer| self.paused_for(viewer)),
             veterans: self
                 .veterans
@@ -5373,7 +5444,7 @@ impl SimWorld {
             let (x, y) = (at.x.to_bits(), at.y.to_bits());
             // Radar does not reach under the water: a submarine shows only where sonar finds it.
             let submerged = (stats.move_class == MoveClass::Submarine && self.surfaced.binary_search(&id).is_err())
-                || (stats.move_class == MoveClass::Seabed && at.z + stats.radius < self.terrain.water_level());
+                || (stats.move_class == MoveClass::Seabed && under_the_sea(&stats, at.z, self.terrain.water_level()));
             let sensed = if submerged { visibility.senses(Sense::Sonar, viewer, x, y) } else { on_radar(x, y) };
             if !sensed {
                 continue;

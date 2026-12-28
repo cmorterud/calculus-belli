@@ -6,7 +6,7 @@ use std::f32::consts::FRAC_1_SQRT_2;
 use super::grading::Pad;
 use super::meshes::Shape;
 use super::pipeline::LOD_DOT_RATIO;
-use crate::sim::blueprints::{BlueprintDb, FactionId, Targets, WeaponDef, WeaponKind};
+use crate::sim::blueprints::{Blueprint, BlueprintDb, FactionId, Targets, WeaponDef, WeaponKind};
 use crate::sim::components::{MoveClass, SimId, Team};
 use super::ride::{self, Aloft, Flight, Footing, Ride};
 use crate::player_colors::Palette;
@@ -480,6 +480,8 @@ pub struct Motion {
     /// Each laser turret's latest beam, by its unit and its weapon: a turret flashes as it
     /// fires, and its unit's other turrets do not.
     beam_shots: BTreeMap<(SimId, u8), Shot>,
+    /// Where each laser was drawn this frame, by its unit and its weapon.
+    lasers: BTreeMap<(SimId, u8), DrawnLaser>,
     /// The ground, for standing structures level on a slope. Without it, a structure stands at
     /// the height of the ground at its middle.
     ground: Option<crate::render::camera::HeightField>,
@@ -573,7 +575,13 @@ impl Motion {
         Self::default()
     }
 
-    /// Gives it the map's ground, for standing structures level on slopes.
+    /// Forgets how everything was moving, keeping the ground: the match was wound back, so every
+    /// shot and stride noted is of a time still to come, which would hold guns kicked back until
+    /// it came round again.
+    pub fn wound_back(&mut self) {
+        *self = Self { ground: self.ground.take(), graded: self.graded.take(), ..Self::default() };
+    }
+
     /// The ground graded round finished structures, or `None` where none is.
     pub fn set_graded(&mut self, graded: Option<crate::render::camera::HeightField>) {
         self.graded = graded;
@@ -587,6 +595,7 @@ impl Motion {
         }
     }
 
+    /// Gives it the map's ground, for standing structures level on slopes.
     pub fn set_ground(&mut self, ground: crate::render::camera::HeightField) {
         self.ground = Some(ground);
     }
@@ -595,6 +604,11 @@ impl Motion {
     /// terrain corner in it and at its own corners.
     fn ground_under(&self, x: f64, y: f64, half: f64) -> Option<(f64, f64)> {
         Some(self.ground.as_ref()?.drawn_range(x, y, half))
+    }
+
+    #[cfg(test)]
+    pub(super) fn has_shots(&self) -> bool {
+        !self.shots.is_empty()
     }
 
     /// Forgets units for which `keep` is false.
@@ -628,6 +642,12 @@ impl Motion {
                 *shot = Shot { shell: beam.id, at: time };
             }
         }
+    }
+
+    /// Where a unit's laser is drawn this frame, for a beam fired from it to leave: the lens of its
+    /// turret and the way that faces, or, for a unit drawn as a dot, its middle alone.
+    pub(super) fn laser(&self, id: SimId, weapon: u8) -> Option<DrawnLaser> {
+        self.lasers.get(&(id, weapon)).copied()
     }
 
     /// How bright a laser turret's flash is, from 1 as it fires to 0.
@@ -997,7 +1017,6 @@ impl Motion {
         self.tool_tips.get(&id).map(Vec::as_slice)
     }
 
-    /// How hard a unit's guns are kicking back, from 1 as it fires to 0.
     /// How far round a Directorate unit's halo has turned this frame, from 0 to 1, at `at`,
     /// drawn `length` long: slowly at rest, each a little apart from the next, and faster the
     /// faster it goes, up to `HALO_FASTEST_TURNS` more a second.
@@ -1016,6 +1035,7 @@ impl Motion {
         halo.turn as f32
     }
 
+    /// How hard a unit's guns are kicking back, from 1 as it fires to 0.
     fn recoil(&self, id: SimId) -> f32 {
         self.shots.get(&id).map_or(0.0, |shot| (1.0 - (self.time - shot.at) / RECOIL_SECONDS).clamp(0.0, 1.0) as f32)
     }
@@ -1167,9 +1187,9 @@ fn eased(list: &[(SimId, f32, f32)], id: SimId, alpha: f64) -> f32 {
 fn tool_tips(shape: Shape, reach: f32) -> Vec<[f32; 3]> {
     use super::meshes::{engineer_tool_tips, rig_tool_tip};
     match shape {
-        Shape::Engineer | Shape::BreakersEngineer => engineer_tool_tips(1, reach).collect(),
-        Shape::EngineerT2 | Shape::BreakersEngineerT2 => engineer_tool_tips(2, reach).collect(),
-        Shape::EngineerT3 | Shape::BreakersEngineerT3 => engineer_tool_tips(3, reach).collect(),
+        Shape::Engineer | Shape::SurveyEngineer | Shape::BreakersEngineer => engineer_tool_tips(1, reach).collect(),
+        Shape::EngineerT2 | Shape::SurveyEngineerT2 | Shape::BreakersEngineerT2 => engineer_tool_tips(2, reach).collect(),
+        Shape::EngineerT3 | Shape::SurveyEngineerT3 | Shape::BreakersEngineerT3 => engineer_tool_tips(3, reach).collect(),
         _ => rig_tool_tip(shape).into_iter().collect(),
     }
 }
@@ -1178,7 +1198,7 @@ fn tool_tips(shape: Shape, reach: f32) -> Vec<[f32; 3]> {
 const fn folds_arms(shape: Shape) -> bool {
     matches!(
         shape,
-        Shape::Engineer | Shape::EngineerT2 | Shape::EngineerT3 | Shape::BreakersEngineer | Shape::BreakersEngineerT2 | Shape::BreakersEngineerT3
+        Shape::Engineer | Shape::EngineerT2 | Shape::EngineerT3 | Shape::SurveyEngineer | Shape::SurveyEngineerT2 | Shape::SurveyEngineerT3 | Shape::BreakersEngineer | Shape::BreakersEngineerT2 | Shape::BreakersEngineerT3
     )
 }
 
@@ -1246,6 +1266,9 @@ pub struct UnitLook {
     /// How it gets about, which decides how it is drawn moving. `Stands` from `unit_look`;
     /// `unit_looks` sets it.
     pub moves: Moves,
+    /// How far a walker's body comes down over its legs with the sea over it, as a share of its
+    /// size: enough to hide one too tall for the sea to cover standing. Zero for all but Isobath.
+    pub stoop: f32,
 }
 
 /// How a unit gets about, for drawing it moving: a vehicle's hull rides its tracks or wheels
@@ -1331,7 +1354,13 @@ pub enum ShotLook {
     Flak,
     Bomb,
     Torpedo,
+    /// A missile that steers itself at an aircraft, from a SAM launcher or a cruiser.
+    AirMissile,
 }
+
+/// An anti-air missile's length and width, in world units: a cruise missile's are 9 and 3.
+const AIR_MISSILE_LENGTH: f32 = 7.0;
+const AIR_MISSILE_WIDTH: f32 = 2.2;
 
 /// Direct-fire shells with a blast reaching this far, in units, are heavy guns' rounds.
 const HEAVY_GUN_RANGE: i32 = 2_000;
@@ -1345,6 +1374,7 @@ impl ShotLook {
             WeaponKind::Flak => Some(Self::Flak),
             WeaponKind::Shell => Some(match weapon.targets {
                 Targets::Naval | Targets::Submarines => Self::Torpedo,
+                Targets::Air if weapon.homing => Self::AirMissile,
                 Targets::Air if blast => Self::Flak,
                 Targets::Air => Self::Tracer,
                 _ if weapon.artillery => Self::Artillery,
@@ -1354,6 +1384,13 @@ impl ShotLook {
             }),
             _ => None,
         }
+    }
+
+    /// What `blueprint`'s shot with a blast of `splash` is, as `ShotStyle::resolve` works it out:
+    /// of two weapons that match, a torpedo only if it starts under water.
+    pub fn fired(blueprint: &Blueprint, splash: i32, under_water: bool) -> Option<Self> {
+        let matching = || blueprint.weapon.iter().chain(&blueprint.extra_weapons).filter(|weapon| weapon.splash_radius.to_bits() == splash).filter_map(Self::of);
+        matching().find(|look| (*look == Self::Torpedo) == under_water).or_else(|| matching().next())
     }
 }
 
@@ -1487,6 +1524,25 @@ const T2_ARTILLERY_GUN_REACH: [f32; 2] = [1.55, 1.55];
 const T3_ARTILLERY_GUN_REACH: [f32; 2] = [1.3, 1.3 / T3_ARTILLERY_HEIGHT_SHARE];
 const T3_ARTILLERY_HEIGHT_SHARE: f32 = 0.6;
 
+/// How far Isobath stoops under the sea, and how high its legs' tops stand when it does not, both
+/// as shares of its size (`UnitLook::stoop`).
+const ISOBATH_STOOP: f32 = 0.24;
+const STOOPING_LEGS: f32 = 0.4;
+/// The depth it stands at its full height in, as a share of the depth that hides it.
+const STANDS_AT: f64 = 0.7;
+
+/// How far down a walker's body is drawn over its legs, in world units, as it stands in the sea with
+/// its feet at `ground`: all the way by the depth that hides it.
+fn stooped(look: &UnitLook, ground: f64, water: Option<f64>) -> f64 {
+    if look.stoop == 0.0 {
+        return 0.0;
+    }
+    // It stands up over the last of the depth that hides it, to fire clear of the water.
+    let hidden = f64::from(crate::sim::world::STOOPED_UNITS);
+    let share = water.map_or(0.0, |water| ((water - ground - hidden * STANDS_AT) / (hidden * (1.0 - STANDS_AT))).clamp(0.0, 1.0));
+    f64::from(look.stoop * look.size) * share * share * (3.0 - 2.0 * share)
+}
+
 /// Maps a blueprint to its look. Unknown keys fall back to a plain cube.
 pub fn unit_look(key: &str) -> UnitLook {
     let look = |shape, tint, height_share| UnitLook {
@@ -1505,6 +1561,7 @@ pub fn unit_look(key: &str) -> UnitLook {
         guns: [None; GUNS],
         flies: false,
         moves: Moves::Stands,
+        stoop: 0.0,
     };
     let turret = |weapon, at, aft| {
         Some(TurretMount {
@@ -1860,6 +1917,20 @@ pub fn unit_look(key: &str) -> UnitLook {
             ]),
             ..look(Shape::BreakersCourser, Some([1.00, 0.55, 0.80]), 1.0)
         },
+        // Isobath: a laser between each two legs, and an anti-air gun over each leg.
+        "isobath" => UnitLook {
+            base: Some(Shape::SurveyIsobathLegs),
+            stoop: ISOBATH_STOOP,
+            turrets: mounts([
+                mount(Shape::SurveyIsobathLaser, 0, [0.0, 0.31, -0.06], false, 0.95),
+                mount(Shape::SurveyIsobathLaser, 1, [-0.257, -0.17, -0.06], false, 0.95),
+                mount(Shape::SurveyIsobathLaser, 2, [0.257, -0.17, -0.06], false, 0.95),
+                ship_mount(Shape::ShipAntiAir, 3, [-0.29, 0.193, -0.058], 76.0),
+                ship_mount(Shape::ShipAntiAir, 3, [0.29, 0.193, -0.058], 76.0),
+                ship_mount(Shape::ShipAntiAir, 3, [0.0, -0.35, -0.058], 76.0),
+            ]),
+            ..look(Shape::SurveyIsobath, Some([0.45, 0.85, 1.00]), 1.0)
+        },
         // Ecliptic: the Strategic Bomber's length grown with the square root of its cost.
         "ecliptic" => UnitLook { length: 98.0, ..look(Shape::SurveyEcliptic, Some([0.85, 0.80, 0.60]), 0.5) },
         // An experimental is drawn as a placeholder until its designer has a model made for it
@@ -2101,17 +2172,33 @@ fn mounted_turrets(
     })
 }
 
+/// Where a unit's laser is drawn, this frame.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub(super) enum DrawnLaser {
+    /// Its turret's lens, and which way the turret faces.
+    Lens([f64; 3], [f32; 2]),
+    /// Too far off to draw its turrets: the middle of its unit.
+    Dot([f64; 3]),
+}
+
+/// Which of a unit's weapons fired a beam, for drawing it from that one's turret for as long as it
+/// shows, wherever that has gone by then.
+pub(super) fn laser_fired(look: &UnitLook, unit: &UnitView, beam: SimId, from: [f64; 3], to: [f64; 3]) -> Option<u8> {
+    laser_turret(look, unit, beam, from, [to[0], to[1]]).map(|(mount, _)| mount.weapon)
+}
+
 /// Where a laser's beam is drawn leaving a unit: the lens of the laser turret it was fired
 /// from, the one nearest `from`, turned towards `to`. The simulation fires every weapon from the
 /// top of its unit, for what the ground hides from it, which is far above a turret on a deck: a
 /// beam drawn from there would hang in the air beside the gun. `from` itself if the unit has no
 /// laser turret drawn.
-pub(super) fn laser_muzzle(look: &UnitLook, unit: &UnitView, beam: SimId, from: [f64; 3], to: [f64; 3]) -> [f64; 3] {
+pub(super) fn laser_muzzle(look: &UnitLook, unit: &UnitView, beam: SimId, from: [f64; 3], to: [f64; 3], water: Option<f64>) -> [f64; 3] {
     let Some((mount, foot)) = laser_turret(look, unit, beam, from, [to[0], to[1]]) else { return from };
     let (dx, dy) = (to[0] - foot[0], to[1] - foot[1]);
     let length = dx.hypot(dy).max(1e-6);
     let [forward, up] = super::meshes::LASER_LENS.map(|share| f64::from(share * look.size * mount.scale));
-    [foot[0] + dx / length * forward, foot[1] + dy / length * forward, foot[2] + up]
+    let down = stooped(look, f64::from(unit.z - unit.radius) * RAW_TO_WORLD, water);
+    [foot[0] + dx / length * forward, foot[1] + dy / length * forward, foot[2] + up - down]
 }
 
 /// How far off a gun may be aimed and still be taken to have fired a shell, as the cosine of the
@@ -2181,6 +2268,7 @@ pub fn build_unit_instances(
     let mut next_work = 0;
     motion.tool_tips.clear();
     motion.bays.clear();
+    motion.lasers.clear();
     merge_by_id(
         previous,
         current,
@@ -2267,6 +2355,8 @@ pub fn build_unit_instances(
                 instance.marks = numbered;
                 instance
             };
+            // What it is making, or becoming, is drawn as its faction draws it, whole and unmarked.
+            let styled = |instance: UnitInstanceRaw| UnitInstanceRaw { marks: 0xff << MARKS_HEALTH_SHIFT | style(unit.faction) << MARKS_STYLE_SHIFT, ..instance };
             if is_selected {
                 // Selection is shown on the ground, so that the unit keeps its own colors.
                 let radius = f64::from(unit.radius) * RAW_TO_WORLD;
@@ -2474,20 +2564,20 @@ pub fn build_unit_instances(
                 // unlit, inside scaffolding as tall as it will be.
                 if let (Some((into, permille)), true) = (unit.upgrade, unit.built_permille >= 1000)
                 {
-                    if let Some(next) = looks.get(usize::from(into)) {
+                    if let Some(next) = looks.get(usize::from(into)).map(|next| own_look(unit.faction, next)) {
                         let progress = f32::from(permille) / 1000.0;
                         let ground = center[2] - f64::from(height) * 0.5;
                         let full = size * next.height_share;
                         let rising = full * (0.1 + 0.9 * progress);
                         let at = [center[0], center[1], ground + f64::from(rising) * 0.5];
                         let next_hull =
-                            FACTION_HULL.map(|channel| channel * (0.6 + 0.4 * progress));
+                            hull_color(unit.faction).map(|channel| channel * (0.6 + 0.4 * progress));
                         let next_trim = color.map(|channel| channel * (0.6 + 0.4 * progress));
                         let grown = size * 1.02;
                         if let Some(base) = next.base {
                             out.push(
                                 base,
-                                painted(
+                                styled(painted(
                                     at,
                                     [grown, grown, rising],
                                     NORTH,
@@ -2496,12 +2586,12 @@ pub fn build_unit_instances(
                                     next_hull,
                                     NO_ICON,
                                     eye,
-                                ),
+                                )),
                             );
                         }
                         out.push(
                             next.shape,
-                            painted(
+                            styled(painted(
                                 at,
                                 [grown, grown, rising],
                                 NORTH,
@@ -2510,7 +2600,7 @@ pub fn build_unit_instances(
                                 next_hull,
                                 NO_ICON,
                                 eye,
-                            ),
+                            )),
                         );
                         let frame = [center[0], center[1], ground + f64::from(full) * 0.5];
                         if surveyed {
@@ -2580,23 +2670,23 @@ pub fn build_unit_instances(
                         if let Some(base) = made.base {
                             out.push(
                                 base,
-                                painted(
+                                styled(painted(
                                     at, extent, way, made_trim, made_hull, made_hull, NO_ICON, eye,
-                                ),
+                                )),
                             );
                         }
                         out.push(
                             made.shape,
-                            painted(
+                            styled(painted(
                                 at, extent, way, made_trim, made_hull, made_hull, NO_ICON, eye,
-                            ),
+                            )),
                         );
                         for (turret, turret_at, facing, turret_extent) in
                             mounted_turrets(made, at, extent, way, |_| None)
                         {
                             out.push(
                                 turret,
-                                painted(
+                                styled(painted(
                                     turret_at,
                                     turret_extent,
                                     facing,
@@ -2605,7 +2695,7 @@ pub fn build_unit_instances(
                                     made_hull,
                                     NO_ICON,
                                     eye,
-                                ),
+                                )),
                             );
                         }
                     }
@@ -2627,7 +2717,8 @@ pub fn build_unit_instances(
                                 body
                             }
                         });
-                        let upper = if look.is_some_and(|look| look.base.is_some()) {
+                        // Isobath's guns are all on turrets that stand on its body, which keeps over its legs.
+                        let upper = if look.is_some_and(|look| look.base.is_some() && look.stoop == 0.0) {
                             update_heading(
                                 &mut motion.headings,
                                 unit,
@@ -2681,6 +2772,12 @@ pub fn build_unit_instances(
                     }),
                     _ => None,
                 });
+                // Isobath comes down over its legs as it wades in, so that the sea covers it: its legs
+                // fold as far, with their feet where they were.
+                let down = look.map_or(0.0, |look| stooped(look, center[2] - f64::from(drawn) * 0.5, motion.water));
+                let fold = 1.0 - (down / f64::from(drawn * STOOPING_LEGS)) as f32;
+                let legs_at = [center[0], center[1], center[2] - f64::from(drawn * (1.0 - fold)) * 0.5];
+                center[2] -= down;
                 let tilted = |mut part: UnitInstanceRaw| {
                     if let Some((tilt, _)) = &riding {
                         tilt.apply(&mut part, eye);
@@ -2717,6 +2814,9 @@ pub fn build_unit_instances(
                     }
                 }
                 if is_dot(&top) {
+                    for mount in look.iter().flat_map(|look| look.turrets.iter().flatten()).filter(|mount| mount.shape.is_laser_turret()) {
+                        motion.lasers.insert((unit.id, mount.weapon), DrawnLaser::Dot(center));
+                    }
                     out.push(Shape::Cube, top);
                 } else {
                     // A Directorate unit carries its halo above it, a ring of survey-white with a
@@ -2736,8 +2836,8 @@ pub fn build_unit_instances(
                         let stride = striding.map_or(0, |(_, (phase, _))| byte(phase));
                         let mut part = tilted(animated(
                             painted(
-                                center,
-                                [drawn; 3],
+                                legs_at,
+                                [drawn, drawn, drawn * fold],
                                 body,
                                 color,
                                 hull,
@@ -2807,6 +2907,10 @@ pub fn build_unit_instances(
                             ));
                             // A laser turret flashes as it fires itself, not as the ship's other one
                             // does, and a gun on a turret of its own kicks back as it fires itself.
+                            if turret.is_laser_turret() {
+                                let [forward, up] = super::meshes::LASER_LENS;
+                                motion.lasers.insert((unit.id, mount.weapon), DrawnLaser::Lens(part_point(&part, [0.0, forward, up], eye), facing));
+                            }
                             part.glow[3] = byte(if turret.is_laser_turret() {
                                 motion.beam_flash(unit.id, mount.weapon)
                             } else {
@@ -3068,6 +3172,14 @@ pub fn build_projectile_instances(
                         glow(center, direction, ROUND_WIDTH * 2.0, ROUND_WIDTH * 1.5, base_glow, 0.5);
                     }
                     // Under water a torpedo shows only by the bubbles over it (effects.rs).
+                    // Smaller than a cruise missile, and three times as fast: its flame is longer
+                    // for its size.
+                    ShotLook::AirMissile => {
+                        let (length, width) = (AIR_MISSILE_LENGTH, AIR_MISSILE_WIDTH);
+                        solid.push((Shape::Missile, missile_instance(center, direction, length, width, MISSILE, TRACER_ICON_PX, eye)));
+                        glow(behind(center, direction, length * 0.6), direction, width * 1.8, width * 1.5, EXHAUST_HOT, 1.0);
+                        glow(behind(center, direction, length * 1.3), direction, length * 1.8, width * 1.6, EXHAUST, 0.6);
+                    }
                     ShotLook::Torpedo => {
                         if water.is_none_or(|water| center[2] >= water) {
                             solid.push((Shape::Round, round(ROUND_LENGTH * 0.8, ROUND_WIDTH * 0.7)));
@@ -3477,6 +3589,22 @@ mod tests {
                 assert!(footprints_apart(*a, *b), "{alike}, look alike from above");
             }
         }
+    }
+
+    /// Isobath is too tall for the sea to cover, and stoops under it: where the simulation hides it,
+    /// nothing drawn of it may stand out of the water.
+    #[test]
+    fn a_stooped_walker_is_drawn_all_under_the_depth_that_hides_it() {
+        let db = BlueprintDb::standard();
+        let look = unit_looks(&db)[usize::from(db.id("isobath").0)];
+        let set = super::super::meshes::MeshSet::build();
+        let top = |shape: Shape, up: f32, scale: f32| up + scale * set.indices[set.ranges[shape as usize].start as usize..set.ranges[shape as usize].end as usize].iter().map(|&index| set.vertices[index as usize].position[2]).fold(f32::MIN, f32::max);
+        let highest = look.turrets.iter().flatten().map(|mount| top(mount.shape, mount.at[2], mount.scale)).fold(top(look.shape, 0.0, 1.0), f32::max);
+        let deep = f64::from(crate::sim::world::STOOPED_UNITS);
+        let height = |water: Option<f64>| f64::from((highest + 0.5) * look.size) - stooped(&look, 0.0, water);
+        assert!(height(Some(deep)) < deep, "it stands {:.0} tall in water {deep} deep", height(Some(deep)));
+        assert!(height(None) > deep * 1.3, "and far taller ashore: {:.0}", height(None));
+        assert_eq!(stooped(&look, 0.0, Some(deep * STANDS_AT)), 0.0, "it is up by the time it fires clear of the water");
     }
 
     /// A submarine runs with its middle a little below the water (`dived_depth`), so nothing on it
@@ -3949,6 +4077,23 @@ mod tests {
         }
     }
 
+    /// Every unit the Survey Directorate fields has models of its own, down to its turrets, so
+    /// that nothing of it is the Garrison's in white.
+    #[test]
+    fn directorate_units_are_their_own_models() {
+        let db = BlueprintDb::standard();
+        for blueprint in db.iter().filter(|unit| unit.class != crate::sim::blueprints::UnitClass::Ammo && unit.fielded_by(DIRECTORATE)) {
+            // One that no other faction fields has no shared model to stand apart from.
+            if db.factions().iter().all(|faction| faction.id == DIRECTORATE || !blueprint.fielded_by(faction.id)) {
+                continue;
+            }
+            let shared = unit_look(&blueprint.key);
+            for part in shared.base.into_iter().chain([shared.shape]).chain(shared.turrets.into_iter().flatten().map(|mount| mount.shape)) {
+                assert_ne!(part.survey_shape(), part, "the Directorate's {} has its own {part:?}", blueprint.key);
+            }
+        }
+    }
+
     /// A wreck whose unit is known is drawn with that unit's models, charred, lower than it
     /// stood, and in no team's colors.
     #[test]
@@ -4290,6 +4435,26 @@ mod tests {
         let late = heights(UnitView { upgrade: Some((into, 900)), ..factory });
         assert_eq!((early.len(), late.len()), (1, 1));
         assert!(late[0] > early[0], "it rises as the upgrade goes on");
+    }
+
+    /// Another faction's upgrade shows its own model of the next tier, in its own hull.
+    #[test]
+    fn an_upgrade_shows_the_factions_own_next_tier() {
+        let db = BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let mut factory = unit(1, 0);
+        factory.blueprint = db.id("land_factory_t1").0;
+        factory.is_structure = true;
+        factory.radius = 40 << 12;
+        factory.upgrade = Some((db.id("land_factory_t2").0, 1000));
+        for (faction, shape) in [(DIRECTORATE, Shape::SurveyFactoryT2), (BREAKERS, Shape::BreakersFactoryT2)] {
+            let mut out = InstanceBatches::default();
+            build_unit_instances(&[], &[UnitView { faction, ..factory }], 0.0, [0.0; 3], &[], &looks, &[], &Palette::default(), &mut Motion::new(), &mut out);
+            assert!(out.shape(Shape::FactoryT2).is_empty(), "not the Garrison Corps'");
+            assert_eq!(out.shape(shape).len(), 1);
+            assert_eq!(out.shape(shape)[0].hull[..3], bytes(hull_color(faction))[..3]);
+            assert_eq!(out.shape(shape)[0].marks >> MARKS_STYLE_SHIFT, style(faction));
+        }
     }
 
     /// What a factory is building stands in its bay, rising as it is built, but not in a
@@ -4821,7 +4986,7 @@ mod tests {
         let raw = |value: f64| (value * 4096.0) as i32;
         // The aft laser is mounted 31 astern, and the simulation fires it from the unit's top.
         let (from, to) = ([0.0, -31.0, 40.0], [300.0, -31.0, 0.0]);
-        let muzzle = laser_muzzle(look, &ship, SimId(9), from, to);
+        let muzzle = laser_muzzle(look, &ship, SimId(9), from, to, None);
         let lens = super::super::meshes::LASER_LENS.map(|share| f64::from(share * look.size));
         assert!((muzzle[0] - lens[0]).abs() < 0.01 && (muzzle[1] + 31.0).abs() < 0.01, "the lens is out from the aft mount towards the target: {muzzle:?}");
         assert!((muzzle[2] - (f64::from(-0.2 * look.size) + lens[1])).abs() < 0.01 && muzzle[2] < 0.0, "at the turret's height on the quarterdeck: {muzzle:?}");
@@ -4836,6 +5001,83 @@ mod tests {
         assert_eq!(turrets.len(), 2, "a laser turret forward and one aft");
         let (fore, aft) = if turrets[0].model_matrix[3][1] > turrets[1].model_matrix[3][1] { (turrets[0], turrets[1]) } else { (turrets[1], turrets[0]) };
         assert!(aft.glow[3] > 200 && fore.glow[3] == 0, "only the turret that fired flashes: fore {}, aft {}", fore.glow[3], aft.glow[3]);
+    }
+
+    /// A laser's beam shoots out of its gun and stays joined to it, for every unit that has one: as
+    /// the unit drives on, its near end goes with the lens, and it goes out if the turret turns away
+    /// or the unit is gone, rather than hang in the air. One fired from out of sight still shows.
+    #[test]
+    fn a_beam_grows_from_its_lens_and_stays_on_it_as_the_unit_moves() {
+        use crate::render::effects::Effects;
+        use crate::sim::world::SimSnapshot;
+        let db = BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let raw = |value: f64| (value * 4096.0) as i32;
+        let mut checked = 0;
+        for blueprint in db.iter().filter(|blueprint| looks[usize::from(blueprint.id.0)].turrets.iter().flatten().any(|mount| mount.shape.is_laser_turret())) {
+            checked += 1;
+            let mut ship = unit(1, 0);
+            ship.blueprint = blueprint.id.0;
+            ship.radius = blueprint.radius.to_bits();
+            ship.facing = [0, 4096];
+            ship.aim = [4096, 0];
+            ship.extra_aims = [[4096, 0]; 3];
+            let to = [400.0, 0.0, 0.0];
+            let beam = ProjectileView { id: SimId(9), team: Team::Blue, x: raw(to[0]), y: raw(to[1]), z: raw(to[2]), kind: ProjectileKind::Beam, source: SimId(1), from: Some([0, 0, raw(40.0)]), splash: 0 };
+            let fired = |units: Vec<UnitView>| {
+                let before = SimSnapshot { tick: 1, units: units.clone(), ..SimSnapshot::default() };
+                let after = SimSnapshot { tick: 2, units, landed: vec![beam], ..SimSnapshot::default() };
+                let mut effects = Effects::new();
+                effects.note_events(&before, &after, 1.0, &|_, _| -100.0, None, &looks);
+                effects
+            };
+            // The beam's two ends at `time`, with the unit drawn as given, and where its lasers are.
+            let draw = |effects: &mut Effects, units: &[UnitView], time: f64| {
+                let mut motion = Motion::new();
+                motion.time = time;
+                let mut out = InstanceBatches::default();
+                build_unit_instances(units, units, 1.0, [0.0; 3], &[], &looks, &[], &Palette::default(), &mut motion, &mut out);
+                let lenses = motion.lasers.values().map(|laser| match laser {
+                    DrawnLaser::Lens(at, _) | DrawnLaser::Dot(at) => *at,
+                }).collect::<Vec<_>>();
+                effects.follow_lasers(&motion);
+                let mut out = InstanceBatches::default();
+                effects.build(time, [0.0; 3], &mut out);
+                let ends = out.shape(Shape::Beam).first().map(|rod| {
+                    let [along, _, _, middle] = rod.model_matrix;
+                    [-0.5, 0.5].map(|share: f32| [0, 1, 2].map(|axis| f64::from(middle[axis] + along[axis] * share)))
+                });
+                (ends, lenses)
+            };
+            let apart = |a: [f64; 3], b: [f64; 3]| glam::DVec3::from(a).distance(b.into());
+            let key = &blueprint.key;
+
+            let mut effects = fired(vec![ship]);
+            // Fired within the tick after 1.0: look for the frame it first shows.
+            let (shown, (ends, lenses)) = (0..200).map(|step| 1.0 + f64::from(step) * 0.005).find_map(|time| match draw(&mut effects, &[ship], time) {
+                (Some(ends), lenses) => Some((time, (ends, lenses))),
+                _ => None,
+            }).unwrap_or_else(|| panic!("{key}: no beam"));
+            assert!(lenses.iter().any(|lens| apart(*lens, ends[0]) < 0.1), "{key}: it starts at a lens: {ends:?}, {lenses:?}");
+            assert!(apart(ends[1], to) > 200.0, "{key}: it has only begun to reach out: {ends:?}");
+            // A tenth of a second later it has arrived, and the unit has driven 30 north.
+            let moved = UnitView { y: ship.y + raw(30.0), ..ship };
+            let (later, lenses) = draw(&mut effects, &[moved], shown + 0.1);
+            let later = later.unwrap_or_else(|| panic!("{key}: the beam still shows"));
+            assert!(lenses.iter().any(|lens| apart(*lens, later[0]) < 0.1) && apart(ends[0], later[0]) > 25.0, "{key}: its near end went with the lens: {later:?}, {lenses:?}");
+            assert!(apart(later[1], to) < 0.1, "{key}: its far end is on what it hit: {later:?}");
+
+            // Turned to face the other way, or gone, the unit leaves no beam behind.
+            let turned = UnitView { aim: [-4096, 0], extra_aims: [[-4096, 0]; 3], ..ship };
+            for (what, units) in [("turned away", vec![turned]), ("gone", vec![])] {
+                let mut effects = fired(vec![ship]);
+                assert!(draw(&mut effects, &[ship], shown).0.is_some());
+                assert_eq!(draw(&mut effects, &units, shown + 0.1).0, None, "{key}: no beam once {what}");
+            }
+            let mut unseen = fired(vec![]);
+            assert!(draw(&mut unseen, &[], shown + 0.1).0.is_some(), "{key}: a beam from out of sight still shows");
+        }
+        assert!(checked >= 4, "the Battlecruiser and three T4 units: {checked}");
     }
 
     /// Each of a battleship's turrets turns to its own gun's aim, where it stands on the hull,
@@ -4913,7 +5155,7 @@ mod tests {
             None,
             &mut out,
         );
-        let (shape, part) = [Shape::Shell, Shape::Round]
+        let (shape, part) = [Shape::Shell, Shape::Round, Shape::Missile]
             .into_iter()
             .find_map(|shape| out.shape(shape).first().map(|part| (shape, *part)))
             .expect("it is drawn");
@@ -4936,6 +5178,8 @@ mod tests {
         assert!((battleship.2 - heavy.2).abs() < 1e-3, "a battleship's round is T2 artillery's: {} and {}", battleship.2, heavy.2);
         assert_eq!(fired_by("t1_medium_tank", false).0.look, ShotLook::Tracer);
         assert_eq!(fired_by("t2_flak", false).0.look, ShotLook::Flak);
+        let sam = fired_by("t3_sam", false);
+        assert_eq!((sam.0.look, sam.1), (ShotLook::AirMissile, Shape::Missile), "a missile that steers itself is drawn as one");
         assert_eq!(fired_by("t1_bomber", false).0.look, ShotLook::Bomb);
     }
 

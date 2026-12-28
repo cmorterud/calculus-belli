@@ -3,100 +3,18 @@
 // who drops comes back to the whole log, and the match pauses while they are away. Run with
 // `npm test` (or set RELAY_PORT to use a `wrangler dev --var RECONNECT_WAIT_MS:4000` of your own).
 
-import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { Relay, VERSION, WAIT_MS, sleep } from "./harness.mjs";
 
 // RELAY_PORT runs against a `wrangler dev` you started yourself.
-const PORT = Number(process.env.RELAY_PORT) || 8790 + Math.floor(Math.random() * 100);
-const BASE = `http://127.0.0.1:${PORT}`;
-const VERSION = "test-build";
-// The relay waits this long for a dropped player here, instead of a minute (RECONNECT_WAIT_MS).
-const WAIT_MS = 4000;
-let dev;
+const relay = new Relay(Number(process.env.RELAY_PORT));
+const { port: PORT, base: BASE } = relay;
+const client = relay.client.bind(relay);
+const createMatch = relay.createMatch.bind(relay);
 
-before(async () => {
-  if (process.env.RELAY_PORT) return;
-  // The Worker serves the website's files from ../dist (wrangler.toml); the relay needs none.
-  mkdirSync(new URL("../../dist", import.meta.url), { recursive: true });
-  dev = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", `.wrangler/test-${PORT}`, "--var", `RECONNECT_WAIT_MS:${WAIT_MS}`, "--var", "COUNTDOWN_MS:300"], { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
-  let log = "";
-  dev.stdout.on("data", (d) => (log += d));
-  dev.stderr.on("data", (d) => (log += d));
-  for (let i = 0; i < 120; i++) {
-    try {
-      const response = await fetch(`${BASE}/api/health`);
-      if (response.ok) return;
-    } catch {}
-    await sleep(500);
-  }
-  throw new Error(`wrangler dev did not start:\n${log}`);
-});
-
-// wrangler starts its own children, so stop the whole process group.
-after(() => dev && process.kill(-dev.pid, "SIGTERM"));
-
-const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-/** A client that queues every message it receives and can wait for the next of a kind. */
-function client(id, token, url = `ws://127.0.0.1:${PORT}/api/matches/${id}/ws`) {
-  const socket = new WebSocket(url);
-  const inbox = [];
-  const waiters = [];
-  socket.addEventListener("message", (event) => {
-    const message = JSON.parse(event.data);
-    inbox.push(message);
-    for (const waiter of [...waiters]) waiter();
-  });
-  const opened = new Promise((resolve, reject) => {
-    socket.addEventListener("open", resolve);
-    socket.addEventListener("error", reject);
-  });
-  return {
-    socket,
-    inbox,
-    async hello(name) {
-      await opened;
-      socket.send(JSON.stringify({ t: "hello", protocol: 3, version: VERSION, name, token }));
-    },
-    send(message) {
-      socket.send(JSON.stringify(message));
-    },
-    ready(ready = true) {
-      socket.send(JSON.stringify({ t: "ready", ready }));
-    },
-    /** The next message matching, taken out of the inbox. */
-    next(match, timeout = 5000) {
-      return new Promise((resolve, reject) => {
-        const look = () => {
-          const index = inbox.findIndex(match);
-          if (index >= 0) {
-            waiters.splice(waiters.indexOf(look), 1);
-            clearTimeout(timer);
-            resolve(inbox.splice(index, 1)[0]);
-          }
-        };
-        const timer = setTimeout(() => {
-          waiters.splice(waiters.indexOf(look), 1);
-          reject(new Error(`timed out; inbox: ${JSON.stringify(inbox.slice(-5))}`));
-        }, timeout);
-        waiters.push(look);
-        look();
-      });
-    },
-  };
-}
-
-async function createMatch(per_team = 1) {
-  const response = await fetch(`${BASE}/api/matches`, {
-    method: "POST",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ name: "test", settings: { seed: 7, map: "Skirmish", per_team, fog: true, version: VERSION } }),
-  });
-  assert.equal(response.status, 200);
-  return response.json();
-}
+before(() => relay.start());
+after(() => relay.stop());
 
 test("two players play through a match", async () => {
   const match = await createMatch();

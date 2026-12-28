@@ -409,6 +409,9 @@ impl Game {
         match event {
             WindowEvent::CloseRequested => {
                 report_vault(keep_in_vault(&mut self.session, VaultSave::Now));
+                if let Some(driver) = &self.session.driver {
+                    driver.leave();
+                }
                 target.exit();
             }
             WindowEvent::Resized(new_size) => {
@@ -538,10 +541,7 @@ impl Game {
                     chat.open(!self.hands.shift_held);
                 }
                 // Keys held now come up while typing, where they are not seen.
-                self.hands.release_keys();
-                if self.hands.orbit_key.take().is_some() {
-                    self.camera.end_orbit();
-                }
+                self.hands.release_keys(&mut self.camera);
             }
             // H pings the spot under the pointer, on the ground or the minimap.
             KeyCode::KeyH if !key.repeat && !self.hands.command_held && self.session.chat.is_some() => {

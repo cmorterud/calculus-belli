@@ -19,7 +19,7 @@ pub use web::Socket;
 mod native {
     use super::Incoming;
     use std::io::ErrorKind;
-    use std::net::TcpStream;
+    use std::net::{TcpStream, ToSocketAddrs};
     use std::sync::mpsc::{self, Receiver, Sender, TryRecvError};
     use std::time::Duration;
     use tungstenite::stream::MaybeTlsStream;
@@ -31,20 +31,20 @@ mod native {
     }
 
     impl Socket {
-        /// Opens the socket, waiting until it is open or has failed.
+        /// Starts opening the socket, on its own thread: on a network that has dropped out, that
+        /// can take as long as `PATIENCE`, which must not hold up the game. Messages sent
+        /// before it opens go once it does, and failing to open is a close.
         pub fn connect(url: &str) -> Result<Self, String> {
-            let (socket, _) = tungstenite::connect(url).map_err(|error| format!("cannot reach {url}: {error}"))?;
-            // Short reads, so that the thread can also send while nothing comes in.
-            let tcp: &TcpStream = match socket.get_ref() {
-                MaybeTlsStream::Plain(stream) => stream,
-                MaybeTlsStream::Rustls(stream) => stream.get_ref(),
-                _ => return Err("unexpected kind of connection".into()),
-            };
-            tcp.set_read_timeout(Some(Duration::from_millis(5))).map_err(|error| error.to_string())?;
-            tcp.set_nodelay(true).map_err(|error| error.to_string())?;
             let (outgoing, to_send) = mpsc::channel();
             let (received, incoming) = mpsc::channel();
-            std::thread::Builder::new().name("online".into()).spawn(move || pump(socket, &to_send, &received)).map_err(|error| error.to_string())?;
+            let url = url.to_string();
+            let run = move || match open(&url) {
+                Ok(socket) => pump(socket, &to_send, &received),
+                Err(error) => {
+                    let _ = received.send(Incoming::Closed(format!("cannot reach {}: {error}", url.split('?').next().unwrap_or_default())));
+                }
+            };
+            std::thread::Builder::new().name("online".into()).spawn(run).map_err(|error| error.to_string())?;
             Ok(Self { outgoing, incoming })
         }
 
@@ -57,6 +57,43 @@ mod native {
         pub fn poll(&self) -> Vec<Incoming> {
             self.incoming.try_iter().collect()
         }
+    }
+
+    /// How long the relay has to answer while the socket opens, and to take in what is sent.
+    const PATIENCE: Duration = Duration::from_secs(10);
+
+    fn open(url: &str) -> Result<WebSocket<MaybeTlsStream<TcpStream>>, String> {
+        let address: tungstenite::http::Uri = url.parse().map_err(|_| "not an address".to_string())?;
+        let host = address.host().ok_or("not an address")?.trim_matches(['[', ']']);
+        let port = address.port_u16().unwrap_or(if address.scheme_str() == Some("wss") { 443 } else { 80 });
+        let mut why = "no such host".to_string();
+        let mut connected = None;
+        for address in (host, port).to_socket_addrs().map_err(|error| error.to_string())? {
+            match TcpStream::connect_timeout(&address, PATIENCE) {
+                Ok(stream) => {
+                    connected = Some(stream);
+                    break;
+                }
+                Err(error) => why = error.to_string(),
+            }
+        }
+        let stream = connected.ok_or(why)?;
+        let text = |error: std::io::Error| error.to_string();
+        stream.set_read_timeout(Some(PATIENCE)).map_err(text)?;
+        stream.set_write_timeout(Some(PATIENCE)).map_err(text)?;
+        stream.set_nodelay(true).map_err(text)?;
+        let (socket, _) = tungstenite::client_tls(url, stream).map_err(|error| match error {
+            tungstenite::HandshakeError::Failure(error) => error.to_string(),
+            tungstenite::HandshakeError::Interrupted(_) => "no answer".to_string(),
+        })?;
+        // Short reads, so that the thread can also send while nothing comes in.
+        let tcp: &TcpStream = match socket.get_ref() {
+            MaybeTlsStream::Plain(stream) => stream,
+            MaybeTlsStream::Rustls(stream) => stream.get_ref(),
+            _ => return Err("unexpected kind of connection".into()),
+        };
+        tcp.set_read_timeout(Some(Duration::from_millis(5))).map_err(text)?;
+        Ok(socket)
     }
 
     fn pump(mut socket: WebSocket<MaybeTlsStream<TcpStream>>, to_send: &Receiver<String>, received: &Sender<Incoming>) {
@@ -182,6 +219,11 @@ mod web {
 
     impl Drop for Socket {
         fn drop(&mut self) {
+            // The handlers go with this, and the page must not call them when the close comes.
+            self.socket.set_onopen(None);
+            self.socket.set_onmessage(None);
+            self.socket.set_onclose(None);
+            self.socket.set_onerror(None);
             let _ = self.socket.close();
         }
     }

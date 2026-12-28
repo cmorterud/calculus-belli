@@ -24,6 +24,10 @@ const COMMANDER_LEASH_UNITS: i32 = 900;
 const DEFEND_RADIUS_UNITS: i32 = 1_400;
 /// After 35 minutes, the commander goes with full-size waves.
 const COMMANDER_PUSH_TICKS: u32 = 21_000;
+/// When Normal starts to build T4 units, and the T1 to T3 land units that only its faction fields:
+/// 25 minutes, so that a player who is still learning meets them late in a match, not in place of
+/// its first armies (2026-12-27, the design owner's pick). Hard does from the start.
+const NORMAL_OWN_UNITS_TICKS: u32 = 15_000;
 /// From here, half an hour in, any wave of at least twice the first counts as full strength, so
 /// that it goes for the base and the commander comes along: two even sides trading waves of 20
 /// to 40 against each other's defenses otherwise played to the time limit.
@@ -180,6 +184,7 @@ const LATE_ENERGY_INCOME: i64 = 40;
 const EARLY_ENERGY_SHARE: i64 = 12;
 const LATE_ENERGY_SHARE: i64 = 16;
 
+#[derive(Clone)]
 struct Roster {
     /// Its faction's units raised in the field, too big for a factory (T4), in the data's order.
     giants: Vec<BlueprintId>,
@@ -240,21 +245,24 @@ struct Roster {
     t3_suite: crate::sim::blueprints::EnhancementId,
     /// What land factories build at each tier, in turn: the strategy's lists.
     land_mix: [Vec<BlueprintId>; 3],
+    /// Whether the units only its faction fields are in `land_mix`.
+    own_units: bool,
 }
 
 impl Roster {
     /// For a player of `faction`: where it does without a unit, what it fields in its place.
-    fn new(world: &SimWorld, strategy: &Strategy, faction: crate::sim::blueprints::FactionId, fresh: bool) -> Self {
+    fn new(world: &SimWorld, strategy: &Strategy, faction: crate::sim::blueprints::FactionId, own_units: bool) -> Self {
         let id = |key: &str| world.blueprints.id(key);
         let fielded = |id: BlueprintId| world.blueprints.get(id).fielded_by(faction);
         // The first of these the faction fields.
         let first = |keys: &[&str]| keys.iter().map(|key| id(key)).find(|&unit| fielded(unit)).unwrap_or_else(|| id(keys[0]));
         let mix = |keys: &[String]| keys.iter().map(|key| id(key)).filter(|&unit| fielded(unit)).collect::<Vec<BlueprintId>>();
         let mut land_mix = [mix(&strategy.land_t1), mix(&strategy.land_t2), mix(&strategy.land_t3)];
-        if fresh {
+        if own_units {
             tactics::add_own_units(world, faction, &mut land_mix);
         }
         Self {
+            own_units,
             land_mix,
             giants: world.blueprints.iter().filter(|unit| unit.field_built && unit.fielded_by(faction)).map(|unit| unit.id).collect(),
             engineers: [id("t1_engineer"), id("t2_engineer"), id("t3_engineer")],
@@ -567,6 +575,7 @@ impl Difficulty {
                 upgrade_alone: false,
                 first_upgrade_tick: 0,
                 finer: false,
+                own_units_tick: None,
             },
             Self::Normal => Skill {
                 think_interval: THINK_INTERVAL,
@@ -598,10 +607,11 @@ impl Difficulty {
                 upgrade_alone: false,
                 first_upgrade_tick: 0,
                 finer: false,
+                own_units_tick: Some(NORMAL_OWN_UNITS_TICKS),
             },
             // Normal's numbers, but for strike aircraft in smaller groups, sooner; the rest of the
             // difference is how it plays (`tactics`).
-            Self::Hard => Skill { largest_air_wave: HARD_LARGEST_AIR_WAVE, finer: true, ..Self::Normal.skill() },
+            Self::Hard => Skill { largest_air_wave: HARD_LARGEST_AIR_WAVE, finer: true, own_units_tick: Some(0), ..Self::Normal.skill() },
         }
     }
 }
@@ -655,8 +665,10 @@ struct Skill {
     /// No factory upgrades before this tick.
     first_upgrade_tick: u32,
     /// Whether it does what only Hard does (`tactics`): balances energy against materiel, keeps its
-    /// commander safe, builds its faction's own units and T4 ones, and joins its allies' attacks.
+    /// commander safe, and joins its allies' attacks.
     finer: bool,
+    /// From when it builds its faction's own units and T4 ones, if it ever does.
+    own_units_tick: Option<u32>,
 }
 
 /// Which factories a strategy builds before taking more deposits (`Strategy::favours`).
@@ -703,6 +715,7 @@ impl Skill {
     }
 }
 
+#[derive(Clone)]
 pub struct AiBrain {
     team: Team,
     /// The player it plays: whose units, economy, and commander are its own.
@@ -746,6 +759,7 @@ pub struct AiBrain {
     foes: std::collections::BTreeMap<SimId, tactics::Foe>,
 }
 
+#[derive(Clone)]
 struct NavalPlan {
     sites: Vec<(u32, u32)>,
     enemy_water: Option<Vec2Fp>,
@@ -885,8 +899,13 @@ impl AiBrain {
         if !world.current_tick.is_multiple_of(self.skill.think_interval) || world.match_result.is_some() {
             return Vec::new();
         }
+        // Normal's list of what it builds grows once, late in the match.
+        let own_units = self.builds_own_units(world);
+        if own_units && self.roster.as_ref().is_some_and(|roster| !roster.own_units) {
+            self.roster = Some(Roster::new(world, self.strategy, world.faction_of(self.player), true));
+        }
         if self.roster.is_none() {
-            self.roster = Some(Roster::new(world, self.strategy, world.faction_of(self.player), self.skill.finer));
+            self.roster = Some(Roster::new(world, self.strategy, world.faction_of(self.player), own_units));
             self.naval_plan = Some(self.plan_naval(world));
             self.land_route = self.plan_land_route(world);
         }
@@ -1047,7 +1066,7 @@ impl AiBrain {
                     if order.kind == OrderKind::AttackMove {
                         forces.attacking.push(id);
                     }
-                    if order.kind == OrderKind::Idle && self.skill.finer && unit.field_built && unit.class == UnitClass::Artillery {
+                    if order.kind == OrderKind::Idle && unit.field_built && unit.class == UnitClass::Artillery {
                         forces.idle_siege.push(id);
                     } else if order.kind == OrderKind::Idle {
                         forces.idle_combat.push(id);
@@ -1465,6 +1484,9 @@ impl AiBrain {
         if let Some(choice) = self.skill.finer.then(|| self.economy_choice(world, forces, builder, planned, planned_blueprints)).flatten() {
             return Some(choice);
         }
+        if let Some(choice) = self.builds_own_units(world).then(|| self.giant_choice(world, forces, builder, planned, planned_blueprints)).flatten() {
+            return Some(choice);
+        }
 
         // With no land route to the enemy, a naval yard and an air factory come before a second
         // land factory: those make engineers, the home guard, and, from T2, hovercraft.
@@ -1626,7 +1648,9 @@ impl AiBrain {
             if is_commander && center.distance_squared(&self.home) > wide_mul(leash, leash) {
                 continue;
             }
-            if forces.extractors.contains(&cell) || planned.contains(&cell) {
+            // Its allies' too: in team matches its engineers walked to every extractor an ally had
+            // on their side of the map, found it taken, and tried them all again a few minutes on.
+            if forces.extractors.contains(&cell) || planned.contains(&cell) || world.stands_on(self.team, cell.0, cell.1) {
                 continue;
             }
             let recently_tried = self.deposit_attempts.iter().any(|&(tried, tick)| {

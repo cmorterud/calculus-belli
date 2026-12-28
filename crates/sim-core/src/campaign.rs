@@ -76,8 +76,10 @@ fn point(at: [i32; 2]) -> Vec2Fp {
 #[derive(Clone, Debug)]
 pub struct Director {
     level: &'static Level,
-    /// The units each tag names that are still alive, in order.
+    /// The units each tag names that are still alive and on the side they were tagged on, in order.
     tags: BTreeMap<String, Vec<SimId>>,
+    /// The side each tagged unit was on when it was tagged.
+    sides: BTreeMap<SimId, Team>,
     /// Tags that have ever named a unit, so that one not filled yet is not counted as lost.
     filled: BTreeSet<String>,
     /// Units the script has sent somewhere, which no longer count as gathered.
@@ -100,6 +102,7 @@ impl Director {
         let level = &crate::sim::campaign::all()[index];
         let seen = look(world);
         let mut tags: BTreeMap<String, Vec<SimId>> = BTreeMap::new();
+        let mut sides = BTreeMap::new();
         let mut claimed = BTreeSet::new();
         // Each tagged group's units are those of its kind nearest where the level put them.
         for (team, side) in [(Team::Blue, &level.blue), (Team::Red, &level.red)] {
@@ -117,6 +120,7 @@ impl Director {
                         .min_by_key(|unit| ((unit.x - i64::from(x)).pow(2) + (unit.y - i64::from(y)).pow(2), unit.id));
                     if let Some(unit) = nearest {
                         claimed.insert(unit.id);
+                        sides.insert(unit.id, unit.team);
                         for name in &names {
                             tags.entry((*name).to_string()).or_default().push(unit.id);
                         }
@@ -126,6 +130,7 @@ impl Director {
         }
         if let Some(commander) = world.commanders.get(world.first_player(Team::Red).index()).copied().flatten() {
             tags.entry("commander".to_string()).or_default().push(commander);
+            sides.insert(commander, Team::Red);
         }
         let filled = tags.keys().cloned().collect();
         let status = CampaignStatus {
@@ -133,7 +138,7 @@ impl Director {
             objectives: level.objective.iter().map(|_| (ObjectiveState::Hidden, None)).collect(),
             ..CampaignStatus::default()
         };
-        let mut director = Self { level, tags, filled, sent: BTreeSet::new(), done: BTreeMap::new(), next_due: vec![0; level.beat.len()], failed: BTreeMap::new(), given: vec![0; level.objective.len()], status: Arc::new(status) };
+        let mut director = Self { level, tags, sides, filled, sent: BTreeSet::new(), done: BTreeMap::new(), next_due: vec![0; level.beat.len()], failed: BTreeMap::new(), given: vec![0; level.objective.len()], status: Arc::new(status) };
         director.update(world);
         director
     }
@@ -168,7 +173,7 @@ impl Director {
             return Vec::new();
         }
         let seen = look(world);
-        self.forget_the_dead(&seen);
+        self.forget_the_dead(world, &seen);
         let mut commands = Vec::new();
         let level = self.level;
         for (index, beat) in level.beat.iter().enumerate() {
@@ -246,13 +251,18 @@ impl Director {
         commands
     }
 
-    /// Drops units that are gone from the tags and the sent.
-    fn forget_the_dead(&mut self, seen: &[Seen]) {
-        let alive: BTreeSet<SimId> = seen.iter().map(|unit| unit.id).collect();
+    /// Drops units that are gone from the tags and the sent. One captured is as gone from its tags
+    /// as one destroyed: a player who took the enemy's factories could not finish the objective to
+    /// destroy them, and lost the level by walking a captured convoy home. One aboard a transport is
+    /// not gone.
+    fn forget_the_dead(&mut self, world: &SimWorld, seen: &[Seen]) {
+        let aboard = world.carried.iter().filter_map(|&(id, entity)| Some((id, world.ecs.get::<&UnitStats>(entity).ok()?.team)));
+        let alive: BTreeMap<SimId, Team> = seen.iter().map(|unit| (unit.id, unit.team)).chain(aboard).collect();
+        self.sides.retain(|id, team| alive.get(id) == Some(team));
         for ids in self.tags.values_mut() {
-            ids.retain(|id| alive.contains(id));
+            ids.retain(|id| self.sides.contains_key(id));
         }
-        self.sent.retain(|id| alive.contains(id));
+        self.sent.retain(|id| alive.contains_key(id));
     }
 
     /// Gives the order, and says whether there was anyone to give it to.
@@ -310,6 +320,7 @@ impl Director {
             let tagged = self.tags.entry(tag.clone()).or_default();
             for &id in &ids {
                 if !tagged.contains(&id) {
+                    self.sides.insert(id, Team::Red);
                     tagged.push(id);
                 }
             }
@@ -327,7 +338,7 @@ impl Director {
             return;
         }
         let seen = look(world);
-        self.forget_the_dead(&seen);
+        self.forget_the_dead(world, &seen);
         let level = self.level;
         let mut status = (*self.status).clone();
         status.alerts.retain(|&(_, until)| until > tick);

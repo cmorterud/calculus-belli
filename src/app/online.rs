@@ -68,6 +68,15 @@ pub async fn play_online(options: Options, join: Join) {
     if web_sys::Url::new(&window.location().href().unwrap_or_default()).is_ok_and(|url| url.search_params().has("ready")) {
         let _ = js_sys::Reflect::set(&window, &"simOnlineReady".into(), &true.into());
     }
+    // The player may well look at another tab while they wait, to send the invite.
+    let waker = std::rc::Rc::new(std::cell::RefCell::new(None::<js_sys::Function>));
+    let wake = std::rc::Rc::clone(&waker);
+    let ticker = sim_engine::net::ticker::Ticker::start(50, move || {
+        let waiting = wake.borrow_mut().take();
+        if let Some(waiting) = waiting {
+            let _ = waiting.call0(&wasm_bindgen::JsValue::NULL);
+        }
+    });
     let mut told_ready = None;
     let online = loop {
         connecting = match connecting.poll() {
@@ -77,7 +86,7 @@ pub async fn play_online(options: Options, join: Join) {
             }
             Ok(Step::Started(online)) => break *online,
             Ok(Step::Waiting(mut connecting, news)) => {
-                if let Some(Waiting::Joined { match_id, slot, players, capacity, countdown }) = news {
+                if let Some(Waiting::Joined { match_id, slot, players, capacity, countdown, reconnecting }) = news {
                     // Reloading the page comes back to this seat, not a new match.
                     if let Some(seat) = connecting.seat() {
                         save_seat(&seat);
@@ -85,7 +94,7 @@ pub async fn play_online(options: Options, join: Join) {
                     let href = window.location().href().unwrap_or_default();
                     replace_page_address(&rejoin_link(&href, &match_id));
                     let origin = window.location().origin().unwrap_or_default();
-                    let lobby = serde_json::json!({ "match_id": match_id, "slot": slot, "players": players, "capacity": capacity, "countdown": countdown, "invite": format!("{origin}/#join={match_id}") });
+                    let lobby = serde_json::json!({ "match_id": match_id, "slot": slot, "players": players, "capacity": capacity, "countdown": countdown, "reconnecting": reconnecting, "invite": format!("{origin}/#join={match_id}") });
                     if !online_lobby(Some(&lobby.to_string())) {
                         let names: Vec<&str> = players.iter().map(|player| player.name.as_str()).collect();
                         show_status(&format!("Waiting for players: {} of {capacity} ({}). Send this link to your opponent: {}", players.len(), names.join(", "), join_link(&href, &match_id)));
@@ -101,8 +110,9 @@ pub async fn play_online(options: Options, join: Join) {
                 connecting
             }
         };
-        sleep_ms(50).await;
+        next_tick(&waker).await;
     };
+    drop(ticker);
     online_lobby(None);
     let map_source = match online.settings.map.resolve(online.settings.per_team) {
         Ok(source) => source,
@@ -196,13 +206,10 @@ fn saved_token(server: &str, join: &Join) -> Option<String> {
     (seat.server.trim_end_matches('/') == server.trim_end_matches('/') && seat.match_id == id.trim().to_lowercase()).then_some(seat.token)
 }
 
+/// Waits for the waiting room's next tick, which calls what this leaves in `waker`.
 #[cfg(target_arch = "wasm32")]
-async fn sleep_ms(ms: i32) {
-    let promise = js_sys::Promise::new(&mut |resolve, _| {
-        if let Some(window) = web_sys::window() {
-            let _ = window.set_timeout_with_callback_and_timeout_and_arguments_0(&resolve, ms);
-        }
-    });
+async fn next_tick(waker: &std::rc::Rc<std::cell::RefCell<Option<js_sys::Function>>>) {
+    let promise = js_sys::Promise::new(&mut |resolve, _| *waker.borrow_mut() = Some(resolve));
     let _ = wasm_bindgen_futures::JsFuture::from(promise).await;
 }
 
@@ -370,39 +377,122 @@ fn join_rematch(end: &OnlineEnd, match_id: &str) {
     }
 }
 
-/// A line at the top of the screen about an online match's connection, when there is
-/// something to say: who has dropped out, a desync, or the end.
-pub fn online_banner(ctx: &egui::Context, status: &OnlineStatus) {
-    let away: Vec<&str> = status.players.iter().filter(|player| !player.connected).map(|player| player.name.as_str()).collect();
-    let mut lines = Vec::new();
-    if let Some(tick) = status.desync {
-        lines.push((format!("Out of sync since {}:{:02}: the players' games no longer match", tick / 600, tick / 10 % 60), egui::Color32::from_rgb(255, 120, 100)));
-    }
+/// How long the banner says that a player came, went, or has the AI playing for them.
+const NEWS_SECONDS: u64 = 15;
+/// A relay that takes longer than this to answer is worth telling the player about: their
+/// orders take as long.
+const SLOW_ROUND_TRIP: std::time::Duration = std::time::Duration::from_millis(400);
+
+/// What there is to say about an online match's connection to the player in `slot`: who the
+/// match waits for, a mismatch, or the end. The flag marks what is bad for good.
+fn connection_lines(status: &OnlineStatus, slot: u8, now: web_time::Instant) -> Vec<(String, bool)> {
+    use sim_engine::net::protocol::WaitReason;
     let clock = |seconds: u64| format!("{}:{:02}", seconds / 60, seconds % 60);
-    let now = web_time::Instant::now();
+    let mut lines = Vec::new();
+    match status.desync {
+        Some(desync) if desync.lasting => lines.push((format!("Out of sync since {}: the players' games no longer match", clock(u64::from(desync.tick / 10))), true)),
+        Some(_) => lines.push(("The players' games differ. Going back to where they matched…".to_string(), false)),
+        None => {}
+    }
     if let Some(reason) = &status.ended {
-        lines.push((format!("Online match over: {reason}"), egui::Color32::from_rgb(255, 200, 120)));
-    } else if let Some(since) = status.reconnecting {
-        lines.push((format!("Connection lost. Reconnecting… {}", clock(now.saturating_duration_since(since).as_secs())), egui::Color32::from_rgb(255, 200, 120)));
-    } else if !status.paused_for.is_empty() {
-        for (name, until) in &status.paused_for {
-            let left = until.saturating_duration_since(now).as_secs();
-            lines.push((format!("Paused: waiting for {name} to reconnect ({}). The match goes on without them after that.", clock(left)), egui::Color32::from_rgb(255, 200, 120)));
+        lines.push((format!("Online match over: {reason}"), false));
+        return lines;
+    }
+    if let Some(since) = status.reconnecting {
+        lines.push((format!("Connection lost. Reconnecting… {}", clock(now.saturating_duration_since(since).as_secs())), false));
+        return lines;
+    }
+    for awaited in &status.paused_for {
+        let left = clock(awaited.until.saturating_duration_since(now).as_secs());
+        lines.push((match (awaited.slot == slot, awaited.why) {
+            (true, _) => format!("The match is waiting for you to catch up ({left})"),
+            (false, WaitReason::Away) => format!("Paused: waiting for {} to reconnect ({left}). Then the AI plays for them.", awaited.name),
+            (false, WaitReason::Behind) => format!("Paused: waiting for {} to catch up ({left})", awaited.name),
+        }, false));
+    }
+    let news = status.players_changed.is_some_and(|at| now.saturating_duration_since(at).as_secs() < NEWS_SECONDS);
+    for player in &status.players {
+        let name = &player.name;
+        if player.slot == slot {
+            if player.ai {
+                lines.push(("The AI commands your army until you have caught up".to_string(), false));
+            }
+        } else if news && !status.paused_for.iter().any(|awaited| awaited.slot == player.slot) {
+            match (player.ai, player.left, player.connected) {
+                (true, true, _) => lines.push((format!("{name} left. The AI commands their army."), false)),
+                (true, false, _) => lines.push((format!("{name} is away. The AI commands their army until they are back."), false)),
+                (false, _, false) => lines.push((format!("{name} disconnected"), false)),
+                _ => {}
+            }
         }
-    } else if !away.is_empty() {
-        lines.push((format!("Disconnected: {}. Their units stand idle until they rejoin.", away.join(", ")), egui::Color32::from_rgb(255, 200, 120)));
     }
-    if status.backlog > 5 {
-        lines.push((format!("Catching up: {} turns behind", status.backlog), egui::Color32::LIGHT_GRAY));
+    // While the match waits, how fast it would run is beside the point.
+    for slow in status.slowed_for.iter().filter(|_| status.paused_for.is_empty()) {
+        lines.push((if slow.slot == slot { "The match runs slower: this machine cannot keep up".to_string() } else { format!("The match runs slower: {}'s machine cannot keep up", slow.name) }, false));
     }
+    if status.backlog > 20 {
+        lines.push((format!("Catching up: {} behind", clock(u64::from(status.backlog / 10))), false));
+    }
+    if let Some(round_trip) = status.round_trip.filter(|&round_trip| round_trip > SLOW_ROUND_TRIP) {
+        lines.push((format!("Slow connection: your orders take about {:.1} s", round_trip.as_secs_f64()), false));
+    }
+    lines
+}
+
+/// Lines at the top of the screen about an online match's connection, when there is
+/// something to say.
+pub fn online_banner(ctx: &egui::Context, status: &OnlineStatus, slot: u8) {
+    let lines = connection_lines(status, slot, web_time::Instant::now());
     if lines.is_empty() {
         return;
     }
     egui::Area::new(egui::Id::unique("online-banner")).anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 48.0)).interactable(false).show(ctx, |ui| {
         egui::Frame::popup(ui.style()).show(ui, |ui| {
-            for (text, color) in lines {
-                ui.colored_label(color, text);
+            for (text, bad) in lines {
+                ui.colored_label(if bad { egui::Color32::from_rgb(255, 120, 100) } else { egui::Color32::from_rgb(255, 200, 120) }, text);
             }
         });
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use std::time::Duration;
+
+    use sim_engine::net::lockstep::{Awaited, Desync};
+    use sim_engine::net::protocol::{PlayerInfo, SlowPlayer, WaitReason};
+    use web_time::Instant;
+
+    use super::*;
+
+    fn said(status: &OnlineStatus, slot: u8, now: Instant) -> Vec<String> {
+        connection_lines(status, slot, now).into_iter().map(|(text, _)| text).collect()
+    }
+
+    #[test]
+    fn the_banner_says_who_the_match_waits_for_and_who_the_ai_plays_for() {
+        let now = Instant::now();
+        let player = |slot, name: &str| PlayerInfo { slot, name: name.into(), connected: true, ready: true, ai: false, left: false };
+        let mut status = OnlineStatus { players: vec![player(0, "Ann"), player(1, "Ben")], ..OnlineStatus::default() };
+        assert!(said(&status, 0, now).is_empty(), "nothing to say about a match that goes well");
+
+        status.players[1].connected = false;
+        status.players_changed = Some(now);
+        status.paused_for = vec![Awaited { slot: 1, name: "Ben".into(), until: now + Duration::from_secs(42), why: WaitReason::Away }];
+        assert_eq!(said(&status, 0, now), ["Paused: waiting for Ben to reconnect (0:42). Then the AI plays for them."]);
+        status.slowed_for = vec![SlowPlayer { slot: 1, name: "Ben".into() }];
+        assert_eq!(said(&status, 0, now).len(), 1, "not that it runs slower as well");
+        status.slowed_for.clear();
+        status.paused_for[0].why = WaitReason::Behind;
+        assert_eq!(said(&status, 1, now), ["The match is waiting for you to catch up (0:42)"]);
+
+        status.paused_for.clear();
+        status.players[1].ai = true;
+        assert_eq!(said(&status, 0, now), ["Ben is away. The AI commands their army until they are back."]);
+        assert_eq!(said(&status, 1, now), ["The AI commands your army until you have caught up"]);
+        assert!(said(&status, 0, now + Duration::from_secs(60)).is_empty(), "said once, not for the rest of the match");
+
+        status.desync = Some(Desync { tick: 1_250, lasting: true });
+        assert_eq!(connection_lines(&status, 0, now + Duration::from_secs(60)), [("Out of sync since 2:05: the players' games no longer match".to_string(), true)]);
+    }
 }

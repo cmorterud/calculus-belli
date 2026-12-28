@@ -55,8 +55,7 @@ pub(super) fn add_own_units(world: &SimWorld, faction: FactionId, land_mix: &mut
 }
 
 impl AiBrain {
-    /// Before more factories: a strategic missile defense, storage round its T3 extractors, and T4
-    /// units.
+    /// Before more factories: a strategic missile defense, and storage round its T3 extractors.
     pub(super) fn economy_choice(
         &self,
         world: &SimWorld,
@@ -84,12 +83,17 @@ impl AiBrain {
                 return Some((roster.storage, cell));
             }
         }
-        self.giant_choice(world, forces, builder, planned, planned_blueprints)
+        None
+    }
+
+    /// Whether it builds T4 units and its faction's own by now.
+    pub(super) fn builds_own_units(&self, world: &SimWorld) -> bool {
+        self.skill.own_units_tick.is_some_and(|from| world.current_tick >= from)
     }
 
     /// A T4 unit, once the income would pay for it in `GIANT_SECONDS`, or the store holds half of
     /// it: one at a time, whichever it has fewest of, the cheapest first.
-    fn giant_choice(&self, world: &SimWorld, forces: &Forces, builder: hecs::Entity, planned: &[(u32, u32)], planned_blueprints: &[BlueprintId]) -> Option<(BlueprintId, (u32, u32))> {
+    pub(super) fn giant_choice(&self, world: &SimWorld, forces: &Forces, builder: hecs::Entity, planned: &[(u32, u32)], planned_blueprints: &[BlueprintId]) -> Option<(BlueprintId, (u32, u32))> {
         let roster = self.roster();
         if forces.giants_building > 0 || planned_blueprints.iter().any(|item| roster.giants.contains(item)) {
             return None;
@@ -196,7 +200,7 @@ impl AiBrain {
         }
         let raises = |unit: &&crate::sim::blueprints::Blueprint| {
             unit.field_built
-                && matches!(unit.move_class(), MoveClass::Land | MoveClass::Hover)
+                && matches!(unit.move_class(), MoveClass::Land | MoveClass::Hover | MoveClass::Seabed)
                 && world.players_of(self.team.enemy()).any(|enemy| !world.eliminated[enemy.index()] && unit.fielded_by(world.faction_of(enemy)))
         };
         world.blueprints.iter().filter(raises).map(|unit| unit.mass.to_num::<i64>()).max().unwrap_or(0) * GUARD_PERCENT / 100
@@ -370,6 +374,27 @@ impl AiBrain {
 mod tests {
     use super::*;
     use crate::sim::scenario;
+
+    /// Normal builds its faction's own units and T4 ones only late in a match, Hard from its start,
+    /// and Easy never (2026-12-27, the design owner's pick).
+    #[test]
+    fn normal_builds_its_own_units_and_t4_late_in_a_match() {
+        let mut world = scenario::skirmish(1).world;
+        let builds = |world: &SimWorld| [Difficulty::Easy, Difficulty::Normal, Difficulty::Hard].map(|difficulty| AiBrain::for_player(world, PlayerId(0), 1, difficulty, Strategy::balanced()).builds_own_units(world));
+        assert_eq!(builds(&world), [false, false, true]);
+        world.current_tick = 14_999;
+        assert_eq!(builds(&world), [false, false, true]);
+        world.current_tick = 15_000;
+        assert_eq!(builds(&world), [false, true, true]);
+        // And its list of what it builds grows as that time comes.
+        world.current_tick = 0;
+        let mut brain = AiBrain::for_player(&world, PlayerId(0), 1, Difficulty::Normal, Strategy::balanced());
+        brain.think(&world);
+        assert!(!brain.roster().own_units);
+        world.current_tick = 15_000;
+        brain.think(&world);
+        assert!(brain.roster().own_units);
+    }
 
     /// Read from the data, so that a unit added for one faction is built without a change here:
     /// every land unit that fights and only some factions field, and every T4 unit.
