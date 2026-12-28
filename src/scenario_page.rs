@@ -490,6 +490,6 @@ pub fn page(scenarios: &[PlaytestScenario], db: &BlueprintDb) -> String {
         out.push_str("</div>\n</section>\n");
     }
     out.push_str("</div>\n<p class=\"none\" id=\"none\">No scenario matches. Try fewer words, or clear the filters.</p>\n");
-    let _ = writeln!(out, "</main>\n<script>{SCRIPT}</script>\n</body>\n</html>");
+    let _ = writeln!(out, "</main>\n{}<script>{SCRIPT}</script>\n</body>\n</html>", crate::site::footer());
     out
 }

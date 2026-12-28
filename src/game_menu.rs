@@ -369,6 +369,7 @@ pub fn reset(settings: &mut Settings, tab: Tab) {
             settings.world_tally = defaults.world_tally;
             settings.chat_from = defaults.chat_from;
             settings.crash_reports = defaults.crash_reports;
+            settings.player_counts = defaults.player_counts;
         }
     }
 }
@@ -497,6 +498,14 @@ fn sharing_settings(ui: &mut egui::Ui, settings: &mut Settings) {
         ui.checkbox(&mut settings.crash_reports, "Send a report when the game crashes")
             .on_hover_text("What went wrong, the game's version, your browser's name and version, and how far into the match it was. Nothing about you.");
         ui.end_row();
+        ui.label("Player counts");
+        ui.checkbox(&mut settings.player_counts, "Count my visits and how far my matches get")
+            .on_hover_text("Adds to daily totals of how many people start a match, how long they play and whether they win, which show where the game loses people. Nothing about you, and nothing that links one visit to another.");
+        ui.end_row();
+        ui.label("");
+        // A tab of its own, so that the match stays.
+        ui.add(egui::Hyperlink::from_label_and_url(RichText::new("What the site keeps about you, and for how long").color(hud::GLOW).underline(), crate::site::site().address("privacy/")).open_in_new_tab(true));
+        ui.end_row();
     }
 }
 
@@ -552,7 +561,7 @@ mod tests {
 
     #[test]
     fn reset_puts_back_only_its_own_page() {
-        let mut settings = Settings { volume: 10, muted: true, ambience: 5, effects: 7, interface: 3, alerts: 4, music: 9, quality: QualityChoice::Low, bloom: true, ui_scale: 1.3, pan_speed: 1.7, edge_scroll: true, screen_shake: false, world_tally: false, chat_from: ChatFrom::Nobody, crash_reports: false, announcements: true, lessons_done: Vec::new(), keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
+        let mut settings = Settings { volume: 10, muted: true, ambience: 5, effects: 7, interface: 3, alerts: 4, music: 9, quality: QualityChoice::Low, bloom: true, ui_scale: 1.3, pan_speed: 1.7, edge_scroll: true, screen_shake: false, world_tally: false, chat_from: ChatFrom::Nobody, crash_reports: false, player_counts: false, announcements: true, lessons_done: Vec::new(), keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
         reset(&mut settings, Tab::Sound);
         assert_eq!((settings.volume, settings.muted, settings.ambience, settings.effects, settings.music), (60, false, 100, 100, 50));
         assert_eq!(settings.quality, QualityChoice::Low);
@@ -562,8 +571,9 @@ mod tests {
         reset(&mut settings, Tab::Camera);
         assert!(!settings.keys.is_empty());
         reset(&mut settings, Tab::Controls);
-        assert!(!settings.world_tally);
+        assert!(!settings.world_tally && !settings.player_counts);
         reset(&mut settings, Tab::Sharing);
+        assert!(settings.player_counts);
         assert_eq!(settings, Settings::default());
     }
 
