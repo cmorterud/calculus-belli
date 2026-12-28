@@ -101,11 +101,14 @@ def check_crashes(browser, url):
         # Just after a publish: the page is the last build's, whose game is gone. It loads itself
         # again, and is the new build's by then.
         page.evaluate("localStorage.clear()")
-        # The same for a download cut short, which leaves half a game.
+        # The same for a download cut short, which leaves half a game, and for a connection that
+        # drops, which leaves none.
         half = next(Path("dist").glob("sim-engine-*_bg.wasm")).read_bytes()[:1_000_000]
-        for answer in ({"status": 404}, {"body": half, "content_type": "application/wasm"}):
+        for answer in (lambda route: route.fulfill(status=404),
+                       lambda route: route.fulfill(body=half, content_type="application/wasm"),
+                       lambda route: route.abort("connectionreset")):
             wrong = [answer]
-            page.route("**/sim-engine-*_bg.wasm", lambda route: route.fulfill(**wrong.pop()) if wrong else route.fallback())
+            page.route("**/sim-engine-*_bg.wasm", lambda route: wrong.pop()(route) if wrong else route.fallback())
             page.goto(f"{url}/?map=highland&seed=7&entrance=off", wait_until="domcontentloaded")
             page.get_by_text("The game did not download").wait_for(timeout=20_000)
             page.wait_for_function("window.simEngineStats?.tick > 3", timeout=90_000)

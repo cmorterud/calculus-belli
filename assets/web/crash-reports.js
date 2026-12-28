@@ -114,7 +114,13 @@
   const WAIT_MS = 10_000;
   const GAME_FILE = /\/sim-engine-[0-9a-f]+(_bg\.wasm|\.js)$/;
   const WITHOUT_ITS_GAME = /failed to fetch Wasm|Failed to fetch dynamically imported module|WebAssembly\.(instantiate|compile)/i;
+  // What Chrome, Firefox and Safari say of a connection that dropped. They say it of any download,
+  // so it is the game's only until the game has started (src/crash.rs sets simGameStarted).
+  const CONNECTION_LOST = /failed to fetch|networkerror|network error|load failed|connection was lost|error in input stream/i;
   let missing = false;
+  // A download can fail before the page has been read to its end, whose scripts would write over
+  // what is said here.
+  const whenRead = (act) => (document.readyState === 'loading' ? addEventListener('DOMContentLoaded', act, { once: true }) : act());
   const gameMissing = (message, where) => {
     // The landing page does without the game, which it leaves to the page that a match opens.
     if (missing || crashed || !document.documentElement.classList.contains('playing')) return;
@@ -128,12 +134,14 @@
       tries = TRIES; // Nowhere to count, so it could go on for good.
     }
     if (tries < TRIES) {
-      const status = document.querySelector('#status p');
-      if (status) status.textContent = 'The game did not download. Trying again in a few seconds…';
+      whenRead(() => {
+        const status = document.querySelector('#status p');
+        if (status) status.textContent = 'The game did not download. Trying again in a few seconds…';
+      });
       setTimeout(() => location.reload(), WAIT_MS);
     } else {
       const sent = report('script', message, where);
-      notice('The game did not load', ['Part of it could not be downloaded. Check the connection, then try again.', ...(sent ? ['A report has been sent, so that it can be fixed.'] : [])], true);
+      whenRead(() => notice('The game did not load', ['Part of it could not be downloaded. Check the connection, then try again.', ...(sent ? ['A report has been sent, so that it can be fixed.'] : [])], true));
     }
   };
   // A file that does not load is told to its own element, on the way down to it.
@@ -143,7 +151,7 @@
   }, true);
 
   const heard = (error, message, file) => {
-    if (WITHOUT_ITS_GAME.test(message)) return gameMissing(message, error?.stack ?? file);
+    if (WITHOUT_ITS_GAME.test(message) || (!window.simGameStarted && CONNECTION_LOST.test(message))) return gameMissing(message, error?.stack ?? file);
     if (crashed || ignored.test(message) || !ours(error, file)) return;
     report('script', message, error?.stack ?? file);
   };
