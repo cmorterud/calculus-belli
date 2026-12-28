@@ -4,7 +4,7 @@
 // new ones (scripts/report_crashes.sh).
 //
 // Anyone can send a report, and what one says is free text, which could name somebody. So the list
-// answers only to its key (the secret CRASH_LIST_KEY, server/README.md), and to nobody where none is
+// answers only to its key (the secret CRASH_LIST_KEY, scripts/crash_list_key.sh), and to nobody where none is
 // set. A report still holds nothing about the player (the browser's name and version are all that is
 // kept of its user agent), and what one says is only ever shown as text. Each address may send only a few a minute, and the oldest rows make
 // way for new ones, so a flood costs the list its history and nothing else.

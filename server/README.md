@@ -26,16 +26,12 @@ The game's half is `src/net/` in the Rust crate. The message types are in `src/p
 
 CI deploys it on each push to `main`, once every required check passes (the Publish job in
 `.github/workflows/ci.yml`): it builds the site into `dist/`, then runs `npx wrangler deploy` here.
-That needs these repository secrets, set once in the repository's Settings > Secrets and variables >
+That needs two repository secrets, set once in the repository's Settings > Secrets and variables >
 Actions:
 
 - `CLOUDFLARE_API_TOKEN`: a token made from the "Edit Cloudflare Workers" template, with the
   calculusbelli.com zone included (it adds the custom domain on the first deploy).
 - `CLOUDFLARE_ACCOUNT_ID`: the account's id, shown on the Workers & Pages overview.
-- `CRASH_LIST_KEY`: the key that reads the crash list (below), any long random text, such as
-  `openssl rand -hex 32` prints. Publishing hands it to the Worker. Without it the site publishes
-  all the same, but nobody can read the list, and the nightly check of it fails. To change it,
-  change the secret and publish again (`gh workflow run ci.yml -f run=pages`).
 
 By hand, with Node.js 20 or later (Durable Objects with SQLite storage work on the free Workers
 plan), after building the site into `../dist` (`trunk build --release --public-url /`, then
@@ -73,7 +69,7 @@ A replay plays only with the unit data it was recorded with. Its page compares t
 differ. Changes to the game's code alone are not caught there.
 
 Then play with `--online https://calculusbelli.com` (below). The relay itself needs no secrets,
-keys or environment variables; only the crash list has a key.
+keys or environment variables; only the crash list has a key, which publishing sets.
 
 ## Playing through it
 
@@ -99,12 +95,17 @@ counts.
 When the game crashes in a browser, the page tells the player and sends a report
 (`assets/web/crash-reports.js`, whose first comment says what goes in one and what never does).
 Players can turn that off in the settings, under Sharing. The Worker gathers the same crash into
-one row, and lists them to whoever has the key (`CRASH_LIST_KEY`, above), since a report's words are
-free text and could name somebody:
+one row. The list is not public, since a report's words are free text and could name somebody. To
+read it, sign in to Cloudflare: **Durable Objects**, the `CrashLog` namespace, **Data Studio**, the
+object named `crashes`, then
 
-```sh
-curl -s -H "Authorization: Bearer $CRASH_LIST_KEY" 'https://calculusbelli.com/api/crashes?hours=168' | jq
+```sql
+SELECT * FROM crashes ORDER BY last DESC;
 ```
+
+`GET /api/crashes?hours=168` lists them too, for the nightly check, with the key that
+`scripts/crash_list_key.sh` makes from `CLOUDFLARE_API_TOKEN`. After changing that token, publish
+again (`gh workflow run ci.yml -f run=pages`), or the check is refused.
 
 Each night CI opens an issue for the new ones (`scripts/report_crashes.sh`; by hand,
 `gh workflow run ci.yml -f run=crashes`). Those issues are as public as the repository. A panic's message names its line in the source. Anyone can
