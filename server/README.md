@@ -31,7 +31,8 @@ That needs two repository secrets, set once in the repository's Settings > Secre
 Actions:
 
 - `CLOUDFLARE_API_TOKEN`: a token made from the "Edit Cloudflare Workers" template, with the
-  calculusbelli.com zone included (it adds the custom domain on the first deploy).
+  calculusbelli.com zone included (it adds the custom domain on the first deploy). It can do
+  without R2: see "The token's permissions" below.
 - `CLOUDFLARE_ACCOUNT_ID`: the account's id, shown on the Workers & Pages overview.
 
 By hand, with Node.js 20 or later (Durable Objects with SQLite storage work on the free Workers
@@ -49,16 +50,28 @@ npx wrangler deploy    # serves https://calculusbelli.com, and https://calculus-
 
 Shared replays (`src/replays.ts`) are kept in an R2 bucket called `calculus-belli-replays`, bound
 as `REPLAYS` in `wrangler.toml`. It was made on 2026-12-22, private: the Worker serves the files.
-Where it does not exist, CI publishes without that binding and the Share button says sharing is
-off; the Publish log then has a warning. In another account:
+In another account:
 
 1. In the Cloudflare dashboard, open **R2 Object Storage** and **Create bucket**, named exactly
    `calculus-belli-replays`, location Automatic, storage class Standard, public access off. The
    free tier holds 10 GB; a replay and its picture are about 0.5 MB.
-2. The deploy token needs the permission **Account > Workers R2 Storage > Edit**, which the "Edit
-   Cloudflare Workers" template includes.
+2. For the first deploy with the binding, give the deploy token **Account > Workers R2 Storage >
+   Read**, with which wrangler looks the bucket up. The "Edit Cloudflare Workers" template includes
+   more, Edit.
 
 Or from this folder: `npx wrangler login`, then `npx wrangler r2 bucket create calculus-belli-replays`.
+
+### The token's permissions
+
+Once the live Worker has the `REPLAYS` binding, remove **Workers R2 Storage** from the deploy token.
+That permission covers every bucket in the account, and wrangler does not use it: it sees the same
+binding on the live Worker and asks nothing about the bucket. The Worker reads and writes replays
+through the binding, not with the token.
+
+Edit the token's permissions rather than making a new one, so that its value, and the crash list's
+key made from it, stay the same. If the binding's name or bucket changes, add
+Workers R2 Storage > Read again for one publish. A deploy that Cloudflare refuses
+fails the Publish job and leaves the live site as it was.
 
 When a replay is shared, `src/press.ts` checks it and draws its link preview, a battle plan of the
 match (`src/plan.ts`), from the orders in it. It runs in a Durable Object because the free Workers
