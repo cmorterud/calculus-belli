@@ -330,10 +330,7 @@ impl Overlay {
         ui::install_fonts(&context);
         ui::install_style(&context);
         // Larger in the picture than on a screen, for films watched small.
-        let scale = height as f32 / 640.0;
-        context.set_pixels_per_point(scale);
-        // The scale takes hold from the second pass on.
-        context.run_pass(egui::RawInput::default(), |_| {}).drop_without_applying_deltas();
+        let scale = height as f32 / 900.0;
         Self { context, size: [width, height], scale }
     }
 
