@@ -4,7 +4,7 @@ name: CI
 # run started:
 #
 # - A pull request into main: the checks main requires (provenance, both test suites, clippy,
-#   the determinism matrix, the browser build), a one-runner soak when it changes something the
+#   the determinism matrix, the browser build), a two-runner soak when it changes something the
 #   soak plays, and the relay test and landscape pictures when it touches what they cover.
 #   Nothing is ever deployed from a pull request.
 # - A push to main: the same checks, Autotest, and the website: built beside the tests and
@@ -1126,10 +1126,11 @@ jobs:
         run: scripts/stamp_release.sh "$VERSION" "$GITHUB_SHA"
 
   # Splits the matches into shards of seeds. A pull request plays one match on each map at each
-  # team size, all on one runner: enough to catch what fails often, in less time than the release
-  # tests take. The account runs only about 20 jobs at once, and on 2026-12-22 a soak of four
+  # team size, on two runners: enough to catch what fails often, in less time than the release
+  # tests take. (With four more maps, one runner took 13 minutes on 2026-12-28 and finished last
+  # on nearly every pull request.) The account runs only about 20 jobs at once, and on 2026-12-22 a soak of four
   # runners was the last required check to finish on every pull request of a busy morning. The
-  # night plays every one of these matches again among its own, so what one runner misses is found
+  # night plays every one of these matches again among its own, so what these miss is found
   # by the next day; before merging a risky change to movement, targeting or the AI, run the full
   # soak by hand on its branch (`-f run=soak`). A night runs one shard per runner. A pull request
   # or a night that changes nothing the soak runs (the drawing, the sound, the interface, the
@@ -1229,7 +1230,7 @@ jobs:
           ISLES_SHARD: ${{ inputs.shard_size || '25' }}
           TEAMS: ${{ (github.event_name == 'pull_request' || inputs.run == 'checks') && '1' || inputs.team_matches || '60' }}
           FOURS: ${{ (github.event_name == 'pull_request' || inputs.run == 'checks') && '1' || inputs.four_team_matches || '20' }}
-          PR_RUNNERS: ${{ (github.event_name == 'pull_request' || inputs.run == 'checks') && '1' || '0' }}
+          PR_RUNNERS: ${{ (github.event_name == 'pull_request' || inputs.run == 'checks') && '2' || '0' }}
           MAPS: ${{ inputs.maps || '' }}
           FIRST_SEED: ${{ inputs.first_seed || '1' }}
         run: |
@@ -1299,8 +1300,8 @@ jobs:
                   b["cost"] += cost(shard)
                   b["names"].append(shard["name"])
                   b["args"].append(shard["args"])
-              shards = [{"name": "one of each" if runners == 1 else ", ".join(b["names"]), "args": " | ".join(b["args"])}
-                        for b in bins if b["args"]]
+              shards = [{"name": f"one of each, part {n} of {runners}", "args": " | ".join(b["args"])}
+                        for n, b in enumerate(bins, 1) if b["args"]]
           print("shards=" + json.dumps(shards))
           EOF
 
