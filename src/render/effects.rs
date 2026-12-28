@@ -1425,14 +1425,6 @@ impl Effects {
             let spot = [at[0] + angle.cos() * across * 0.1, at[1] + angle.sin() * across * 0.1, cap + across * 0.08];
             self.add(dense(Shape::Smoke, spot, across * 0.04, time + 0.8, 12.5, size * 0.3, 0.7, 0.7, cap_hot, cap_old));
         }
-        if gunnery == Gunnery::Rail {
-            // The cut its foot stands on, burning long after the flash.
-            let [x, y] = cut_line(seed);
-            for way in [-1.0, 1.0] {
-                let along = glam::Vec3::new((x * way) as f32, (y * way) as f32, 0.03).normalize().to_array();
-                self.add_flash(Flash { at: [at[0] - x * way * across * CUT_OVERLAP, at[1] - y * way * across * CUT_OVERLAP, at[2] + across * 0.03], direction: along, length: size * (0.6 + CUT_OVERLAP as f32), width: size * 0.1, born: time, life: 3.0, color: RAIL_FLASH });
-            }
-        }
         if gunnery == Gunnery::Field {
             // Rings standing round the column, one over another, each opening after the one below.
             for index in 0..4 {

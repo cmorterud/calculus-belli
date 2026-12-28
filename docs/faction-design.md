@@ -38,7 +38,7 @@ tell the colors apart. Everything here is drawing only: no unit's numbers follow
 | At the muzzle | A burst of flame and gunsmoke | A thin lance and a ring opening | A lance and an arc off each rail |
 | A blast | Rolling fire, embers, black smoke, earth | One smooth ball of light, a ring running out to the edge of the damage | A cut: one line of white light slashed across the damage, shards flying out along it, no ball of fire |
 | Flak | A black puff | Two crossed rings | A star of shards about one long cut |
-| A nuclear blast | One mushroom cloud | One cloud, ringed up its column | One pink-lit cloud, standing on a cut across the ground |
+| A nuclear blast | One mushroom cloud | One cloud, ringed up its column | One mushroom cloud, its cap pink |
 | A unit blowing up | As its blasts | As its blasts | As its blasts |
 
 Three things do not change with the faction:
