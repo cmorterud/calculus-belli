@@ -4,7 +4,7 @@ filmed, with the game's own score (docs/launch-media.md).
 
     scripts/trailer_cut.py <footage dir> <out dir> [trailer | short | <clip name>...]
 
-With nothing named it makes them all. Needs ffmpeg with libx264, and for the score Rust.
+With nothing named it makes them all. Needs ffmpeg with libx264, Pillow, and for the score Rust.
 
 The score keeps 80 beats a minute: a bar is 3 seconds and half a bar 1.5, so shots last multiples
 of 1.5 seconds and every cut lands on the beat.
@@ -12,10 +12,13 @@ of 1.5 seconds and every cut lands on the beat.
     --stills     only a sheet of one picture a cut, to check the joins before encoding
 """
 import argparse
+import math
 import pathlib
 import subprocess
 import tempfile
 import tomllib
+
+from PIL import Image
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 NAME = tomllib.loads((ROOT / "data/site.toml").read_text())["name"]
@@ -108,6 +111,17 @@ def caption(words, length, folder):
     return "," + text(small, folder, SEMIBOLD, 42, BRASS, 134, "h-292", fade) + "," + text(large, folder, SEMIBOLD, 96, WHITE, 130, "h-236", fade)
 
 
+def shade(folder):
+    """A soft dark patch for the bottom left corner, so that a caption reads on snow and on white
+    hulls."""
+    small = Image.new("L", (170, 60))
+    small.putdata([round(170 * max(0.0, 1 - math.hypot(x / 170, (60 - y) / 60)) ** 0.8) for y in range(60) for x in range(170)])
+    picture = Image.new("RGBA", (1700, 600), (0, 0, 0, 0))
+    picture.putalpha(small.resize(picture.size, Image.Resampling.BICUBIC))
+    picture.save(folder / "shade.png")
+    return folder / "shade.png"
+
+
 def card(folder):
     """The last picture: the game's name, its motto and where to play it."""
     show = lambda at: f":alpha='clip((t-{at})/0.6,0,1)'"
@@ -139,7 +153,11 @@ def cut(name, shots, curve, footage, folder, out):
     for index, (piece, start, length, words) in enumerate(shots):
         inputs += ["-ss", start, "-t", length, "-i", footage / f"{piece}.mp4", "-ss", start, "-t", length, "-i", footage / f"{piece}.wav"]
         fade = ",fade=in:d=0.6" if index == 0 and whole else ""
-        graph.append(f"[{index * 2}:v]setpts=PTS-STARTPTS,fps={FPS},trim=duration={length},setsar=1{caption(words, length, folder)}{fade}[v{index}]")
+        graph.append(f"[{index * 2}:v]setpts=PTS-STARTPTS,fps={FPS},trim=duration={length},setsar=1[film{index}]")
+        if words is not None:
+            graph.append(f"movie={shade(folder)}:loop=0,setpts=N/({FPS}*TB),trim=duration={length},fade=in:d=0.25:alpha=1,fade=out:st={length - 0.25}:d=0.25:alpha=1[shade{index}]")
+            graph.append(f"[film{index}][shade{index}]overlay=0:H-h:eof_action=pass[under{index}]")
+        graph.append(f"[{'film' if words is None else 'under'}{index}]null{caption(words, length, folder)}{fade}[v{index}]")
         # A hair of fade at each end, or a cut in the middle of a sound clicks.
         graph.append(f"[{index * 2 + 1}:a]asetpts=PTS-STARTPTS,aresample=48000,apad,atrim=duration={length},afade=in:d=0.03,afade=out:st={length - 0.06}:d=0.06[a{index}]")
         films += f"[v{index}]"
