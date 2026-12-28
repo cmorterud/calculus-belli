@@ -268,6 +268,16 @@ impl ControlGroups {
         had_units
     }
 
+    /// Every group, by its number, to keep with a saved match.
+    pub fn all(&self) -> &[Vec<SimId>; 10] {
+        &self.groups
+    }
+
+    /// The groups kept with a saved match.
+    pub fn from_saved(groups: [Vec<SimId>; 10]) -> Self {
+        Self { groups, last_recall: None }
+    }
+
     /// The groups with living units, in keyboard order, with 0 last.
     pub fn in_use(&self, units: &[UnitView]) -> Vec<(usize, Vec<SimId>)> {
         (1..10)

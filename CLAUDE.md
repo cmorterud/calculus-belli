@@ -28,6 +28,10 @@ crate's directory, so read data with `include_str!`.
 - **A new field that can change a later tick goes into the checksum**
   (`SimWorld::compute_checksum`), with a test beside the others in `determinism_test.rs` that
   changing it changes the checksum. A new component also goes in `sim/ecs_copy.rs`.
+- **Saved matches hold the whole simulation** (`sim-core/src/save.rs`). A field added to anything
+  saved (the world, a component, the AI, the campaign's director) needs `#[serde(default)]` if older
+  saves can do without it, or they no longer open. `save_test.rs` checks that a match goes on the
+  same from a save.
 - **Every stat has a source.** A number in `data/units.toml` comes from the model or from a target
   in `data/balance_targets.toml`, and a test fails for one with neither. Never copy one from
   another game. See `docs/how-balance-works.md`, then `BALANCE.md`.
@@ -76,3 +80,4 @@ job tells the owner.
 | Drawing cost, timing on a real card | `docs/frame-budget.md`, `tools/gpu-runner/README.md` |
 | Rule checks and the fuzzer | `docs/fuzzing.md` |
 | Website text, search engines, media | `docs/website-seo.md` |
+| The trailer, clips, screenshots | `docs/launch-media.md` |

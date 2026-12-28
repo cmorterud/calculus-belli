@@ -16,7 +16,8 @@ on the web reads it:
   placeholders, filled when the site is published (a local `trunk serve` shows the game's
   name in their place);
 - the unit database and scenarios pages put it in their titles, descriptions and cards;
-- `examples/generate_social_assets.rs` draws it on the link preview picture.
+- `scripts/launch_art.py` draws it on the link preview picture, and `examples/generate_social_assets.rs`
+  on the icon.
 
 Every page shares one look and one header: the colors, the lettering and the bar along the top are
 in `assets/web/site.css`. The header is written in three places that have to list the same links:
@@ -34,7 +35,7 @@ They all show the game, so remake them when its look, its units' models or a map
 - the battles (`docs/media`): start the CI workflow by hand with `set-pieces`, which films them and
   opens a pull request. The stills on the cards and the loading screen (`assets/web/art`) are
   moments from those videos, and come in the same pull request. The videos themselves (`.mp4`) stay
-  out of git, as files of the GitHub release `media`: git has their list,
+  out of git, as files of a GitHub release (`media-…`), one for each set: git has their list,
   `docs/media/videos.sha256`, and `scripts/videos.sh fetch` downloads them for a local build of
   the page, which otherwise shows a still in their place;
 - the maps (`assets/web/maps`): `scripts/site_media.sh maps`;

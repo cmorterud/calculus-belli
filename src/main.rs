@@ -10,6 +10,7 @@ use app::online::{online_join, play_online};
 use app::options::{DEFAULT_SEED, map_ref_of, parse_options};
 use app::page::cannot_start;
 use app::replays::open_replay;
+use app::saves::{Resume, load};
 use app::reports::run_report;
 #[cfg(target_arch = "wasm32")]
 use app::page::{show_scenario_page, show_unit_database, show_why_it_cannot_start};
@@ -56,6 +57,14 @@ fn main() {
     // The tutorial goes on from where the player got to. A test run starts at its first lesson.
     if options.tutorial == Some(None) && options.autotest_seconds.is_none() {
         options.tutorial = Some(sim_engine::tutorial::next_lesson(&sim_engine::settings::load().lessons_done));
+    }
+    // A saved match brings its own map and settings.
+    if let Some(which) = options.resume.clone() {
+        #[cfg(not(target_arch = "wasm32"))]
+        pollster::block_on(go_on_with(&which, options));
+        #[cfg(target_arch = "wasm32")]
+        wasm_bindgen_futures::spawn_local(async move { go_on_with(&which, options).await });
+        return;
     }
     let map_source = match map_choice(&options) {
         Ok(source) => source,
@@ -105,24 +114,37 @@ fn main() {
     if let Some(path) = &options.replay {
         let opened = std::fs::read(path).map_err(|error| format!("cannot read {path}: {error}")).and_then(|bytes| open_replay(&bytes));
         match opened {
-            Ok((replay, source)) => pollster::block_on(run_windowed(replay.header.seed, options, source, replay.header.map.clone(), Some(replay), None)),
+            Ok((replay, source)) => pollster::block_on(run_windowed(replay.header.seed, options, source, replay.header.map.clone(), Some(replay), None, None)),
             Err(message) => cannot_start(&message),
         }
         return;
     }
     #[cfg(not(target_arch = "wasm32"))]
-    pollster::block_on(run_windowed(seed, options, map_source, map_ref, None, None));
+    pollster::block_on(run_windowed(seed, options, map_source, map_ref, None, None, None));
     // The browser cannot block while the graphics device starts, so the game starts once it has.
     // A replay is fetched first, from the page (index.html, `simLoadReplay`).
     #[cfg(target_arch = "wasm32")]
     wasm_bindgen_futures::spawn_local(async move {
         if let Some(which) = options.replay.clone() {
             match web_replay::load(&which).await.and_then(|bytes| open_replay(&bytes)) {
-                Ok((replay, source)) => run_windowed(replay.header.seed, options, source, replay.header.map.clone(), Some(replay), None).await,
+                Ok((replay, source)) => run_windowed(replay.header.seed, options, source, replay.header.map.clone(), Some(replay), None, None).await,
                 Err(message) => cannot_start(&message),
             }
         } else {
-            run_windowed(seed, options, map_source, map_ref, None, None).await;
+            run_windowed(seed, options, map_source, map_ref, None, None, None).await;
         }
     });
+}
+
+/// Goes on with a saved match: a file on the desktop, or one of the page's in the browser.
+async fn go_on_with(which: &str, mut options: app::options::Options) {
+    let opened = load(which).await.and_then(|(saved, kept_replay)| Resume::open(saved, kept_replay, &mut options));
+    match opened {
+        Ok((resume, source)) => {
+            let settings = &resume.saved.settings;
+            let (seed, map) = (settings.seed, settings.map.clone());
+            run_windowed(seed, options, source, map, None, None, Some(resume)).await;
+        }
+        Err(message) => cannot_start(&message),
+    }
 }

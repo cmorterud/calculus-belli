@@ -5,6 +5,7 @@ use sim_engine::driver::SimDriver;
 use sim_engine::game_menu::MenuAction;
 use sim_engine::input::feedback::MarkerKind;
 use sim_engine::input::selection::ControlGroups;
+use sim_engine::saves::ListAction;
 use sim_engine::sim::commands::SimCommand;
 use sim_engine::sim::scenario::MapSource;
 use sim_engine::tutorial::{Look, TutorialAction};
@@ -17,7 +18,8 @@ use super::interface::Asked;
 use super::online::{open_campaign_level, open_match_against};
 use super::orders::{issue_minimap_order, start_load, stop_selection};
 use super::replays::{VaultSave, keep_in_vault, report_vault, vault_action};
-use super::session::{close_menu, leave_game, open_menu, player_team, toggle_pause};
+use super::saves::{self, After};
+use super::session::{close_menu, open_menu, player_team, toggle_pause};
 #[cfg(not(target_arch = "wasm32"))]
 use super::replays::share_from_disk;
 
@@ -34,11 +36,23 @@ impl Game {
                     actions.push(UiAction::Restart);
                 }
                 MenuAction::Leave => {
-                    report_vault(keep_in_vault(&mut self.session, VaultSave::Now));
-                    if let Some(driver) = &self.session.driver {
-                        driver.leave();
+                    if !self.save_and_go(After::Leave) {
+                        self.go(After::Leave, target);
                     }
-                    leave_game(target);
+                }
+                MenuAction::SaveMatch => self.save_for_player(),
+                MenuAction::OpenSaves => {
+                    #[cfg(not(target_arch = "wasm32"))]
+                    self.game_menu.set_saves(sim_engine::saves::disk::list(&sim_engine::saves::disk::folder()));
+                    #[cfg(target_arch = "wasm32")]
+                    sim_engine::saves::web::list(self.game_menu.saves_slot());
+                }
+                MenuAction::Saves(ListAction::Delete(id)) => saves::remove(&id),
+                MenuAction::Saves(ListAction::Load(id)) => {
+                    let after = After::Load(id);
+                    if !self.save_and_go(after.clone()) {
+                        self.go(after, target);
+                    }
                 }
                 MenuAction::OpenReplays => {
                     #[cfg(not(target_arch = "wasm32"))]
@@ -75,13 +89,13 @@ impl Game {
                         self.camera.look_at(2.0 * x - shown_x, 2.0 * y - shown_y, 0.0);
                     }
                 }
-                TutorialAction::FirstMatch => open_match_against("beginner", true),
+                TutorialAction::FirstMatch => open_match_against("beginner", true, &[]),
             }
         }
         for action in campaign {
             match action {
                 // The level opens with planetfall, which starts the clock when done.
-                sim_engine::campaign_panel::CampaignAction::Begin if self.opening.wanted => self.opening.pending = true,
+                sim_engine::campaign_panel::CampaignAction::Begin if self.opening.wanted => self.opening.briefed(),
                 sim_engine::campaign_panel::CampaignAction::Begin => {
                     if let Some(driver) = &self.session.driver {
                         driver.set_paused(false);
@@ -294,7 +308,7 @@ impl Game {
             }
             UiAction::PlayEasyAi => {
                 report_vault(keep_in_vault(&mut self.session, VaultSave::Now));
-                open_match_against("easy", false);
+                open_match_against("easy", false, &self.plan.same_ground());
             }
             UiAction::Restart => {
                 report_vault(keep_in_vault(&mut self.session, VaultSave::Now));

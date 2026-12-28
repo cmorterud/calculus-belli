@@ -20,7 +20,7 @@ name: CI
 #   what a pull request runs, sized as for one; the Set pieces job starts it on the pull requests
 #   it opens, which get no checks otherwise), `soak` (sized by the inputs below), `fuzz` (the
 #   order fuzzer alone, sized by `fuzz_matches`), `strategy-soak`,
-#   `coverage`, `autotest`, `set-pieces`, `pages` (publish main again), `audit` (the dependency
+#   `coverage`, `autotest`, `set-pieces`, `trailer` (films the trailer's shots), `pages` (publish main again), `audit` (the dependency
 #   audit), `crashes` (new crash reports from browsers), `speed` (the simulation's cost against
 #   main's), or `alert` (sends a test report, to check that reports arrive).
 #
@@ -45,7 +45,7 @@ on:
         description: What to run
         type: choice
         default: checks
-        options: [checks, soak, fuzz, strategy-soak, coverage, autotest, set-pieces, pages, audit, crashes, speed, alert]
+        options: [checks, soak, fuzz, strategy-soak, coverage, autotest, set-pieces, trailer, pages, audit, crashes, speed, alert]
       skirmish_matches:
         description: "soak: matches on the generated skirmish map"
         default: "200"
@@ -640,7 +640,7 @@ jobs:
         run: |
           cargo build --locked --release --test online_test
           mkdir -p dist  # the site's files, which the Worker also serves; the relay needs none
-          (cd server && npx wrangler dev --port 8787 --ip 127.0.0.1 > ../wrangler.log 2>&1 &)
+          (cd server && npx wrangler dev --port 8787 --ip 127.0.0.1 --var OPENED_PER_MINUTE:100 > ../wrangler.log 2>&1 &)
           for i in $(seq 90); do curl -sf http://127.0.0.1:8787/api/health && break; sleep 1; done
           RELAY_URL=http://127.0.0.1:8787 cargo test --locked --release --test online_test -- --nocapture
 
@@ -2067,7 +2067,7 @@ jobs:
   # into that branch.
   set-pieces-build:
     name: Build for the set pieces
-    if: ${{ inputs.run == 'set-pieces' || github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
+    if: ${{ inputs.run == 'set-pieces' || inputs.run == 'trailer' || github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v') }}
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
@@ -2079,7 +2079,9 @@ jobs:
 
       - name: List the pieces
         id: pieces
-        run: echo "pieces=$(sed -n 's/^name = "\(.*\)"$/\1/p' data/set_pieces.toml | jq -Rnc '[inputs]')" | tee -a "$GITHUB_OUTPUT"
+        env:
+          FILE: ${{ inputs.run == 'trailer' && 'data/trailer.toml' || 'data/set_pieces.toml' }}
+        run: echo "pieces=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$FILE" | jq -Rnc '[inputs]')" | tee -a "$GITHUB_OUTPUT"
 
       - name: Install audio headers
         run: |
@@ -2117,6 +2119,7 @@ jobs:
   set-pieces-render:
     name: Render ${{ matrix.piece }}
     needs: set-pieces-build
+    if: ${{ inputs.run != 'trailer' }}
     runs-on: ubuntu-latest
     timeout-minutes: 90
     strategy:
@@ -2162,6 +2165,82 @@ jobs:
             set-pieces/*.mp4
             set-pieces/*.jpg
           if-no-files-found: error
+
+  # Films the trailer's shots (data/trailer.toml, docs/launch-media.md) at full quality, each with
+  # its sound, by hand only. They go in a draft release, which only those who can write to the
+  # repository see, for scripts/trailer_footage.sh to fetch: they are to cut from, not to publish.
+  trailer-release:
+    name: Open the footage's draft release
+    needs: set-pieces-build
+    if: ${{ inputs.run == 'trailer' }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      id: ${{ steps.release.outputs.id }}
+    steps:
+      - name: Open the release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          id=$(gh api "repos/$REPO/releases" -f tag_name="trailer-footage-$GITHUB_RUN_ID" -f name="Trailer footage, run $GITHUB_RUN_ID" \
+            -f body="Shots to cut the trailer from (docs/launch-media.md). A draft, never published: delete it when the cut is done." \
+            -F draft=true -F prerelease=true --jq .id)
+          echo "id=$id" | tee -a "$GITHUB_OUTPUT"
+
+  trailer-render:
+    name: Film ${{ matrix.piece }}
+    needs: [set-pieces-build, trailer-release]
+    permissions:
+      contents: write
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    strategy:
+      fail-fast: false
+      matrix:
+        piece: ${{ fromJSON(needs.set-pieces-build.outputs.pieces) }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Free disk space
+        run: |
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /usr/local/share/boost /opt/hostedtoolcache/CodeQL
+          df -h /
+
+      - name: Install headers, a software display and ffmpeg
+        run: |
+          for attempt in 1 2 3; do
+            sudo apt-get -o Acquire::Retries=5 update && sudo apt-get -o Acquire::Retries=5 install -y libasound2-dev xvfb mesa-vulkan-drivers libvulkan1 libxkbcommon-x11-0 ffmpeg && exit 0
+            echo "Install attempt $attempt failed; trying again in 20 seconds."
+            sleep 20
+          done
+          exit 1
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: set-pieces-program
+          path: program
+
+      - name: Film it
+        env:
+          PIECE: ${{ matrix.piece }}
+        run: |
+          chmod +x program/sim-engine
+          scripts/trailer_footage.sh film ./program/sim-engine footage "$PIECE"
+
+      - name: Put it in the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          RELEASE: ${{ needs.trailer-release.outputs.id }}
+        run: |
+          for file in footage/*.mp4 footage/*.wav; do
+            gh api -X POST "https://uploads.github.com/repos/$REPO/releases/$RELEASE/assets?name=$(basename "$file")" \
+              -H "Content-Type: application/octet-stream" --input "$file" --jq .name
+          done
 
   set-pieces:
     name: Open the set pieces' pull request
@@ -2219,7 +2298,8 @@ jobs:
           git commit -m "Refresh the README's set-piece animations (${WHY})"
           git push origin "$branch"
           sizes=$(cd set-pieces && for f in *.webp *.mp4 *.jpg; do printf -- '- `%s` %s\n' "$f" "$(du -h "$f" | cut -f1)"; done)
-          videos=$(while read -r sum name; do printf -- '- [%s](%s/%s/releases/download/media/%s-%s.mp4)\n' "$name" "$GITHUB_SERVER_URL" "$REPO" "${name%.mp4}" "${sum:0:12}"; done < docs/media/videos.sha256)
+          tag="media-$(sha256sum docs/media/videos.sha256 | cut -c 1-12)"
+          videos=$(while read -r _ name; do printf -- '- [%s](%s/%s/releases/download/%s/%s)\n' "$name" "$GITHUB_SERVER_URL" "$REPO" "$tag" "$name"; done < docs/media/videos.sha256)
           body=$(printf 'The set pieces (data/set_pieces.toml) rendered again for %s, from %s.\n\n%s\n\nLook at the animations in the Files tab (rich diff) before merging, and at the videos:\n\n%s\n\nMade by [this run](%s/%s/actions/runs/%s).\n' "$WHY" "$(git rev-parse --short HEAD~1)" "$sizes" "$videos" "$GITHUB_SERVER_URL" "$REPO" "$GITHUB_RUN_ID")
           if url=$(gh api "repos/$REPO/pulls" -f title="Refresh the README's set-piece animations" -f head="$branch" -f base="$BASE" -f body="$body" --jq .html_url); then
             echo "Pull request: $url" | tee -a "$GITHUB_STEP_SUMMARY"

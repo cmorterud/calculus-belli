@@ -212,3 +212,75 @@ fn capturing_what_an_objective_is_to_destroy_does_it() {
     }
     assert!(director.tagged_units("red_factories").is_empty());
 }
+
+/// The last level opens with a strategic missile, from a silo that starts with some in stock: it
+/// destroys the station it is aimed at, and then the time to destroy the silo runs down.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "plays two minutes of the largest level: release only")]
+fn a_silo_fires_its_missile_and_the_time_to_destroy_it_runs_down() {
+    let index = position("the_pan");
+    let level = &campaign::all()[index];
+    let silo = level.objective.iter().position(|objective| objective.id == "destroy_silo").expect("objective");
+    let pier = level.area("pier").expect("area");
+    let standing = |world: &SimWorld| {
+        let near = |x: i32, y: i32| (x / 4096 - pier.at[0]).abs() < 400 && (y / 4096 - pier.at[1]).abs() < 400;
+        world.snapshot_for(None).units.iter().filter(|unit| unit.team == Team::Blue && near(unit.x, unit.y)).count()
+    };
+    let mut world = MapSource::campaign(index).scenario(SEED).world;
+    let mut director = Director::new(index, &world);
+    assert_eq!(standing(&world), 5);
+    play(&mut world, &mut director, 1_200);
+    assert_eq!(standing(&world), 0, "the missile did not reach the station");
+    assert_eq!(director.status().objectives[silo], (ObjectiveState::Active, Some("1 left, 23:21 to go".to_string())));
+}
+
+/// A `destroy` with a time limit fails when it runs out.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "plays the whole time limit: release only")]
+fn a_time_limit_that_runs_out_loses_the_level() {
+    let index = position("the_pan");
+    let level = &campaign::all()[index];
+    let silo = level.objective.iter().position(|objective| objective.id == "destroy_silo").expect("objective");
+    let mut world = MapSource::campaign(index).scenario(SEED).world;
+    let mut director = Director::new(index, &world);
+    // Only the silo and the commander are left of the enemy, so that nothing ends the level sooner.
+    let kept = [director.tagged_units("silo")[0], director.tagged_units("commander")[0]];
+    let others = world.snapshot_for(None).units.iter().filter(|unit| unit.team == Team::Red && !kept.contains(&unit.id)).map(|unit| unit.id).collect();
+    world.advance_tick(&[SimCommand::SelfDestruct { units: others }]);
+    let limit = 200 + level.objective[silo].seconds.expect("a time limit") * 10;
+    // Not played by the script, whose second missile would end it first.
+    while world.current_tick < 300 {
+        let next = world.current_tick + 5;
+        play(&mut world, &mut director, next);
+    }
+    while world.current_tick < limit + 10 {
+        world.advance_tick(&[]);
+        director.update(&world);
+        if world.current_tick == limit - 5 {
+            assert_eq!(director.status().outcome, None);
+        }
+    }
+    assert!(matches!(director.status().objectives[silo].0, ObjectiveState::Failed(_)), "{:?}", director.status().objectives[silo]);
+    assert!(matches!(director.status().outcome, Some((Outcome::Lost, _))));
+}
+
+/// A T4 unit destroyed before the script sends it out still counts: its objective is given and
+/// done, and the rest of the level goes on (2026-12-28). Before, the beat waited for it for good,
+/// and the level could not be won.
+#[test]
+fn destroying_a_unit_before_the_script_sends_it_does_not_stop_the_level() {
+    let index = position("the_whetstone");
+    let level = &campaign::all()[index];
+    let state = |director: &Director, id: &str| director.status().objectives[level.objective.iter().position(|objective| objective.id == id).expect("objective")].0;
+    let mut world = MapSource::campaign(index).scenario(SEED).world;
+    let mut director = Director::new(index, &world);
+    let early = ["rampart", "rampart_escort"].iter().flat_map(|tag| director.tagged_units(tag).to_vec()).collect();
+    world.advance_tick(&[SimCommand::SelfDestruct { units: early }]);
+    play(&mut world, &mut director, 630 * 10);
+    assert_eq!(director.tagged("rampart"), 0);
+    assert_eq!(state(&director, "break_rampart"), ObjectiveState::Hidden);
+    play(&mut world, &mut director, 630 * 10 + 20);
+    assert!(matches!(state(&director, "break_rampart"), ObjectiveState::Done(_)));
+    assert_eq!(state(&director, "break_vey"), ObjectiveState::Active);
+    assert!(director.status().radio.iter().all(|(_, _, text)| !text.contains("it's moving")), "the script announced a Rampart that is gone");
+}

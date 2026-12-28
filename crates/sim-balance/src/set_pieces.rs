@@ -12,6 +12,8 @@ use sim_core::sim::grounds::Ground;
 use sim_core::sim::playtest_scenarios::{Group, PlaytestScenario};
 
 const SOURCE: &str = include_str!("../../../data/set_pieces.toml");
+/// The launch trailer's shots, its clips and its screenshots, in the same format.
+const TRAILER: &str = include_str!("../../../data/trailer.toml");
 
 /// Ticks in a second of game time.
 pub const TICKS_PER_SECOND: f64 = 10.0;
@@ -36,6 +38,19 @@ pub struct SetPiece {
     pub blue: Vec<Group>,
     #[serde(default)]
     pub red: Vec<Group>,
+    /// Each side's faction, by its key in data/factions.toml: the Garrison Corps if none.
+    pub blue_faction: Option<String>,
+    pub red_faction: Option<String>,
+    /// A real match on `map`, AI against AI, in place of armies set out: bases and all.
+    #[serde(rename = "match")]
+    pub played: Option<Played>,
+    /// Opens with the match's planetfall, ahead of the ticks filmed: Blue's commander comes down
+    /// in its pod, and the camera hands over to the first key.
+    #[serde(default)]
+    pub planetfall: bool,
+    /// Zoomed out, draws the map's icons over the units, as the game does.
+    #[serde(default)]
+    pub icons: bool,
     /// Orders on fixed ticks, in the order given.
     #[serde(default)]
     pub order: Vec<TimedOrder>,
@@ -50,11 +65,45 @@ pub struct SetPiece {
     /// makes it read as a new shot.
     #[serde(default)]
     pub skip: Vec<[u32; 2]>,
-    /// How fast the game plays in the animation: 1 is as fast as the game runs, 0.5 half as fast.
+    /// How fast the game plays in the animation: 1 is as fast as the game runs, 0.5 half as fast, and a
+    /// hundred makes a time-lapse.
     #[serde(default = "one")]
     pub speed: f64,
     /// The camera's path, in tick order. Between keys it eases from one to the next.
     pub camera: Vec<CameraKey>,
+}
+
+/// A match the computer plays against itself.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Played {
+    pub seed: u64,
+    /// Players a side.
+    #[serde(default = "single")]
+    pub per_team: usize,
+    /// How well both sides play (`Difficulty::from_name`).
+    #[serde(default = "normal")]
+    pub difficulty: String,
+    /// What both sides go for (data/ai_strategies.toml), a balanced game if not given.
+    pub strategy: Option<String>,
+}
+
+impl Played {
+    /// A brain for every player.
+    pub fn brains(&self, world: &sim_core::sim::world::SimWorld) -> Vec<sim_core::ai::AiBrain> {
+        use sim_core::ai_strategy::Strategy;
+        let difficulty = sim_core::ai::Difficulty::from_name(&self.difficulty).expect("checked by problems");
+        let strategy = self.strategy.as_deref().map_or_else(Strategy::balanced, |name| Strategy::named(name).expect("checked by problems"));
+        (0..world.players.len()).map(|player| sim_core::ai::AiBrain::for_player(world, sim_core::sim::components::PlayerId(player as u8), self.seed, difficulty, strategy)).collect()
+    }
+}
+
+fn normal() -> String {
+    "normal".to_string()
+}
+
+const fn single() -> usize {
+    1
 }
 
 /// Which side.
@@ -151,7 +200,17 @@ struct File {
 
 /// Every set piece, in the file's order. Panics if the file is malformed, which a test checks.
 pub fn all() -> Vec<SetPiece> {
-    toml::from_str::<File>(SOURCE).expect("data/set_pieces.toml parses").piece
+    read(SOURCE).expect("data/set_pieces.toml parses")
+}
+
+/// The launch trailer's shots, clips and screenshots (data/trailer.toml), in the file's order.
+pub fn trailer() -> Vec<SetPiece> {
+    read(TRAILER).expect("data/trailer.toml parses")
+}
+
+/// The set pieces in a file's text, or what is wrong with it.
+pub fn read(text: &str) -> Result<Vec<SetPiece>, String> {
+    toml::from_str::<File>(text).map(|file| file.piece).map_err(|error| error.to_string())
 }
 
 impl SetPiece {
@@ -214,8 +273,8 @@ impl SetPiece {
                 tier: None,
                 target: None,
                 blue_over_red: None,
-                blue_faction: None,
-                red_faction: None,
+                blue_faction: self.blue_faction.clone(),
+                red_faction: self.red_faction.clone(),
                 blue: self.blue.clone(),
                 red: self.red.clone(),
             }),
@@ -230,6 +289,13 @@ impl SetPiece {
     /// Its world, with its armies set out and any opening orders a scenario gives Red, fog of
     /// war off.
     pub fn scenario(&self, seed: u64) -> Option<sim_core::sim::scenario::Scenario> {
+        if let Some(played) = &self.played {
+            let db = sim_core::sim::blueprints::BlueprintDb::standard();
+            let faction = |key: &Option<String>| key.as_deref().map_or(Some(sim_core::sim::blueprints::FactionId::GARRISON), |key| db.find_faction(key));
+            let map = sim_core::sim::scenario::MapSource::Map(std::sync::Arc::new(self.map_data()?));
+            let factions = [faction(&self.blue_faction)?, faction(&self.red_faction)?];
+            return Some(map.scenario_teams(played.seed, played.per_team)?.with_fog_of_war(false).with_team_factions(factions));
+        }
         let playtest = self.playtest()?;
         let Some(map) = self.map_data() else {
             return Some(playtest.build(seed, false));
@@ -251,7 +317,7 @@ impl SetPiece {
         match (&self.scenario, self.blue.is_empty() && self.red.is_empty()) {
             (Some(id), true) if sim_core::sim::playtest_scenarios::find(id).is_none() => problems.push(format!("{name}: no scenario {id}")),
             (Some(_), false) => problems.push(format!("{name}: a scenario or its own armies, not both")),
-            (None, true) => problems.push(format!("{name}: no scenario and no armies")),
+            (None, true) if self.played.is_none() => problems.push(format!("{name}: no scenario and no armies")),
             _ => {}
         }
         if self.map.is_some() && self.map_data().is_none() {
@@ -260,7 +326,24 @@ impl SetPiece {
         if self.map.is_some() && self.scenario.is_some() {
             problems.push(format!("{name}: a map is for its own armies, not a scenario"));
         }
-        if let Some(playtest) = self.playtest().filter(|_| self.scenario.is_none()) {
+        if let Some(played) = &self.played {
+            if self.scenario.is_some() || !self.blue.is_empty() || !self.red.is_empty() || self.map.is_none() {
+                problems.push(format!("{name}: a match is played on a map, with no scenario and no armies"));
+            }
+            if sim_core::ai::Difficulty::from_name(&played.difficulty).is_none() {
+                problems.push(format!("{name}: no difficulty {}", played.difficulty));
+            }
+            if played.strategy.as_deref().is_some_and(|strategy| sim_core::ai_strategy::Strategy::named(strategy).is_none()) {
+                problems.push(format!("{name}: no strategy {}", played.strategy.as_deref().unwrap_or_default()));
+            }
+            if self.map_data().is_some() && self.scenario(played.seed).is_none() {
+                problems.push(format!("{name}: no such faction, or its map has no starts for {} a side", played.per_team));
+            }
+        }
+        if self.planetfall && (self.played.is_none() || self.start != 0) {
+            problems.push(format!("{name}: planetfall opens a match, filmed from tick 0"));
+        }
+        if let Some(playtest) = self.playtest().filter(|_| self.scenario.is_none() && self.played.is_none()) {
             let db = sim_core::sim::blueprints::BlueprintDb::standard();
             // On a map, the playtest ground's rule for where blocks may stand does not apply:
             // the test below checks each unit against the map itself.
@@ -285,8 +368,8 @@ impl SetPiece {
         if self.end <= self.start {
             problems.push(format!("{name}: ends before it starts"));
         }
-        if !(0.05..=4.0).contains(&self.speed) {
-            problems.push(format!("{name}: speed {} is out of 0.05 to 4", self.speed));
+        if !(0.05..=200.0).contains(&self.speed) {
+            problems.push(format!("{name}: speed {} is out of 0.05 to 200", self.speed));
         }
         if self.camera.is_empty() {
             problems.push(format!("{name}: no camera keys"));
@@ -316,7 +399,7 @@ mod tests {
 
     #[test]
     fn every_set_piece_is_well_formed() {
-        let pieces = all();
+        let pieces: Vec<SetPiece> = all().into_iter().chain(trailer()).collect();
         assert!(!pieces.is_empty());
         let problems: Vec<String> = pieces.iter().flat_map(SetPiece::problems).collect();
         assert!(problems.is_empty(), "{problems:#?}");
@@ -330,7 +413,7 @@ mod tests {
     #[test]
     fn every_unit_stands_where_it_can() {
         use sim_core::sim::components::{Position, UnitStats};
-        for piece in all() {
+        for piece in all().into_iter().chain(trailer()).filter(|piece| piece.played.is_none()) {
             // Each block's units on ground they can stand on, checked before they are set out,
             // which would panic.
             if let Some(map) = piece.map_data() {
@@ -365,7 +448,7 @@ mod tests {
     }
 
     fn piece(keys: Vec<CameraKey>) -> SetPiece {
-        SetPiece { name: "test".into(), title: String::new(), scenario: Some("t3_combined_arms".into()), map: None, ground: Ground::Land, blue: Vec::new(), red: Vec::new(), order: Vec::new(), launch: Vec::new(), start: 10, end: 30, skip: Vec::new(), speed: 0.5, camera: keys }
+        SetPiece { name: "test".into(), title: String::new(), scenario: Some("t3_combined_arms".into()), map: None, ground: Ground::Land, blue: Vec::new(), red: Vec::new(), blue_faction: None, red_faction: None, played: None, planetfall: false, icons: false, order: Vec::new(), launch: Vec::new(), start: 10, end: 30, skip: Vec::new(), speed: 0.5, camera: keys }
     }
 
     fn key(tick: f64, x: f64, altitude: f64, yaw: f64) -> CameraKey {

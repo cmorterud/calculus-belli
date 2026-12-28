@@ -43,7 +43,7 @@ fn octile(a: (usize, usize), b: (usize, usize)) -> u32 {
 }
 
 /// A contiguous passable span along the border of two sectors.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct Portal {
     high_sector: u32,
     /// True when the sectors are side by side in x, so the span runs along y.
@@ -91,7 +91,7 @@ impl Portal {
     }
 }
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct PortalEdge {
     to: u32,
     cost: u32,
@@ -188,8 +188,9 @@ impl SectorSearch {
 }
 
 /// A built sector flow field: one direction code per cell.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Field {
+    #[serde(with = "serde_bytes")]
     directions: Box<[u8]>,
     route: u32,
     sector: u32,
@@ -197,7 +198,7 @@ struct Field {
     last_used: u32,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Route {
     goal: Vec2Fp,
     goal_cell: (usize, usize),
@@ -340,7 +341,7 @@ fn enqueue(queues: &mut Vec<VecDeque<(u32, u32)>>, owner: usize, id: u32, sector
     queues[owner].push_back((id, sector));
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct FlowField {
     /// Whose ground this field paths over: land, or water for ships.
     class: MoveClass,
@@ -355,7 +356,9 @@ pub struct FlowField {
     /// This field's wide fields, by clearance, each made the first time a unit that wide needs a
     /// route, so that games without one are exactly as they were.
     wide: BTreeMap<u8, Box<FlowField>>,
-    /// A wide field's cost grid, worked out again from the terrain's after any change to it.
+    /// A wide field's cost grid, worked out again from the terrain's after any change to it,
+    /// so a saved match leaves it out.
+    #[serde(skip)]
     eroded: Option<Arc<[u8]>>,
     sectors_per_side: usize,
     cells: usize,
@@ -367,7 +370,8 @@ pub struct FlowField {
     /// places in the sector. They depend only on the sector's own cells, so they stay good
     /// until one of those changes, and rebuilding the graph after a structure goes up only
     /// searches the sectors it touched. Worked out again from the cost grid whenever missing,
-    /// so it is never hashed and never changes a result.
+    /// so it is never hashed, never saved, and never changes a result.
+    #[serde(skip)]
     link_cache: Vec<BTreeMap<(u16, u16), u32>>,
     routes: BTreeMap<u32, Route>,
     next_route: u32,
@@ -375,6 +379,7 @@ pub struct FlowField {
     queues: Vec<VecDeque<(u32, u32)>>,
     fields: Vec<Option<Field>>,
     free_slots: Vec<u32>,
+    #[serde(skip, default = "SectorSearch::new")]
     search: SectorSearch,
     field_builds_total: u64,
 }
@@ -403,6 +408,14 @@ impl FlowField {
             free_slots: Vec::new(),
             search: SectorSearch::new(),
             field_builds_total: 0,
+        }
+    }
+
+    /// Puts back what a saved match leaves out: caches worked out again from the cost grids.
+    pub(super) fn wake(&mut self) {
+        self.link_cache = vec![BTreeMap::new(); self.sectors_per_side * self.sectors_per_side];
+        for other in self.naval.iter_mut().chain(&mut self.amphibious).chain(self.wide.values_mut()) {
+            other.wake();
         }
     }
 

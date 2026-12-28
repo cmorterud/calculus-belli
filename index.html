@@ -47,6 +47,7 @@
   <link rel="stylesheet" href="site.css">
   <link rel="preload" href="fonts/plex-sans-semibold.woff2" as="font" type="font/woff2" crossorigin>
   <link data-trunk rel="copy-file" href="assets/web/site.css" />
+  <link data-trunk rel="copy-file" href="assets/web/_headers" />
   <link data-trunk rel="copy-dir" href="assets/web/fonts" />
   <link data-trunk rel="copy-dir" href="assets/web/art" />
   <link data-trunk rel="rust" data-bin="sim-engine" data-wasm-opt="3" />
@@ -355,6 +356,9 @@
     .vault-list { list-style: none; margin: 0 0 14px; padding: 0; max-height: 560px; overflow-y: auto; }
     .vault-list li { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 4px 14px; padding: 14px 4px; border-top: 1px solid var(--line); }
     .vault-list li.empty { display: grid; grid-template-columns: 1fr; justify-items: center; gap: 14px; padding: 48px 20px; border: 0; border-radius: var(--radius); background: var(--panel); color: var(--muted); text-align: center; }
+    .vault-list.saves-list li { grid-template-columns: minmax(0, 1fr) auto; }
+    .saves { margin: 0 0 36px; }
+    .saves .intro { margin: 0 0 14px; max-width: 70ch; color: var(--muted); }
     .vault-list .star { width: 44px; height: 44px; font-size: 22px; line-height: 1; background: none; border: 0; padding: 0; cursor: pointer; color: var(--muted); }
     .vault-list .star[aria-pressed="true"] { color: var(--brass-strong); }
     .vault-list .what { min-width: 0; }
@@ -508,7 +512,7 @@
             </a>
             <a class="start" href="?campaign">
               <img src="art/campaign.jpg" alt="" loading="lazy">
-              <span><strong>Campaign</strong><span class="about">Four missions, from two causeways and a tank factory to a submarine nobody has seen twice.</span></span>
+              <span><strong>Campaign</strong><span class="about">Eight missions, from two causeways and a tank factory to a missile launcher with a clock on it.</span></span>
             </a>
             <a class="start wide" href="#play=online">
               <img src="art/online.jpg" alt="" loading="lazy">
@@ -669,10 +673,17 @@
     <main id="view-play" data-view="play" data-title="Set up a match | __SITE_NAME__" hidden>
       <div class="wrap">
         <div class="view-head">
-          <h1 tabindex="-1">Set up a match</h1>
+          <h1 tabindex="-1" id="play-heading">Set up a match</h1>
           <p>Pick a map and an opponent, then start. New here? <a href="?tutorial">The tutorial</a> takes you through the game first.</p>
           <p class="touch-note">This device has no mouse. You need one, and a keyboard, to play.</p>
         </div>
+
+        <!-- Saved matches (src/saves.rs), kept in IndexedDB by simSavePut below. -->
+        <section class="saves" id="saves" aria-labelledby="saves-heading" hidden>
+          <h2 id="saves-heading">Saved matches</h2>
+          <p class="intro">Go on where you left off. The game keeps the match you are playing every two minutes and when you leave it, and Save match in its menu keeps one for good.</p>
+          <ol class="vault-list saves-list" id="saves-list"></ol>
+        </section>
 
         <form id="setup" method="get" class="setup-layout">
           <div>
@@ -1282,7 +1293,7 @@
     }
     document.getElementById('landing').hidden = playing;
     document.getElementById('loading').hidden = !playing;
-    const loadingLines = { battle: 'Mustering 5,000 units', scenario: 'Setting up the scenario', units: 'Loading the unit database', replay: 'Loading the replay', tutorial: 'Loading the tutorial', campaign: 'Loading the campaign', scenarios: 'Loading the playtest scenarios', online: 'Loading the online match' };
+    const loadingLines = { battle: 'Mustering 5,000 units', scenario: 'Setting up the scenario', units: 'Loading the unit database', replay: 'Loading the replay', save: 'Opening the saved match', tutorial: 'Loading the tutorial', campaign: 'Loading the campaign', scenarios: 'Loading the playtest scenarios', online: 'Loading the online match' };
     for (const [param, line] of Object.entries(loadingLines)) {
       if (new URLSearchParams(location.search).has(param)) document.querySelector('#status p').textContent = `${line}…`;
     }
@@ -1503,6 +1514,11 @@
       vaultPending.add(saving);
       saving.finally(() => vaultPending.delete(saving));
     };
+    // A kept replay's entry, for a saved match to go on recording it.
+    window.simVaultEntry = async (id) => {
+      const store = await replayStore();
+      return JSON.stringify(await request(store.transaction('vault-index').objectStore('vault-index').get(id)) ?? null);
+    };
     window.simVaultThen = (href) => {
       Promise.allSettled([...vaultPending]).then(() => { location.href = href; });
     };
@@ -1563,6 +1579,49 @@
     };
     window.simSaveReplay = download;
 
+    // Saved matches (src/saves.rs), in a database of their own: 'index' holds each one's entry
+    // (saves::Entry, as JSON), keyed by its id, and 'files' its bytes. ?save=<id> goes on with one.
+    const saveStore = () => new Promise((resolve, reject) => {
+      const open = indexedDB.open('calculus-belli-saves', 1);
+      open.onupgradeneeded = () => { for (const name of ['index', 'files']) open.result.createObjectStore(name); };
+      open.onsuccess = () => resolve(open.result);
+      open.onerror = () => reject(String(open.error));
+    });
+    // Newest first.
+    const savedMatches = async () => {
+      const store = await saveStore();
+      const entries = await request(store.transaction('index').objectStore('index').getAll());
+      return entries.sort((a, b) => b.saved_at - a.saved_at || b.id.localeCompare(a.id));
+    };
+    const deleteSaves = async (ids) => {
+      const store = await saveStore();
+      const tx = store.transaction(['index', 'files'], 'readwrite');
+      for (const name of ['index', 'files']) for (const id of ids) tx.objectStore(name).delete(id);
+      await finished(tx);
+    };
+    // The game saves a match: its entry and bytes, and the oldest of the game's own go past the
+    // most kept (saves::past_keeping). The promise says whether it is kept.
+    window.simSavePut = async (json, bytes, automaticKept) => {
+      const entry = JSON.parse(json);
+      const copy = bytes.slice();
+      const store = await saveStore();
+      const tx = store.transaction(['index', 'files'], 'readwrite');
+      tx.objectStore('index').put(entry, entry.id);
+      tx.objectStore('files').put(copy.buffer, entry.id);
+      await finished(tx);
+      if (!entry.automatic) return;
+      const others = (await savedMatches()).filter((other) => other.automatic && other.id !== entry.id);
+      await deleteSaves(others.slice(automaticKept - 1).map((other) => other.id));
+    };
+    window.simSaveRemove = (id) => { deleteSaves([id]).catch((error) => console.error('the saved match could not be deleted:', error)); };
+    window.simSaveList = async () => JSON.stringify(await savedMatches());
+    window.simSaveLoad = async (id) => {
+      const store = await saveStore();
+      const bytes = await request(store.transaction('files').objectStore('files').get(id));
+      if (!bytes) throw 'that saved match is no longer in this browser';
+      return new Uint8Array(bytes);
+    };
+
     // The vault's list, on the Watch page.
     const outcomeOf = (entry) => {
       if (!entry.you) return 'Watched';
@@ -1585,6 +1644,31 @@
       const node = Object.assign(document.createElement(tag), props);
       node.append(...children);
       return node;
+    };
+    // The saved matches' list, over the match setup. Only there once something is saved.
+    const matchTime = (ticks) => `${Math.floor(ticks / 600)}:${String(Math.floor(ticks / 10) % 60).padStart(2, '0')}`;
+    const savedWhen = (entry) => new Date(entry.saved_at * 1000).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+    const showSaves = async () => {
+      const entries = await savedMatches().catch(() => []);
+      document.getElementById('saves').hidden = !entries.length;
+      document.getElementById('saves-list').replaceChildren(...entries.map((entry) => {
+        const what = element('div', { className: 'what' },
+          element('strong', { textContent: entry.map }),
+          element('span', { className: 'tag', textContent: `${matchTime(entry.ticks)} in` }),
+          element('span', { className: 'meta', textContent: `${entry.kind} · ${entry.automatic ? 'kept by the game' : 'saved by you'}, ${savedWhen(entry)}` }));
+        const go = element('a', { className: 'button primary', textContent: 'Continue', href: `?save=${encodeURIComponent(entry.id)}` });
+        go.setAttribute('aria-label', `Continue ${entry.map}, ${matchTime(entry.ticks)} in`);
+        const remove = element('button', { type: 'button', className: 'button ghost', textContent: 'Delete' });
+        remove.setAttribute('aria-label', `Delete ${entry.map}, ${matchTime(entry.ticks)} in`);
+        remove.addEventListener('click', async () => {
+          if (!confirm(`Delete the saved match on ${entry.map}, ${matchTime(entry.ticks)} in?`)) return;
+          await deleteSaves([entry.id]);
+          await showSaves();
+          document.getElementById('play-heading').focus();
+        });
+        return element('li', {}, what, element('div', { className: 'acts' }, go, remove));
+      }));
+      return entries;
     };
     const showVault = async () => {
       let entries;
@@ -1807,6 +1891,21 @@
       } catch { /* Nothing kept, or something unreadable: as for a first visit. */ }
     };
     heroActions();
+    // A match left part way comes first, where the game can be played.
+    const offerSaved = async () => {
+      const [entry] = await showSaves();
+      const main = document.getElementById('hero-main');
+      if (!entry || main.onclick) return;
+      main.textContent = 'Continue';
+      main.href = `?save=${encodeURIComponent(entry.id)}`;
+      const second = document.getElementById('hero-second');
+      second.textContent = 'Set up a new match';
+      second.href = '#play';
+      const all = document.createElement('a');
+      all.href = '#play';
+      all.textContent = 'All your saved matches';
+      document.getElementById('hero-under').replaceChildren(`${entry.map}, ${matchTime(entry.ticks)} in, saved ${savedWhen(entry)}. `, all);
+    };
 
     // A short choice (a select of a few options) shows as buttons side by side, as radios the
     // arrow keys move between. The select stays, hidden: it is the field the form sends and the
@@ -2257,6 +2356,7 @@
       for (const field of setup.elements) field.disabled = false;
       syncAll();
       heroActions();
+      if (!playing) offerSaved();
     });
   </script>
   <script>

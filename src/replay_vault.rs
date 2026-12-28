@@ -393,6 +393,18 @@ impl Recorder {
         Self { id: new_id(saved_at, map, per_team), saved_at, map: map.to_string(), you, automatic: you.is_some(), starred: false, saved_tick: None, saved_when: None, ended: false }
     }
 
+    /// Goes on keeping the replay `id`, of a match saved at `ticks` and gone on with. `kept` is its
+    /// entry, if it is still there: where that has been played further already, this is another
+    /// match from here on, and keeps a replay of its own.
+    pub fn go_on(self, id: &str, kept: Option<&Entry>, ticks: u32) -> Self {
+        let id = id.to_string();
+        match kept {
+            Some(kept) if kept.ticks > ticks => self,
+            Some(kept) => Self { id, saved_at: kept.saved_at, starred: kept.starred, ..self },
+            None => Self { id, ..self },
+        }
+    }
+
     /// Whether to save now, the match at `tick` and ended or not. `force` for a save that must
     /// not wait: leaving, starting again, or the person asking.
     pub fn due(&self, tick: u32, ended: bool, force: bool) -> bool {
@@ -561,6 +573,8 @@ pub mod web {
         fn sim_vault_then(href: &str) -> Result<(), JsValue>;
         #[wasm_bindgen(js_namespace = window, js_name = simVaultShare, catch)]
         fn sim_vault_share(id: &str) -> Result<wasm_bindgen_futures::js_sys::Promise, JsValue>;
+        #[wasm_bindgen(js_namespace = window, js_name = simVaultEntry, catch)]
+        fn sim_vault_entry(id: &str) -> Result<wasm_bindgen_futures::js_sys::Promise, JsValue>;
         #[wasm_bindgen(js_namespace = window, js_name = simCopyLink, catch)]
         fn sim_copy_link(link: &str) -> Result<(), JsValue>;
     }
@@ -569,6 +583,12 @@ pub mod web {
     pub fn save(entry: &Entry, bytes: &[u8]) -> Result<(), String> {
         let json = serde_json::to_string(entry).map_err(|error| error.to_string())?;
         sim_vault_put(&json, bytes).map_err(|error| error.as_string().unwrap_or_else(|| "this page cannot keep replays".to_string()))
+    }
+
+    /// A replay's entry, if the page still keeps it.
+    pub async fn entry(id: &str) -> Option<Entry> {
+        let json = wasm_bindgen_futures::JsFuture::from(sim_vault_entry(id).ok()?).await.ok()?;
+        serde_json::from_str(&json.as_string()?).ok()
     }
 
     /// Uploads a kept replay once the page has finished keeping it, and copies its link. What
@@ -874,6 +894,16 @@ mod tests {
         assert_eq!(ids(&Filter { show: Show::Lost, ..Filter::default() }), ["b"]);
         assert_eq!(ids(&Filter { show: Show::Watched, ..Filter::default() }), ["c"]);
         assert_eq!(ids(&Filter { text: "seed 7 1v1".into(), ..Filter::default() }).len(), 3);
+    }
+
+    #[test]
+    fn a_saved_match_goes_on_with_its_replay_unless_that_has_gone_further() {
+        let new = || Recorder { id: "new".into(), ..Recorder::new("Highland", 1, Some(Team::Blue)) };
+        let kept = |ticks| Entry { ticks, ..entry("old", 5, true) };
+        let on = new().go_on("old", Some(&kept(900)), 900);
+        assert_eq!((on.id.as_str(), on.saved_at, on.starred), ("old", 5, true));
+        assert_eq!(new().go_on("old", Some(&kept(901)), 900).id, "new", "played further since: the old one is left as it is");
+        assert_eq!(new().go_on("old", None, 900).id, "old");
     }
 
     #[test]

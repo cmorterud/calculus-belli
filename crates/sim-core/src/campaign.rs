@@ -68,13 +68,20 @@ fn inside(unit: &Seen, at: [i32; 2], radius: i32) -> bool {
     dx * dx + dy * dy <= i64::from(radius) * i64::from(radius)
 }
 
+/// Seconds as minutes and seconds.
+fn clock(seconds: u32) -> String {
+    format!("{}:{:02}", seconds / 60, seconds % 60)
+}
+
 fn point(at: [i32; 2]) -> Vec2Fp {
     Vec2Fp::new(fp_int(at[0]), fp_int(at[1]))
 }
 
 /// The level's script, running.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Director {
+    /// Not in a saved match, which finds it by the match's settings.
+    #[serde(skip, default = "first_level")]
     level: &'static Level,
     /// The units each tag names that are still alive and on the side they were tagged on, in order.
     tags: BTreeMap<String, Vec<SimId>>,
@@ -95,7 +102,19 @@ pub struct Director {
     status: Arc<CampaignStatus>,
 }
 
+/// Any level, for a saved director until `Director::wake` gives it its own.
+fn first_level() -> &'static Level {
+    &crate::sim::campaign::all()[0]
+}
+
 impl Director {
+    /// Gives a director from a saved match its level again, from `start`, the level's director as
+    /// the match began.
+    pub(crate) fn wake(&mut self, start: &Self) {
+        self.level = start.level;
+        Arc::make_mut(&mut self.status).level = start.status.level;
+    }
+
     /// The script for the level at `index` in `sim::campaign::all()`, for its world as it was
     /// built (`Level::build`), before its first tick.
     pub fn new(index: usize, world: &SimWorld) -> Self {
@@ -166,6 +185,11 @@ impl Director {
         self.done.contains_key(id)
     }
 
+    /// Whether every unit the tag has named is gone.
+    fn is_lost(&self, tag: &str) -> bool {
+        self.filled.contains(tag) && self.tagged(tag) == 0
+    }
+
     /// The enemy's commands for this tick, from the beats that are due. Called before the tick.
     pub fn think(&mut self, world: &SimWorld) -> Vec<SimCommand> {
         let tick = world.current_tick;
@@ -191,13 +215,17 @@ impl Director {
             } else if let Some(after) = &when.after {
                 self.done.get(after).is_some_and(|&done| tick >= done + when.delay * TICKS_PER_SECOND)
             } else if let Some(tag) = &when.lost {
-                self.filled.contains(tag) && self.tags.get(tag).is_none_or(Vec::is_empty)
+                self.is_lost(tag)
             } else if let Some(every) = when.every {
                 every > 0 && tick >= when.from * TICKS_PER_SECOND
             } else {
                 false
             };
             if !due {
+                continue;
+            }
+            // A beat that fires a missile doesn't happen once its silo is gone.
+            if !beat.launch.is_empty() && beat.launch.iter().all(|launch| self.tagged(&launch.silo) == 0) {
                 continue;
             }
             // A beat that sends units, with none to send, waits until there are some: its
@@ -208,6 +236,12 @@ impl Director {
                 sent_any |= self.send(send, &seen, &mut orders);
             }
             if !sent_any {
+                // A beat that sends only groups already destroyed will never find anyone. It counts
+                // as done, saying nothing, so that an objective given `after` it is still given: a
+                // player who destroyed a T4 unit before its time could not finish the level.
+                if beat.send.iter().all(|send| send.group.as_deref().is_some_and(|tag| self.is_lost(tag))) {
+                    self.done.entry(beat.id.clone()).or_insert(tick);
+                }
                 continue;
             }
             if let Some(every) = when.every {
@@ -244,6 +278,13 @@ impl Director {
                     if queue.repeat {
                         commands.push(SimCommand::SetRepeat { factory, repeat: true });
                     }
+                }
+            }
+            for launch in &beat.launch {
+                let silos = self.tagged_units(&launch.silo).to_vec();
+                if !silos.is_empty() {
+                    let area = level.area(&launch.at).expect("checked by problems");
+                    commands.push(SimCommand::AttackGround { units: silos, point: point(area.at) });
                 }
             }
             commands.append(&mut orders);
@@ -362,7 +403,16 @@ impl Director {
                 Goal::Destroy => {
                     let tag = objective.tag.as_deref().expect("checked by problems");
                     let left = self.tags.get(tag).map_or(0, Vec::len);
-                    (self.filled.contains(tag) && left == 0, (left > 0).then(|| if left == 1 { "1 left".to_string() } else { format!("{left} left") }))
+                    let done = self.filled.contains(tag) && left == 0;
+                    // With a time limit, what is left of it shows beside the count.
+                    let time = objective.seconds.map(|seconds| (self.given[index] + seconds * TICKS_PER_SECOND).saturating_sub(tick).div_ceil(TICKS_PER_SECOND));
+                    if !done && time == Some(0) {
+                        self.failed.insert(objective.id.clone(), tick);
+                        status.objectives[index] = (ObjectiveState::Failed(tick), None);
+                        continue;
+                    }
+                    let time = time.map_or_else(String::new, |time| format!(", {} to go", clock(time)));
+                    (done, (left > 0).then(|| format!("{left} left{time}")))
                 }
                 Goal::Have => {
                     let kinds: Vec<BlueprintId> = objective.units.iter().map(|key| world.blueprints.id(key)).collect();
@@ -378,7 +428,7 @@ impl Director {
                 Goal::Hold => {
                     let until = self.given[index] + objective.seconds.unwrap_or(0) * TICKS_PER_SECOND;
                     let left = until.saturating_sub(tick).div_ceil(TICKS_PER_SECOND);
-                    (left == 0, Some(format!("{}:{:02} to go", left / 60, left % 60)))
+                    (left == 0, Some(format!("{} to go", clock(left))))
                 }
             };
             status.objectives[index].1 = note;

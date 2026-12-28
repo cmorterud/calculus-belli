@@ -17,6 +17,7 @@ use sim_engine::sim_worker::MatchRecipe;
 use winit::event_loop::ActiveEventLoop;
 
 use super::online::OnlineEnd;
+use super::saves::Resume;
 
 /// The team the person at this machine plays: Blue, unless an online match seats them on Red.
 static PLAYER_TEAM_CODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
@@ -76,23 +77,34 @@ pub struct RecordAs {
 impl Session {
     /// `recipe` is what built `scenario`, where it can be built again: in the browser, the
     /// match then runs in a worker, off the page's thread (`sim_worker`).
-    pub fn start(scenario: Scenario, source: CommandSource, options: DriverOptions, record: Option<RecordAs>, recipe: Option<MatchRecipe>) -> Self {
+    ///
+    /// `resume` is a saved match to go on with (`saves`), checked to be one of this match.
+    pub fn start(scenario: Scenario, source: CommandSource, options: DriverOptions, record: Option<RecordAs>, recipe: Option<MatchRecipe>, resume: Option<&Resume>) -> Self {
         // A match the person plays is kept in the vault as it goes; a watched one once saved.
-        let vault = record.as_ref().map(|record| sim_engine::replay_vault::Recorder::new(&record.map_name, record.per_team, record.human.then(|| scenario.world.players[0])));
-        let header = record.map(|record| {
+        let mut vault = record.as_ref().map(|record| sim_engine::replay_vault::Recorder::new(&record.map_name, record.per_team, record.human.then(|| scenario.world.players[0])));
+        let recording = record.map(|record| {
             let players = scenario.world.players.clone();
-            Replay::header_for(&scenario.world, record.seed, record.map, record.per_team, |slot| if slot == 0 && record.human { "Player".to_string() } else { sim_engine::observer::default_name(&players, slot, false) })
+            Replay::new(Replay::header_for(&scenario.world, record.seed, record.map, record.per_team, |slot| if slot == 0 && record.human { "Player".to_string() } else { sim_engine::observer::default_name(&players, slot, false) }))
         });
+        let start = match resume {
+            Some(resume) => {
+                let start = resume.start();
+                // Without its replay so far, there is nothing whole to keep.
+                vault = vault.filter(|_| start.recording.is_some()).map(|recorder| resume.recorder(recorder));
+                start
+            }
+            None => recording.into(),
+        };
         let colors = PlayerColors::assign(&scenario.world.players);
         #[cfg(target_arch = "wasm32")]
         let driver = match recipe {
-            Some(recipe) => SimDriver::start_in_worker(recipe, scenario, source, true, options, header),
-            None => SimDriver::start_recorded(scenario, source, true, options, header),
+            Some(recipe) => SimDriver::start_in_worker(recipe, scenario, source, true, options, start),
+            None => SimDriver::start_recorded(scenario, source, true, options, start),
         };
         #[cfg(not(target_arch = "wasm32"))]
         let driver = {
             let _ = recipe;
-            SimDriver::start_recorded(scenario, source, true, options, header)
+            SimDriver::start_recorded(scenario, source, true, options, start)
         };
         Self {
             colors,

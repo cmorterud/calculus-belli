@@ -148,6 +148,16 @@ impl Reporter {
         Self::new(server, format!("l:{}", random_key()))
     }
 
+    /// For a match on this machine saved and gone on with, under the key it had (`key`), so that
+    /// it counts once however often it is opened.
+    pub fn resumed(server: &str, key: &str) -> Self {
+        Self::new(server, key.to_string())
+    }
+
+    pub fn key(&self) -> &str {
+        &self.key
+    }
+
     fn new(server: &str, key: String) -> Self {
         Self { server: server.trim_end_matches('/').to_string(), key, next_tick: REPORT_EVERY_TICKS, sent: Counts::default(), done: false, line: Arc::default() }
     }

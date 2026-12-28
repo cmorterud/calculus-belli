@@ -41,6 +41,36 @@ impl Clone for Ecs {
     }
 }
 
+/// A saved match keeps each entity's handle too, and refuses an entity it cannot save whole.
+impl serde::Serialize for Ecs {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let mut entities = Vec::with_capacity(self.0.len() as usize);
+        for entity in self.0.iter() {
+            let saved = Saved::of(entity);
+            if saved.len() != entity.component_types().count() {
+                return Err(serde::ser::Error::custom(format!("a component of entity {:?} is not in ecs_copy's list", entity.entity())));
+            }
+            entities.push((entity.entity(), saved));
+        }
+        // In one order however the world came to hold them, so that the same world saves the same.
+        entities.sort_by_key(|(entity, _)| entity.id());
+        entities.serialize(serializer)
+    }
+}
+
+impl<'de> serde::Deserialize<'de> for Ecs {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        let entities = Vec::<(hecs::Entity, Saved)>::deserialize(deserializer)?;
+        let mut world = hecs::World::new();
+        let mut builder = hecs::EntityBuilder::new();
+        for (entity, saved) in entities {
+            saved.build(&mut builder);
+            world.spawn_at(entity, builder.build());
+        }
+        Ok(Self(world))
+    }
+}
+
 /// Every component type an entity can have, in `components.rs`.
 macro_rules! components {
     ($($component:ident),* $(,)?) => {
@@ -51,6 +81,32 @@ macro_rules! components {
                     *copied += 1;
                 }
             )*
+        }
+
+        /// An entity's components, for a saved match, each by its name. Each is in a list of its
+        /// own, because one with no fields would otherwise be written as if it were not there.
+        #[derive(Default, serde::Serialize, serde::Deserialize)]
+        #[allow(non_snake_case)]
+        struct Saved {
+            $(#[serde(default, skip_serializing_if = "Option::is_none")] $component: Option<(super::components::$component,)>,)*
+        }
+
+        impl Saved {
+            fn of(entity: hecs::EntityRef<'_>) -> Self {
+                Self { $($component: entity.get::<&super::components::$component>().map(|component| ((*component).clone(),)),)* }
+            }
+
+            fn len(&self) -> usize {
+                0 $(+ usize::from(self.$component.is_some()))*
+            }
+
+            fn build(self, builder: &mut hecs::EntityBuilder) {
+                $(
+                    if let Some((component,)) = self.$component {
+                        builder.add(component);
+                    }
+                )*
+            }
         }
     };
 }

@@ -100,6 +100,11 @@ impl History {
         Some(series.iter().map(|&(_, value)| value).sum::<i64>() / count)
     }
 
+    /// Everything noted, in order: the second, and each player's figures then.
+    pub fn noted(&self) -> impl Iterator<Item = (u32, &[PlayerStatsView])> {
+        self.seconds.iter().map(|(&second, players)| (second, players.as_slice()))
+    }
+
     /// The last second noted.
     pub fn last_second(&self) -> Option<u32> {
         self.seconds.keys().next_back().copied()

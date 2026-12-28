@@ -48,6 +48,8 @@ export interface Env {
   RECONNECT_WAIT_MS?: string;
   /** Overrides COUNTDOWN_MS, in milliseconds; for tests. */
   COUNTDOWN_MS?: string;
+  /** Overrides how many matches an address may open in a minute (src/lobby.ts); for tests. */
+  OPENED_PER_MINUTE?: string;
 }
 
 type Phase = "new" | "waiting" | "running" | "ended";

@@ -30,6 +30,8 @@ units = [
 
 A side fights as the Garrison Corps unless it has a `faction` (`breakers` or `directorate`, from [`data/factions.toml`](../data/factions.toml)). Storage counts: what a side starts with is capped by what its commander and storage structures hold.
 
+A silo may start with missiles ready to fire: `stock = 2`.
+
 A `tag` names units for the objectives and the script. The enemy's commander is always tagged `commander`.
 
 ## 2. Name the places
@@ -46,7 +48,7 @@ radius = 750
 
 ## 3. Write the objectives
 
-Primary objectives win the level once all are done; secondary ones are optional. An objective is given at the start, or `after` another objective or beat is done. Its goal is `destroy` (every unit with a tag), `have` (finished units of some kinds, anywhere or `in_area`), `reach` (units standing in an area) `hold` (`seconds` go by, with a countdown in the panel) or `event` (a beat completes it).
+Primary objectives win the level once all are done; secondary ones are optional. An objective is given at the start, or `after` another objective or beat is done. Its goal is `destroy` (every unit with a tag, within `seconds` if you give a time limit), `have` (finished units of some kinds, anywhere or `in_area`), `reach` (units standing in an area) `hold` (`seconds` go by, with a countdown in the panel) or `event` (a beat completes it).
 
 A beat can also `fail` an objective, which loses the level if it is a primary one. *The Tap* fails its `hold` when the plant is `lost`, and *The Haul* fails a convoy's objective when a hauler gets to the far ford:
 
@@ -91,7 +93,16 @@ say = [{ who = "post", text = "Another wave coming over the south causeway." }]
 alert = ["south_crossing"]
 ```
 
-A beat whose sends find nobody waits, saying nothing, until they do: a wave with too few units gathered doesn't announce itself.
+A beat whose sends find nobody waits, saying nothing, until they do: a wave with too few units gathered doesn't announce itself. A beat that sends only tagged groups the player has already destroyed counts as done, silently, so an objective given `after` it is still given.
+
+A beat can also fire a strategic missile. *The Pan* opens with one:
+
+```toml
+[[level.beat]]
+id = "first_launch"
+when = { at = 20 }
+launch = [{ silo = "silo", at = "pier" }]
+```
 
 The enemy's factories build with its own economy, so a player who raids its extractors slows its waves. Keep that in mind when choosing how much to queue: the queue sets the pace while there is materiel to pay for it.
 
