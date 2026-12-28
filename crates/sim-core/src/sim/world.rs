@@ -633,6 +633,9 @@ pub struct Detonation {
     /// Where, as raw `Fp` bits.
     pub x: i32,
     pub y: i32,
+    /// The faction whose missile or commander it was, so that it sounds its own.
+    #[serde(default)]
+    pub faction: FactionId,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1256,9 +1259,9 @@ pub struct SimWorld {
     shield_impacts: Vec<ShieldImpactView>,
     /// Units' blasts as they were destroyed this tick, for drawing. Not part of the game state.
     blasts: Vec<BlastView>,
-    /// Commanders' death blasts this tick, where, as raw `Fp` bits: heard wherever the camera is,
-    /// so kept whether or not anyone sees them. Not part of the game state.
-    commander_blasts: Vec<[i32; 2]>,
+    /// Commanders' death blasts this tick, where, as raw `Fp` bits, and their factions: heard
+    /// wherever the camera is, so kept whether or not anyone sees them. Not part of the game state.
+    commander_blasts: Vec<([i32; 2], FactionId)>,
     /// Projectiles fired this tick, by id, and where from as raw `Fp` bits: for drawing a new
     /// shell leaving its gun, not where its first tick took it. Not part of the game state.
     launched: Vec<(SimId, [i32; 3])>,
@@ -4262,7 +4265,7 @@ impl SimWorld {
                                     self.pending_explosions.push(Explosion { x, y, radius: blast.radius, damage: blast.damage, source: None, stun: 0 });
                                     self.blasts.push(BlastView { team, x, y, radius: blast.radius.to_bits() });
                                     if self.blueprints.get(blueprint).is_commander() {
-                                        self.commander_blasts.push([x, y]);
+                                        self.commander_blasts.push(([x, y], self.faction_of(owner)));
                                     }
                                 }
                             }
@@ -5108,8 +5111,8 @@ impl SimWorld {
             .landed
             .iter()
             .filter(|view| view.kind == ProjectileKind::StrategicMissile)
-            .map(|view| Detonation { kind: DetonationKind::StrategicMissile, x: view.x, y: view.y })
-            .chain(self.commander_blasts.iter().map(|&[x, y]| Detonation { kind: DetonationKind::Commander, x, y }))
+            .map(|view| Detonation { kind: DetonationKind::StrategicMissile, x: view.x, y: view.y, faction: self.shot_faction(view.source, view.team) })
+            .chain(self.commander_blasts.iter().map(|&([x, y], faction)| Detonation { kind: DetonationKind::Commander, x, y, faction }))
             .collect();
         let landed = self.landed.iter().filter(|view| seen(view.team, view.x, view.y)).map(|view| ProjectileView { faction: self.shot_faction(view.source, view.team), ..*view }).collect();
         let shield_impacts = self.shield_impacts.iter().filter(|view| seen(view.team, view.point[0], view.point[1])).copied().collect();

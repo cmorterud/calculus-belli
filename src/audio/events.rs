@@ -58,7 +58,7 @@ fn keep(mut events: Vec<SoundEvent>, most: usize, size: impl Fn(&SoundEvent) -> 
 
 fn size_of(event: &SoundEvent) -> f32 {
     match event.sound {
-        OneShot::Gun(size) | OneShot::SurveyGun(size) | OneShot::RailGun(size) | OneShot::Impact(size) | OneShot::ShieldStrike(size) | OneShot::ShieldDown(size) | OneShot::ShieldUp(size) | OneShot::Destroyed(size) | OneShot::Artillery { size, .. } => size,
+        OneShot::Gun(size) | OneShot::SurveyGun(size) | OneShot::RailGun(size) | OneShot::Impact(size, _) | OneShot::ShieldStrike(size) | OneShot::ShieldDown(size) | OneShot::ShieldUp(size) | OneShot::Destroyed(size, _) | OneShot::Artillery { size, .. } => size,
         _ => 0.5,
     }
 }
@@ -91,6 +91,7 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
         if previous.projectiles.binary_search_by_key(&projectile.id, |seen| seen.id).is_ok() {
             continue;
         }
+        let gunnery = Gunnery::of(projectile.faction);
         let shooter = (projectile.kind == ProjectileKind::Shell)
             .then(|| find(&current.units, projectile.source))
             .flatten()
@@ -107,7 +108,7 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
                 let size = if blueprint.tier >= 3 { 1.0 } else { 0.55 };
                 let far = (distance / ARTILLERY_HEARD).clamp(0.0, 1.0) as f32;
                 let pan = (listener.point)(x, y, Some(z)).map_or(0.0, |(across, _)| across);
-                artillery = Some(SoundEvent { sound: OneShot::Artillery { size, far }, gain, pan });
+                artillery = Some(SoundEvent { sound: OneShot::Artillery { size, far, gunnery }, gain, pan });
             }
             continue;
         }
@@ -116,7 +117,7 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
             // A bomb falls quietly, until it lands.
             ProjectileKind::Shell if look == Some(ShotLook::Bomb) => continue,
             ProjectileKind::Shell if look == Some(ShotLook::Torpedo) => OneShot::Torpedo,
-            ProjectileKind::Shell if look == Some(ShotLook::AirMissile) => OneShot::Missile,
+            ProjectileKind::Shell if look == Some(ShotLook::AirMissile) => OneShot::Missile(gunnery),
             ProjectileKind::Shell | ProjectileKind::Discharge => {
                 let shooter = find(&current.units, projectile.source);
                 let size = if projectile.kind == ProjectileKind::Discharge {
@@ -126,18 +127,18 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
                     (0.15 + 0.22 * f32::from(tier.saturating_sub(1)) + units_of(projectile.splash) / 200.0).clamp(0.0, 1.0)
                 };
                 // A Directorate gun is heard as its own, and so is a Breakers' rail gun.
-                match Gunnery::of(projectile.faction) {
+                match gunnery {
                     Gunnery::Powder => OneShot::Gun(size),
                     Gunnery::Field => OneShot::SurveyGun(size),
                     Gunnery::Rail => OneShot::RailGun(size),
                 }
             }
-            ProjectileKind::TacticalMissile | ProjectileKind::Interceptor => OneShot::Missile,
+            ProjectileKind::TacticalMissile | ProjectileKind::Interceptor => OneShot::Missile(gunnery),
             // A strategic launch is heard everywhere as a warning, below.
             ProjectileKind::StrategicMissile | ProjectileKind::Beam => continue,
         };
         let event = SoundEvent { sound, gain: near, pan: across };
-        if matches!(sound, OneShot::Missile | OneShot::Torpedo) { missiles.push(event) } else { guns.push(event) }
+        if matches!(sound, OneShot::Missile(_) | OneShot::Torpedo) { missiles.push(event) } else { guns.push(event) }
     }
     // What struck this tick. A laser's beam is fired and strikes within the tick: it is heard
     // from where it was fired.
@@ -148,7 +149,7 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
             ProjectileKind::Beam => {
                 let [x, y, z] = struck.from.unwrap_or([struck.x, struck.y, struck.z]);
                 if let Some(across) = in_view(x, y, Some(z)) {
-                    lasers.push(SoundEvent { sound: OneShot::Laser, gain: near, pan: across });
+                    lasers.push(SoundEvent { sound: OneShot::Laser(Gunnery::of(struck.faction)), gain: near, pan: across });
                 }
             }
             // A strategic missile is heard everywhere, below, and what a shield stops rings it.
@@ -158,7 +159,7 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
                 if let Some(across) = in_view(struck.x, struck.y, Some(struck.z)) {
                     let heavier = if kind == ProjectileKind::TacticalMissile { 0.3 } else { 0.0 };
                     let size = (0.1 + units_of(struck.splash) / 150.0 + heavier).clamp(0.0, 1.0);
-                    impacts.push(SoundEvent { sound: OneShot::Impact(size), gain: near, pan: across });
+                    impacts.push(SoundEvent { sound: OneShot::Impact(size, Gunnery::of(struck.faction)), gain: near, pan: across });
                 }
             }
         }
@@ -186,14 +187,15 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
         .filter(|wreck| wreck.kind == WreckKind::Debris && previous.wrecks.binary_search_by_key(&wreck.id, |seen| seen.id).is_err())
         .map(|wreck| [wreck.x, wreck.y, wreck.radius])
         .collect();
-    for unit in previous.units.iter().filter(|unit| !unit.remembered && find(&current.units, unit.id).is_none()) {
+    let gone: Vec<&UnitView> = previous.units.iter().filter(|unit| !unit.remembered && find(&current.units, unit.id).is_none()).collect();
+    for unit in &gone {
         let reach = i64::from(unit.radius) * 2 + 4096;
         let left_debris = new_debris.iter().any(|&[x, y, _]| (i64::from(x - unit.x)).pow(2) + (i64::from(y - unit.y)).pow(2) <= reach * reach);
         if !left_debris || detonated(unit.x, unit.y) {
             continue;
         }
         if let Some(across) = in_view(unit.x, unit.y, Some(unit.z)) {
-            destroyed.push(SoundEvent { sound: OneShot::Destroyed(unit_size(unit, blueprints)), gain: near, pan: across });
+            destroyed.push(SoundEvent { sound: OneShot::Destroyed(unit_size(unit, blueprints), Gunnery::of(unit.faction)), gain: near, pan: across });
         }
     }
     // Units that blow up as they die, by how wide the blast reaches; a commander's is heard
@@ -201,7 +203,10 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
     for blast in current.blasts.iter().filter(|blast| !detonated(blast.x, blast.y)) {
         if let Some(across) = in_view(blast.x, blast.y, None) {
             let size = (0.3 + units_of(blast.radius) / 300.0).clamp(0.0, 1.0);
-            destroyed.push(SoundEvent { sound: OneShot::Destroyed(size), gain: near, pan: across });
+            // Whose it was: the nearest of its side's that went with it.
+            let away = |unit: &UnitView| (i64::from(unit.x - blast.x)).pow(2) + (i64::from(unit.y - blast.y)).pow(2);
+            let gunnery = gone.iter().filter(|unit| unit.team == blast.team).min_by_key(|unit| away(unit)).map_or_else(Gunnery::default, |unit| Gunnery::of(unit.faction));
+            destroyed.push(SoundEvent { sound: OneShot::Destroyed(size, gunnery), gain: near, pan: across });
         }
     }
     events.extend(keep(guns, MOST_GUNS, size_of));
@@ -215,9 +220,10 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
 
     // Heard wherever the camera is: loudest in view, softer off it, from its side of the screen.
     for detonation in &current.detonations {
+        let gunnery = Gunnery::of(detonation.faction);
         let (sound, off_screen) = match detonation.kind {
-            DetonationKind::Commander => (OneShot::CommanderExplosion, COMMANDER_OFF_SCREEN),
-            DetonationKind::StrategicMissile => (OneShot::Nuke, NUKE_OFF_SCREEN),
+            DetonationKind::Commander => (OneShot::CommanderExplosion(gunnery), COMMANDER_OFF_SCREEN),
+            DetonationKind::StrategicMissile => (OneShot::Nuke(gunnery), NUKE_OFF_SCREEN),
         };
         let (across, on_screen) = (listener.point)(detonation.x, detonation.y, None).unwrap_or((0.0, false));
         events.push(SoundEvent { sound, gain: if on_screen { 1.0 } else { off_screen }, pan: across });

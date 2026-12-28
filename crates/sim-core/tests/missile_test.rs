@@ -3,7 +3,7 @@
 
 use sim_core::math::fp::{fp_int, Fp, Vec2Fp};
 use sim_core::math::rect::RectFp;
-use sim_core::sim::blueprints::Res;
+use sim_core::sim::blueprints::{FactionId, Res};
 use sim_core::sim::commands::SimCommand;
 use sim_core::sim::components::{Combat, Factory, Health, Launcher, MissileDefense, Shield, SimId, Team};
 use sim_core::sim::config::{SimConfig, TerrainStyle};
@@ -351,6 +351,10 @@ fn a_strategic_launch_its_strike_and_a_commander_blowing_up_reach_every_player_s
     use sim_core::sim::world::DetonationKind;
     let (mut world, silo, _, _) = nuclear_standoff();
     world.config.fog_of_war = true;
+    // Each says whose it was, seen or not: the missile the Directorate's, the commander the Breakers'.
+    let (directorate, breakers) = (FactionId(2), FactionId(1));
+    world.set_faction(world.first_player(Team::Blue), directorate);
+    world.set_faction(world.first_player(Team::Red), breakers);
     let rig = world.blueprints.id("command_rig");
     let commander = world.spawn_mobile(rig, Team::Red, point(3_320, 450));
     world.advance_tick(&[SimCommand::AttackGround { units: vec![silo], point: ground_zero() }]);
@@ -363,7 +367,11 @@ fn a_strategic_launch_its_strike_and_a_commander_blowing_up_reach_every_player_s
                 assert!(snapshot.projectiles.iter().all(|shot| shot.kind != sim_core::sim::world::ProjectileKind::StrategicMissile), "Red should not see the missile leave its silo");
             }
             launches.extend(snapshot.strategic_launches.iter().map(|&team| (viewer, team)));
-            struck.extend(snapshot.detonations.iter().map(|detonation| (viewer, detonation.kind)));
+            for detonation in &snapshot.detonations {
+                let whose = if detonation.kind == DetonationKind::Commander { breakers } else { directorate };
+                assert_eq!(detonation.faction, whose, "{viewer:?} hears whose {:?} it was", detonation.kind);
+                struck.push((viewer, detonation.kind));
+            }
         }
         if !alive(&world, commander) && struck.iter().any(|(_, kind)| *kind == DetonationKind::Commander) {
             break;

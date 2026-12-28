@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use sim_engine::audio::{Bed, BedLevel, Cue, FightHeat, OneShot, SoundEvent, SoundTargets, Synth, BEDS};
+use sim_engine::render::instances::Gunnery;
 
 const RATE: u32 = 48_000;
 
@@ -40,8 +41,24 @@ fn render_events(targets: SoundTargets, events: &[(f32, SoundEvent)], seconds: f
         .collect()
 }
 
+/// The same sound as another faction makes it.
+fn made_by(gunnery: Gunnery, sound: OneShot) -> OneShot {
+    match (sound, gunnery) {
+        (OneShot::Gun(size), Gunnery::Field) => OneShot::SurveyGun(size),
+        (OneShot::Gun(size), Gunnery::Rail) => OneShot::RailGun(size),
+        (OneShot::Laser(_), _) => OneShot::Laser(gunnery),
+        (OneShot::Missile(_), _) => OneShot::Missile(gunnery),
+        (OneShot::Impact(size, _), _) => OneShot::Impact(size, gunnery),
+        (OneShot::Destroyed(size, _), _) => OneShot::Destroyed(size, gunnery),
+        _ => sound,
+    }
+}
+
 /// A preview of sounds that play once: its name, each sound with its time, and how long it runs.
 type Preview<'a> = (&'a str, Vec<(f32, SoundEvent)>, f32);
+
+/// Two sounds of a kind, as whichever faction is asked for makes them.
+type Pair = [fn(Gunnery) -> OneShot; 2];
 
 fn save(path: &Path, frames: &[[f32; 2]]) {
     std::fs::write(path, sim_engine::audio::wav(frames, RATE)).expect("the sound saves");
@@ -94,7 +111,7 @@ fn main() {
     // The fighting, a little apart so that each is heard, and the great explosions.
     let shot = |sound: OneShot, pan: f32| SoundEvent { sound, gain: 1.0, pan };
     let apart = |sounds: &[OneShot]| sounds.iter().enumerate().map(|(index, &sound)| (0.4 + 1.1 * index as f32, shot(sound, 0.0))).collect::<Vec<_>>();
-    let report = |size: f32, far: f32| OneShot::Artillery { size, far };
+    let report = |size: f32, far: f32| OneShot::Artillery { size, far, gunnery: Gunnery::Powder };
     let once: [Preview; 13] = [
         ("10-guns-light-to-heavy", apart(&[OneShot::Gun(0.1), OneShot::Gun(0.5), OneShot::Gun(0.9)]), 4.0),
         ("24-directorate-guns-light-to-heavy", apart(&[OneShot::SurveyGun(0.1), OneShot::SurveyGun(0.5), OneShot::SurveyGun(0.9)]), 4.0),
@@ -103,9 +120,9 @@ fn main() {
         ("38-breakers-guns-light-to-heavy", apart(&[OneShot::RailGun(0.1), OneShot::RailGun(0.5), OneShot::RailGun(0.9)]), 4.0),
         // Each faction's gun in turn, Garrison, Directorate, Breakers: light, then heavy.
         ("39-garrison-directorate-then-breakers-guns", apart(&[OneShot::Gun(0.1), OneShot::SurveyGun(0.1), OneShot::RailGun(0.1), OneShot::Gun(0.9), OneShot::SurveyGun(0.9), OneShot::RailGun(0.9)]), 7.5),
-        ("11-lasers-then-a-missile", apart(&[OneShot::Laser, OneShot::Laser, OneShot::Missile]), 4.5),
-        ("12-shells-striking-small-to-large", apart(&[OneShot::Impact(0.1), OneShot::Impact(0.5), OneShot::Impact(0.9)]), 5.0),
-        ("13-units-destroyed-small-to-large", apart(&[OneShot::Destroyed(0.2), OneShot::Destroyed(0.5), OneShot::Destroyed(0.9)]), 6.0),
+        ("11-lasers-then-a-missile", apart(&[OneShot::Laser(Gunnery::Powder), OneShot::Laser(Gunnery::Powder), OneShot::Missile(Gunnery::Powder)]), 4.5),
+        ("12-shells-striking-small-to-large", apart(&[OneShot::Impact(0.1, Gunnery::Powder), OneShot::Impact(0.5, Gunnery::Powder), OneShot::Impact(0.9, Gunnery::Powder)]), 5.0),
+        ("13-units-destroyed-small-to-large", apart(&[OneShot::Destroyed(0.2, Gunnery::Powder), OneShot::Destroyed(0.5, Gunnery::Powder), OneShot::Destroyed(0.9, Gunnery::Powder)]), 6.0),
         // A shield struck lightly, harder, and hardest, then breaking, then coming back up.
         ("29-a-shield-struck-broken-and-back-up", apart(&[OneShot::ShieldStrike(0.1), OneShot::ShieldStrike(0.5), OneShot::ShieldStrike(0.9), OneShot::ShieldDown(0.8), OneShot::ShieldUp(0.8)]), 7.0),
         ("17-a-strategic-launch-warning", vec![(0.3, shot(OneShot::LaunchWarning, 0.0))], 3.5),
@@ -143,23 +160,37 @@ fn main() {
     while time < 11.0 {
         let pan = roll() * 2.0 - 1.0;
         let pick = roll();
-        let sound = if pick < 0.5 { OneShot::Gun(roll() * 0.6) } else if pick < 0.85 { OneShot::Impact(roll() * 0.7) } else if pick < 0.95 { OneShot::Laser } else { OneShot::Destroyed(0.2 + roll() * 0.6) };
+        let sound = if pick < 0.5 { OneShot::Gun(roll() * 0.6) } else if pick < 0.85 { OneShot::Impact(roll() * 0.7, Gunnery::Powder) } else if pick < 0.95 { OneShot::Laser(Gunnery::Powder) } else { OneShot::Destroyed(0.2 + roll() * 0.6, Gunnery::Powder) };
         battle.push((time, shot(sound, pan)));
         time += 0.08 + roll() * 0.35;
     }
     let mut armies = [BedLevel::default(); BEDS];
     armies[Bed::Engines as usize] = BedLevel::new(0.8, 0.0, 0.0);
     save(&out.join("14-a-battle.wav"), &render_events(SoundTargets { beds: armies, ..quiet }, &battle, 12.0));
-    // The same battle fought by the Survey Directorate: its guns, and its vehicles' hum.
-    let survey_battle: Vec<_> = battle.iter().map(|&(time, event)| (time, match event.sound { OneShot::Gun(size) => SoundEvent { sound: OneShot::SurveyGun(size), ..event }, _ => event })).collect();
-    let mut gliding = [BedLevel::default(); BEDS];
-    gliding[Bed::Glide as usize] = BedLevel::new(0.8, 0.0, 0.0);
-    save(&out.join("26-a-directorate-battle.wav"), &render_events(SoundTargets { beds: gliding, ..quiet }, &survey_battle, 12.0));
-    // And by the Breakers' Union: its rail guns, and its vehicles' drives.
-    let rail_battle: Vec<_> = battle.iter().map(|&(time, event)| (time, match event.sound { OneShot::Gun(size) => SoundEvent { sound: OneShot::RailGun(size), ..event }, _ => event })).collect();
-    let mut driving = [BedLevel::default(); BEDS];
-    driving[Bed::Drive as usize] = BedLevel::new(0.8, 0.0, 0.0);
-    save(&out.join("40-a-breakers-battle.wav"), &render_events(SoundTargets { beds: driving, ..quiet }, &rail_battle, 12.0));
+    // The same battle fought by the Survey Directorate, with its fire and its vehicles' hum, and by
+    // the Breakers' Union, with its fire and its vehicles' drives.
+    for (name, gunnery, bed) in [("26-a-directorate-battle", Gunnery::Field, Bed::Glide), ("40-a-breakers-battle", Gunnery::Rail, Bed::Drive)] {
+        let theirs: Vec<_> = battle.iter().map(|&(time, event)| (time, SoundEvent { sound: made_by(gunnery, event.sound), ..event })).collect();
+        save(&out.join(format!("{name}.wav")), &render_events(quiet.with(bed, BedLevel::new(0.8, 0.0, 0.0)), &theirs, 12.0));
+    }
+    // Each kind of fire as the Garrison Corps, the Survey Directorate, then the Breakers' Union make
+    // it: each twice, or small then large, as every one is a little different from the last.
+    let kinds: [(&str, Pair, f32); 7] = [
+        ("41-three-factions-missiles", [OneShot::Missile, OneShot::Missile], 1.3),
+        ("42-three-factions-artillery", [|gunnery| OneShot::Artillery { size: 0.55, far: 0.0, gunnery }, |gunnery| OneShot::Artillery { size: 1.0, far: 0.0, gunnery }], 3.2),
+        ("43-three-factions-lasers", [OneShot::Laser, OneShot::Laser], 0.7),
+        ("44-three-factions-blasts", [|gunnery| OneShot::Impact(0.2, gunnery), |gunnery| OneShot::Impact(0.9, gunnery)], 1.5),
+        ("45-three-factions-units-destroyed", [|gunnery| OneShot::Destroyed(0.3, gunnery), |gunnery| OneShot::Destroyed(0.9, gunnery)], 2.1),
+        ("46-three-factions-commanders-blowing-up", [OneShot::CommanderExplosion, OneShot::CommanderExplosion], 4.5),
+        ("47-three-factions-strategic-missiles", [OneShot::Nuke, OneShot::Nuke], 10.5),
+    ];
+    for (name, pair, apart) in kinds {
+        // The great explosions are long, and once each is enough.
+        let pair = if pair[0](Gunnery::Powder).is_great() { &pair[..1] } else { &pair[..] };
+        let sounds: Vec<_> = [Gunnery::Powder, Gunnery::Field, Gunnery::Rail].iter().flat_map(|&gunnery| pair.iter().map(move |sound| sound(gunnery))).collect();
+        let timed: Vec<_> = sounds.iter().enumerate().map(|(index, &sound)| (0.3 + apart * index as f32, shot(sound, 0.0))).collect();
+        save(&out.join(format!("{name}.wav")), &render_events(quiet, &timed, 0.3 + apart * sounds.len() as f32));
+    }
     // The same battle with a Heavy Artillery Installation firing beside it every 8 seconds, as a
     // ringed one does, to judge it against the rest of the fighting.
     let mut shelled = battle.clone();
@@ -172,8 +203,8 @@ fn main() {
     coast[Bed::Ocean as usize] = BedLevel::new(0.8, -0.4, 0.0);
     coast[Bed::Build as usize] = BedLevel::new(1.0, 0.4, 0.5);
     let coast = SoundTargets { beds: coast, ..quiet };
-    save(&out.join("15-a-commander-blowing-up.wav"), &render_events(coast, &[(1.5, shot(OneShot::CommanderExplosion, 0.2))], 8.0));
-    save(&out.join("16-a-strategic-missile-striking.wav"), &render_events(coast, &[(0.5, shot(OneShot::LaunchWarning, 0.0)), (4.0, shot(OneShot::Nuke, 0.0))], 17.0));
+    save(&out.join("15-a-commander-blowing-up.wav"), &render_events(coast, &[(1.5, shot(OneShot::CommanderExplosion(Gunnery::Powder), 0.2))], 8.0));
+    save(&out.join("16-a-strategic-missile-striking.wav"), &render_events(coast, &[(0.5, shot(OneShot::LaunchWarning, 0.0)), (4.0, shot(OneShot::Nuke(Gunnery::Powder), 0.0))], 17.0));
     // A match's opening (`render::planetfall`), timed as it plays: the pod's fall, its rockets,
     // its touchdown, another commander's landing nearby, and the pod opening.
     let opening = [
@@ -204,7 +235,7 @@ fn main() {
     while time < 48.0 {
         let pan = roll() * 2.0 - 1.0;
         let pick = roll();
-        let sound = if pick < 0.5 { OneShot::Gun(roll() * 0.6) } else if pick < 0.85 { OneShot::Impact(roll() * 0.7) } else if pick < 0.95 { OneShot::Laser } else { OneShot::Destroyed(0.2 + roll() * 0.6) };
+        let sound = if pick < 0.5 { OneShot::Gun(roll() * 0.6) } else if pick < 0.85 { OneShot::Impact(roll() * 0.7, Gunnery::Powder) } else if pick < 0.95 { OneShot::Laser(Gunnery::Powder) } else { OneShot::Destroyed(0.2 + roll() * 0.6, Gunnery::Powder) };
         fighting.push((time, SoundEvent { sound, gain: 0.8, pan }));
         time += if time < 26.0 { 0.45 + roll() * 0.6 } else { 0.08 + roll() * 0.35 };
     }
