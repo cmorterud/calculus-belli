@@ -140,6 +140,21 @@ The page takes it out of the address at once.
 **The privacy page** (`assets/web/privacy.html`, `/privacy/`) tells visitors what the site keeps and
 for how long. Anything that changes what is sent or stored changes that page too, and its date.
 
+## Security headers
+
+`assets/web/_headers` tells browsers which scripts may run on the site's pages and what they may
+connect to (a Content-Security-Policy), and that no other site may show them in a frame. Cloudflare
+applies it to the site's files; the Worker's own pages repeat it (`src/headers.ts`, compared by a
+test). `trunk serve` sends none of it, but `scripts/browser_smoke.py` and `npx wrangler dev` do.
+
+- A new script, picture or connection from another address needs that address there, or browsers
+  block it. The two counters are there: GoatCounter (`gc.zgo.at`, `calculusbelli.goatcounter.com`)
+  and Cloudflare Web Analytics (`cloudflareinsights.com`), which Cloudflare adds to pages itself.
+- On the published site, `?online=` and `?replay=` reach only the site itself. For a relay
+  or a replay elsewhere, use the desktop game or a local build.
+- Scripts written in the pages are allowed (`'unsafe-inline'`), so it does not stop
+  markup put into a page. Text from players must still go in as text, never as HTML.
+
 ## Running it locally
 
 ```sh
@@ -165,7 +180,7 @@ RELAY_URL=http://127.0.0.1:8787 cargo test --release --test online_test
 | --- | --- |
 | `GET /api/health` | Whether the relay is up, and its protocol version |
 | `GET /api/matches` | Matches waiting for players |
-| `POST /api/matches` | Make a match: `{ name?, settings }` |
+| `POST /api/matches` | Make a match: `{ name?, settings }`, the settings at most 16 KB; 10 a minute and 60 an hour per address |
 | `GET /api/matches/:id` | One match's state |
 | `GET /api/matches/:id/ws` | The WebSocket a player plays through |
 | `GET /api/matches/:id/replay` | The turn log so far, as a replay |

@@ -83,7 +83,7 @@ async function create(request: Request, env: Env): Promise<Response> {
   } catch {
     return json({ error: "send JSON" }, 400);
   }
-  const made = await makeMatch(env, body.name, body.settings);
+  const made = await makeMatch(env, request, body.name, body.settings);
   return made instanceof Response ? made : json(made.summary);
 }
 
@@ -94,9 +94,20 @@ async function host(request: Request, url: URL, env: Env): Promise<Response> {
   } catch {
     return json({ error: "settings must be JSON" }, 400);
   }
-  const made = await makeMatch(env, url.searchParams.get("name") ?? undefined, settings);
-  if (made instanceof Response) return made;
+  const made = await makeMatch(env, request, url.searchParams.get("name") ?? undefined, settings);
+  if (made instanceof Response) return made.status === 429 ? refused(request, made) : made;
   return made.match.fetch(new Request("https://match/ws", request));
+}
+
+/** A game that hosts sees only its WebSocket, so what is wrong is said on one. */
+async function refused(request: Request, why: Response): Promise<Response> {
+  if (request.headers.get("upgrade") !== "websocket") return why;
+  const { error } = (await why.json()) as { error: string };
+  const [client, server] = Object.values(new WebSocketPair());
+  server.accept();
+  server.send(JSON.stringify({ t: "error", message: error }));
+  server.close(4004, "too many matches");
+  return new Response(null, { status: 101, webSocket: client });
 }
 
 const WORLD_CACHE_SECONDS = 10;
@@ -155,18 +166,25 @@ async function countReport(report: unknown, from: string, env: Env): Promise<obj
   return env.WORLD.get(env.WORLD.idFromName("world")).report(report, from);
 }
 
+/** The most a match's settings may take as JSON: a map file is about 3 KB. */
+const MOST_SETTINGS = 16 * 1024;
+
 /** Creates a match and lists it, or says why it cannot. */
-async function makeMatch(env: Env, name: string | undefined, settings: MatchSettings | undefined) {
-  if (!settings || !Number.isSafeInteger(settings.seed) || typeof settings.version !== "string" || !(settings.per_team >= 1 && settings.per_team <= 4)) {
+async function makeMatch(env: Env, request: Request, name: string | undefined, given: MatchSettings | undefined) {
+  if (!given || !Number.isSafeInteger(given.seed) || typeof given.version !== "string" || !Number.isInteger(given.per_team) || given.per_team < 1 || given.per_team > 4) {
     return json({ error: "settings need a whole-number seed, a version and per_team from 1 to 4" }, 400);
   }
+  // Only the fields it knows, so that nothing else sent along is kept.
+  const settings: MatchSettings = { seed: given.seed, map: given.map, per_team: given.per_team, fog: given.fog, version: given.version };
+  if (JSON.stringify(settings).length > MOST_SETTINGS) return json({ error: "settings are at most 16 KB" }, 413);
+  const lobby = env.LOBBY.get(env.LOBBY.idFromName("lobby"));
+  if (!(await lobby.mayOpen(request.headers.get("cf-connecting-ip") ?? "local"))) return json({ error: "too many matches opened from here; try again in a while" }, 429);
   const id = matchIdFor();
   const match = env.MATCH.get(env.MATCH.idFromName(id));
   const title = String(name ?? "Open match").slice(0, 48);
   const response = await match.fetch(new Request("https://match/init", { method: "POST", body: JSON.stringify({ id, name: title, settings }) }));
   if (!response.ok) return withCors(response);
   const summary = (await response.json()) as { phase: string; players: unknown[]; capacity: number };
-  const lobby = env.LOBBY.get(env.LOBBY.idFromName("lobby"));
   await lobby.update({ id, name: title, phase: summary.phase, players: summary.players.length, capacity: summary.capacity, settings, created_at: Date.now() });
   return { match, summary };
 }

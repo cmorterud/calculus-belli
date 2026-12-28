@@ -640,7 +640,7 @@ jobs:
         run: |
           cargo build --locked --release --test online_test
           mkdir -p dist  # the site's files, which the Worker also serves; the relay needs none
-          (cd server && npx wrangler dev --port 8787 --ip 127.0.0.1 > ../wrangler.log 2>&1 &)
+          (cd server && npx wrangler dev --port 8787 --ip 127.0.0.1 --var OPENED_PER_MINUTE:100 > ../wrangler.log 2>&1 &)
           for i in $(seq 90); do curl -sf http://127.0.0.1:8787/api/health && break; sleep 1; done
           RELAY_URL=http://127.0.0.1:8787 cargo test --locked --release --test online_test -- --nocapture
 
