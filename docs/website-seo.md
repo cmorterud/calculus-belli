@@ -52,7 +52,10 @@ moments they are cut at are in `scripts/site_media.sh`.
 - `units/` and `scenarios/`: the unit database and playtest scenarios as plain HTML, the same pages
   the game writes at `?units` and `?scenarios`, so crawlers read every unit's numbers without
   running the game. The game-written pages name these as their canonical address.
-- `sitemap.xml` (home, `units/`, `scenarios/`) and `robots.txt`, which crawlers read now that the
+- `privacy/`: what the site keeps about visitors. Every page links it at its foot. `counts/`, the
+  owner's private page of player counts, is linked nowhere and asks not to be indexed (see
+  "Player counts" in `server/README.md`, which also says how to name the links you post).
+- `sitemap.xml` (home, `units/`, `scenarios/`, `privacy/`) and `robots.txt`, which crawlers read now that the
   site is the root of its own domain.
 - The landing page shows without scripts; it is hidden only when the address starts a game.
 
