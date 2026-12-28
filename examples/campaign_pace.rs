@@ -8,6 +8,8 @@
 //! `cargo run --release --example campaign_pace -- the_narrows ai 30`
 //! `cargo run --release --example campaign_pace -- the_narrows guided 40 normal`
 //! `cargo run --release --example campaign_pace -- the_lantern guided 40 normal naval`
+//!
+//! `SEED=2` before it plays another match: the AI's play differs from seed to seed.
 use sim_engine::ai::{AiBrain, Difficulty};
 use sim_engine::ai_strategy::Strategy;
 use sim_engine::campaign::Director;
@@ -102,10 +104,11 @@ fn main() {
     let difficulty = std::env::args().nth(4).map_or(Difficulty::Easy, |name| Difficulty::from_name(&name).unwrap_or_else(|| panic!("no difficulty {name}")));
     let strategy = std::env::args().nth(5).map_or_else(Strategy::balanced, |name| Strategy::named(&name).unwrap_or_else(|| panic!("no strategy {name}")));
     let minutes: u32 = std::env::args().nth(3).and_then(|text| text.parse().ok()).unwrap_or(20);
+    let seed: u64 = std::env::var("SEED").ok().map_or(1, |seed| seed.parse().expect("SEED is a number"));
     let level = &campaign::all()[index];
-    let mut world = MapSource::campaign(index).scenario(1).world;
+    let mut world = MapSource::campaign(index).scenario(seed).world;
     let mut director = Director::new(index, &world);
-    let mut player = AiBrain::for_player(&world, PlayerId(0), 1, difficulty, strategy);
+    let mut player = AiBrain::for_player(&world, PlayerId(0), seed, difficulty, strategy);
     let (mut said, mut states) = (0, Vec::<ObjectiveState>::new());
     while world.current_tick < minutes * 600 && director.status().outcome.is_none() {
         let mut commands = director.think(&world);
