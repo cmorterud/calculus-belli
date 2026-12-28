@@ -1958,7 +1958,6 @@ jobs:
     env:
       CARGO_PROFILE_RELEASE_DEBUG: line-tables-only
     runs-on: ubuntu-latest
-    # The tests alone take 50 to 60 minutes instrumented; 60 cut some runs off just short.
     timeout-minutes: 120
     permissions:
       # Only to push the badge's numbers to the badges branch.
@@ -1986,10 +1985,10 @@ jobs:
           rustup toolchain install "$RUST_VERSION" --profile minimal --component llvm-tools-preview
           rustup default "$RUST_VERSION"
 
-      - name: Install cargo-llvm-cov
+      - name: Install cargo-llvm-cov and nextest
         uses: taiki-e/install-action@cb21635faa06ceaf680d847699fdb2eecaf38b39 # v2.91.6
         with:
-          tool: cargo-llvm-cov
+          tool: cargo-llvm-cov,cargo-nextest
 
       - uses: actions/cache@v6
         with:
@@ -2003,8 +2002,21 @@ jobs:
 
       # Release, as some tests run only there, such as the full-length determinism checks. The
       # tests, examples, and benchmarks themselves are not counted, only what they exercise.
+      #
+      # With nextest, which gives each test a process of its own. The counters that measure
+      # coverage are shared by every thread of a process, so tests run as threads of one
+      # (`cargo test`) wait on each other for them. On some runners that made them three times as
+      # slow, and the nights of 11, 12, 19 and 28 December 2026 ran into the time limit.
+      #
+      # The processes add their counts to a few shared files (%8m): a file for every test would come
+      # to gigabytes.
       - name: Run the tests, measuring
-        run: cargo llvm-cov --locked --release --workspace --no-report
+        env:
+          LLVM_PROFILE_FILE_NAME: calculus-belli-%8m.profraw
+        run: |
+          lscpu | grep -E 'Model name|L3'
+          cargo llvm-cov nextest --locked --release --workspace --no-report --profile ci
+          df -h /
 
       # --workspace here too: without it the report keeps only the root package's files and drops
       # crates/sim-core and crates/sim-balance, although their tests ran (70.8% on 2026-12-06).
