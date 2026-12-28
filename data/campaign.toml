@@ -7,14 +7,15 @@
 # Each side fights as its `faction` (data/factions.toml; the Garrison Corps if not given), and
 # starts with a commander, if it has one, and its `units`: a structure stands on the open
 # ground nearest `at` (an extractor, on the deposit nearest it), and units stand in a block
-# `columns` wide (5 if not given), its first row centred on `at`. A `tag` names a group for the
+# `columns` wide (5 if not given), its first row centred on `at`. A silo may start with a `stock`
+# of missiles ready to fire. A `tag` names a group for the
 # objectives and the script; the enemy's commander is tagged `commander`.
 #
 # `area`s are named places: objectives are marked at them, and the script sends units to them.
 #
 # An objective is primary (the level is won when all are done) or secondary, and is given at the
 # start, or once the objective or beat named by `after` is done. Its goal is one of:
-#   destroy  every unit tagged `tag` is destroyed
+#   destroy  every unit tagged `tag` is destroyed, within `seconds` of being given, if set
 #   have     the player has `count` finished `units` (any of the list), in `area` if `in_area`
 #   reach    `count` of the player's mobile units stand in `area`
 #   event    a beat `complete`s it
@@ -36,7 +37,10 @@
 #   send     the enemy's units tagged `group`, those `gathered` idle in an area, or `everyone`,
 #            along a `path` of areas or points (or at the player's units in an area,
 #            `intruders`), attack-moving unless `order = "move"`; only if there are `at_least`
-#            that many. A beat whose sends find no one waits until they do, saying nothing.
+#            that many. A beat whose sends find no one waits until they do, saying nothing. One
+#            that sends only `group`s already destroyed counts as done, so that what comes `after`
+#            it still does.
+#   launch   a missile from the `silo` with this tag, `at` the middle of an area
 #   alert    areas to flash on the player's screen and minimap
 #   complete event objectives
 #   fail     objectives not done yet
@@ -1398,3 +1402,1399 @@ say = [
     { who = "survey", text = "That instrument took us nine years to build." },
     { who = "ops", text = "That was the last thing they had to send. Nothing more is coming out of that yard, Commander." },
 ]
+
+
+# Mission 5: a small map with a hill in the middle, and a Rampart coming for it, against what is
+# left of the Tollgate garrison (T3).
+[[level]]
+id = "the_whetstone"
+title = "The Whetstone"
+summary = "Take the table between two bases before the Accord's Rampart gets up on it."
+map = "whetstone"
+camera = [1_500, 2_600, 2_300]
+briefing = [
+    "The coast is yours, and the Accord has gone inland. One road follows it, and it runs under the Whetstone: a table of rock with sheer sides, a ramp at each end, and a view into every camp for miles.",
+    "Prefect Vey is across from you with what she got out of the Narrows. She has guns on the table already, and something bigger on the way: a Rampart, a T4 land battery. From the top it can shell your base without moving again.",
+    "Take the table first. The Rampart has to stop and brace before it fires, and it is poor company up close: get your Heavy Walkers in under its guns. Then finish the Prefect.",
+]
+victory = "The Whetstone is yours and the road inland is open. Prefect Vey walked out of her rig with her hands up, and she has things to tell you."
+defeat = "The Accord holds the Whetstone, and nothing moves on the road below it. Regroup and try again."
+
+[[level.speaker]]
+id = "ops"
+name = "Lt. Maren Osk, Charter Operations"
+color = [120, 220, 210]
+
+[[level.speaker]]
+id = "scout"
+name = "Forward scout"
+color = [170, 200, 255]
+
+[[level.speaker]]
+id = "prefect"
+name = "Prefect Daska Vey, Accord Tollgate garrison"
+color = [255, 150, 110]
+
+[level.blue]
+commander = [800, 2_900]
+materiel = 1_500
+energy = 12_000
+units = [
+    { unit = "land_factory_t3", at = [1_250, 2_600] },
+    { unit = "land_factory_t2", at = [1_250, 3_200] },
+    { unit = "air_factory", at = [500, 3_300] },
+    { unit = "mass_extractor_t3", at = [780, 2_820] },
+    { unit = "mass_extractor_t3", at = [1_020, 2_780] },
+    { unit = "mass_extractor_t2", at = [800, 3_040] },
+    { unit = "mass_extractor_t2", at = [1_040, 3_000] },
+    { unit = "power_generator_t2", at = [450, 2_600] },
+    { unit = "power_generator_t2", at = [450, 2_800] },
+    { unit = "power_generator_t2", at = [450, 3_000] },
+    { unit = "mass_storage", at = [700, 2_550] },
+    { unit = "mass_storage", at = [740, 2_550] },
+    { unit = "energy_storage", at = [700, 3_250] },
+    { unit = "radar", at = [1_000, 2_450] },
+    { unit = "t2_point_defense", at = [1_350, 2_900] },
+    { unit = "t3_heavy_point_defense", at = [1_300, 3_000] },
+    { unit = "t1_aa_turret", at = [900, 3_250] },
+    { unit = "t3_engineer", at = [1_050, 2_700] },
+    { unit = "t2_engineer", at = [1_050, 2_600], count = 3 },
+    { unit = "t3_heavy_walker", at = [1_620, 2_300], count = 5, columns = 5 },
+    { unit = "t2_heavy_tank", at = [1_500, 2_300], count = 6, columns = 6 },
+    { unit = "t1_medium_tank", at = [1_400, 2_300], count = 8, columns = 8 },
+    { unit = "t1_light_artillery", at = [1_300, 2_250], count = 4, columns = 4 },
+    { unit = "t2_mobile_flak", at = [1_200, 2_300], count = 2, columns = 2 },
+]
+
+[level.red]
+commander = [4_320, 2_220]
+materiel = 1_200
+energy = 12_000
+units = [
+    { unit = "land_factory_t3", at = [3_950, 2_600], tags = ["red_factories", "walker_works"] },
+    { unit = "land_factory_t1", at = [3_950, 1_850], tags = ["red_factories", "tank_works"] },
+    { unit = "air_factory_t2", at = [4_650, 1_800], tag = "red_airfield" },
+    { unit = "mass_extractor_t2", at = [4_340, 2_300] },
+    { unit = "mass_extractor_t2", at = [4_100, 2_340] },
+    { unit = "mass_extractor_t2", at = [4_320, 2_080] },
+    { unit = "mass_extractor_t2", at = [4_080, 2_120] },
+    { unit = "power_generator_t2", at = [4_700, 2_300] },
+    { unit = "power_generator_t2", at = [4_700, 2_500] },
+    { unit = "power_generator_t2", at = [4_700, 2_700] },
+    { unit = "mass_storage", at = [4_400, 2_600] },
+    { unit = "energy_storage", at = [4_440, 2_600] },
+    { unit = "radar", at = [4_300, 1_700] },
+    { unit = "t2_point_defense", at = [3_750, 2_250] },
+    { unit = "t1_point_defense", at = [3_800, 2_800] },
+    { unit = "t1_point_defense", at = [3_750, 1_700] },
+    { unit = "t2_flak", at = [4_200, 1_900] },
+    # On the table: the guns over each ramp, and the eyes.
+    { unit = "t2_point_defense", at = [2_420, 2_640], tag = "table_guns" },
+    { unit = "t2_point_defense", at = [2_760, 2_440], tag = "table_guns" },
+    { unit = "t1_point_defense", at = [2_230, 2_560], tag = "table_guns" },
+    { unit = "t1_point_defense", at = [2_300, 2_720], tag = "table_guns" },
+    { unit = "radar", at = [2_600, 2_560], tag = "table_guns" },
+    { unit = "t1_medium_tank", at = [2_600, 2_640], count = 6, columns = 3, tag = "table_guard" },
+    { unit = "t2_heavy_tank", at = [2_500, 2_800], count = 4, columns = 2, tag = "table_guard" },
+    { unit = "t2_flak", at = [2_560, 2_440] },
+    # The Rampart, coming up from behind the base.
+    { unit = "rampart", at = [4_750, 3_300], tag = "rampart" },
+    { unit = "t2_heavy_tank", at = [4_750, 3_500], count = 4, columns = 4, tag = "rampart_escort" },
+    { unit = "t2_heavy_tank", at = [4_450, 2_000], count = 4, columns = 4 },
+]
+
+[[level.area]]
+id = "blue_base"
+name = "Your base"
+at = [900, 2_900]
+radius = 700
+
+[[level.area]]
+id = "table"
+name = "The Whetstone"
+at = [2_560, 2_560]
+radius = 700
+
+[[level.area]]
+id = "west_ramp"
+name = "West ramp"
+at = [1_760, 2_220]
+radius = 280
+
+[[level.area]]
+id = "east_ramp"
+name = "East ramp"
+at = [3_360, 2_900]
+radius = 280
+
+[[level.area]]
+id = "north_gap"
+name = "North gap"
+at = [1_750, 3_600]
+radius = 300
+
+[[level.area]]
+id = "south_gap"
+name = "South gap"
+at = [3_350, 1_500]
+radius = 300
+
+[[level.area]]
+id = "red_rally"
+name = "Accord muster"
+at = [3_700, 3_150]
+radius = 420
+
+[[level.area]]
+id = "red_air_rally"
+name = "Accord airfield"
+at = [4_750, 1_350]
+radius = 400
+
+[[level.area]]
+id = "red_base"
+name = "Vey's camp"
+at = [4_250, 2_220]
+radius = 750
+
+[[level.objective]]
+id = "take_table"
+kind = "primary"
+title = "Take the Whetstone"
+text = "Four point defenses and a radar on top. The ramp on your side is the west one. Send the Heavy Walkers up first and everything else behind them."
+goal = "destroy"
+tag = "table_guns"
+area = "table"
+
+[[level.objective]]
+id = "dig_in"
+kind = "secondary"
+title = "Dig in on top"
+text = "There is materiel up there, and a view. Have engineers build three extractors on the Whetstone."
+goal = "have"
+units = ["mass_extractor", "mass_extractor_t2", "mass_extractor_t3"]
+count = 3
+area = "table"
+in_area = true
+after = "take_table"
+
+[[level.objective]]
+id = "heavy_walkers"
+kind = "secondary"
+title = "Field Heavy Walkers"
+text = "You have five. Have ten before the Rampart moves: nothing on the ground is better at getting under its guns."
+goal = "have"
+units = ["t3_heavy_walker"]
+count = 10
+
+[[level.objective]]
+id = "break_rampart"
+kind = "primary"
+title = "Destroy the Rampart"
+text = "It is making for the top of the Whetstone, to shell your base from there. It can't fire while it moves and has to brace when it stops. Rush it: every shot it takes at tanks beside it is one wasted."
+goal = "destroy"
+tag = "rampart"
+area = "east_ramp"
+after = "rampart_rolls"
+
+[[level.objective]]
+id = "break_vey"
+kind = "primary"
+title = "Finish the Prefect"
+text = "Vey's command rig is in the camp east of the table. She has nothing left behind it."
+goal = "destroy"
+tag = "commander"
+area = "red_base"
+after = "break_rampart"
+
+[[level.beat]]
+id = "opening"
+when = { at = 2 }
+say = [
+    { who = "ops", text = "Commander, there's a Rampart on the road behind her camp. Ten minutes, maybe eleven, before it's at the ramp. Be on top of the Whetstone by then." },
+]
+
+[[level.beat]]
+id = "prefect_greets"
+when = { at = 25 }
+say = [{ who = "prefect", text = "You again. I had the Narrows and you took it. I have the high ground now, so come and take that." }]
+
+[[level.beat]]
+id = "walker_hint"
+when = { at = 100 }
+say = [{ who = "ops", text = "Keep the T3 factory on Heavy Walkers while they're quiet. They're what you want for a Rampart." }]
+
+[[level.beat]]
+id = "table_reinforced"
+when = { enter = "table" }
+send = [{ gathered = "red_rally", path = ["east_ramp", "table"] }]
+say = [{ who = "prefect", text = "They're on the table. Get up there and throw them off it." }]
+
+[[level.beat]]
+id = "table_taken"
+when = { after = "take_table", delay = 2 }
+say = [{ who = "ops", text = "The Whetstone's ours. Hold the head of the east ramp, and get some extractors down while you're up there." }]
+
+[[level.beat]]
+id = "accord_builds"
+when = { every = 60, from = 30, until = "break_vey" }
+queue = [
+    { factory = "tank_works", units = [["t1_medium_tank", 2], ["t1_light_artillery", 1]], rally = "red_rally" },
+    { factory = "walker_works", units = [["t2_heavy_tank", 1]], rally = "red_rally" },
+]
+
+[[level.beat]]
+id = "accord_builds_heavy"
+when = { every = 120, from = 420, until = "break_vey" }
+queue = [{ factory = "walker_works", units = [["t3_heavy_walker", 1]], rally = "red_rally" }]
+
+[[level.beat]]
+id = "wave_north"
+when = { every = 240, from = 210, until = "break_vey" }
+send = [{ gathered = "red_rally", path = ["north_gap", "blue_base"], at_least = 4, tag = "waves" }]
+say = [{ who = "scout", text = "Column going round the north end of the table, headed for you." }]
+alert = ["north_gap"]
+
+[[level.beat]]
+id = "wave_table"
+when = { every = 240, from = 330, until = "break_vey" }
+send = [{ gathered = "red_rally", path = ["east_ramp", "table", "west_ramp", "blue_base"], at_least = 4, tag = "waves" }]
+say = [{ who = "scout", text = "They're coming up the east ramp." }]
+alert = ["east_ramp"]
+
+[[level.beat]]
+id = "gunships_built"
+when = { every = 270, from = 300, until = "break_vey" }
+queue = [{ factory = "red_airfield", units = [["t2_gunship", 2]], rally = "red_air_rally" }]
+
+[[level.beat]]
+id = "gunships_go"
+when = { every = 270, from = 440, until = "break_vey" }
+send = [{ gathered = "red_air_rally", path = ["south_gap", "blue_base"], at_least = 2, tag = "waves" }]
+say = [{ who = "scout", text = "Gunships, coming round the south end." }]
+alert = ["blue_base"]
+
+[[level.beat]]
+id = "rampart_rolls"
+when = { at = 630 }
+send = [{ group = "rampart", path = ["east_ramp", "table"] }, { group = "rampart_escort", path = ["east_ramp", "table"] }]
+say = [
+    { who = "scout", text = "That's it. That's the Rampart, and it's moving. The ground's shaking from here." },
+    { who = "prefect", text = "Nobody was meant to need this, Commander. Remember that you did." },
+]
+alert = ["east_ramp"]
+
+# Left alone on the table, it moves on to the head of the west ramp.
+[[level.beat]]
+id = "rampart_closes"
+when = { after = "rampart_rolls", delay = 420, until = "break_rampart" }
+send = [{ group = "rampart", path = ["west_ramp", "blue_base"] }]
+say = [{ who = "ops", text = "The Rampart's coming off the table, straight for the base. Stop it there or not at all." }]
+alert = ["west_ramp"]
+
+[[level.beat]]
+id = "rampart_down"
+when = { after = "break_rampart", delay = 2 }
+say = [
+    { who = "ops", text = "The Rampart's down! Go now, before she can build anything else." },
+    { who = "prefect", text = "Then there's just me." },
+]
+
+[[level.beat]]
+id = "camp_breached"
+when = { enter = "red_base" }
+say = [{ who = "prefect", text = "Everyone to the rig." }]
+
+[[level.beat]]
+id = "camp_defends"
+when = { enter = "red_base", every = 15 }
+send = [{ everyone = true, intruders = "red_base" }]
+
+[[level.beat]]
+id = "prefect_talks"
+when = { after = "break_vey" }
+say = [{ who = "prefect", text = "That's enough. I'm coming out. Ask me what Fenn is digging under the Pan, Commander. I wish somebody had asked me sooner." }]
+
+
+# Mission 6: relieve a base cut off behind the enemy's, then a T4 raider, against the Breakers'
+# Union (T3).
+[[level]]
+id = "the_dovetail"
+title = "The Dovetail"
+summary = "Break through to a Charter column cut off in the hills, and stop the Breakers' Courser."
+map = "dovetail"
+camera = [2_000, 1_800, 2_600]
+briefing = [
+    "In the Dovetail the ridges lock together like a joint in timber, and so do the armies. The Charter's Third Column pushed through to the far side of the middle ridge. Then the Breakers' Union closed in behind it.",
+    "The Column has a yard, a few guns and no factory. The Breakers have a camp on your side of the ridge, a roadblock in the pass to the Column, and their main yard beyond. Foreman Garrick is cutting the Column up a piece at a time.",
+    "Your base is in the south-west corner. Go out by the north-east door, break the roadblock at the Throat, and get an army to the Column before its yard falls. Garrick has a Courser too, a T4 hovercraft quick enough to be anywhere. Have an army waiting for it.",
+]
+victory = "The Column marched out behind its own flag. Garrick climbed out of the wreck of her rig, looked at it for a while, and asked what the Charter pays."
+defeat = "The Dovetail is shut, and the Breakers are working through what is inside. Regroup and try again."
+
+[[level.speaker]]
+id = "ops"
+name = "Lt. Maren Osk, Charter Operations"
+color = [120, 220, 210]
+
+[[level.speaker]]
+id = "column"
+name = "Captain Ilse Tarn, Third Column"
+color = [170, 200, 255]
+
+[[level.speaker]]
+id = "foreman"
+name = "Foreman Juno Garrick, Breakers' Union"
+color = [255, 150, 200]
+
+[level.blue]
+commander = [1_200, 1_400]
+materiel = 2_000
+energy = 15_000
+units = [
+    { unit = "land_factory_t3", at = [1_750, 1_250] },
+    { unit = "land_factory_t2", at = [1_750, 1_750] },
+    { unit = "air_factory_t3", at = [900, 1_950] },
+    { unit = "mass_extractor_t3", at = [1_180, 1_320] },
+    { unit = "mass_extractor_t3", at = [1_420, 1_280] },
+    { unit = "mass_extractor_t2", at = [1_200, 1_540] },
+    { unit = "mass_extractor_t2", at = [1_440, 1_500] },
+    { unit = "power_generator_t2", at = [750, 1_100] },
+    { unit = "power_generator_t2", at = [750, 1_300] },
+    { unit = "power_generator_t2", at = [750, 1_500] },
+    { unit = "power_generator_t2", at = [750, 1_700] },
+    { unit = "mass_storage", at = [1_100, 1_000] },
+    { unit = "mass_storage", at = [1_140, 1_000] },
+    { unit = "mass_storage", at = [1_180, 1_000] },
+    { unit = "energy_storage", at = [1_260, 1_000] },
+    { unit = "radar_t2", at = [1_500, 900] },
+    { unit = "t2_point_defense", at = [1_350, 2_500] },
+    { unit = "t2_point_defense", at = [2_300, 2_100] },
+    { unit = "t2_flak", at = [1_500, 2_000] },
+    { unit = "t2_engineer", at = [1_550, 1_450], count = 3 },
+    { unit = "t3_engineer", at = [1_550, 1_600] },
+    { unit = "t2_heavy_tank", at = [2_500, 1_500], count = 8, columns = 4 },
+    { unit = "t1_medium_tank", at = [2_300, 1_500], count = 8, columns = 4 },
+    { unit = "t2_mobile_missile_launcher", at = [2_150, 1_500], count = 3, columns = 3 },
+    { unit = "t2_mobile_flak", at = [2_050, 1_500], count = 2, columns = 2 },
+    # The Third Column, on the far side of the ridge.
+    { unit = "rig_yard", at = [6_940, 5_500], tag = "column" },
+    { unit = "mass_extractor_t2", at = [6_820, 5_260] },
+    { unit = "mass_extractor_t2", at = [7_060, 5_220] },
+    { unit = "power_generator_t2", at = [6_650, 5_350] },
+    { unit = "shield_generator", at = [6_850, 5_650] },
+    { unit = "t2_point_defense", at = [7_200, 5_750] },
+    { unit = "t2_point_defense", at = [6_700, 5_800] },
+    { unit = "t2_point_defense", at = [6_950, 4_950] },
+    { unit = "t2_flak", at = [7_100, 5_400] },
+    { unit = "t1_aa_turret", at = [6_750, 5_100] },
+    { unit = "t2_engineer", at = [6_900, 5_250], count = 2, columns = 2 },
+    { unit = "t2_heavy_tank", at = [7_300, 5_500], count = 4, columns = 4 },
+]
+
+[level.red]
+faction = "breakers"
+commander = [9_000, 8_850]
+materiel = 2_000
+energy = 15_000
+units = [
+    { unit = "land_factory_t3", at = [8_450, 8_950], tags = ["red_factories", "shear_works"] },
+    { unit = "land_factory_t2", at = [8_450, 8_450], tags = ["red_factories", "land_works"] },
+    { unit = "air_factory_t2", at = [9_350, 8_300], tag = "red_airfield" },
+    { unit = "mass_extractor_t2", at = [9_060, 8_920] },
+    { unit = "mass_extractor_t2", at = [8_820, 8_960] },
+    { unit = "mass_extractor_t2", at = [9_040, 8_700] },
+    { unit = "mass_extractor_t2", at = [8_800, 8_740] },
+    { unit = "power_generator_t2", at = [9_500, 8_700] },
+    { unit = "power_generator_t2", at = [9_500, 8_900] },
+    { unit = "power_generator_t2", at = [9_500, 9_100] },
+    { unit = "mass_storage", at = [9_100, 9_250] },
+    { unit = "mass_storage", at = [9_140, 9_250] },
+    { unit = "energy_storage", at = [9_200, 9_250] },
+    { unit = "radar_t2", at = [8_700, 9_300] },
+    { unit = "t2_point_defense", at = [8_000, 8_200] },
+    { unit = "t2_point_defense", at = [8_900, 7_800] },
+    { unit = "t2_flak", at = [8_700, 8_400] },
+    { unit = "t1_aa_turret", at = [9_200, 8_500] },
+    # The camp on the player's side of the ridge.
+    { unit = "land_factory_t2", at = [3_150, 5_150], tags = ["camp", "camp_works"] },
+    { unit = "mass_extractor_t2", at = [3_300, 4_900], tag = "camp" },
+    { unit = "power_generator_t2", at = [3_500, 5_200] },
+    { unit = "t2_point_defense", at = [3_150, 4_500], tag = "camp" },
+    { unit = "t1_point_defense", at = [3_550, 4_550], tag = "camp" },
+    { unit = "t1_aa_turret", at = [3_400, 5_000] },
+    { unit = "t2_heavy_tank", at = [3_300, 4_700], count = 4, columns = 4, tag = "camp_guard" },
+    # The roadblock at the Throat.
+    { unit = "t2_point_defense", at = [6_150, 2_750], tag = "roadblock" },
+    { unit = "t2_point_defense", at = [6_350, 3_000], tag = "roadblock" },
+    { unit = "t2_point_defense", at = [6_050, 2_500], tag = "roadblock" },
+    { unit = "radar", at = [6_350, 3_250], tag = "roadblock" },
+    { unit = "t2_grenadier_walker", at = [6_350, 2_900], count = 4, columns = 4, tag = "roadblock_guard" },
+    { unit = "t2_heavy_tank", at = [6_500, 2_900], count = 6, columns = 6, tag = "roadblock_guard" },
+    # The first two pushes on the Column.
+    { unit = "t1_light_walker", at = [7_700, 6_700], count = 8, columns = 8, tag = "push_1" },
+    { unit = "t1_medium_tank", at = [7_800, 6_700], count = 6, columns = 6, tag = "push_1" },
+    { unit = "t2_heavy_tank", at = [8_300, 5_300], count = 5, columns = 5, tag = "push_2" },
+    { unit = "t1_light_artillery", at = [8_450, 5_300], count = 4, columns = 4, tag = "push_2" },
+    { unit = "courser", at = [9_600, 9_600], tag = "courser" },
+    { unit = "t2_heavy_tank", at = [9_200, 8_600], count = 4, columns = 4 },
+]
+
+[[level.area]]
+id = "blue_base"
+name = "Your base"
+at = [1_350, 1_450]
+radius = 1_100
+
+[[level.area]]
+id = "base_door"
+name = "North-east door"
+at = [2_900, 2_400]
+radius = 400
+
+[[level.area]]
+id = "throat"
+name = "The Throat"
+at = [6_250, 2_850]
+radius = 650
+
+[[level.area]]
+id = "column"
+name = "Third Column"
+at = [6_940, 5_340]
+radius = 900
+
+[[level.area]]
+id = "camp"
+name = "Breakers' camp"
+at = [3_300, 4_900]
+radius = 900
+
+[[level.area]]
+id = "camp_rally"
+name = "Camp muster"
+at = [3_000, 4_200]
+radius = 450
+
+[[level.area]]
+id = "red_rally"
+name = "Breakers' muster"
+at = [7_800, 7_500]
+radius = 600
+
+[[level.area]]
+id = "red_air_rally"
+name = "Breakers' airfield"
+at = [9_600, 7_800]
+radius = 500
+
+[[level.area]]
+id = "red_base"
+name = "Breakers' main yard"
+at = [8_850, 8_750]
+radius = 1_200
+
+[[level.objective]]
+id = "relieve"
+kind = "primary"
+title = "Reach the Third Column"
+text = "Get an army through to the Column before its Rig Yard is destroyed: eighteen units there, counting the few it has. The way is out by the north-east door and through the Throat, where the Breakers have guns."
+goal = "reach"
+count = 18
+area = "column"
+
+[[level.objective]]
+id = "roadblock"
+kind = "secondary"
+title = "Clear the Throat"
+text = "Three point defenses and a radar in the pass. With them gone, everything you build can follow the first army through."
+goal = "destroy"
+tag = "roadblock"
+area = "throat"
+
+[[level.objective]]
+id = "clear_camp"
+kind = "secondary"
+title = "Clear the camp"
+text = "The camp west of the ridge is what raids your base. Destroy its factory, its extractor and its guns."
+goal = "destroy"
+tag = "camp"
+area = "camp"
+
+[[level.objective]]
+id = "field_rig"
+kind = "secondary"
+title = "Put the Rig Yard to work"
+text = "The Column's yard can build what your factories can't: a Field Rig, a walking builder with a commander's gun."
+goal = "have"
+units = ["field_rig"]
+count = 1
+after = "relieve"
+
+[[level.objective]]
+id = "stop_courser"
+kind = "primary"
+title = "Destroy the Courser"
+text = "It is faster than anything you have, so don't chase it. It is coming to you. Heavy Gunships are its worst enemy, and point defenses with Heavy Walkers round them will do."
+goal = "destroy"
+tag = "courser"
+area = "column"
+after = "courser_goes"
+
+[[level.objective]]
+id = "break_garrick"
+kind = "primary"
+title = "Bring Garrick to the table"
+text = "Her command rig is in the main yard, in the north-east corner. She will talk once it is scrap, and not before."
+goal = "destroy"
+tag = "commander"
+area = "red_base"
+after = "stop_courser"
+
+[[level.beat]]
+id = "opening"
+when = { at = 2 }
+say = [
+    { who = "column", text = "Tarn, Third Column. We have a yard, three guns and four tanks, and they come every couple of minutes. Whenever suits you, Commander." },
+    { who = "ops", text = "Everything you can spare, out by the north-east door and through the Throat." },
+]
+
+[[level.beat]]
+id = "column_lost"
+when = { lost = "column" }
+fail = ["relieve"]
+say = [{ who = "column", text = "The yard's gone. We're on foot. Tell them we held as long as there was something to hold." }]
+
+[[level.beat]]
+id = "push_1_goes"
+when = { at = 60 }
+send = [{ group = "push_1", path = ["column"] }]
+say = [{ who = "foreman", text = "Morning, Captain. We'll start with the fence and work in." }]
+alert = ["column"]
+
+[[level.beat]]
+id = "push_2_goes"
+when = { at = 240 }
+send = [{ group = "push_2", path = ["column"] }]
+say = [{ who = "column", text = "Heavy Tanks this time, from the east." }]
+alert = ["column"]
+
+[[level.beat]]
+id = "yard_builds"
+when = { every = 60, from = 30, until = "break_garrick" }
+queue = [
+    { factory = "land_works", units = [["t2_heavy_tank", 1], ["t1_medium_tank", 1]], rally = "red_rally" },
+    { factory = "shear_works", units = [["t3_shear", 1]], rally = "red_rally" },
+]
+
+[[level.beat]]
+id = "siege"
+when = { every = 150, from = 380, until = "break_garrick" }
+send = [{ gathered = "red_rally", path = ["column"], at_least = 5, tag = "waves" }]
+say = [{ who = "column", text = "Here they come again, down from the main yard." }]
+alert = ["column"]
+
+[[level.beat]]
+id = "camp_builds"
+when = { every = 60, from = 20, until = "clear_camp" }
+queue = [{ factory = "camp_works", units = [["t1_medium_tank", 1], ["t1_light_walker", 2]], rally = "camp_rally" }]
+
+[[level.beat]]
+id = "camp_raids"
+when = { every = 210, from = 260, until = "clear_camp" }
+send = [{ gathered = "camp_rally", path = ["base_door", "blue_base"], at_least = 5, tag = "waves" }]
+say = [{ who = "ops", text = "Raiders out of the camp, coming for the base." }]
+alert = ["base_door"]
+
+[[level.beat]]
+id = "throat_reached"
+when = { enter = "throat" }
+send = [{ group = "roadblock_guard", intruders = "throat" }]
+say = [{ who = "foreman", text = "Somebody's at the roadblock. Tell them we're closed." }]
+
+[[level.beat]]
+id = "relieved"
+when = { after = "relieve", delay = 2 }
+say = [
+    { who = "column", text = "I can see your tanks from the wall. That's a fine sight, Commander. The Rig Yard's yours; use it." },
+    { who = "foreman", text = "Right. That's cost me. Get the Courser out of the shed." },
+]
+
+[[level.beat]]
+id = "gunships_built"
+when = { every = 300, from = 360, until = "break_garrick" }
+queue = [{ factory = "red_airfield", units = [["t2_gunship", 3]], rally = "red_air_rally" }]
+
+[[level.beat]]
+id = "gunships_go"
+when = { every = 300, from = 560, until = "break_garrick" }
+send = [{ gathered = "red_air_rally", path = ["column"], at_least = 3, tag = "waves" }]
+say = [{ who = "column", text = "Gunships over the Column." }]
+alert = ["column"]
+
+[[level.beat]]
+id = "courser_warning"
+when = { at = 750 }
+say = [{ who = "ops", text = "Something big is warming up in Garrick's yard. That'll be the Courser. Three minutes, at a guess." }]
+
+[[level.beat]]
+id = "courser_goes"
+when = { at = 930 }
+send = [{ group = "courser", path = ["column"] }]
+say = [{ who = "foreman", text = "Built her out of six of your tanks and a ferry. Say hello." }]
+alert = ["column"]
+
+[[level.beat]]
+id = "courser_ranges"
+when = { after = "courser_goes", delay = 420, until = "stop_courser" }
+send = [{ group = "courser", path = ["throat", "base_door", "blue_base"] }]
+say = [{ who = "ops", text = "The Courser's through, and it's heading for the base." }]
+alert = ["base_door"]
+
+[[level.beat]]
+id = "courser_down"
+when = { after = "stop_courser", delay = 2 }
+say = [
+    { who = "foreman", text = "That was four months' work." },
+    { who = "ops", text = "The Accord hasn't paid her for any of it, if Vey's telling the truth. Go and knock on her door, Commander. Hard." },
+]
+
+[[level.beat]]
+id = "yard_breached"
+when = { enter = "red_base" }
+say = [{ who = "foreman", text = "They're in the yard! Not the cranes, you animals!" }]
+
+[[level.beat]]
+id = "yard_defends"
+when = { enter = "red_base", every = 15 }
+send = [{ everyone = true, intruders = "red_base" }]
+
+
+# Mission 7: the player as the Breakers' Union, with a Courser, against Isobaths that cross under
+# the sound, against the Survey Directorate (T3).
+[[level]]
+id = "the_sound"
+title = "The Sound"
+summary = "Lead the Breakers' Union across a frozen sound, and stop what is walking along the bottom of it."
+map = "hoarfrost_sound"
+camera = [3_600, 7_000, 2_800]
+briefing = [
+    "Winter, and new friends. Foreman Garrick's crews have changed sides, and they are the only army on this side of the mountains, so today you command the Breakers' Union. Their machines are quick, hit hard and break easily. Don't stand and trade: hit, and move.",
+    "Fenn's works are across Hoarfrost Sound. They build a thing called the Isobath: a T4 walker that crosses the sea on its feet, along the bottom, where no radar finds it. The first you see of one is when it comes up the beach.",
+    "The Survey watches the sound from the Skerry, the island in the middle. Take it, listen for what is coming with sonar, and be on the beach when it arrives. Then cross over and close the works. Garrick has mended the Courser for you.",
+]
+victory = "The works are burning, and there is nothing left on the floor of Hoarfrost Sound but scrap. Garrick has already sent for the divers."
+defeat = "The Survey has walked out of the sea and through the Union's yard. Regroup and try again."
+
+[[level.speaker]]
+id = "ops"
+name = "Lt. Maren Osk, Charter Operations"
+color = [120, 220, 210]
+
+[[level.speaker]]
+id = "foreman"
+name = "Foreman Juno Garrick, Breakers' Union"
+color = [255, 150, 200]
+
+[[level.speaker]]
+id = "survey"
+name = "Surveyor-General Aldous Fenn, Survey Directorate"
+color = [255, 205, 120]
+
+[level.blue]
+faction = "breakers"
+commander = [2_600, 6_900]
+materiel = 2_500
+energy = 20_000
+units = [
+    { unit = "land_factory_t3", at = [3_250, 6_800] },
+    { unit = "land_factory_t2", at = [3_250, 7_250] },
+    { unit = "air_factory_t3", at = [2_500, 7_600] },
+    { unit = "naval_factory_t2", at = [6_600, 8_100] },
+    { unit = "mass_extractor_t3", at = [2_580, 6_820] },
+    { unit = "mass_extractor_t3", at = [2_820, 6_780] },
+    { unit = "mass_extractor_t2", at = [2_600, 7_040] },
+    { unit = "mass_extractor_t2", at = [2_840, 7_000] },
+    { unit = "mass_extractor_t2", at = [5_100, 7_000] },
+    { unit = "mass_extractor_t2", at = [5_200, 7_100] },
+    { unit = "power_generator_t2", at = [2_100, 6_600] },
+    { unit = "power_generator_t2", at = [2_100, 6_800] },
+    { unit = "power_generator_t2", at = [2_100, 7_000] },
+    { unit = "power_generator_t2", at = [2_100, 7_200] },
+    { unit = "power_generator_t2", at = [2_100, 7_400] },
+    { unit = "mass_storage", at = [2_400, 6_500] },
+    { unit = "mass_storage", at = [2_440, 6_500] },
+    { unit = "mass_storage", at = [2_480, 6_500] },
+    { unit = "energy_storage", at = [2_560, 6_500] },
+    { unit = "energy_storage", at = [2_600, 6_500] },
+    { unit = "radar_t2", at = [5_000, 7_300] },
+    { unit = "t2_point_defense", at = [5_600, 7_000] },
+    { unit = "t2_point_defense", at = [5_600, 7_500] },
+    { unit = "t3_heavy_point_defense", at = [5_450, 7_150] },
+    { unit = "t3_heavy_point_defense", at = [5_450, 7_400] },
+    { unit = "t2_flak", at = [5_300, 7_300] },
+    { unit = "t2_flak", at = [3_000, 7_100] },
+    { unit = "t2_engineer", at = [3_600, 7_000], count = 4, columns = 4 },
+    { unit = "t3_engineer", at = [3_500, 7_000] },
+    { unit = "courser", at = [5_250, 6_700] },
+    { unit = "t2_assault_hovercraft", at = [5_950, 7_250], count = 6, columns = 3 },
+    { unit = "t2_heavy_tank", at = [4_800, 7_000], count = 6, columns = 3 },
+    { unit = "t3_shear", at = [4_500, 7_000], count = 4, columns = 4 },
+    { unit = "t2_cutter", at = [7_000, 8_800], count = 3, columns = 3 },
+    { unit = "t1_frigate", at = [6_800, 9_000], count = 3, columns = 3 },
+]
+
+[level.red]
+faction = "directorate"
+materiel = 2_500
+energy = 20_000
+units = [
+    { unit = "land_factory_t3", at = [12_050, 8_500], tags = ["works", "walker_works"] },
+    { unit = "land_factory_t2", at = [12_050, 8_000], tags = ["works", "hover_works"] },
+    { unit = "naval_factory_t2", at = [8_900, 8_300], tags = ["works", "naval_works"] },
+    { unit = "air_factory_t2", at = [12_900, 7_800], tag = "red_airfield" },
+    { unit = "mass_extractor_t3", at = [12_780, 8_540] },
+    { unit = "mass_extractor_t2", at = [12_540, 8_580] },
+    { unit = "mass_extractor_t2", at = [12_760, 8_320] },
+    { unit = "mass_extractor_t2", at = [12_520, 8_360] },
+    { unit = "mass_extractor_t2", at = [10_260, 8_360] },
+    { unit = "mass_extractor_t2", at = [10_160, 8_260] },
+    { unit = "power_generator_t2", at = [13_200, 8_100] },
+    { unit = "power_generator_t2", at = [13_200, 8_300] },
+    { unit = "power_generator_t2", at = [13_200, 8_500] },
+    { unit = "power_generator_t2", at = [13_200, 8_700] },
+    { unit = "mass_storage", at = [12_900, 8_900] },
+    { unit = "mass_storage", at = [12_940, 8_900] },
+    { unit = "energy_storage", at = [13_000, 8_900] },
+    { unit = "radar_t2", at = [12_300, 9_000] },
+    { unit = "t2_point_defense", at = [11_500, 8_700] },
+    { unit = "t2_point_defense", at = [11_500, 8_200] },
+    { unit = "t2_point_defense", at = [9_900, 8_400] },
+    { unit = "t2_flak", at = [12_000, 8_250] },
+    { unit = "t2_flak", at = [10_000, 8_100] },
+    { unit = "t3_heavy_point_defense", at = [11_600, 8_450] },
+    { unit = "t3_heavy_point_defense", at = [11_700, 8_950] },
+    { unit = "t3_heavy_point_defense", at = [11_700, 7_950] },
+    { unit = "t3_sam", at = [12_350, 8_250] },
+    { unit = "t3_sam", at = [12_300, 8_750] },
+    { unit = "t2_heavy_tank", at = [11_800, 8_450], count = 6, columns = 6, tag = "works_guard" },
+    { unit = "t3_heavy_walker", at = [11_900, 8_250], count = 8, columns = 4, tag = "works_guard" },
+    { unit = "t3_siege_walker", at = [11_850, 8_700], count = 3, columns = 3, tag = "works_guard" },
+    # The Skerry: guns, ears and eyes, and the ships that keep it.
+    { unit = "t2_point_defense", at = [7_500, 7_650], tag = "skerry" },
+    { unit = "t2_point_defense", at = [7_850, 7_600], tag = "skerry" },
+    { unit = "t3_heavy_point_defense", at = [7_450, 7_850], tag = "skerry" },
+    { unit = "t3_heavy_point_defense", at = [7_650, 7_500], tag = "skerry" },
+    { unit = "t2_point_defense", at = [7_600, 8_000], tag = "skerry" },
+    { unit = "shield_generator", at = [7_800, 7_750] },
+    { unit = "t2_assault_hovercraft", at = [7_950, 7_750], count = 5, columns = 5, tag = "skerry_guard" },
+    { unit = "radar_t2", at = [7_700, 7_700], tag = "skerry" },
+    { unit = "t2_flak", at = [7_750, 7_850], tag = "skerry" },
+    { unit = "t2_destroyer", at = [8_300, 6_800], count = 2, columns = 2, tag = "skerry_ships" },
+    { unit = "t1_frigate", at = [8_200, 8_900], count = 3, columns = 3, tag = "skerry_ships" },
+    { unit = "t2_fathom", at = [8_200, 6_500], count = 2, columns = 2, tag = "skerry_ships" },
+    # The Isobaths, on the works' hard standing.
+    { unit = "isobath", at = [11_000, 8_200], tags = ["isobaths", "isobath_1"] },
+    { unit = "isobath", at = [11_300, 8_900], tags = ["isobaths", "isobath_2"] },
+]
+
+[[level.area]]
+id = "blue_base"
+name = "The Union's yard"
+at = [2_900, 6_950]
+radius = 1_200
+
+[[level.area]]
+id = "beach"
+name = "The beach"
+at = [5_700, 7_300]
+radius = 800
+
+[[level.area]]
+id = "near_water"
+name = "Off the beach"
+at = [6_800, 8_400]
+radius = 850
+
+[[level.area]]
+id = "skerry"
+name = "The Skerry"
+at = [7_680, 7_700]
+radius = 600
+
+[[level.area]]
+id = "far_shore"
+name = "The far shore"
+at = [9_500, 8_200]
+radius = 700
+
+[[level.area]]
+id = "red_rally"
+name = "Survey beach"
+at = [10_400, 7_900]
+radius = 600
+
+[[level.area]]
+id = "red_sea_rally"
+name = "Survey anchorage"
+at = [8_100, 9_100]
+radius = 700
+
+[[level.area]]
+id = "red_air_rally"
+name = "Survey airfield"
+at = [13_300, 7_300]
+radius = 500
+
+[[level.area]]
+id = "works"
+name = "Fenn's works"
+at = [12_200, 8_350]
+radius = 1_100
+
+[[level.objective]]
+id = "take_skerry"
+kind = "primary"
+title = "Take the Skerry"
+text = "Point defenses big and small, a Flak Cannon and a radar on the island. The Courser and your hovercraft cross water as if it were road. Send them together, with the ships beside them."
+goal = "destroy"
+tag = "skerry"
+area = "skerry"
+
+[[level.objective]]
+id = "listen"
+kind = "secondary"
+title = "Listen to the sea floor"
+text = "Radar can't see an Isobath under water. Sonar can. Build a T2 Sonar in the water off the beach."
+goal = "have"
+units = ["t2_sonar", "t3_sonar"]
+count = 1
+area = "near_water"
+in_area = true
+
+[[level.objective]]
+id = "skerry_yard"
+kind = "secondary"
+title = "Work the Skerry"
+text = "Deposits on the island, and the Union never leaves metal lying. Send an engineer over to build two extractors."
+goal = "have"
+units = ["mass_extractor", "mass_extractor_t2", "mass_extractor_t3"]
+count = 2
+area = "skerry"
+in_area = true
+after = "take_skerry"
+
+[[level.objective]]
+id = "stop_isobaths"
+kind = "primary"
+title = "Stop the Isobaths"
+text = "One is crossing now, with a second to follow. Only torpedoes reach them on the bottom. Once one stands up on the beach, everything can. Strategic Bombers do it the most harm; the Courser, Heavy Walkers and point defenses on the beach will do the rest."
+goal = "destroy"
+tag = "isobaths"
+area = "beach"
+after = "isobath_1_goes"
+
+[[level.objective]]
+id = "close_works"
+kind = "primary"
+title = "Close the works"
+text = "Two land factories up the hill and a naval factory on the far shore. Cross while they have nothing left to walk."
+goal = "destroy"
+tag = "works"
+area = "works"
+after = "stop_isobaths"
+
+[[level.beat]]
+id = "opening"
+when = { at = 2 }
+say = [
+    { who = "foreman", text = "She's all yours, Commander. Mind the Courser, I've only the one. The Skerry's their eyes and ears: put it out first." },
+    { who = "ops", text = "Vey says the first Isobath walks in ten minutes or so. We should be ready in eight." },
+]
+
+[[level.beat]]
+id = "skerry_attacked"
+when = { enter = "skerry" }
+say = [{ who = "survey", text = "Ah. Scrap merchants. I had wondered who would answer the Charter's advertisement." }]
+
+[[level.beat]]
+id = "skerry_defended"
+when = { enter = "skerry", every = 20, until = "take_skerry" }
+send = [{ group = "skerry_ships", intruders = "skerry" }, { group = "skerry_guard", intruders = "skerry" }]
+
+[[level.beat]]
+id = "skerry_taken"
+when = { after = "take_skerry", delay = 2 }
+say = [{ who = "foreman", text = "Skerry's dark. Get a sonar in the water, will you? I don't like not knowing what's under me." }]
+
+[[level.beat]]
+id = "survey_builds"
+when = { every = 90, from = 45, until = "close_works" }
+queue = [
+    { factory = "hover_works", units = [["t2_assault_hovercraft", 2]], rally = "red_rally" },
+    { factory = "walker_works", units = [["t2_assault_hovercraft", 1]], rally = "red_rally" },
+]
+
+[[level.beat]]
+id = "survey_ships"
+when = { every = 180, from = 90, until = "stop_isobaths" }
+queue = [{ factory = "naval_works", units = [["t1_frigate", 1], ["t2_fathom", 1]], rally = "red_sea_rally" }]
+
+[[level.beat]]
+id = "landing"
+when = { every = 240, from = 300, until = "close_works" }
+send = [{ gathered = "red_rally", path = ["far_shore", "beach", "blue_base"], at_least = 5, tag = "waves" }]
+say = [{ who = "foreman", text = "Hovercraft on the sound, coming for our beach." }]
+alert = ["beach"]
+
+[[level.beat]]
+id = "ships_go"
+when = { every = 300, from = 400, until = "close_works" }
+send = [{ gathered = "red_sea_rally", path = ["near_water"], at_least = 3, tag = "waves" }]
+say = [{ who = "ops", text = "Survey ships standing over to your side." }]
+alert = ["near_water"]
+
+[[level.beat]]
+id = "gunships_built"
+when = { every = 300, from = 240, until = "close_works" }
+queue = [{ factory = "red_airfield", units = [["t2_gunship", 3]], rally = "red_air_rally" }]
+
+[[level.beat]]
+id = "gunships_go"
+when = { every = 300, from = 450, until = "close_works" }
+send = [{ gathered = "red_air_rally", path = ["beach", "blue_base"], at_least = 3, tag = "waves" }]
+say = [{ who = "foreman", text = "Gunships! Get under something!" }]
+alert = ["beach"]
+
+[[level.beat]]
+id = "isobath_1_goes"
+when = { at = 600 }
+send = [{ group = "isobath_1", path = ["far_shore", "beach", "blue_base"] }]
+say = [
+    { who = "ops", text = "An Isobath just walked into the water on the far shore. It's gone from radar." },
+    { who = "survey", text = "The sea is only another kind of ground, Commander. We have surveyed it." },
+]
+alert = ["far_shore"]
+
+[[level.beat]]
+id = "isobath_1_ashore"
+when = { enter = "beach", tag = "isobath_1" }
+say = [{ who = "foreman", text = "It's standing up! It's on the beach! Everything on it, everything!" }]
+alert = ["beach"]
+
+[[level.beat]]
+id = "isobath_2_goes"
+when = { at = 840 }
+send = [{ group = "isobath_2", path = ["far_shore", "beach", "blue_base"] }]
+say = [{ who = "ops", text = "Second Isobath is in the water. Same road, same beach." }]
+alert = ["far_shore"]
+
+[[level.beat]]
+id = "isobaths_stopped"
+when = { after = "stop_isobaths", delay = 2 }
+say = [
+    { who = "foreman", text = "Look at the size of it. That's my winter sorted." },
+    { who = "ops", text = "Those were the only two they had finished. Get across and make sure there isn't a third." },
+]
+
+[[level.beat]]
+id = "works_breached"
+when = { enter = "works" }
+say = [{ who = "survey", text = "The works are of no further importance. Everything I need is already under the Pan." }]
+
+# The Isobaths keep walking, whoever is at the works.
+[[level.beat]]
+id = "works_defended"
+when = { enter = "works", every = 15 }
+send = [{ group = "works_guard", intruders = "works" }, { gathered = "red_rally", intruders = "works" }]
+
+
+# Mission 8, the last: a strategic missile on a timer, a T4 bomber, and everything the player has,
+# against the Survey Directorate.
+[[level]]
+id = "the_pan"
+title = "The Pan"
+summary = "Cross twenty kilometres of salt and destroy Fenn's missile silo before he fires again."
+map = "saltreach"
+camera = [3_400, 8_400, 3_000]
+briefing = [
+    "Saltreach: twenty kilometres of dead level salt between two uplands, and nowhere on it to hide. This is what Fenn has been digging. There is a strategic missile launcher on the far upland, and Vey says it has one missile ready and another being fueled.",
+    "One of those ends a city. The Accord's council has stopped answering its radio, so this is no longer the Accord's war. It is one man's, and he believes he has worked out the answer.",
+    "You have the whole Charter behind you: T3 factories, a Rampart's plans, and every walker that could make the march. Take the middle of the Pan, get up the stairs on the far side, and destroy the launcher before its second missile is ready. Then finish it.",
+]
+victory = "Fenn's rig burned out on the salt a little after dawn. By noon the Accord's garrisons were calling in, one after another, asking for terms. There is one Halvard again. Let us calculate what it will take to mend it."
+defeat = "Halvard belongs to the last man counting. Regroup and try again."
+
+[[level.speaker]]
+id = "ops"
+name = "Lt. Maren Osk, Charter Operations"
+color = [120, 220, 210]
+
+[[level.speaker]]
+id = "pier"
+name = "West Pier station"
+color = [170, 200, 255]
+
+[[level.speaker]]
+id = "prefect"
+name = "Daska Vey, formerly of the Accord"
+color = [255, 150, 110]
+
+[[level.speaker]]
+id = "foreman"
+name = "Foreman Juno Garrick, Breakers' Union"
+color = [255, 150, 200]
+
+[[level.speaker]]
+id = "survey"
+name = "Surveyor-General Aldous Fenn, Survey Directorate"
+color = [255, 205, 120]
+
+[level.blue]
+commander = [2_300, 8_000]
+materiel = 4_000
+energy = 40_000
+units = [
+    { unit = "land_factory_t3", at = [3_000, 7_800] },
+    { unit = "land_factory_t3_support", at = [3_000, 8_300] },
+    { unit = "air_factory_t3", at = [2_300, 8_800] },
+    { unit = "mass_extractor_t3", at = [2_280, 7_920] },
+    { unit = "mass_extractor_t3", at = [2_520, 7_880] },
+    { unit = "mass_extractor_t3", at = [2_300, 8_140] },
+    { unit = "mass_extractor_t3", at = [2_540, 8_100] },
+    { unit = "power_generator_t3", at = [1_700, 7_600] },
+    { unit = "power_generator_t3", at = [1_700, 8_100] },
+    { unit = "mass_storage", at = [2_000, 7_500] },
+    { unit = "mass_storage", at = [2_040, 7_500] },
+    { unit = "mass_storage", at = [2_080, 7_500] },
+    { unit = "mass_storage", at = [2_120, 7_500] },
+    { unit = "mass_storage", at = [2_160, 7_500] },
+    { unit = "energy_storage", at = [2_240, 7_500] },
+    { unit = "energy_storage", at = [2_280, 7_500] },
+    { unit = "energy_storage", at = [2_320, 7_500] },
+    { unit = "radar_t2", at = [3_300, 8_600] },
+    { unit = "t3_sam", at = [2_700, 7_600] },
+    { unit = "t3_sam", at = [2_100, 8_400] },
+    { unit = "t2_point_defense", at = [4_400, 8_100] },
+    { unit = "t2_point_defense", at = [4_400, 8_500] },
+    { unit = "t3_engineer", at = [2_800, 8_050], count = 4, columns = 4 },
+    { unit = "t3_heavy_walker", at = [4_300, 8_300], count = 8, columns = 4 },
+    { unit = "t2_heavy_tank", at = [4_050, 8_300], count = 8, columns = 4 },
+    { unit = "t3_mobile_artillery", at = [3_850, 8_300], count = 3, columns = 3 },
+    { unit = "t2_mobile_flak", at = [3_750, 8_300], count = 3, columns = 3 },
+    # The station on the Pier, which Fenn makes an example of.
+    { unit = "radar_t2", at = [7_300, 10_750] },
+    { unit = "t2_point_defense", at = [7_450, 10_600] },
+    { unit = "t2_point_defense", at = [7_450, 10_900] },
+    { unit = "power_generator_t2", at = [7_050, 10_700] },
+    { unit = "t2_flak", at = [7_200, 10_900] },
+]
+
+[level.red]
+faction = "directorate"
+commander = [18_180, 12_480]
+materiel = 4_000
+energy = 40_000
+units = [
+    { unit = "land_factory_t3", at = [17_450, 12_700], tags = ["red_factories", "walker_works"] },
+    { unit = "land_factory_t2", at = [17_450, 12_200], tags = ["red_factories", "tank_works"] },
+    { unit = "air_factory_t3", at = [18_200, 11_700], tag = "red_airfield" },
+    { unit = "mass_extractor_t3", at = [18_200, 12_560] },
+    { unit = "mass_extractor_t3", at = [17_960, 12_600] },
+    { unit = "mass_extractor_t2", at = [18_180, 12_340] },
+    { unit = "mass_extractor_t2", at = [17_940, 12_380] },
+    { unit = "power_generator_t3", at = [18_800, 12_300] },
+    { unit = "power_generator_t3", at = [18_800, 12_800] },
+    { unit = "mass_storage", at = [18_400, 13_000] },
+    { unit = "mass_storage", at = [18_440, 13_000] },
+    { unit = "mass_storage", at = [18_480, 13_000] },
+    { unit = "energy_storage", at = [18_560, 13_000] },
+    { unit = "energy_storage", at = [18_600, 13_000] },
+    { unit = "radar_t2", at = [17_300, 11_800] },
+    { unit = "t3_heavy_point_defense", at = [16_900, 12_400] },
+    { unit = "t2_point_defense", at = [17_000, 12_900] },
+    { unit = "t3_sam", at = [17_800, 12_100] },
+    { unit = "t2_flak", at = [17_700, 12_900] },
+    # The launcher, on the edge of the upland, and what keeps it.
+    { unit = "strategic_missile_launcher", at = [16_300, 9_700], tag = "silo", stock = 2 },
+    { unit = "power_generator_t3", at = [16_800, 9_500] },
+    { unit = "t3_heavy_shield", at = [16_200, 9_950] },
+    { unit = "t3_heavy_point_defense", at = [15_900, 9_500], tag = "silo_guns" },
+    { unit = "t3_heavy_point_defense", at = [15_900, 10_000], tag = "silo_guns" },
+    { unit = "t3_heavy_point_defense", at = [16_100, 9_250], tag = "silo_guns" },
+    { unit = "t3_sam", at = [16_500, 9_350] },
+    { unit = "t3_sam", at = [16_550, 10_000] },
+    { unit = "t3_heavy_walker", at = [15_550, 9_750], count = 10, columns = 5, tag = "silo_guard" },
+    { unit = "t3_siege_walker", at = [15_400, 9_750], count = 6, columns = 6, tag = "silo_guard" },
+    # The post in the middle of the Pan.
+    { unit = "t2_point_defense", at = [10_200, 10_050], tag = "pan_post" },
+    { unit = "t2_point_defense", at = [10_300, 10_450], tag = "pan_post" },
+    { unit = "t1_point_defense", at = [10_050, 10_300], tag = "pan_post" },
+    { unit = "radar", at = [10_450, 10_250], tag = "pan_post" },
+    { unit = "t2_flak", at = [10_400, 10_150], tag = "pan_post" },
+    { unit = "t2_heavy_tank", at = [10_600, 10_250], count = 8, columns = 8, tag = "pan_guard" },
+    { unit = "t3_siege_walker", at = [10_800, 10_250], count = 3, columns = 3, tag = "pan_guard" },
+    { unit = "t3_heavy_point_defense", at = [10_100, 10_150], tag = "pan_post" },
+    # The first push, already out on the salt, and the bomber.
+    { unit = "t2_heavy_tank", at = [12_600, 11_800], count = 6, columns = 6, tag = "push_1" },
+    { unit = "t2_mobile_missile_launcher", at = [12_800, 11_800], count = 3, columns = 3, tag = "push_1" },
+    { unit = "ecliptic", at = [19_300, 11_000], tag = "ecliptic" },
+    { unit = "t3_heavy_walker", at = [18_500, 12_100], count = 4, columns = 4 },
+]
+
+[[level.area]]
+id = "blue_base"
+name = "Your base"
+at = [2_600, 8_000]
+radius = 1_400
+
+[[level.area]]
+id = "pier"
+name = "West Pier"
+at = [7_300, 10_750]
+radius = 700
+
+[[level.area]]
+id = "west_stair"
+name = "Your stair"
+at = [5_500, 8_300]
+radius = 500
+
+[[level.area]]
+id = "pan"
+name = "The middle of the Pan"
+at = [10_240, 10_240]
+radius = 900
+
+[[level.area]]
+id = "east_stair"
+name = "The far stair"
+at = [15_000, 12_150]
+radius = 500
+
+[[level.area]]
+id = "silo"
+name = "The launcher"
+at = [16_300, 9_700]
+radius = 800
+
+[[level.area]]
+id = "red_rally"
+name = "Survey muster"
+at = [14_000, 12_200]
+radius = 700
+
+[[level.area]]
+id = "red_air_rally"
+name = "Survey airfield"
+at = [18_900, 10_800]
+radius = 600
+
+[[level.area]]
+id = "red_base"
+name = "Fenn's base"
+at = [17_950, 12_450]
+radius = 1_300
+
+[[level.objective]]
+id = "destroy_silo"
+kind = "primary"
+title = "Destroy the missile launcher"
+text = "On the edge of the far upland, under a shield, with heavy guns and SAMs round it. Two stairs climb the upland there, one north of it, by Fenn's base, and one south. If the time runs out, the second missile is for you."
+goal = "destroy"
+tag = "silo"
+area = "silo"
+seconds = 1_500
+after = "first_launch"
+
+[[level.objective]]
+id = "take_pan"
+kind = "primary"
+title = "Take the middle of the Pan"
+text = "A post of point defenses and Heavy Tanks sits on the richest deposits on the map. Mobile Heavy Artillery outranges every gun there."
+goal = "destroy"
+tag = "pan_post"
+area = "pan"
+
+[[level.objective]]
+id = "work_pan"
+kind = "secondary"
+title = "Work the salt"
+text = "Eight deposits lie round the middle of the Pan. Build four extractors on them, and keep them."
+goal = "have"
+units = ["mass_extractor", "mass_extractor_t2", "mass_extractor_t3"]
+count = 4
+area = "pan"
+in_area = true
+after = "take_pan"
+
+[[level.objective]]
+id = "more_sams"
+kind = "secondary"
+title = "Ring the base with SAMs"
+text = "Something very large is on Fenn's airfield. Have six SAM Launchers, close round your factories and your rig."
+goal = "have"
+units = ["t3_sam"]
+count = 6
+
+[[level.objective]]
+id = "own_rampart"
+kind = "secondary"
+title = "Build a Rampart"
+text = "You took one apart at the Whetstone, and now you have the plans. A T3 engineer can build it, and it outranges everything on the far upland's edge."
+goal = "have"
+units = ["rampart"]
+count = 1
+after = "take_pan"
+
+[[level.objective]]
+id = "down_ecliptic"
+kind = "primary"
+title = "Bring down the Ecliptic"
+text = "A T4 bomber, and it has no guns of its own. Air Superiority Fighters and SAMs, as many as you can get, and all at once."
+goal = "destroy"
+tag = "ecliptic"
+area = "blue_base"
+after = "ecliptic_flies"
+
+[[level.objective]]
+id = "end_fenn"
+kind = "primary"
+title = "End it"
+text = "Fenn's command rig is in his base on the far upland. There is nobody behind him now."
+goal = "destroy"
+tag = "commander"
+area = "red_base"
+after = "destroy_silo"
+
+[[level.beat]]
+id = "opening"
+when = { at = 2 }
+say = [
+    { who = "pier", text = "West Pier here. We can see right across to the far side, Commander. There's a door opening in the ground over there." },
+    { who = "prefect", text = "Get them out of there. Now." },
+]
+
+[[level.beat]]
+id = "first_launch"
+when = { at = 20 }
+launch = [{ silo = "silo", at = "pier" }]
+say = [
+    { who = "survey", text = "I dislike demonstrations. But one measurement is worth a great deal of argument." },
+    { who = "ops", text = "Launch, launch! It's going for West Pier. Keep everything away from there!" },
+]
+alert = ["pier"]
+
+[[level.beat]]
+id = "pier_gone"
+when = { at = 110 }
+say = [
+    { who = "ops", text = "West Pier, answer. West Pier." },
+    { who = "prefect", text = "He'll have the next one fueled in a bit over twenty minutes, and it won't be for an outpost. That launcher has to go." },
+]
+
+[[level.beat]]
+id = "push_1_goes"
+when = { at = 150 }
+send = [{ group = "push_1", path = ["pan", "west_stair", "blue_base"] }]
+say = [{ who = "ops", text = "Survey tanks on the salt, coming for your stair." }]
+alert = ["west_stair"]
+
+[[level.beat]]
+id = "survey_builds"
+when = { every = 60, from = 40, until = "end_fenn" }
+queue = [
+    { factory = "tank_works", units = [["t2_heavy_tank", 2]], rally = "red_rally" },
+    { factory = "walker_works", units = [["t3_heavy_walker", 1]], rally = "red_rally" },
+]
+
+[[level.beat]]
+id = "survey_builds_guns"
+when = { every = 150, from = 300, until = "end_fenn" }
+queue = [{ factory = "walker_works", units = [["t3_azimuth", 1], ["t3_siege_walker", 1]], rally = "red_rally" }]
+
+[[level.beat]]
+id = "wave"
+when = { every = 210, from = 330, until = "destroy_silo" }
+send = [{ gathered = "red_rally", path = ["pan", "west_stair", "blue_base"], at_least = 6, tag = "waves" }]
+say = [{ who = "ops", text = "Another column on the salt." }]
+alert = ["pan"]
+
+[[level.beat]]
+id = "bombers_built"
+when = { every = 300, from = 240, until = "end_fenn" }
+queue = [{ factory = "red_airfield", units = [["t3_heavy_gunship", 2]], rally = "red_air_rally" }]
+
+[[level.beat]]
+id = "gunships_go"
+when = { every = 300, from = 480, until = "end_fenn" }
+send = [{ gathered = "red_air_rally", path = ["pan", "blue_base"], at_least = 2, tag = "waves" }]
+say = [{ who = "ops", text = "Heavy Gunships, coming across the Pan." }]
+alert = ["blue_base"]
+
+[[level.beat]]
+id = "pan_taken"
+when = { after = "take_pan", delay = 2 }
+say = [
+    { who = "ops", text = "The middle's ours. From here you can go up any stair you like." },
+    { who = "foreman", text = "My lads say there's metal all over that salt. Get some engineers on it before they do." },
+]
+
+[[level.beat]]
+id = "ecliptic_warning"
+when = { at = 540 }
+say = [{ who = "prefect", text = "That ring on his airfield is the Ecliptic. It'll fly in three minutes or so. Fighters and SAMs, Commander, and don't be shy with them." }]
+
+[[level.beat]]
+id = "ecliptic_flies"
+when = { at = 720 }
+send = [{ group = "ecliptic", path = ["blue_base"] }]
+say = [{ who = "survey", text = "The Ecliptic is over the Pan. Please do not look up." }]
+alert = ["blue_base"]
+
+[[level.beat]]
+id = "ecliptic_returns"
+when = { after = "ecliptic_flies", every = 60, until = "down_ecliptic" }
+send = [{ group = "ecliptic", path = ["blue_base"] }]
+
+[[level.beat]]
+id = "ecliptic_down"
+when = { after = "down_ecliptic", delay = 1 }
+say = [{ who = "foreman", text = "Ha! Mine! Nobody touch it, that's mine!" }]
+
+[[level.beat]]
+id = "silo_reached"
+when = { enter = "silo" }
+send = [{ group = "silo_guard", intruders = "silo" }, { gathered = "red_rally", path = ["east_stair", "silo"] }]
+say = [{ who = "survey", text = "They are at the launcher. How long? ... Then hold them for that long." }]
+
+[[level.beat]]
+id = "five_minutes"
+when = { at = 1_220, until = "destroy_silo" }
+say = [{ who = "prefect", text = "Five minutes, no more. Leave everything else and go for the launcher." }]
+
+[[level.beat]]
+id = "second_launch"
+when = { at = 1_450, until = "destroy_silo" }
+launch = [{ silo = "silo", at = "blue_base" }]
+say = [{ who = "survey", text = "The sum is done, Commander. Goodbye." }]
+alert = ["blue_base"]
+
+[[level.beat]]
+id = "silo_down"
+when = { after = "destroy_silo", delay = 2 }
+say = [
+    { who = "ops", text = "The launcher's gone! He won't fire that again!" },
+    { who = "survey", text = "Then I made an error, and it was you. I should like to see it closer." },
+    { who = "ops", text = "One rig left, Commander. End it." },
+]
+
+[[level.beat]]
+id = "base_breached"
+when = { enter = "red_base" }
+say = [{ who = "survey", text = "Check my work, when you are done. You will find that the method was sound." }]
+
+[[level.beat]]
+id = "base_defends"
+when = { enter = "red_base", every = 15 }
+send = [{ everyone = true, intruders = "red_base" }]

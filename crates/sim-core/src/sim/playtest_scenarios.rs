@@ -294,7 +294,7 @@ impl PlaytestScenario {
 }
 
 /// Fills a silo with missiles, or interceptors, already built.
-fn set_stock(world: &mut SimWorld, id: SimId, stock: u32) {
+pub(super) fn set_stock(world: &mut SimWorld, id: SimId, stock: u32) {
     let entity = world.unit_entity(id).expect("it was just spawned");
     if let Ok(mut launcher) = world.ecs.get::<&mut Launcher>(entity) {
         launcher.stock = stock;

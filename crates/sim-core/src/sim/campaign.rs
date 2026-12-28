@@ -19,6 +19,7 @@ use crate::math::fp::{fp_int, Vec2Fp};
 use super::blueprints::{BlueprintDb, Res};
 use super::components::Team;
 use super::config::{SimConfig, TERRAIN_CELL_UNITS};
+use super::playtest_scenarios::set_stock;
 use super::scenario::{spawn_map_scenery, MapData, Scenario};
 use super::world::SimWorld;
 
@@ -101,6 +102,8 @@ pub struct Group {
     pub tag: Option<String>,
     #[serde(default)]
     pub tags: Vec<String>,
+    /// Missiles a silo starts with, ready to fire.
+    pub stock: Option<u32>,
 }
 
 impl Group {
@@ -137,7 +140,7 @@ pub enum Kind {
 #[derive(Copy, Clone, Debug, PartialEq, Eq, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Goal {
-    /// Every unit tagged `tag` is destroyed.
+    /// Every unit tagged `tag` is destroyed, within `seconds` if given.
     Destroy,
     /// The player has `count` finished units or structures of `units`, in `area` if
     /// `in_area`, anywhere if not.
@@ -165,6 +168,7 @@ pub struct Objective {
     #[serde(default)]
     pub units: Vec<String>,
     pub count: Option<u32>,
+    /// How long a `hold` lasts, or how long there is for a `destroy`, which fails once it runs out.
     pub seconds: Option<u32>,
     #[serde(default)]
     pub in_area: bool,
@@ -260,6 +264,16 @@ pub struct Queue {
     pub rally: Option<String>,
 }
 
+/// A missile the script fires.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Launch {
+    /// The tag of the silo, or silos, with a missile ready (`Group::stock`).
+    pub silo: String,
+    /// The middle of this area is what it is aimed at.
+    pub at: String,
+}
+
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Beat {
@@ -271,6 +285,8 @@ pub struct Beat {
     pub send: Vec<Send>,
     #[serde(default)]
     pub queue: Vec<Queue>,
+    #[serde(default)]
+    pub launch: Vec<Launch>,
     /// Areas to flash on the player's screen and minimap, as a warning.
     #[serde(default)]
     pub alert: Vec<String>,
@@ -407,6 +423,9 @@ impl Level {
                 if db.find(&group.unit).is_some_and(|id| db.get(id).is_structure()) && group.count != 1 {
                     problems.push(what(format!("{side} {}: a structure is one to a group", group.unit)));
                 }
+                if group.stock.is_some_and(|stock| db.find(&group.unit).is_none_or(|id| db.get(id).max_stock < stock)) {
+                    problems.push(what(format!("{side} {}: holds no such stock", group.unit)));
+                }
             }
         }
         let area = |id: &Option<String>, problems: &mut Vec<String>, context: &str| {
@@ -446,6 +465,7 @@ impl Level {
                 Goal::Have if objective.units.is_empty() => problems.push(what(format!("{context}: have needs units"))),
                 Goal::Hold if objective.seconds.is_none() => problems.push(what(format!("{context}: hold needs seconds"))),
                 Goal::Reach if objective.area.is_none() => problems.push(what(format!("{context}: reach needs an area"))),
+                Goal::Have | Goal::Reach | Goal::Event if objective.seconds.is_some() => problems.push(what(format!("{context}: only hold and destroy take seconds"))),
                 _ => {}
             }
             if objective.in_area && objective.area.is_none() {
@@ -505,6 +525,10 @@ impl Level {
                     unit(key, &mut problems, &context);
                 }
             }
+            for launch in &beat.launch {
+                tag(&Some(launch.silo.clone()), &mut problems, &context);
+                area(&Some(launch.at.clone()), &mut problems, &context);
+            }
             for id in &beat.alert {
                 area(&Some(id.clone()), &mut problems, &context);
             }
@@ -556,7 +580,10 @@ impl Level {
             for group in side.units.iter().filter(|group| db.get(db.id(&group.unit)).is_structure()) {
                 let blueprint = world.blueprints.id(&group.unit);
                 let [cell_x, cell_y] = place(&world, blueprint, group.at).unwrap_or_else(|| panic!("{}: no room for {} near {:?}", self.id, group.unit, group.at));
-                world.spawn_finished_structure(blueprint, team, cell_x, cell_y).expect("place found room");
+                let id = world.spawn_finished_structure(blueprint, team, cell_x, cell_y).expect("place found room");
+                if let Some(stock) = group.stock {
+                    set_stock(&mut world, id, stock);
+                }
             }
         }
         for (team, side) in [(Team::Blue, &self.blue), (Team::Red, &self.red)] {
