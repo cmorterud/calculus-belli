@@ -124,7 +124,7 @@ pub fn breakers_round(mesh: &mut MeshBuilder) {
         let y = side * 0.3;
         mesh.paint(Material::Metal);
         mesh.beam([-0.38, y, 0.0], [0.24, y, 0.0], 0.17, 0.24);
-        mesh.beam([0.24, y, 0.0], [0.5, y * 0.85, 0.0], 0.08, 0.1);
+        mesh.beam([0.24, y, 0.0], [0.48, y * 0.85, 0.0], 0.08, 0.1);
         mesh.paint(Material::Glow);
         mesh.beam([-0.5, y, 0.0], [-0.38, y, 0.0], 0.14, 0.2);
     }
