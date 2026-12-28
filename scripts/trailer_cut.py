@@ -29,7 +29,7 @@ GRAPHITE, BRASS, WHITE, MUTED = "0x0b0d0c", "0xe6bd66", "0xeceee8", "0xc9cdc3"
 # A shot: its piece in data/trailer.toml, the second of its footage it starts at, how long it
 # stays, and its caption: a line, or a small line over a large one.
 TRAILER = [
-    ("planetfall", 0.0, 6.0, None),
+    ("planetfall", 1.0, 6.0, None),
     ("first_factory", 8.0, 3.0, None),
     ("base_grows", 0.5, 6.0, "Build an economy"),
     ("base_garrison", 1.0, 3.0, ("Three factions", "Garrison Corps")),
@@ -55,7 +55,7 @@ TRAILER = [
     ("nuke", 18.5, 3.0, None),
 ]
 SHORT = [
-    ("planetfall", 2.5, 3.0, None),
+    ("planetfall", 1.8, 3.0, None),
     ("base_grows", 3.0, 3.0, None),
     ("zoom_out", 1.5, 4.5, "Command it all from one view"),
     ("caldera_clash", 9.0, 3.0, "Every shot simulated"),
@@ -71,7 +71,7 @@ CUTS = {
 }
 # Each shows one thing, with the sounds of the fight alone, small enough to post anywhere.
 CLIPS = {
-    "planetfall": [("planetfall", 0.0, 7.0, None)],
+    "planetfall": [("planetfall", 0.0, 6.95, None)],
     "base-in-nine-seconds": [("base_grows", 0.0, 8.9, None)],
     "zoom-out": [("zoom_out", 0.0, 7.4, None)],
     "tank-battle": [("caldera_clash", 6.5, 8.0, None)],

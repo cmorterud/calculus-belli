@@ -12,10 +12,10 @@ map = "hoarfrost_sound"
 match = { seed = 7 }
 planetfall = true
 start = 0
-end = 60
+end = 12
 camera = [
     { tick = 0, look_at = [0, 0, 170], follow = { side = "blue" }, yaw = 20, pitch = 26 },
-    { tick = 60, look_at = [0, 0, 130], follow = { side = "blue" }, yaw = 50, pitch = 22 },
+    { tick = 12, look_at = [0, 0, 165], follow = { side = "blue" }, yaw = 24, pitch = 26 },
 ]
 
 [[piece]]

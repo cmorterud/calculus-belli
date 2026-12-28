@@ -153,6 +153,8 @@ pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
             camera.set_view(yaw, pitch);
         };
         place(&mut camera, f64::from(piece.start), &world.snapshot(), &world.blueprints, 10.0);
+        // Where the planetfall's own camera comes to rest, to go on from there.
+        let rest = [camera.focus()[0], camera.focus()[1], camera.altitude()];
         // The camera eases onto the ground's height under it.
         for _ in 0..100 {
             camera.update(0.1, &map.heights);
@@ -174,11 +176,10 @@ pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
         if piece.planetfall {
             let is_commander = |unit: &sim_engine::sim::world::UnitView| unit.blueprint != u16::MAX && world.blueprints.get(BlueprintId(unit.blueprint)).is_commander();
             flight = Planetfall::new(&current, is_commander, &map.heights, None, [map.map_units / 2.0; 2]);
-            let first = &piece.camera[0];
             for index in 0..(planetfall::CAMERA_SECONDS * fps) as usize {
                 let Some(opening) = flight.as_mut() else { break };
                 opening.advance(1.0 / fps);
-                if let Some(shot) = opening.shot(&camera, [first.look_at[0], first.look_at[1], first.look_at[2]]) {
+                if let Some(shot) = opening.shot(&camera, rest) {
                     camera.look_at(shot.focus[0], shot.focus[1], shot.altitude);
                     camera.set_view(shot.yaw, Some(shot.pitch));
                 }
