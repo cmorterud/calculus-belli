@@ -7,15 +7,16 @@ import { mkdirSync, readdirSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { anyPort } from "./harness.mjs";
 
-const PORT = 9190 + Math.floor(Math.random() * 100);
+const PORT = anyPort();
 const BASE = `http://127.0.0.1:${PORT}`;
 const KEPT = `.wrangler/test-${PORT}`;
 let dev;
 
 before(async () => {
   mkdirSync(new URL("../../dist", import.meta.url), { recursive: true });
-  dev = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", KEPT], { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+  dev = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--inspector-port", String(anyPort()), "--persist-to", KEPT], { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
   let log = "";
   dev.stdout.on("data", (d) => (log += d));
   dev.stderr.on("data", (d) => (log += d));

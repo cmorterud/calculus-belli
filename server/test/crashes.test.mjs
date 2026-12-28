@@ -6,15 +6,16 @@ import { spawn } from "node:child_process";
 import { mkdirSync } from "node:fs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { anyPort } from "./harness.mjs";
 
-const PORT = 8990 + Math.floor(Math.random() * 100);
+const PORT = anyPort();
 const BASE = `http://127.0.0.1:${PORT}`;
 const KEY = "a-key-for-the-tests";
 let dev;
 
 before(async () => {
   mkdirSync(new URL("../../dist", import.meta.url), { recursive: true });
-  dev = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", `.wrangler/test-${PORT}`, "--var", `CRASH_LIST_KEY:${KEY}`], { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+  dev = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--inspector-port", String(anyPort()), "--persist-to", `.wrangler/test-${PORT}`, "--var", `CRASH_LIST_KEY:${KEY}`], { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
   let log = "";
   dev.stdout.on("data", (d) => (log += d));
   dev.stderr.on("data", (d) => (log += d));
