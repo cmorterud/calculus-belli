@@ -1426,7 +1426,7 @@ pub enum Gunnery {
     /// of its missiles and opening out of its blasts, and little smoke.
     Field,
     /// The Breakers' Union's rails: everything in pairs, pink: twin needles, twin slugs, twin
-    /// exhausts, and blasts that split two ways in a spray of sparks.
+    /// exhausts, and blasts that cut one line of light across the ground in a spray of shards.
     Rail,
 }
 

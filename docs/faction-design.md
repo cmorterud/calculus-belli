@@ -12,7 +12,7 @@ tell the colors apart. Everything here is drawing only: no unit's numbers follow
 | Body | Dark gunmetal, seams and bolts | White ceramic, no seams, gold foil, black glass | Bare titanium, gunmetal trusses |
 | Light | Little: lamps and vents | Survey-white halo over each unit | Pink drive cores and charged rails |
 | Color of its fire | Orange | Blue-white | Pink |
-| What its fire leaves | Thick black smoke, thrown earth | A thin pale mist | Sparks and two thin plumes |
+| What its fire leaves | Thick black smoke, thrown earth | A thin pale mist | Sparks and a thin haze |
 
 ## Its units
 
@@ -36,9 +36,9 @@ tell the colors apart. Everything here is drawing only: no unit's numbers follow
 | Torpedo's bubbles | One close line | Wide rings, far apart | Two lines |
 | Laser | One thick bar | A thread through a row of rings | Two thin bars |
 | At the muzzle | A burst of flame and gunsmoke | A thin lance and a ring opening | A lance and an arc off each rail |
-| A blast | Rolling fire, embers, black smoke, earth | One smooth ball of light, a ring running out to the edge of the damage | Splits into two halves, each throwing shards |
-| Flak | A black puff | Two crossed rings | A cross of shards, two and two |
-| A nuclear blast | One mushroom cloud | One cloud, ringed up its column | A cloud forked in two |
+| A blast | Rolling fire, embers, black smoke, earth | One smooth ball of light, a ring running out to the edge of the damage | A cut: one line of white light slashed across the damage, shards flying out along it, no ball of fire |
+| Flak | A black puff | Two crossed rings | A star of shards about one long cut |
+| A nuclear blast | One mushroom cloud | One cloud, ringed up its column | One pink-lit cloud, standing on a cut across the ground |
 | A unit blowing up | As its blasts | As its blasts | As its blasts |
 
 Three things do not change with the faction:
@@ -46,6 +46,9 @@ Three things do not change with the faction:
 - **A laser's bar is in its team's color**, and a shield is its side's: what they say is whose.
 - **A blast is as wide as the damage it does**, whoever's it is.
 - **A nuclear missile's body is marked yellow** and is drawn as large, whoever's it is.
+
+The Breakers' pair is what flies and what fires it. Where the pair lands it strikes as one: a blast in
+two halves read as two pink bubbles, which said nothing (the design owner, 2026-12-28).
 
 ## Adding to it
 

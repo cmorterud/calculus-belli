@@ -544,21 +544,21 @@ const WAKE_RING_APART: f64 = 1.25;
 const SURVEY_MIST: [f32; 3] = [0.80, 0.85, 0.92];
 const RAIL_SMOKE: [f32; 3] = [0.50, 0.44, 0.48];
 const RAIL_SMOKE_OLD: [f32; 3] = [0.62, 0.58, 0.60];
-/// How far either side of a Breakers' blast its two halves are thrown, as a share of its size,
-/// and how wide each is.
-const FORK_REACH: f64 = 0.24;
-const FORK_LOBE: f32 = 0.62;
-/// The shards a Breakers' blast throws out of each half.
-const FORK_SHARDS: u64 = 4;
+/// The shards a Breakers' blast throws out each way along its cut, and how far either side of the
+/// line they stray, in radians.
+const CUT_SHARDS: u64 = 6;
+const CUT_SPREAD: f64 = 0.75;
+/// How far past the middle each half of the cut starts, as a share of the blast's size.
+const CUT_OVERLAP: f64 = 0.25;
+/// How wide the glow about a Breakers' blast is, against another's: the cut is what shows.
+const CUT_GLOW: f32 = 0.42;
 
 /// What one faction's fire looks like, from its first instant to the last of its embers.
 struct Burn {
-    /// A blast's white first instant, its fire as it starts and as it dies, and its lobes'.
+    /// A blast's white first instant, its fire as it starts and as it dies.
     white: [f32; 3],
     hot: [f32; 3],
     cool: [f32; 3],
-    lobe_hot: [f32; 3],
-    lobe_cool: [f32; 3],
     /// Light added over the scene: the flash, the glow about the fire, and as that dies.
     flash: [f32; 3],
     light: [f32; 3],
@@ -577,8 +577,6 @@ const POWDER_BURN: Burn = Burn {
     white: FLASH_WHITE,
     hot: FIRE_HOT,
     cool: FIRE_COOL,
-    lobe_hot: LOBE_HOT,
-    lobe_cool: LOBE_COOL,
     flash: FLASH_LIGHT,
     light: FIRE_LIGHT,
     light_cool: FIRE_LIGHT_COOL,
@@ -592,8 +590,6 @@ const FIELD_BURN: Burn = Burn {
     white: [0.92, 0.96, 1.0],
     hot: SURVEY_FLASH,
     cool: [0.10, 0.26, 0.78],
-    lobe_hot: [0.55, 0.78, 1.0],
-    lobe_cool: [0.06, 0.16, 0.55],
     flash: [0.55, 0.68, 0.82],
     light: [0.16, 0.36, 0.66],
     light_cool: [0.02, 0.08, 0.28],
@@ -607,8 +603,6 @@ const RAIL_BURN: Burn = Burn {
     white: [1.0, 0.92, 0.97],
     hot: [1.0, 0.62, 0.84],
     cool: [0.62, 0.05, 0.34],
-    lobe_hot: [1.0, 0.45, 0.76],
-    lobe_cool: [0.42, 0.03, 0.24],
     flash: [0.80, 0.55, 0.70],
     light: [0.60, 0.16, 0.40],
     light_cool: [0.26, 0.02, 0.14],
@@ -629,8 +623,8 @@ impl Gunnery {
     }
 }
 
-/// The way a Breakers' blast splits, across the ground, for its `seed`.
-fn fork(seed: u64) -> [f64; 2] {
+/// The line a Breakers' blast cuts across the ground, for its `seed`.
+fn cut_line(seed: u64) -> [f64; 2] {
     let (sin, cos) = (noise(seed ^ 0xf0) * std::f64::consts::TAU).sin_cos();
     [cos, sin]
 }
@@ -985,15 +979,16 @@ impl Effects {
     }
 
     /// `fireball`, as a faction's fire burns. A Directorate blast is one smooth ball of light with
-    /// a ring opening out of it over the ground, as wide as the blast; a Breakers' splits in two,
-    /// each half throwing shards on the way it goes.
+    /// a ring opening out of it over the ground, as wide as the blast; a Breakers' is a cut: a
+    /// line of white light slashed across the damage, with shards flying out along it, and no ball.
     fn fireball_of(&mut self, gunnery: Gunnery, at: [f64; 3], size: f32, time: f64, seed: u64) -> f64 {
         let burn = gunnery.burn();
         let life = 0.25 + f64::from(size).sqrt() * 0.08;
         // A flash of light as it goes off, wider than the fire and gone in a moment, a glow
         // about the fire while it burns, and burning bits thrown out, arcing down as they cool.
-        self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: BLAST_FLASH_LIFE, size: size * BLAST_FLASH, growth: 0.3, height_share: 1.0, color: burn.flash, fade_to: burn.light, dense: false });
-        self.add(Puff { shape: Shape::Flare, at, rise: f64::from(size) * 0.1, born: time, life: life * 1.3, size: size * FIRE_GLOW, growth: 0.25, height_share: 0.9, color: burn.light, fade_to: burn.light_cool, dense: false });
+        let glow = if gunnery == Gunnery::Rail { CUT_GLOW } else { 1.0 };
+        self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: BLAST_FLASH_LIFE, size: size * BLAST_FLASH * glow, growth: 0.3, height_share: 1.0, color: burn.flash, fade_to: burn.light, dense: false });
+        self.add(Puff { shape: Shape::Flare, at, rise: f64::from(size) * 0.1, born: time, life: life * 1.3, size: size * FIRE_GLOW * glow, growth: 0.25, height_share: 0.9, color: burn.light, fade_to: burn.light_cool, dense: false });
         match gunnery {
             Gunnery::Powder => self.throw_embers(gunnery, at, size, time, seed),
             Gunnery::Field => {
@@ -1011,18 +1006,21 @@ impl Effects {
             }
             Gunnery::Rail => {
                 self.throw_embers(gunnery, at, size, time, seed);
-                let [x, y] = fork(seed);
+                let [x, y] = cut_line(seed);
+                let low = [at[0], at[1], at[2] + f64::from(size) * 0.08];
                 for way in [-1.0, 1.0] {
-                    let spot = [at[0] + x * way * f64::from(size) * FORK_REACH, at[1] + y * way * f64::from(size) * FORK_REACH, at[2]];
-                    self.add(Puff { shape: Shape::Fireball, at: spot, rise: f64::from(size) * 0.12, born: time, life, size: size * FORK_LOBE * 0.8 / FIREBALL_PEAK, growth: FIREBALL_GROWTH, height_share: 0.8, color: burn.lobe_hot, fade_to: burn.lobe_cool, dense: false });
-                    for index in 0..FORK_SHARDS {
+                    let along = glam::Vec3::new((x * way) as f32, (y * way) as f32, 0.1).normalize().to_array();
+                    // Each half starts well behind the middle, where a flash is thin, so that the two make one line.
+                    let foot = std::array::from_fn(|axis| low[axis] - f64::from(along[axis] * size) * CUT_OVERLAP);
+                    self.add_flash(Flash { at: foot, direction: along, length: size * (0.6 + CUT_OVERLAP as f32), width: (size * 0.24).max(0.9), born: time, life, color: RAIL_ARC });
+                    self.add_flash(Flash { at: foot, direction: along, length: size * (0.56 + CUT_OVERLAP as f32), width: (size * 0.11).max(0.5), born: time, life: life * 0.9, color: RAIL_FLASH });
+                    for index in 0..CUT_SHARDS {
                         let vary = |salt: u64| noise(seed ^ (index * 29 + salt + if way > 0.0 { 0x700 } else { 0x300 }));
-                        let across = vary(1) * 1.1 - 0.55;
-                        let shard = glam::Vec3::new((x * way - y * across) as f32, (y * way + x * across) as f32, 0.2 + 0.9 * vary(2) as f32).normalize();
-                        self.add_flash(Flash { at, direction: shard.to_array(), length: size * (0.6 + 0.45 * vary(3) as f32), width: (size * 0.05).clamp(0.4, 5.0), born: time, life: life * (0.5 + 0.4 * vary(4)), color: if index % 2 == 0 { RAIL_FLASH } else { RAIL_ARC } });
+                        let (sin, cos) = ((vary(1) * 2.0 - 1.0) * CUT_SPREAD).sin_cos();
+                        let shard = glam::Vec3::new(((x * cos - y * sin) * way) as f32, ((y * cos + x * sin) * way) as f32, 0.1 + 0.7 * vary(2) as f32).normalize();
+                        self.add_flash(Flash { at: low, direction: shard.to_array(), length: size * (0.3 + 0.25 * vary(3) as f32), width: (size * 0.1).clamp(0.5, 9.0), born: time, life: life * (0.5 + 0.5 * vary(4)), color: if index % 2 == 0 { RAIL_FLASH } else { RAIL_ARC } });
                     }
                 }
-                self.add(Puff { shape: Shape::Fireball, at, rise: 0.0, born: time, life: life * 0.4, size: size * 0.4 / FIREBALL_PEAK, growth: FIREBALL_GROWTH, height_share: 1.0, color: burn.white, fade_to: burn.hot, dense: false });
                 return life;
             }
         }
@@ -1088,6 +1086,7 @@ impl Effects {
 
     fn ground_flash_of(&mut self, gunnery: Gunnery, spot: [f64; 3], size: f32, time: f64) {
         let burn = gunnery.burn();
+        let size = if gunnery == Gunnery::Rail { size * CUT_GLOW } else { size };
         self.add(Puff { shape: Shape::Flare, at: [spot[0], spot[1], spot[2] + 0.4], rise: 0.0, born: time, life: GROUND_FLASH_LIFE, size: size * GROUND_FLASH, growth: 0.4, height_share: 0.04, color: burn.ground, fade_to: burn.light_cool, dense: false });
     }
 
@@ -1278,9 +1277,9 @@ impl Effects {
                 self.fountain(at, size, match style.gunnery {
                     Gunnery::Powder if heavy => 4,
                     Gunnery::Powder => 3,
-                    // Neither digs as deep: light, and slugs that go in side by side.
+                    // Light hardly digs, and a cut lifts no earth: a column over it would hide it.
                     Gunnery::Field => 1,
-                    Gunnery::Rail => 2,
+                    Gunnery::Rail => u64::from(on_water),
                 }, on_water, time, seed);
                 if heavy {
                     self.ring(at, size, 0.8, time);
@@ -1294,10 +1293,11 @@ impl Effects {
                 }
             }
             // A small flash, and black smoke as wide as the blast; a ball of rings from a Directorate
-            // gun; and a cross of shards, two and two, from a Breakers'.
+            // gun; and a star of shards about one longer cut from a Breakers'.
             ShotLook::Flak => {
                 let burn = style.gunnery.burn();
-                self.add(Puff { shape: Shape::Fireball, at, rise: 0.0, born: time, life: 0.15, size: size * 0.3, growth: 0.4, height_share: 1.0, color: burn.hot, fade_to: burn.cool, dense: false });
+                let core = if style.gunnery == Gunnery::Rail { 0.12 } else { 0.3 };
+                self.add(Puff { shape: Shape::Fireball, at, rise: 0.0, born: time, life: 0.15, size: size * core, growth: 0.4, height_share: 1.0, color: burn.hot, fade_to: burn.cool, dense: false });
                 match style.gunnery {
                     Gunnery::Powder => {}
                     Gunnery::Field => {
@@ -1309,18 +1309,15 @@ impl Effects {
                         return;
                     }
                     Gunnery::Rail => {
-                        let [x, y] = fork(seed);
+                        let [x, y] = cut_line(seed);
                         for (index, way) in [[x, y], [-x, -y], [-y, x], [y, -x]].into_iter().enumerate() {
-                            let up = if index < 2 { 0.35 } else { -0.2 };
+                            let up = if index < 2 { 0.0 } else { 0.3 };
                             let direction = glam::Vec3::new(way[0] as f32, way[1] as f32, up).normalize();
-                            self.add_flash(Flash { at, direction: direction.to_array(), length: size * 0.5, width: (size * 0.05).max(0.8), born: time, life: 0.32, color: if index < 2 { RAIL_FLASH } else { RAIL_ARC } });
+                            let (back, length) = if index < 2 { (CUT_OVERLAP, 0.55 + CUT_OVERLAP as f32) } else { (0.0, 0.35) };
+                            let foot = std::array::from_fn(|axis| at[axis] - f64::from(direction[axis] * size) * back);
+                            self.add_flash(Flash { at: foot, direction: direction.to_array(), length: size * length, width: (size * 0.07).max(0.8), born: time, life: 0.32, color: if index < 2 { RAIL_FLASH } else { RAIL_ARC } });
                         }
-                        // Its two puffs lie between the arms, so that the cross shows.
-                        let [x, y] = [(x - y) * 0.7, (y + x) * 0.7];
-                        for way in [-1.0, 1.0] {
-                            let spot = [at[0] + x * way * f64::from(size) * 0.2, at[1] + y * way * f64::from(size) * 0.2, at[2]];
-                            self.add_drift(Drift { at: spot, velocity: [x * way * 3.0, y * way * 3.0, 0.0], rise: 0.6, born: time, life: 1.2, size: size * 0.28, growth: 0.9, color: RAIL_SMOKE, fade_to: RAIL_SMOKE_OLD, opacity: 0.45 });
-                        }
+                        self.add_drift(Drift { at, velocity: [0.0; 3], rise: 0.6, born: time, life: 1.0, size: size * 0.25, growth: 0.9, color: RAIL_SMOKE, fade_to: RAIL_SMOKE_OLD, opacity: 0.25 });
                         return;
                     }
                 }
@@ -1409,33 +1406,31 @@ impl Effects {
             let spot = [at[0] + angle.cos() * across * 0.22, at[1] + angle.sin() * across * 0.22, at[2] + across * 0.04];
             self.add(dense(Shape::Smoke, spot, across * 0.01, time + 0.4, 8.0, size * 0.24, 0.6, 0.45, DUST, SMOKE_PALE));
         }
-        // One column and its cap, or a Breakers' two, forking apart from one foot.
-        let [x, y] = fork(seed);
-        let (ways, share): (&[f64], f64) = if gunnery == Gunnery::Rail { (&[-0.24, 0.24], 0.72) } else { (&[0.0], 1.0) };
-        let width = size * share as f32;
-        for &way in ways {
-            let lean = |height: f64| [at[0] + x * way * across * height, at[1] + y * way * across * height];
-            // The column, from the ground to the cap, each puff a little after the one below it.
-            let cap = at[2] + across * 0.75;
-            for index in 0..8 {
-                let height = across * (0.05 + 0.09 * f64::from(index));
-                let [left, front] = lean(f64::from(index) / 7.0);
-                self.add(dense(Shape::Smoke, [left, front, at[2] + height], across * 0.03, time + 0.2 + 0.12 * f64::from(index), 12.0, width * 0.21, 0.4, 1.3, stem, cap_old));
-            }
-            // The fireball climbing ahead of the column into the cap.
-            let [left, front] = lean(0.5);
-            self.add(Puff { shape: Shape::Fireball, at: [left, front, at[2] + across * 0.15], rise: across * 0.18, born: time + 0.2, life: 3.5, size: width * 0.28, growth: 0.5, height_share: 1.0, color: burn.hot, fade_to: burn.cool, dense: false });
-            // The cap: a ring of cloud rolling outward round its rim, and a dome over it.
-            let [left, front] = lean(1.0);
-            for index in 0..10 {
-                let angle = f64::from(index) / 10.0 * std::f64::consts::TAU;
-                let spot = [left + angle.cos() * across * share * 0.22, front + angle.sin() * across * share * 0.22, cap];
-                self.add(dense(Shape::Smoke, spot, across * 0.04, time + 0.7, 12.0, width * 0.28, 0.8, 0.6, cap_hot, cap_old));
-            }
-            for index in 0..4 {
-                let angle = (f64::from(index) + 0.5) / 4.0 * std::f64::consts::TAU;
-                let spot = [left + angle.cos() * across * share * 0.1, front + angle.sin() * across * share * 0.1, cap + across * 0.08];
-                self.add(dense(Shape::Smoke, spot, across * 0.04, time + 0.8, 12.5, width * 0.3, 0.7, 0.7, cap_hot, cap_old));
+        // The column, from the ground to the cap, each puff a little after the one below it.
+        let cap = at[2] + across * 0.75;
+        for index in 0..8 {
+            let height = across * (0.05 + 0.09 * f64::from(index));
+            self.add(dense(Shape::Smoke, [at[0], at[1], at[2] + height], across * 0.03, time + 0.2 + 0.12 * f64::from(index), 12.0, size * 0.21, 0.4, 1.3, stem, cap_old));
+        }
+        // The fireball climbing ahead of the column into the cap.
+        self.add(Puff { shape: Shape::Fireball, at: [at[0], at[1], at[2] + across * 0.15], rise: across * 0.18, born: time + 0.2, life: 3.5, size: size * 0.28, growth: 0.5, height_share: 1.0, color: burn.hot, fade_to: burn.cool, dense: false });
+        // The cap: a ring of cloud rolling outward round its rim, and a dome over it.
+        for index in 0..10 {
+            let angle = f64::from(index) / 10.0 * std::f64::consts::TAU;
+            let spot = [at[0] + angle.cos() * across * 0.22, at[1] + angle.sin() * across * 0.22, cap];
+            self.add(dense(Shape::Smoke, spot, across * 0.04, time + 0.7, 12.0, size * 0.28, 0.8, 0.6, cap_hot, cap_old));
+        }
+        for index in 0..4 {
+            let angle = (f64::from(index) + 0.5) / 4.0 * std::f64::consts::TAU;
+            let spot = [at[0] + angle.cos() * across * 0.1, at[1] + angle.sin() * across * 0.1, cap + across * 0.08];
+            self.add(dense(Shape::Smoke, spot, across * 0.04, time + 0.8, 12.5, size * 0.3, 0.7, 0.7, cap_hot, cap_old));
+        }
+        if gunnery == Gunnery::Rail {
+            // The cut its foot stands on, burning long after the flash.
+            let [x, y] = cut_line(seed);
+            for way in [-1.0, 1.0] {
+                let along = glam::Vec3::new((x * way) as f32, (y * way) as f32, 0.03).normalize().to_array();
+                self.add_flash(Flash { at: [at[0] - x * way * across * CUT_OVERLAP, at[1] - y * way * across * CUT_OVERLAP, at[2] + across * 0.03], direction: along, length: size * (0.6 + CUT_OVERLAP as f32), width: size * 0.1, born: time, life: 3.0, color: RAIL_FLASH });
             }
         }
         if gunnery == Gunnery::Field {
@@ -1453,7 +1448,7 @@ impl Effects {
     }
 
     /// `smoke`, as a faction's blast leaves it: thick and dark from powder; one pale breath of mist
-    /// from a Directorate's; and two thin plumes, one from each half, from a Breakers'.
+    /// from a Directorate's; and a thin haze strung along the cut from a Breakers'.
     #[allow(clippy::too_many_arguments)]
     fn smoke_of(&mut self, gunnery: Gunnery, at: [f64; 3], size: f32, life: f64, clouds: u64, time: f64, seed: u64) {
         let plume = Drift { at, velocity: [0.0; 3], rise: f64::from(size) * 0.5, born: time + life * 0.35, life: life * 2.6, size: size * 0.6, growth: 1.1, color: SURVEY_MIST, fade_to: SURVEY_MIST, opacity: 0.2 };
@@ -1464,11 +1459,11 @@ impl Effects {
                 return;
             }
             Gunnery::Rail => {
-                let [x, y] = fork(seed);
-                for way in [-1.0, 1.0] {
-                    let out = f64::from(size) * way;
-                    let spot = [at[0] + x * out * FORK_REACH, at[1] + y * out * FORK_REACH, at[2]];
-                    self.add_drift(Drift { at: spot, velocity: [x * out * 0.5, y * out * 0.5, 0.0], size: size * 0.38, color: RAIL_SMOKE, fade_to: RAIL_SMOKE_OLD, opacity: 0.38, ..plume });
+                let [x, y] = cut_line(seed);
+                for (index, share) in [-0.36, -0.12, 0.12, 0.36].into_iter().enumerate() {
+                    let out = f64::from(size) * share;
+                    let spot = [at[0] + x * out, at[1] + y * out, at[2]];
+                    self.add_drift(Drift { at: spot, velocity: [x * out * 0.3, y * out * 0.3, 0.0], size: size * (0.2 + 0.04 * (index % 2) as f32), color: RAIL_SMOKE, fade_to: RAIL_SMOKE_OLD, opacity: 0.22, ..plume });
                 }
                 return;
             }
@@ -2901,6 +2896,15 @@ mod tests {
                     for axis in 0..2 {
                         low[axis] = low[axis].min(fireball.model_matrix[3][axis] - half);
                         high[axis] = high[axis].max(fireball.model_matrix[3][axis] + half);
+                    }
+                }
+                // A Breakers' blast is blades of light from its middle, each along its second axis.
+                for blade in out.shape(Shape::MuzzleFlash) {
+                    for axis in 0..2 {
+                        let half = blade.model_matrix[1][axis] / 2.0;
+                        let (foot, tip) = (blade.model_matrix[3][axis] - half, blade.model_matrix[3][axis] + half);
+                        low[axis] = low[axis].min(foot.min(tip));
+                        high[axis] = high[axis].max(foot.max(tip));
                     }
                 }
                 (0..2).map(|axis| high[axis] - low[axis]).fold(0.0, f32::max)
