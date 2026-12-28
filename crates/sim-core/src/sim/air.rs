@@ -261,6 +261,17 @@ fn inside_turn(facing: Vec2Fp, offset: Vec2Fp, radius: Fp) -> bool {
     wide_mul(along, along) + wide_mul(side, side) < wide_mul(radius, radius)
 }
 
+/// Whether another aircraft, moving `other` a tick (raw `Fp` bits), keeps pace with one moving
+/// `own`, the same way at the same speed: to within a sixteenth of its speed. Two enemy fighters
+/// side by side, each inside the other's turning circles, both flew on to open the gap, and out
+/// of fuel, with no speed to spare, flew straight on together, off the map (Lantern Atoll soak,
+/// seed 81, 2026-12-28).
+fn flying_beside(own: Vec2Fp, other: [i32; 2]) -> bool {
+    let square = |x: i32, y: i32| i64::from(x) * i64::from(x) + i64::from(y) * i64::from(y);
+    let (x, y) = (own.x.to_bits(), own.y.to_bits());
+    square(other[0] - x, other[1] - y) * 256 <= square(x, y)
+}
+
 /// Ticks a hovering gunship drifts one way across its line to its target before it drifts back,
 /// and the share of its top speed it drifts at; and the same for its drift in and out along that
 /// line, slower and out of step, so that a group over its work is a loose, bobbing blob rather
@@ -917,7 +928,10 @@ impl SimWorld {
                     // A gunship can turn on the spot, so nothing is out of its reach. Easing off
                     // to turn in, it turns as tight as its speed allows.
                     let unreachable = !flight.hovers && inside_turn(facing, offset, air_turn.radius(speed));
-                    if flight.breaking_off || offset == Vec2Fp::ZERO || unreachable {
+                    // Flying on opens the gap only while the two fly different ways: with an aircraft
+                    // flying beside it, it turns in all the same, and their ways part again.
+                    let beside = unreachable && !bombing && chasing.and_then(locate).is_some_and(|entry| entry.is_air && flying_beside(velocity.0.xy(), entry.velocity));
+                    if flight.breaking_off || offset == Vec2Fp::ZERO || (unreachable && !beside) {
                         facing
                     } else {
                         rotate_toward(facing, offset.normalized(), air_turn.rate(speed))
