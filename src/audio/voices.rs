@@ -3,7 +3,8 @@
 //! fighting is low-passed and soft, a battle heard rather than a barrage. Only the commander's
 //! explosion and the strategic missile's are loud, and they dip everything else while they last.
 
-use super::{advance, sine, LowPass, Noise};
+use super::{advance, arms, sine, LowPass, Noise};
+use crate::render::instances::Gunnery;
 
 /// A sound that plays once.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -16,19 +17,20 @@ pub enum OneShot {
     /// A Breakers' Union rail gun firing, by size as `Gun`: a dry crack, a zip that rises as the
     /// slug runs up the rails, and a short thud, with no puff of powder.
     RailGun(f32),
-    /// A laser's beam striking.
-    Laser,
+    /// A laser's beam striking. This and the rest with a `Gunnery` sound their faction's own
+    /// (`arms`).
+    Laser(Gunnery),
     /// A cruise missile, or one that steers itself at an aircraft, leaving its launcher.
-    Missile,
+    Missile(Gunnery),
     /// A torpedo going into the water: a gulp of air let go, and a soft rush of bubbles after it.
     Torpedo,
     /// An artillery installation, or a T4 unit's howitzer, firing: a hard report, a deep boom, and its echo rolling back.
     /// `size` from 0 to 1, the T3's; `far` from 0, beside it, to 1, as far as it is heard, which
     /// dulls it. Each is a little different from the last (`Voice::vary`), so that a battery
     /// firing all match never repeats one sound.
-    Artillery { size: f32, far: f32 },
+    Artillery { size: f32, far: f32, gunnery: Gunnery },
     /// A shell or missile striking, by the size of its blast, from 0 to 1.
-    Impact(f32),
+    Impact(f32, Gunnery),
     /// A shell or missile stopped by a shield, by how heavy it is, from 0 to 1: a dull knock and
     /// the dome ringing with it, wavering as it dies away. No burst of earth and metal.
     ShieldStrike(f32),
@@ -38,11 +40,11 @@ pub enum OneShot {
     /// A shield coming up, by the size of its dome, from 0 to 1: its hum rising, and settling.
     ShieldUp(f32),
     /// A unit destroyed, by its size, from 0 to 1.
-    Destroyed(f32),
+    Destroyed(f32, Gunnery),
     /// A commander blowing up as it dies.
-    CommanderExplosion,
+    CommanderExplosion(Gunnery),
     /// A strategic missile striking.
-    Nuke,
+    Nuke(Gunnery),
     /// A strategic missile launched, by anyone: a low, soft warning.
     LaunchWarning,
     /// The match's opening (`render::planetfall`): a drop pod's re-entry, a roar that swells as
@@ -85,7 +87,16 @@ pub enum Cue {
 impl OneShot {
     /// The two great explosions, which are loud and dip everything else.
     pub const fn is_great(self) -> bool {
-        matches!(self, Self::CommanderExplosion | Self::Nuke)
+        matches!(self, Self::CommanderExplosion(_) | Self::Nuke(_))
+    }
+
+    /// Whose way of firing it is heard in, for the sounds each faction has its own of. The guns
+    /// have a sound for each instead, and the rest are the same for all.
+    pub(super) const fn gunnery(self) -> Gunnery {
+        match self {
+            Self::Laser(gunnery) | Self::Missile(gunnery) | Self::Artillery { gunnery, .. } | Self::Impact(_, gunnery) | Self::Destroyed(_, gunnery) | Self::CommanderExplosion(gunnery) | Self::Nuke(gunnery) => gunnery,
+            _ => Gunnery::Powder,
+        }
     }
 
     /// The interface's own cues, orders and buttons, which never crowd each other
@@ -100,17 +111,17 @@ impl OneShot {
             Self::Gun(size) => 0.22 + 0.3 * size,
             Self::SurveyGun(size) => 0.25 + 0.3 * size,
             Self::RailGun(size) => 0.3 + 0.3 * size,
-            Self::Laser => 0.3,
-            Self::Missile => 1.0,
+            Self::Laser(_) => 0.3,
+            Self::Missile(_) => 1.0,
             Self::Torpedo => 0.7,
             Self::Artillery { size, .. } => 1.7 + 1.1 * size,
-            Self::Impact(size) => 0.45 + 0.9 * size,
+            Self::Impact(size, _) => 0.45 + 0.9 * size,
             Self::ShieldStrike(size) => 0.4 + 0.6 * size,
             Self::ShieldDown(size) => 0.8 + 0.7 * size,
             Self::ShieldUp(size) => 0.8 + 0.4 * size,
-            Self::Destroyed(size) => 0.7 + 1.3 * size,
-            Self::CommanderExplosion => 4.0,
-            Self::Nuke => 10.0,
+            Self::Destroyed(size, _) => 0.7 + 1.3 * size,
+            Self::CommanderExplosion(_) => 4.0,
+            Self::Nuke(_) => 10.0,
             Self::LaunchWarning => WARNING_STEP * WARNING_NOTES as f32,
             Self::Reentry => 3.4,
             Self::RetroBurn => 1.3,
@@ -129,8 +140,8 @@ impl OneShot {
     /// How far it dips everything else, as a share of its level, and for how long, in seconds.
     pub const fn dips(self) -> Option<(f32, f32)> {
         match self {
-            Self::CommanderExplosion => Some((0.45, 3.0)),
-            Self::Nuke => Some((0.3, 6.0)),
+            Self::CommanderExplosion(_) => Some((0.45, 3.0)),
+            Self::Nuke(_) => Some((0.3, 6.0)),
             _ => None,
         }
     }
@@ -139,19 +150,19 @@ impl OneShot {
     fn gain(self) -> f32 {
         match self {
             Self::Gun(size) | Self::SurveyGun(size) | Self::RailGun(size) => 0.075 * (0.8 + 0.4 * size),
-            Self::Laser => 0.06,
-            Self::Missile => 0.07,
+            Self::Laser(_) => 0.06,
+            Self::Missile(_) => 0.07,
             Self::Torpedo => 0.06,
             // Above a gun's, below a great explosion's; dulled with distance, struck softer.
-            Self::Artillery { size, far } => 0.09 * (0.75 + 0.25 * size) * (1.0 - 0.35 * far),
-            Self::Impact(size) => 0.09 * (0.8 + 0.45 * size),
+            Self::Artillery { size, far, .. } => 0.09 * (0.75 + 0.25 * size) * (1.0 - 0.35 * far),
+            Self::Impact(size, _) => 0.09 * (0.8 + 0.45 * size),
             Self::ShieldStrike(size) => 0.075 * (0.8 + 0.5 * size),
             Self::ShieldDown(size) => 0.1 * (0.8 + 0.4 * size),
             Self::ShieldUp(size) => 0.055 * (0.8 + 0.4 * size),
             // A bigger unit's boom is darker, which carries less: it is struck harder to make up.
-            Self::Destroyed(size) => 0.09 * (0.75 + 0.6 * size),
-            Self::CommanderExplosion => 0.55,
-            Self::Nuke => 0.7,
+            Self::Destroyed(size, _) => 0.09 * (0.75 + 0.6 * size),
+            Self::CommanderExplosion(_) => 0.55,
+            Self::Nuke(_) => 0.7,
             Self::LaunchWarning => 0.14,
             Self::Reentry => 0.16,
             Self::RetroBurn => 0.14,
@@ -198,12 +209,12 @@ pub(super) struct Voice {
 
 /// Rises over `attack`, dies away by `decay`, and fades to nothing at `length`: never switched on
 /// or off.
-fn envelope(age: f32, attack: f32, decay: f32, length: f32) -> f32 {
+pub(super) fn envelope(age: f32, attack: f32, decay: f32, length: f32) -> f32 {
     (age / attack).min(1.0) * (-age / decay).exp() * ((length - age) / 0.05).clamp(0.0, 1.0)
 }
 
 /// A low-pass whose cutoff moves as the sound goes on.
-fn moving(filter: &mut LowPass, cutoff: f32, input: f32, rate: f32) -> f32 {
+pub(super) fn moving(filter: &mut LowPass, cutoff: f32, input: f32, rate: f32) -> f32 {
     filter.gain = 1.0 - (-std::f32::consts::TAU * cutoff / rate).exp();
     filter.run(input)
 }
@@ -235,6 +246,10 @@ impl Voice {
         }
         let white = self.noise.next();
         let vary = self.vary;
+        // The Directorate's and the Breakers' own; what follows is the Garrison's, or everyone's.
+        if let Some(out) = arms::next(sound, &mut arms::Moment { age, length, rate, white, vary, filters: &mut self.filters }) {
+            return out * sound.gain();
+        }
         let [first, second, deep, echo, roll] = &mut self.filters;
         let [tone, other] = &mut self.phases;
         // Noise through two low-passes in a row, its cutoff moving: a soft rush, never a hiss.
@@ -273,13 +288,13 @@ impl Voice {
                 1.3 * crack + 0.95 * zip + 0.5 * thud
             }
             // A soft, falling "fsss": noise whose brightness falls away at once. No tone in it.
-            OneShot::Laser => {
+            OneShot::Laser(_) => {
                 let cutoff = 700.0 + 1_400.0 * (-age / 0.06).exp();
                 let hiss = rush(cutoff) - moving(deep, 500.0, white, rate) * 0.5;
                 envelope(age, 0.006, 0.08, length) * hiss * 4.5
             }
             // A whoosh that brightens as the missile leaves, over a low rumble.
-            OneShot::Missile => {
+            OneShot::Missile(_) => {
                 let cutoff = 300.0 + 1_300.0 * (1.0 - (-age / 0.12).exp());
                 let whoosh = rush(cutoff) * 4.0;
                 let rumble = moving(deep, 150.0, white, rate) * 6.0;
@@ -298,7 +313,7 @@ impl Voice {
             // back twice, duller each time, as off hills. Its pitch, the report's edge, and the
             // echoes' timing differ a little each time; further off, the report dulls and the
             // boom and echoes carry it.
-            OneShot::Artillery { size, far } => {
+            OneShot::Artillery { size, far, .. } => {
                 let low = 0.9 + 0.2 * vary;
                 // The boom's pitch falls from `high` to `deep_pitch`; its phase, worked out whole,
                 // so the echoes can replay it from any moment.
@@ -323,7 +338,7 @@ impl Voice {
                 0.9 * boom_at(age) + report + 0.55 * body + echoes + muffled * (1.0 - 0.3 * far) + 0.5 * tail
             }
             // A low thump that drops, and a dull burst, bigger and longer for a bigger blast.
-            OneShot::Impact(size) => {
+            OneShot::Impact(size, _) => {
                 let pitch = (115.0 - 45.0 * size) * (0.45 + 0.55 * (-age / 0.07).exp());
                 let thump = sine(advance(tone, pitch, rate));
                 let burst = rush((1_000.0 - 500.0 * size) * (0.4 + 0.6 * (-age / 0.15).exp())) * 4.0;
@@ -354,14 +369,14 @@ impl Voice {
                 0.7 * hum * (age / 0.25).min(1.0) * left * left
             }
             // A crunching boom that darkens as it dies away, deeper for a bigger unit.
-            OneShot::Destroyed(size) => {
+            OneShot::Destroyed(size, _) => {
                 let pitch = (95.0 - 40.0 * size) * (0.45 + 0.55 * (-age / 0.12).exp());
                 let thump = sine(advance(tone, pitch, rate));
                 let crunch = rush((350.0 + 850.0 * (-age / 0.25).exp()) * (1.0 - 0.45 * size)) * 4.5;
                 envelope(age, 0.006, 0.15 + 0.4 * size, length) * (0.55 * thump + 0.9 * crunch)
             }
             // A deep thump, a roar that darkens, and a rumble under it all.
-            OneShot::CommanderExplosion => {
+            OneShot::CommanderExplosion(_) => {
                 let pitch = 26.0 + 32.0 * (-age / 0.18).exp();
                 let thump = sine(advance(tone, pitch, rate)) * envelope(age, 0.008, 0.35, length);
                 let roar = rush(180.0 + 1_100.0 * (-age / 0.9).exp()) * 4.0 * envelope(age, 0.01, 1.1, length);
@@ -370,7 +385,7 @@ impl Voice {
             }
             // The deepest thump, a roar that swells open over the first second and closes slowly,
             // and a long rumble that outlasts it.
-            OneShot::Nuke => {
+            OneShot::Nuke(_) => {
                 let pitch = 22.0 + 26.0 * (-age / 0.3).exp();
                 let thump = sine(advance(tone, pitch, rate)) * envelope(age, 0.015, 0.6, length);
                 let opening = (1.0 - (-age / 0.3).exp()) * (-age / 2.5).exp();

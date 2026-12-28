@@ -1,4 +1,5 @@
 use super::*;
+use crate::render::instances::{Gunnery, BREAKERS, DIRECTORATE};
 use crate::sim::components::{Team, WreckKind};
 use crate::sim::world::{BlastView, Detonation, DetonationKind, FactoryView, ProjectileKind, ProjectileView, WorkLinkView, WreckMotion, WreckView};
 
@@ -626,13 +627,28 @@ fn once(sound: OneShot) -> Vec<f32> {
     render(&mut synth, sound.seconds() + 0.5, quiet())
 }
 
-const FIGHTING: [OneShot; 18] = [OneShot::Torpedo, OneShot::ShieldStrike(0.1), OneShot::ShieldStrike(0.9), OneShot::ShieldDown(0.1), OneShot::ShieldDown(1.0), OneShot::ShieldUp(0.6), OneShot::Gun(0.1), OneShot::Gun(0.9), OneShot::SurveyGun(0.1), OneShot::SurveyGun(0.9), OneShot::RailGun(0.1), OneShot::RailGun(0.9), OneShot::Laser, OneShot::Missile, OneShot::Impact(0.1), OneShot::Impact(0.9), OneShot::Destroyed(0.2), OneShot::Destroyed(0.9)];
+/// The fighting each faction has its own sounds for, as one of them makes it.
+const fn armed(gunnery: Gunnery) -> [OneShot; 6] {
+    [OneShot::Laser(gunnery), OneShot::Missile(gunnery), OneShot::Impact(0.1, gunnery), OneShot::Impact(0.9, gunnery), OneShot::Destroyed(0.2, gunnery), OneShot::Destroyed(0.9, gunnery)]
+}
+
+const EVERYONE: [Gunnery; 3] = [Gunnery::Powder, Gunnery::Field, Gunnery::Rail];
+
+/// All the fighting, every faction's.
+fn fighting() -> Vec<OneShot> {
+    let guns = [OneShot::Torpedo, OneShot::ShieldStrike(0.1), OneShot::ShieldStrike(0.9), OneShot::ShieldDown(0.1), OneShot::ShieldDown(1.0), OneShot::ShieldUp(0.6), OneShot::Gun(0.1), OneShot::Gun(0.9), OneShot::SurveyGun(0.1), OneShot::SurveyGun(0.9), OneShot::RailGun(0.1), OneShot::RailGun(0.9)];
+    guns.into_iter().chain(EVERYONE.into_iter().flat_map(armed)).collect()
+}
 
 /// Every sound that plays once is struck softly, never switched on, so that none clicks in: its
 /// first 2 ms are under half its peak. And it ends when it should, and stays ended.
 #[test]
 fn every_one_shot_sound_is_struck_softly_and_ends() {
-    for sound in FIGHTING.into_iter().chain([OneShot::CommanderExplosion, OneShot::Nuke, OneShot::LaunchWarning, OneShot::Artillery { size: 0.55, far: 0.0 }, OneShot::Artillery { size: 1.0, far: 0.0 }, OneShot::Artillery { size: 1.0, far: 1.0 }]) {
+    let great = EVERYONE.into_iter().flat_map(|gunnery| {
+        let artillery = |size: f32, far: f32| OneShot::Artillery { size, far, gunnery };
+        [OneShot::CommanderExplosion(gunnery), OneShot::Nuke(gunnery), artillery(0.55, 0.0), artillery(1.0, 0.0), artillery(1.0, 1.0)]
+    });
+    for sound in fighting().into_iter().chain(great).chain([OneShot::LaunchWarning]) {
         let samples = once(sound);
         let top = peak(&samples);
         let start = samples.iter().position(|sample| sample.abs() > 1e-4).expect("it plays");
@@ -648,11 +664,11 @@ fn every_one_shot_sound_is_struck_softly_and_ends() {
 /// with little energy above 1 kHz, but for the laser's soft "fsss" and the missile's whoosh.
 #[test]
 fn the_fighting_is_light_and_soft() {
-    for sound in FIGHTING {
+    for sound in fighting() {
         let samples = once(sound);
         let (top, harsh) = (peak(&samples), harshness(&samples));
         let (most, harshest) = match sound {
-            OneShot::Gun(_) | OneShot::SurveyGun(_) | OneShot::RailGun(_) | OneShot::Laser | OneShot::Missile | OneShot::Torpedo => (SELECT_GAIN, 0.4),
+            OneShot::Gun(_) | OneShot::SurveyGun(_) | OneShot::RailGun(_) | OneShot::Laser(_) | OneShot::Missile(_) | OneShot::Torpedo => (SELECT_GAIN, 0.4),
             _ => (SELECT_GAIN * 1.3, 0.15),
         };
         assert!(top < most, "{sound:?} peaks at {top}, over {most}");
@@ -664,7 +680,8 @@ fn the_fighting_is_light_and_soft() {
 /// little louder, so that a battle's weight is heard.
 #[test]
 fn heavier_guns_and_bigger_blasts_are_lower_longer_and_louder() {
-    for (light, heavy) in [(OneShot::Gun(0.1), OneShot::Gun(0.9)), (OneShot::SurveyGun(0.1), OneShot::SurveyGun(0.9)), (OneShot::RailGun(0.1), OneShot::RailGun(0.9)), (OneShot::Impact(0.1), OneShot::Impact(0.9)), (OneShot::ShieldStrike(0.1), OneShot::ShieldStrike(0.9)), (OneShot::Destroyed(0.2), OneShot::Destroyed(0.9))] {
+    let blasts = EVERYONE.into_iter().flat_map(|gunnery| [(OneShot::Impact(0.1, gunnery), OneShot::Impact(0.9, gunnery)), (OneShot::Destroyed(0.2, gunnery), OneShot::Destroyed(0.9, gunnery))]);
+    for (light, heavy) in [(OneShot::Gun(0.1), OneShot::Gun(0.9)), (OneShot::SurveyGun(0.1), OneShot::SurveyGun(0.9)), (OneShot::RailGun(0.1), OneShot::RailGun(0.9)), (OneShot::ShieldStrike(0.1), OneShot::ShieldStrike(0.9))].into_iter().chain(blasts) {
         let (small, big) = (once(light), once(heavy));
         assert!(heavy.seconds() > light.seconds(), "{heavy:?} lasts longer than {light:?}");
         assert!(peak(&big) > peak(&small), "{heavy:?} at {}, {light:?} at {}", peak(&big), peak(&small));
@@ -677,8 +694,8 @@ fn heavier_guns_and_bigger_blasts_are_lower_longer_and_louder() {
 /// still never past full, and they dip everything else while they last, then let it back.
 #[test]
 fn the_great_explosions_are_the_loudest_never_clip_and_dip_the_rest() {
-    let loudest_fighting = FIGHTING.iter().map(|&sound| peak(&once(sound))).fold(0.0, f32::max);
-    for (sound, dipped_to, back_by) in [(OneShot::CommanderExplosion, 0.5, 5.5), (OneShot::Nuke, 0.35, 9.5)] {
+    let loudest_fighting = fighting().iter().map(|&sound| peak(&once(sound))).fold(0.0, f32::max);
+    for (sound, dipped_to, back_by) in EVERYONE.into_iter().flat_map(|gunnery| [(OneShot::CommanderExplosion(gunnery), 0.5, 5.5), (OneShot::Nuke(gunnery), 0.35, 9.5)]) {
         assert!(peak(&once(sound)) > loudest_fighting * 3.0, "{sound:?} is the loudest");
         let mut synth = Synth::new(RATE);
         let sea = quiet().with(Bed::Ocean, BedLevel::new(1.0, 0.0, 0.0));
@@ -690,9 +707,11 @@ fn the_great_explosions_are_the_loudest_never_clip_and_dip_the_rest() {
         assert!(synth.dip > 0.9, "{sound:?} lets the rest back, at {} after {back_by} s", synth.dip);
     }
     // The nuke's rumble outlasts its roar: still heard eight seconds on.
-    let nuke = once(OneShot::Nuke);
-    let late = loudness(&nuke[(8.2 * RATE) as usize..(8.7 * RATE) as usize]);
-    assert!(late > loudness(&nuke) * 0.05, "the rumble is gone by eight seconds, at {late}");
+    for gunnery in EVERYONE {
+        let nuke = once(OneShot::Nuke(gunnery));
+        let late = loudness(&nuke[(8.2 * RATE) as usize..(8.7 * RATE) as usize]);
+        assert!(late > loudness(&nuke) * 0.05, "the {gunnery:?} rumble is gone by eight seconds, at {late}");
+    }
 }
 
 /// The launch warning: two low notes, three times, soft and warm, and well under the alarm.
@@ -712,21 +731,21 @@ fn the_launch_warning_is_low_soft_and_plays_once() {
 #[test]
 fn a_full_set_of_voices_drops_the_oldest_small_sound_never_a_great_one() {
     let mut synth = Synth::new(RATE);
-    synth.play(SoundEvent { sound: OneShot::Nuke, gain: 1.0, pan: 0.0 });
+    synth.play(SoundEvent { sound: OneShot::Nuke(Gunnery::Powder), gain: 1.0, pan: 0.0 });
     let mut samples = Vec::new();
     for index in 0..60 {
-        synth.play(SoundEvent { sound: OneShot::Impact(0.9), gain: 1.0, pan: (index % 3) as f32 - 1.0 });
+        synth.play(SoundEvent { sound: OneShot::Impact(0.9, Gunnery::Powder), gain: 1.0, pan: (index % 3) as f32 - 1.0 });
         samples.extend(render(&mut synth, 0.01, quiet()));
         assert!(synth.playing() <= MOST_VOICES);
     }
-    assert!(synth.voices.iter().any(|voice| voice.event.sound == OneShot::Nuke), "the nuke plays on");
+    assert!(synth.voices.iter().any(|voice| voice.event.sound == OneShot::Nuke(Gunnery::Powder)), "the nuke plays on");
     assert!(samples.iter().all(|sample| sample.abs() <= 1.0));
 }
 
 #[test]
 fn a_sound_played_once_comes_from_its_side_of_the_screen() {
     let mut synth = Synth::new(RATE);
-    synth.play(SoundEvent { sound: OneShot::Impact(0.5), gain: 1.0, pan: -1.0 });
+    synth.play(SoundEvent { sound: OneShot::Impact(0.5, Gunnery::Powder), gain: 1.0, pan: -1.0 });
     let (left, right) = render_stereo(&mut synth, 0.6, quiet());
     assert!(loudness(&left) > loudness(&right) * 1.8, "left {}, right {}", loudness(&left), loudness(&right));
 }
@@ -752,7 +771,7 @@ fn a_gun_fired_point_blank_is_heard() {
     let (previous, mut current) = ticks();
     current.landed = vec![shell(10, 1, 0, Some([0, 0, 0]), ProjectileKind::Shell)];
     let heard: Vec<OneShot> = events_between(&previous, &current, 0.0, true).iter().map(|event| event.sound).collect();
-    assert!(matches!(heard.as_slice(), [OneShot::Gun(_), OneShot::Impact(_)]), "{heard:?}");
+    assert!(matches!(heard.as_slice(), [OneShot::Gun(_), OneShot::Impact(..)]), "{heard:?}");
 }
 
 /// A gun fired, a missile launched, a laser striking, and a shell striking are heard when on
@@ -763,7 +782,7 @@ fn the_fighting_is_heard_on_screen_and_zoomed_in_once_each() {
     current.projectiles = vec![shell(10, 1, 0, Some([0, 0, 0]), ProjectileKind::Shell), shell(11, 1, 0, Some([0, 0, 0]), ProjectileKind::TacticalMissile)];
     current.landed = vec![shell(12, 1, 0, Some([0, 0, 0]), ProjectileKind::Beam), ProjectileView { splash: 100 * 4096, ..shell(13, 1, 0, None, ProjectileKind::Shell) }];
     let heard: Vec<OneShot> = events_between(&previous, &current, 0.0, true).iter().map(|event| event.sound).collect();
-    assert!(matches!(heard.as_slice(), [OneShot::Gun(_), OneShot::Laser, OneShot::Missile, OneShot::Impact(_)]), "{heard:?}");
+    assert!(matches!(heard.as_slice(), [OneShot::Gun(_), OneShot::Laser(Gunnery::Powder), OneShot::Missile(Gunnery::Powder), OneShot::Impact(..)]), "{heard:?}");
     assert!(events_between(&previous, &current, 0.0, false).is_empty(), "off screen");
     assert!(events_between(&previous, &current, 0.5, true).is_empty(), "zoomed out");
     assert!(events_between(&current, &current, 0.0, true).is_empty(), "the same snapshot is heard once");
@@ -800,11 +819,11 @@ fn a_unit_is_heard_destroyed_only_if_it_left_debris() {
     assert!(events_between(&previous, &current, 0.0, true).is_empty(), "out of sight is not destroyed");
     current.wrecks = vec![WreckView { id: SimId(90), x: 0, y: 0, z: 0, radius: 4096, mass: 10, energy: 0, kind: WreckKind::Debris, motion: WreckMotion::Still }];
     let heard = events_between(&previous, &current, 0.0, true);
-    assert!(matches!(heard.as_slice(), [SoundEvent { sound: OneShot::Destroyed(_), .. }]), "{heard:?}");
+    assert!(matches!(heard.as_slice(), [SoundEvent { sound: OneShot::Destroyed(..), .. }]), "{heard:?}");
     // A blast as it dies is heard too.
     let (previous, mut current) = ticks();
     current.blasts = vec![BlastView { team: Team::Red, x: 0, y: 0, radius: 200 * 4096 }];
-    assert!(matches!(events_between(&previous, &current, 0.0, true).as_slice(), [SoundEvent { sound: OneShot::Destroyed(_), .. }]));
+    assert!(matches!(events_between(&previous, &current, 0.0, true).as_slice(), [SoundEvent { sound: OneShot::Destroyed(..), .. }]));
 }
 
 /// A big battle is heard as a rumble of fire, not a barrage: only a few of each kind start for a
@@ -824,13 +843,13 @@ fn a_big_battle_starts_only_a_few_of_each_sound_at_once() {
 #[test]
 fn the_great_explosions_and_the_launch_warning_are_heard_everywhere() {
     let (previous, mut current) = ticks();
-    current.detonations = vec![Detonation { kind: DetonationKind::Commander, x: 0, y: 0 }, Detonation { kind: DetonationKind::StrategicMissile, x: 0, y: 0 }];
+    current.detonations = vec![Detonation { kind: DetonationKind::Commander, x: 0, y: 0, faction: BREAKERS }, Detonation { kind: DetonationKind::StrategicMissile, x: 0, y: 0, faction: DIRECTORATE }];
     current.strategic_launches = vec![Team::Red];
     // Zoomed all the way out, and off screen.
     let heard = events_between(&previous, &current, 1.0, false);
     let gain = |sound: OneShot| heard.iter().find(|event| event.sound == sound).map(|event| event.gain);
-    assert!(gain(OneShot::CommanderExplosion).is_some_and(|gain| gain > 0.2 && gain < 0.6), "{heard:?}");
-    assert!(gain(OneShot::Nuke).is_some_and(|gain| gain > 0.2 && gain < 0.6), "{heard:?}");
+    assert!(gain(OneShot::CommanderExplosion(Gunnery::Rail)).is_some_and(|gain| gain > 0.2 && gain < 0.6), "{heard:?}");
+    assert!(gain(OneShot::Nuke(Gunnery::Field)).is_some_and(|gain| gain > 0.2 && gain < 0.6), "{heard:?}");
     assert_eq!(gain(OneShot::LaunchWarning), Some(1.0));
     let in_view = events_between(&previous, &current, 1.0, true);
     assert!(in_view.iter().filter(|event| event.sound.is_great()).all(|event| event.gain == 1.0), "in full on screen: {in_view:?}");
@@ -851,15 +870,17 @@ fn middle_pitch(samples: &[f32]) -> f32 {
 /// than cracks. Further off, it is duller.
 #[test]
 fn an_artillery_report_is_heavy_deep_and_soft_edged() {
-    let (t2, t3, far) = (once(OneShot::Artillery { size: 0.55, far: 0.0 }), once(OneShot::Artillery { size: 1.0, far: 0.0 }), once(OneShot::Artillery { size: 1.0, far: 1.0 }));
-    let gun = once(OneShot::Gun(0.9));
-    let commander = once(OneShot::CommanderExplosion);
-    assert!(loudness(&t3) > loudness(&t2) && loudness(&t2) > loudness(&gun), "T3 {}, T2 {}, a heavy gun {}", loudness(&t3), loudness(&t2), loudness(&gun));
-    assert!(peak(&t3) < peak(&commander) * 0.6, "T3 peaks at {}, a commander at {}", peak(&t3), peak(&commander));
-    assert!(OneShot::Artillery { size: 1.0, far: 0.0 }.seconds() > OneShot::Artillery { size: 0.55, far: 0.0 }.seconds());
-    assert!(middle_pitch(&t3) < middle_pitch(&gun), "T3 centred on {} Hz, a heavy gun {} Hz", middle_pitch(&t3), middle_pitch(&gun));
-    assert!(harshness(&t3) < 0.15, "T3 is {} harsh", harshness(&t3));
-    assert!(harshness(&far) < harshness(&t3), "far off {} against {}", harshness(&far), harshness(&t3));
+    for gunnery in EVERYONE {
+        let (t2, t3, far) = (once(OneShot::Artillery { size: 0.55, far: 0.0, gunnery }), once(OneShot::Artillery { size: 1.0, far: 0.0, gunnery }), once(OneShot::Artillery { size: 1.0, far: 1.0, gunnery }));
+        let gun = once(OneShot::Gun(0.9));
+        let commander = once(OneShot::CommanderExplosion(Gunnery::Powder));
+        assert!(loudness(&t3) > loudness(&t2) && loudness(&t2) > loudness(&gun), "T3 {}, T2 {}, a heavy gun {}", loudness(&t3), loudness(&t2), loudness(&gun));
+        assert!(peak(&t3) < peak(&commander) * 0.6, "T3 peaks at {}, a commander at {}", peak(&t3), peak(&commander));
+        assert!(OneShot::Artillery { size: 1.0, far: 0.0, gunnery }.seconds() > OneShot::Artillery { size: 0.55, far: 0.0, gunnery }.seconds());
+        assert!(middle_pitch(&t3) < middle_pitch(&gun), "T3 centred on {} Hz, a heavy gun {} Hz", middle_pitch(&t3), middle_pitch(&gun));
+        assert!(harshness(&t3) < 0.15, "T3 is {} harsh", harshness(&t3));
+        assert!(harshness(&far) < harshness(&t3), "far off {} against {}", harshness(&far), harshness(&t3));
+    }
 }
 
 /// No two reports sound quite the same, so that an installation firing all match does not
@@ -867,7 +888,7 @@ fn an_artillery_report_is_heavy_deep_and_soft_edged() {
 #[test]
 fn artillery_reports_vary_and_are_spaced_out() {
     let mut synth = Synth::new(RATE);
-    let report = SoundEvent { sound: OneShot::Artillery { size: 1.0, far: 0.0 }, gain: 1.0, pan: 0.0 };
+    let report = SoundEvent { sound: OneShot::Artillery { size: 1.0, far: 0.0, gunnery: Gunnery::Powder }, gain: 1.0, pan: 0.0 };
     synth.play(report);
     let first = render(&mut synth, 3.0, quiet());
     synth.play(report);
@@ -902,7 +923,7 @@ fn an_artillery_installation_is_heard_by_how_far_off_it_is() {
         scene_events(&previous, &current, &db, &Listener { zoom, across: &everywhere, water: WaterView::default(), point: &point, sea: 0.0, focus: [0.0; 2] })
     };
     let report = |events: Vec<SoundEvent>| events.into_iter().find_map(|event| match event.sound {
-        OneShot::Artillery { size, far } => Some((event.gain, size, far)),
+        OneShot::Artillery { size, far, .. } => Some((event.gain, size, far)),
         _ => None,
     });
     let (near, size, _) = report(heard_at(100, 0.1, 1)).expect("heard beside it, off screen");
@@ -928,7 +949,7 @@ fn missiles_torpedoes_and_bombs_are_not_heard_as_guns() {
         current.projectiles = vec![ProjectileView { splash: def.splash_radius.to_bits(), ..shell(10, 1, 0, Some([0, 0, z]), ProjectileKind::Shell) }];
         events_between(&previous, &current, 0.0, true).iter().map(|event| event.sound).collect::<Vec<_>>()
     };
-    assert_eq!(heard("t3_sam", 0, 4096), [OneShot::Missile]);
+    assert_eq!(heard("t3_sam", 0, 4096), [OneShot::Missile(Gunnery::Powder)]);
     assert_eq!(heard("t1_attack_sub", 0, -4096), [OneShot::Torpedo]);
     assert_eq!(heard("t2_torpedo_bomber", 0, 4096), [OneShot::Torpedo], "dropped from the air");
     assert_eq!(heard("t1_bomber", 0, 4096), []);
@@ -991,6 +1012,98 @@ fn the_breakers_are_heard_as_their_own() {
 }
 
 /// The score at full and a fight's `intensity`, settled in after its slow fade.
+/// What a sound is made of as it goes: how loud it is in each half octave from 60 Hz up, for each
+/// twentieth of a second, higher bands counting for more, as they do to the ear.
+fn shape(samples: &[f32]) -> Vec<f32> {
+    (0..12)
+        .flat_map(|half| {
+            let pitch = 60.0 * 2.0_f32.powf(half as f32 / 2.0);
+            // A resonator, half an octave wide.
+            let turn = TAU * pitch / RATE;
+            let width = turn.sin() * 0.35;
+            let (mut ins, mut outs) = ([0.0; 2], [0.0; 2]);
+            let band: Vec<f32> = samples
+                .iter()
+                .map(|&sample| {
+                    let out = (width * (sample - ins[1]) + 2.0 * turn.cos() * outs[0] - (1.0 - width) * outs[1]) / (1.0 + width);
+                    ins = [sample, ins[0]];
+                    outs = [out, outs[0]];
+                    out
+                })
+                .collect();
+            band.chunks((0.05 * RATE) as usize).map(|chunk| (loudness(chunk) * pitch.min(1_000.0).sqrt()).sqrt()).collect::<Vec<_>>()
+        })
+        .collect()
+}
+
+/// How alike two sounds are, from 0 to 1, for the same thing at the same loudness.
+fn likeness(a: &[f32], b: &[f32]) -> f32 {
+    let (a, b) = (shape(a), shape(b));
+    let size = |values: &[f32]| values.iter().map(|value| value * value).sum::<f32>().sqrt();
+    a.iter().zip(&b).map(|(a, b)| a * b).sum::<f32>() / (size(&a) * size(&b))
+}
+
+/// The sounds each faction has its own of.
+const OWN: [fn(Gunnery) -> OneShot; 10] = [
+    OneShot::Laser,
+    OneShot::Missile,
+    |gunnery| OneShot::Artillery { size: 0.55, far: 0.0, gunnery },
+    |gunnery| OneShot::Artillery { size: 1.0, far: 0.0, gunnery },
+    |gunnery| OneShot::Impact(0.2, gunnery),
+    |gunnery| OneShot::Impact(0.9, gunnery),
+    |gunnery| OneShot::Destroyed(0.3, gunnery),
+    |gunnery| OneShot::Destroyed(0.9, gunnery),
+    OneShot::CommanderExplosion,
+    OneShot::Nuke,
+];
+
+/// No two factions' missiles, big artillery, lasers or explosions sound alike: they differ by far
+/// more than one is from the next of its kind. And none is much louder than another's: what a player
+/// hears does not depend on whose it is.
+#[test]
+fn every_factions_fire_sounds_its_own_and_as_loud_as_the_others() {
+    for sound in OWN {
+        // Each twice over, the second a little different, as any two are.
+        let made = EVERYONE.map(|gunnery| {
+            let mut synth = Synth::new(RATE);
+            render(&mut synth, 0.2, quiet());
+            [0, 1].map(|_| {
+                synth.play(SoundEvent { sound: sound(gunnery), gain: 1.0, pan: 0.0 });
+                render(&mut synth, sound(gunnery).seconds() + 1.5, quiet())
+            })
+        });
+        for (first, second) in [(0, 1), (0, 2), (1, 2)] {
+            let ([one, again], [other, _]) = (&made[first], &made[second]);
+            let (apart, strays) = (1.0 - likeness(one, other), 1.0 - likeness(one, again));
+            assert!(apart > strays * 3.0 && apart > 0.01, "{:?} is {apart} from {:?}, and {strays} from its next", sound(EVERYONE[first]), EVERYONE[second]);
+            let louder = loudness(one) / loudness(other);
+            assert!((0.65..1.5).contains(&louder), "{:?} is {louder} times as loud as {:?}", sound(EVERYONE[first]), EVERYONE[second]);
+        }
+    }
+}
+
+/// Each faction's fire is heard as its own, by who fired it: its missiles, big artillery, lasers and
+/// what they do where they land; and its units blowing up, by whose they were.
+#[test]
+fn fire_and_explosions_are_heard_as_their_factions() {
+    let db = BlueprintDb::standard();
+    for (faction, gunnery) in [(Default::default(), Gunnery::Powder), (DIRECTORATE, Gunnery::Field), (BREAKERS, Gunnery::Rail)] {
+        let fired = |id: u32, source: u32, from: Option<[i32; 3]>, kind: ProjectileKind| ProjectileView { faction, ..shell(id, source, 0, from, kind) };
+        let (mut previous, mut current) = ticks();
+        // Its silo, and beside it one of the other side's of another faction, which does not go up.
+        let silo = UnitView { faction, ..view(5, db.id("t3_artillery").0, 0, 1000) };
+        current.units = vec![UnitView { faction, ..view(1, db.id("t3_artillery").0, 0, 1000) }];
+        previous.units = vec![current.units[0], silo];
+        current.projectiles = vec![fired(10, 1, Some([0; 3]), ProjectileKind::Shell), fired(11, 2, Some([0; 3]), ProjectileKind::TacticalMissile)];
+        current.landed = vec![fired(12, 2, Some([0; 3]), ProjectileKind::Beam), fired(13, 2, None, ProjectileKind::TacticalMissile)];
+        current.blasts = vec![BlastView { team: silo.team, x: 0, y: 0, radius: 200 * 4096 }];
+        let heard: Vec<OneShot> = events_between(&previous, &current, 0.0, true).iter().map(|event| event.sound).collect();
+        assert_eq!(heard.len(), 5, "{heard:?}");
+        assert!(matches!(heard.as_slice(), [OneShot::Laser(_), OneShot::Missile(_), OneShot::Impact(..), OneShot::Destroyed(..), OneShot::Artillery { .. }]), "{heard:?}");
+        assert!(heard.iter().all(|sound| sound.gunnery() == gunnery), "{gunnery:?}: {heard:?}");
+    }
+}
+
 fn scored(intensity: f32, seconds: f32) -> Vec<f32> {
     let targets = SoundTargets { music: 1.0, intensity, ..quiet() };
     let mut synth = Synth::new(RATE);
@@ -1102,7 +1215,7 @@ fn the_heat_counts_shots_and_losses_once_each() {
     assert_eq!(small, reference.update(1.0), "one new shell and one laser");
     assert_eq!(heat_after(&current, &current), 0.0, "the same snapshot counts once");
     let mut great = current.clone();
-    great.detonations = vec![Detonation { x: 0, y: 0, kind: DetonationKind::Commander }];
+    great.detonations = vec![Detonation { x: 0, y: 0, kind: DetonationKind::Commander, faction: Default::default() }];
     assert!(heat_after(&previous, &great) > small * 10.0, "a commander blowing up counts for much");
     let mut over = great.clone();
     over.match_result = Some(crate::sim::world::MatchResult::Draw);

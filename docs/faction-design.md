@@ -2,7 +2,7 @@
 
 One idea runs through everything a faction builds and everything it shoots. It is a shape before it
 is a color, so that it still reads zoomed out, in fog, on any ground, and to a player who does not
-tell the colors apart. Everything here is drawing only: no unit's numbers follow from it.
+tell the colors apart. Everything here is drawing and sound only: no unit's numbers follow from it.
 
 | | Garrison Corps | Survey Directorate | Breakers' Union |
 | --- | --- | --- | --- |
@@ -41,6 +41,28 @@ tell the colors apart. Everything here is drawing only: no unit's numbers follow
 | A nuclear blast | One mushroom cloud | One cloud, ringed up its column | One mushroom cloud, its cap pink |
 | A unit blowing up | As its blasts | As its blasts | As its blasts |
 
+## Its sounds
+
+The same idea, heard: a blow, a note with more after it, or two just apart.
+
+| | Garrison Corps: one blow | Survey Directorate: rings | Breakers' Union: pairs |
+| --- | --- | --- | --- |
+| Gun | A thump and a puff of powder | A snap and a falling chirp | A dry crack and a rising zip |
+| Missile leaving | A whoosh over a rumble | Two notes gliding up, beating as its rings go by | Two motors catching, one after the other, rough |
+| Artillery installation | A hard report, a boom, its echo rolling back | One deep, round note, and four more after it, evenly spaced | Two cracks, two thuds, the rails humming down |
+| Laser | A soft, falling "fsss" | An airy, falling note in quick beads | Two dry zaps |
+| A blast | A dropping thump and a dull burst | A round thump and a note sliding down as its ring spreads | One crack and a tear, then shards ticking down |
+| A unit blowing up | A crunching boom | As its blast, with a second ring, its field running down | As its blast, its hull rattling apart |
+| A commander blowing up | A roar that darkens | A smoother roar, and four deep rings | One great tear, and shards for two seconds |
+| A nuclear blast | A roar that swells open | Six slow swells, climbing | A roar that beats like their drives |
+
+A great explosion keeps the same thump and rumble whoever's it is, and every sound is about as loud and
+as long as the others' of its kind, so that no side's fire is easier to hear. Torpedoes, shields, the
+launch warning and the interface sound the same for everyone. The guns and the Garrison's are in
+`src/audio/voices.rs`, the other two factions' in `src/audio/arms.rs`.
+
+## What does not change
+
 Three things do not change with the faction:
 
 - **A laser's bar is in its team's color**, and a shield is its side's: what they say is whose.
@@ -64,9 +86,13 @@ Garrison one "is it one solid thing?", of a Directorate one "where is its ring?"
 - A shot knows its faction from the simulation (`ProjectileView::faction`), so one from a gun out of
   sight still looks its own.
 - Tests hold it: `every_unit_has_a_model_of_its_own` and those after it for models,
-  `every_kind_of_shot_is_its_factions_own` and `each_factions_laser_is_its_own` for fire.
+  `every_kind_of_shot_is_its_factions_own` and `each_factions_laser_is_its_own` for fire, and
+  `every_factions_fire_sounds_its_own_and_as_loud_as_the_others` for sound.
 - Look at it: `cargo run --release --example effect_sheet` draws every weapon's shot and blast for the
   three side by side, and the polish views `army_close`, `directorate_fight`, `breakers_fight` and
   `faction_fire` show them in a fight.
+
+- Listen to it: `cargo run --release --example sound_preview -- <folder>` writes each kind of fire as the
+  three make it, one after the other (`41-` to `47-`).
 
 ![Every weapon in flight and landing: the Garrison Corps, the Survey Directorate and the Breakers' Union, left to right](media/faction_fire.jpg)

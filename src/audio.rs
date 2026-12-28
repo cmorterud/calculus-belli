@@ -19,6 +19,7 @@ use crate::sim::blueprints::{BlueprintDb, BlueprintId};
 use crate::sim::components::{MoveClass, SimId};
 use crate::sim::world::{SimSnapshot, UnitView};
 
+mod arms;
 mod events;
 mod music;
 mod voices;

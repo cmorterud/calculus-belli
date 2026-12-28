@@ -7,6 +7,7 @@ use std::sync::Arc;
 use sim_engine::ai::Difficulty;
 use sim_engine::ai_strategy::Strategy;
 use sim_engine::audio::{self, SoundEngine};
+use sim_engine::render::instances::Gunnery;
 use sim_engine::replay::MapRef;
 use sim_engine::settings::Settings;
 use sim_engine::sim::blueprints::BlueprintDb;
@@ -138,24 +139,34 @@ fn sound_check() {
     let shots = [
         ("a light gun", audio::OneShot::Gun(0.1)),
         ("a heavy gun", audio::OneShot::Gun(0.9)),
-        ("a laser", audio::OneShot::Laser),
-        ("a cruise missile launched", audio::OneShot::Missile),
+        ("a laser", audio::OneShot::Laser(Gunnery::Powder)),
+        ("a cruise missile launched", audio::OneShot::Missile(Gunnery::Powder)),
         ("a torpedo launched", audio::OneShot::Torpedo),
-        ("a T2 artillery installation firing", audio::OneShot::Artillery { size: 0.55, far: 0.0 }),
-        ("a T3 artillery installation firing", audio::OneShot::Artillery { size: 1.0, far: 0.0 }),
-        ("a T3 artillery installation firing, far off", audio::OneShot::Artillery { size: 1.0, far: 0.6 }),
+        ("a T2 artillery installation firing", audio::OneShot::Artillery { size: 0.55, far: 0.0, gunnery: Gunnery::Powder }),
+        ("a T3 artillery installation firing", audio::OneShot::Artillery { size: 1.0, far: 0.0, gunnery: Gunnery::Powder }),
+        ("a T3 artillery installation firing, far off", audio::OneShot::Artillery { size: 1.0, far: 0.6, gunnery: Gunnery::Powder }),
         ("a Directorate light gun", audio::OneShot::SurveyGun(0.1)),
         ("a Directorate heavy gun", audio::OneShot::SurveyGun(0.9)),
         ("a Breakers' light rail gun", audio::OneShot::RailGun(0.1)),
         ("a Breakers' heavy rail gun", audio::OneShot::RailGun(0.9)),
-        ("a shell striking", audio::OneShot::Impact(0.2)),
-        ("a heavy blast", audio::OneShot::Impact(0.9)),
+        ("a shell striking", audio::OneShot::Impact(0.2, Gunnery::Powder)),
+        ("a heavy blast", audio::OneShot::Impact(0.9, Gunnery::Powder)),
         ("a shell striking a shield", audio::OneShot::ShieldStrike(0.2)),
         ("a missile striking a shield", audio::OneShot::ShieldStrike(0.9)),
         ("a shield breaking", audio::OneShot::ShieldDown(0.6)),
         ("a shield coming up", audio::OneShot::ShieldUp(0.6)),
-        ("a tank destroyed", audio::OneShot::Destroyed(0.3)),
-        ("a large unit destroyed", audio::OneShot::Destroyed(0.9)),
+        ("a tank destroyed", audio::OneShot::Destroyed(0.3, Gunnery::Powder)),
+        ("a large unit destroyed", audio::OneShot::Destroyed(0.9, Gunnery::Powder)),
+        ("a Directorate laser", audio::OneShot::Laser(Gunnery::Field)),
+        ("a Directorate missile launched", audio::OneShot::Missile(Gunnery::Field)),
+        ("a Directorate T3 artillery installation firing", audio::OneShot::Artillery { size: 1.0, far: 0.0, gunnery: Gunnery::Field }),
+        ("a Directorate heavy blast", audio::OneShot::Impact(0.9, Gunnery::Field)),
+        ("a large Directorate unit destroyed", audio::OneShot::Destroyed(0.9, Gunnery::Field)),
+        ("a Breakers' laser", audio::OneShot::Laser(Gunnery::Rail)),
+        ("a Breakers' missile launched", audio::OneShot::Missile(Gunnery::Rail)),
+        ("a Breakers' T3 artillery installation firing", audio::OneShot::Artillery { size: 1.0, far: 0.0, gunnery: Gunnery::Rail }),
+        ("a Breakers' heavy blast", audio::OneShot::Impact(0.9, Gunnery::Rail)),
+        ("a large Breakers' unit destroyed", audio::OneShot::Destroyed(0.9, Gunnery::Rail)),
         ("a strategic missile launched", audio::OneShot::LaunchWarning),
         ("ordered to move", audio::OneShot::Order(audio::Cue::Move)),
         ("ordered to attack", audio::OneShot::Order(audio::Cue::Attack)),
@@ -170,10 +181,10 @@ fn sound_check() {
         wait(2);
     }
     println!("a commander blowing up");
-    engine.play(once(audio::OneShot::CommanderExplosion));
+    engine.play(once(audio::OneShot::CommanderExplosion(Gunnery::Powder)));
     wait(5);
     println!("a strategic missile striking");
-    engine.play(once(audio::OneShot::Nuke));
+    engine.play(once(audio::OneShot::Nuke(Gunnery::Powder)));
     wait(11);
     println!("selecting a unit");
     engine.play_select();
