@@ -225,8 +225,10 @@ impl Game {
             Some(online) => {
                 // Each player reports the match under its id, and it counts once.
                 let seat = online.seat();
+                let slot = online.player.0;
                 let mut session = Session::start_online(scenario, online, viewer);
                 session.tally = plan.counts_in_tally().then(|| sim_engine::world_tally::Reporter::online(&seat.server, &seat.match_id));
+                session.counts = plan.counts(usize::from(slot));
                 session
             }
             None => {
@@ -237,6 +239,10 @@ impl Game {
         };
         if session.online.is_none() {
             session.tally = plan.local_tally(resume.as_ref().and_then(|resume| resume.saved.view.tally.as_deref()));
+            session.counts = match &resume {
+                Some(resume) => plan.counts(0).map(|counts| counts.going_on(resume.saved.entry.ticks, plan.guide.then_some(resume.saved.view.guide_step))),
+                None => plan.counts(0),
+            };
         }
         let mut watcher = Watcher {
             view: watch_view,
@@ -392,6 +398,7 @@ impl Game {
     pub fn start_again(&mut self) {
         self.session = Session::start(self.plan.scenario(), self.plan.source(), self.driver_options, self.plan.record(), self.plan.recipe(), None);
         self.session.tally = self.plan.local_tally(None);
+        self.session.counts = self.plan.counts(0);
         self.saver = self.plan.can_be_saved().then(|| Saver::new(&self.plan, None));
         self.lesson_held = false;
         // The match opens again, a campaign level's after its briefing.

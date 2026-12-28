@@ -12,6 +12,10 @@
   <meta name="theme-color" content="#0b0d0c">
   <link rel="icon" type="image/png" href="thumbnail.png">
   <link rel="apple-touch-icon" href="thumbnail.png">
+  <!-- Counts how far people get, and takes what a link carries besides (?from=reddit) out of the
+       address before anything reads it (assets/web/player-counts.js). -->
+  <script src="player-counts.js" data-page="game" data-counts="__SITE_COUNTS__"></script>
+  <link data-trunk rel="copy-file" href="assets/web/player-counts.js" />
   <!-- Before the page draws: with options in the address the game starts, so the landing page
        is hidden from the first frame; without, it shows even before any script runs (and to
        search engines that read the page as written). -->
@@ -488,7 +492,7 @@
             <div class="counter"><div class="odo" data-kind="missiles" aria-hidden="true"></div><p class="what">strategic missiles launched</p></div>
           </div>
           <p class="said" id="tally-said"></p>
-          <p class="note">Your matches count too, as you play them. You can turn that off in the game's menu, under Sharing.</p>
+          <p class="note">Your matches count too, as you play them. You can turn that off in the game's menu, under Sharing. <a href="privacy/">Privacy</a></p>
         </div>
       </section>
 
@@ -1232,7 +1236,7 @@
         </nav>
         <nav aria-labelledby="footer-more">
           <h2 id="footer-more">More</h2>
-          <ul><li><a href="units/" data-local-href="?units">Unit database</a></li><li><a href="https://github.com/cmorterud/calculus-belli/blob/main/docs/how-balance-works.md">How balance works</a></li><li><a href="https://github.com/cmorterud/calculus-belli">Source on GitHub</a></li><li><a href="mailto:contact@calculusbelli.com">Contact</a></li></ul>
+          <ul><li><a href="units/" data-local-href="?units">Unit database</a></li><li><a href="https://github.com/cmorterud/calculus-belli/blob/main/docs/how-balance-works.md">How balance works</a></li><li><a href="https://github.com/cmorterud/calculus-belli">Source on GitHub</a></li><li><a href="mailto:contact@calculusbelli.com">Contact</a></li><li><a href="privacy/">Privacy</a></li></ul>
         </nav>
         <div id="accessibility">
           <h2>Accessibility</h2>
@@ -1316,6 +1320,7 @@
       }
       document.getElementById('deployed').hidden = false;
     }
+    const countCarry = window.simCountCarry ?? ((href) => href);
     const storage = {
       get: (key) => { try { return localStorage.getItem(key); } catch { return null; } },
       set: (key, value) => { try { localStorage.setItem(key, value); return true; } catch { return false; } },
@@ -1534,6 +1539,7 @@
       const kept = await request(index.get(id));
       if (kept) index.put({ ...kept, shared: answer.url }, id);
       await finished(tx);
+      window.simCount?.('shared');
       return answer.url;
     };
     const copyLink = (link) => navigator.clipboard.writeText(link).then(() => true, () => false);
@@ -1965,7 +1971,7 @@
           if (value !== '' && !['ai', 'strategy', 'name', 'factions'].includes(key)) params.set(key, value);
         }
         params.set('name', name);
-        location.assign(`${location.pathname}?${params}`.replace('host=&', 'host&'));
+        location.assign(countCarry(`${location.pathname}?${params}`).replace('host=&', 'host&'));
         return;
       }
       const match = describeSetup();
@@ -2178,7 +2184,7 @@
       const params = new URLSearchParams({ online: location.origin, join: joinId, name });
       const quality = document.getElementById('join-quality').value;
       if (quality) params.set('quality', quality);
-      location.assign(`${location.pathname}?${params}`);
+      location.assign(countCarry(`${location.pathname}?${params}`));
     });
 
     // The waiting room, shown by the game while an online match fills (src/main.rs,
@@ -2215,6 +2221,7 @@
         seats.append(row);
       }
       document.getElementById('lobby-invite').value = state.invite;
+      window.simCount?.('invite');
       const ready = !!window.simOnlineReady;
       const button = document.getElementById('lobby-ready');
       button.textContent = ready ? 'Ready: click to wait' : "I'm ready";

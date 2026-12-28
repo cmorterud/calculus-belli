@@ -142,6 +142,10 @@ impl Game {
                         tally.note(&snapshot);
                     }
                 }
+                #[cfg(target_arch = "wasm32")]
+                if let Some(counts) = self.session.counts.as_mut() {
+                    sim_engine::player_counts::tell(&counts.note(&snapshot, self.guide.as_ref().map_or(0, |guide| guide.step_index() + 1)));
+                }
                 self.session.previous = std::mem::replace(&mut self.session.current, snapshot);
                 arrived = true;
             }

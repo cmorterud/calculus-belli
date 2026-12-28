@@ -42,6 +42,8 @@ crate's directory, so read data with `include_str!`.
 - **Unit pictures follow the models.** After changing a model, redraw every faction's
   portraits with `examples/portrait_sheet.rs` (its first comment says how); a test fails until
   they match.
+- **The privacy page says what is so.** A change to what the site or the game sends, stores or shows
+  others changes `assets/web/privacy.html` as well.
 - **Look at what you draw.** For anything visible, compare before and after with
   `scripts/polish_views.sh`, and keep to `docs/frame-budget.md`.
 

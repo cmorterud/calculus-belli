@@ -56,6 +56,8 @@ pub struct Session {
     pub chat: Option<sim_engine::chat::Chat>,
     /// Reports the match to the world tally, where it counts (`world_tally`).
     pub tally: Option<sim_engine::world_tally::Reporter>,
+    /// Tells the site how far the match gets, in the browser (`player_counts`).
+    pub counts: Option<sim_engine::player_counts::MatchCounts>,
     /// Keeps the match in the replay vault as it is played (`replay_vault`).
     pub vault: Option<sim_engine::replay_vault::Recorder>,
 }
@@ -114,6 +116,7 @@ impl Session {
             online_end: None,
             chat: None,
             tally: None,
+            counts: None,
             vault,
         }
     }
@@ -132,6 +135,7 @@ impl Session {
             online_end: None,
             chat: None,
             tally: None,
+            counts: None,
             vault: None,
         }
     }
@@ -150,6 +154,7 @@ impl Session {
             playback: sim_engine::playback::Playback::default(),
             online: Some(status),
             tally: None,
+            counts: None,
             vault: None,
         }
     }
@@ -203,7 +208,7 @@ pub fn leave_game(target: &ActiveEventLoop) {
         let _ = target;
         super::page::ask_before_leaving(false);
         if let Some(location) = web_sys::window().map(|window| window.location()) {
-            let page = location.pathname().unwrap_or_else(|_| "/".to_string());
+            let page = sim_engine::player_counts::carried(&location.pathname().unwrap_or_else(|_| "/".to_string()));
             // Once the page has kept the match in the replay vault.
             if !sim_engine::replay_vault::web::then_go(&page) {
                 let _ = location.set_href(&page);

@@ -270,6 +270,13 @@ impl Plan {
         self.is_match && !self.watching && self.replay.is_none() && self.lesson.is_none() && self.scenario_start.is_none() && self.options.autotest_seconds.is_none() && self.options.fast_forward == 0
     }
 
+    /// The count of how far a match gets, for the site's page in the browser: of the same
+    /// matches as the tally. `slot` is the player's place among its players.
+    pub fn counts(&self, slot: usize) -> Option<sim_engine::player_counts::MatchCounts> {
+        let chosen = matches!(self.source(), CommandSource::PlayerVsAi { .. }) && !self.online;
+        (cfg!(target_arch = "wasm32") && self.counts_in_tally()).then(|| sim_engine::player_counts::MatchCounts::new(player_team(), slot, chosen.then_some(self.difficulty)))
+    }
+
     /// The report of a match on this machine to the world tally, where it counts: under `key`, for
     /// a saved match gone on with.
     pub fn local_tally(&self, key: Option<&str>) -> Option<sim_engine::world_tally::Reporter> {

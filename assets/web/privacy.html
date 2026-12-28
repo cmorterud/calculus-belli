@@ -1,0 +1,77 @@
+<!-- What the site keeps about a visitor. examples/site.rs puts it between the site's header and
+     footer, as privacy/. Each claim is about code: when that changes, change this and its date.
+     The counts: server/src/counts.ts and assets/web/player-counts.js. Crash reports: crashes.ts and
+     crash-reports.js. The world tally: world.ts. Shared replays: replays.ts. Online: match.ts, lobby.ts. -->
+<main class="text">
+<h1>Privacy</h1>
+<p class="lead">You can play without an account. This site has no ads and sets no cookies. It counts how many people play and how far they get, without keeping anything that says who they are.</p>
+<p class="muted">Last changed on December 28, 2026.</p>
+
+<section class="switch" aria-labelledby="switch-title">
+<h2 id="switch-title">Turn the counting off</h2>
+<label><input type="checkbox" id="counts-switch" checked disabled> Count my visits and how far my matches get</label>
+<p id="counts-said" role="status">This switch covers both kinds of counting below, in this browser. In a match, it's in the game's menu under Settings, Sharing.</p>
+<noscript><p>With scripts off, nothing is counted.</p></noscript>
+</section>
+
+<h2>Player counts</h2>
+<p>These show where the game loses people, so that those parts can be fixed. The site adds to a total for the day when someone:</p>
+<ul>
+<li>arrives, with the name of the link they followed if it had one (such as <code>?from=reddit</code>), and whether they're on a phone or tablet;</li>
+<li>opens a match, and sees it drawn: how long that took, and the browser and system, such as &ldquo;Firefox on Linux&rdquo;;</li>
+<li>starts a match, builds a first structure and a first unit, and has a first fight, and what kind of match it is;</li>
+<li>plays for 1, 2, 3, 5, 10 minutes and so on, or leaves, and at which step of the guide;</li>
+<li>wins or loses, and against which AI;</li>
+<li>starts a second match in the same visit, shares a replay, or invites someone who then joins.</li>
+</ul>
+<p>Only the totals are kept, such as &ldquo;12 matches started on December 28&rdquo;. They hold no names, IP addresses or IDs, and one visit can't be linked to another. Nothing is saved on your device for them. The number of matches in your visit passes from page to page in the address. Each day's totals are deleted after 13 months.</p>
+
+<h2>Page views</h2>
+<p><a href="https://www.goatcounter.com/">GoatCounter</a>, a separate service, counts views of this site's pages, but not of matches. It records the page, the site you came from, your browser, system and screen size, and your country, which it works out from your IP address. It uses no cookies. To count a visit once, it holds your IP address and browser details in memory for up to 8 hours, and doesn't store them. These counts have no set end date. See <a href="https://www.goatcounter.com/help/privacy">GoatCounter's privacy policy</a>.</p>
+
+<h2>Crash reports</h2>
+<p>If the game crashes in your browser, it sends what went wrong, where in the code, the game's version, your browser and system, how it was drawing, how far into the match it was, how long the page had been open, and the names of the options in the address, not their values. The site doesn't keep your IP address or name with it.</p>
+<p>A report is deleted about 60 days after that crash was last seen. New crashes are also copied to the project's <a href="https://github.com/cmorterud/calculus-belli/issues">public list of issues on GitHub</a>, where they stay. You can turn reports off in the game's menu, under Settings, Sharing.</p>
+
+<h2>The world tally</h2>
+<p>Matches add what was built and destroyed to the totals on the home page. The desktop game does this too. Each match has a random ID, or its online match ID, so that it counts once. That is deleted about two days after the match's last report. The totals stay. You can turn this off under Settings, Sharing.</p>
+
+<h2>Online matches</h2>
+<ul>
+<li><strong>Your name and orders.</strong> The name you type is shown to the other players, and to anyone with the match's link. The site stores it with the match's settings and every player's orders, so that someone who drops out can come back. Anyone who has the match's ID can download that record. Finished matches have no set deletion date. You don't have to use your real name, and you can ask for a match to be deleted.</li>
+<li><strong>Chat and pings.</strong> These go straight to the other players. The site doesn't store them.</li>
+</ul>
+
+<h2>Shared replays</h2>
+<p>A replay goes to the site only when you press Share. It holds the match's orders, map, sides and result. Anyone with its link can watch and download it, and it stays until it's deleted. To have one deleted, write to the address below with its link.</p>
+
+<h2>IP addresses</h2>
+<p>Every website receives your IP address when you connect. This one uses it to limit how often one address can send counts, crash reports, world tally reports and replays. For replays that is remembered for up to an hour. For the rest it is held only in the server's memory, and never stored.</p>
+
+<h2>What stays on your device</h2>
+<p>Your browser keeps your settings, your replays, your saved matches, your last match setup, your player name and your seat in an online match, because the game needs them. They stay there until you clear this site's data. The site gets only what's described above, such as the name you play online with.</p>
+
+<h2>Who handles it</h2>
+<p>Cloudflare runs this site and stores everything above except the page views and the GitHub issues. It handles your connection, IP address included, under <a href="https://www.cloudflare.com/privacypolicy/">its own privacy policy</a>. It can keep recovery copies of deleted counts, crash reports and match records for up to 30 days. Data may be handled outside your country. None of it is sold or used for ads.</p>
+
+<h2>Questions and requests</h2>
+<p>__SITE_NAME__ is made by __SITE_AUTHOR__. To ask what the site has about you, or to have something deleted, write to <a href="mailto:contact@calculusbelli.com">contact@calculusbelli.com</a>. The totals can't be traced to a person, so nobody can find or remove your part in them. If you're unhappy with the answer, you may be able to complain to your country's data protection authority.</p>
+</main>
+<script>
+  const box = document.getElementById('counts-switch');
+  const counts = window.simCountsSwitch;
+  if (counts) {
+    box.checked = counts.on();
+    box.disabled = false;
+    box.addEventListener('change', () => {
+      const said = document.getElementById('counts-said');
+      try {
+        counts.set(box.checked);
+        said.textContent = box.checked ? 'Counting is on in this browser.' : 'Counting is off in this browser. Nothing more is sent.';
+      } catch {
+        box.checked = counts.on();
+        said.textContent = 'This browser does not let the site save the choice. Allow site data for it, then try again.';
+      }
+    });
+  }
+</script>

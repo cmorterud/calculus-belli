@@ -1,0 +1,109 @@
+// Player counts under `wrangler dev`: what happened adds up by day, nothing else sent along is
+// kept, and what is not a count, or comes too fast, is refused. The sums answer only to the
+// private page's key. Run with `npm test`.
+
+import { spawn } from "node:child_process";
+import { mkdirSync, readdirSync } from "node:fs";
+import { DatabaseSync } from "node:sqlite";
+import { test, before, after } from "node:test";
+import assert from "node:assert/strict";
+
+const PORT = 9190 + Math.floor(Math.random() * 100);
+const BASE = `http://127.0.0.1:${PORT}`;
+const KEPT = `.wrangler/test-${PORT}`;
+let dev;
+
+before(async () => {
+  mkdirSync(new URL("../../dist", import.meta.url), { recursive: true });
+  dev = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", KEPT], { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+  let log = "";
+  dev.stdout.on("data", (d) => (log += d));
+  dev.stderr.on("data", (d) => (log += d));
+  for (let i = 0; i < 120; i++) {
+    try {
+      if ((await fetch(`${BASE}/api/health`)).ok) return;
+    } catch {}
+    await new Promise((resolve) => setTimeout(resolve, 500));
+  }
+  throw new Error(`wrangler dev did not start:\n${log}`);
+});
+
+after(() => dev && process.kill(-dev.pid, "SIGTERM"));
+
+const FIREFOX = "Mozilla/5.0 (X11; Linux x86_64; rv:140.0) Gecko/20100101 Firefox/140.0";
+const IPHONE = "Mozilla/5.0 (iPhone; CPU iPhone OS 27_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/27.0 Mobile/15E148 Safari/604.1";
+let address = 0;
+const send = (events, agent = FIREFOX, from = `10.0.0.${++address}`) =>
+  fetch(`${BASE}/api/counts`, { method: "POST", headers: { "user-agent": agent, "cf-connecting-ip": from }, body: JSON.stringify({ events }) });
+const ask = (key, days = 7) => fetch(`${BASE}/api/counts?days=${days}`, { headers: key ? { authorization: `Bearer ${key}` } : {} });
+
+/** Every row the counts have written, as whoever opens Cloudflare's Data Studio would see them. */
+const stored = (table) => {
+  const folder = `${KEPT}/v3/do/calculus-belli-PlayerCounts`;
+  const file = readdirSync(folder).find((name) => /^[0-9a-f]{64}\.sqlite$/.test(name));
+  const db = new DatabaseSync(`${folder}/${file}`, { readOnly: true });
+  try {
+    return db.prepare(`SELECT * FROM ${table}`).all();
+  } finally {
+    db.close();
+  }
+};
+const key = () => stored("private_page")[0].link.split("#key=")[1];
+
+test("the private page's link is made with the first count, and only its key opens the sums", async () => {
+  assert.equal((await send([{ event: "visit", detail: "reddit" }])).status, 200);
+  const [{ link }] = stored("private_page");
+  assert.match(link, /^https:\/\/[^/]+\/counts\/#key=[0-9a-f]{40}$/);
+  assert.equal((await ask()).status, 401);
+  assert.equal((await ask("0".repeat(40))).status, 401);
+  assert.equal((await ask(key())).status, 200);
+  assert.equal((await ask(key(), 5000)).status, 400);
+});
+
+test("what happened adds up, and a browser is kept as its name and system", async () => {
+  const match = { mode: "guided", nth: 1 };
+  for (let i = 0; i < 2; i++) assert.equal((await send([{ event: "play", mode: "guided" }, { event: "drawn", mode: "guided", detail: "3-5" }, { event: "start", ...match }, { event: "minute", ...match, detail: "10" }])).status, 200);
+  await send([{ event: "visit", detail: "reddit" }], IPHONE);
+  const { sums, daily, to } = await (await ask(key())).json();
+  const n = (event, detail = "") => sums.filter((sum) => sum.event === event && sum.detail === detail).reduce((all, sum) => all + sum.n, 0);
+  assert.equal(n("play"), 2);
+  assert.equal(n("play_browser", "Firefox on Linux"), 2);
+  assert.equal(n("drawn_browser", "Firefox on Linux"), 2);
+  assert.equal(n("visit", "reddit"), 2);
+  assert.equal(n("phone", "reddit"), 1, "a phone is a visit too");
+  assert.deepEqual(sums.find((sum) => sum.event === "start"), { event: "start", mode: "guided", nth: 1, detail: "", n: 2 });
+  assert.ok(daily.some((row) => row.day === to && row.event === "minute" && row.n === 2));
+});
+
+test("counts are written by themselves, before the object is put away", async () => {
+  await send([{ event: "minute", mode: "campaign", nth: 3, detail: "60" }]);
+  await new Promise((resolve) => setTimeout(resolve, 5000));
+  assert.equal(stored("counts").find((row) => row.mode === "campaign")?.n, 1);
+});
+
+test("nothing is kept but the day, what happened and how often", async () => {
+  await send([{ event: "shared", name: "Cody", detail: "" }], FIREFOX, "203.0.113.77");
+  await (await ask(key())).json(); // Reading writes what was waiting.
+  const rows = stored("counts");
+  assert.deepEqual(Object.keys(rows[0]), ["day", "event", "mode", "nth", "detail", "n"]);
+  assert.doesNotMatch(JSON.stringify(rows), /Cody|203\.0\.113|Mozilla|140/);
+});
+
+test("what is not a count is refused, crawlers are left out, and one address only counts so much", async () => {
+  for (const events of [[], [{ event: "nonsense" }], [{ event: "toString" }], [{ event: "visit", detail: "<b>" }], [{ event: "start", mode: "chess" }], [{ event: "start", nth: 9 }], [null], Array(41).fill({ event: "shared" })]) {
+    assert.equal((await send(events)).status, 400, JSON.stringify(events).slice(0, 80));
+  }
+  assert.deepEqual(await (await send([{ event: "invite" }], "Mozilla/5.0 (compatible; Googlebot/2.1)")).json(), { counted: 0 });
+  // Two minutes' worth, in case the minute turns part way.
+  const answers = [];
+  for (let i = 0; i < 61; i++) answers.push((await send([{ event: "invite_filled" }], FIREFOX, "10.9.9.9")).status);
+  assert.ok(answers.includes(429));
+});
+
+test("a day counts only so many links' names, and the rest as other", async () => {
+  for (let i = 0; i < 3; i++) await send(Array.from({ length: 30 }, (_, j) => ({ event: "visit", detail: `made-up-${i}-${j}` })));
+  const { sums } = await (await ask(key())).json();
+  const tags = sums.filter((sum) => sum.event === "visit");
+  assert.ok(tags.length <= 61, `${tags.length} names`);
+  assert.ok(tags.find((sum) => sum.detail === "other").n >= 30);
+});

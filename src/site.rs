@@ -130,8 +130,11 @@ impl Site {
         format!("<script data-goatcounter=\"{}\" async src=\"//gc.zgo.at/count.js\"></script>", escape(&self.counter))
     }
 
-    /// A page with the visitor-count script added just before its body ends.
+    /// A page in a folder of its own with the counting scripts: the player counts' in its head,
+    /// before anything else runs (assets/web/player-counts.js, which also turns GoatCounter off for
+    /// whoever wants that), and GoatCounter's just before its body ends.
     pub fn with_counter(&self, html: &str) -> String {
+        let html = &html.replacen("</head>", "<script src=\"../player-counts.js\" data-counts=\"on\"></script>\n</head>", 1);
         match html.rfind("</body>") {
             Some(end) => format!("{}{}\n{}", &html[..end], self.counter_tag(), &html[end..]),
             None => format!("{html}{}", self.counter_tag()),
@@ -151,7 +154,33 @@ impl Site {
             .replace("__SITE_DESCRIPTION__", &escape(&self.description))
             .replace("__SITE_NAME__", &escape(&self.name))
             .replace("__SITE_URL__", &escape(&self.url))
+            .replace("__SITE_COUNTS__", "on")
             .replace("<!--__SITE_COUNTER__-->", &self.counter_tag())
+    }
+
+    /// The privacy page (assets/web/privacy.html), for `privacy/`.
+    pub fn privacy_page(&self) -> String {
+        let text = include_str!("../assets/web/privacy.html").replace("__SITE_NAME__", &escape(&self.name)).replace("__SITE_AUTHOR__", &escape(&self.author));
+        let head = self.head(&PageMeta { path: "privacy/", title: "Privacy", description: &format!("What {}'s website counts and keeps, for how long, and how to turn it off. No accounts, no ads and no cookies.", self.name) });
+        into_folder(&self.text_page(&head, &text))
+    }
+
+    /// The owner's private page of player counts (assets/web/counts.html), for `counts/`, with the
+    /// guide's steps named. Search engines are asked to leave it out.
+    pub fn counts_page(&self, db: &crate::sim::blueprints::BlueprintDb) -> String {
+        let steps: Vec<String> = crate::sim::lessons::first_match().step.iter().map(|step| json(&step_name(step, db))).collect();
+        let text = include_str!("../assets/web/counts.html").replace("__GUIDE_STEPS__", &format!("[{}]", steps.join(",")));
+        let head = format!("<title>Player counts | {}</title>\n<meta name=\"robots\" content=\"noindex\">\n<meta name=\"referrer\" content=\"no-referrer\">\n", escape(&self.name));
+        into_folder(&self.text_page(&head, &text))
+    }
+
+    /// A page of text in the site's look.
+    fn text_page(&self, head: &str, text: &str) -> String {
+        format!(
+            "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n{head}<link rel=\"icon\" type=\"image/png\" href=\"thumbnail.png\">\n<link rel=\"stylesheet\" href=\"site.css\">\n</head>\n<body class=\"plain\">\n{}{text}{}</body>\n</html>\n",
+            header(""),
+            footer()
+        )
     }
 
     /// The site's address as people write it: no scheme and no closing slash.
@@ -181,6 +210,18 @@ impl Site {
     }
 }
 
+/// A guide's step in a few words, for the counts page.
+fn step_name(step: &crate::sim::lessons::Step, db: &crate::sim::blueprints::BlueprintDb) -> String {
+    use crate::sim::lessons::Goal;
+    let unit = step.unit.as_deref().and_then(|key| db.find(key)).map_or_else(|| "units".to_string(), |id| db.get(id).name.clone());
+    match step.goal {
+        Goal::Select => format!("Select the {unit}"),
+        Goal::Have => format!("{} x {unit}", step.count.unwrap_or(1)),
+        Goal::Win => "Attack and win".to_string(),
+        goal => format!("{goal:?}"),
+    }
+}
+
 /// A string as JSON.
 fn json(text: &str) -> String {
     let mut out = String::from("\"");
@@ -197,6 +238,12 @@ fn json(text: &str) -> String {
     }
     out.push('"');
     out
+}
+
+/// The line at the foot of the site's pages other than the landing page, whose own footer says
+/// more. Shared replays' pages have the same (server/src/replays.ts).
+pub fn footer() -> &'static str {
+    "<footer class=\"sitefoot\"><a href=\"./privacy/\">Privacy</a><a href=\"mailto:contact@calculusbelli.com\">Contact</a></footer>\n"
 }
 
 /// The bar along the top of the pages the game writes, the same as the landing page's
@@ -293,6 +340,27 @@ mod tests {
         let page = site.with_counter("<html><body><p>x</p></body></html>");
         assert!(page.ends_with(&format!("{}\n</body></html>", site.counter_tag())), "{page}");
         assert!(site.counter_tag().contains("src=\"//gc.zgo.at/count.js\""));
+        let page = site.with_counter("<head></head><body></body>");
+        assert!(page.find("player-counts.js").expect("both count") < page.find("count.js\"></script>\n</body>").expect("both count"), "the switch is read first: {page}");
+    }
+
+    #[test]
+    fn every_page_links_the_privacy_page() {
+        let db = crate::sim::blueprints::BlueprintDb::standard();
+        for page in [crate::unit_database::page(&db), crate::scenario_page::page(&crate::sim::playtest_scenarios::all(), &db)] {
+            assert!(into_folder(&page).contains("<a href=\"../privacy/\">Privacy</a>"));
+        }
+        assert!(include_str!("../index.html").contains("<a href=\"privacy/\">Privacy</a></li>"));
+        assert_eq!(include_str!("../server/src/replays.ts").matches("${FOOTER}").count(), 2, "a shared replay's page, and the page for none");
+        let page = site().privacy_page();
+        assert!(!page.contains("__SITE_") && page.contains("id=\"counts-switch\""));
+    }
+
+    #[test]
+    fn the_counts_page_names_the_guides_steps() {
+        let page = site().counts_page(&crate::sim::blueprints::BlueprintDb::standard());
+        assert!(page.contains("const STEPS = [\"Select the Command Rig\",\"2 x "), "{}", page.split("const STEPS").nth(1).unwrap_or_default().lines().next().unwrap_or_default());
+        assert!(page.contains("noindex") && !page.contains("goatcounter"));
     }
 
     /// What a link reads as, for each link between two marks in a page.

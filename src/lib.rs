@@ -27,6 +27,7 @@ pub mod minimap;
 pub mod observer;
 pub mod playback;
 pub mod player_colors;
+pub mod player_counts;
 pub mod render;
 pub mod replay_vault;
 pub mod net;

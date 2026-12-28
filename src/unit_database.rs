@@ -1515,7 +1515,9 @@ pub fn page(db: &BlueprintDb) -> String {
         roster_row(&mut out, entry, &sheets, kind_of(entry.unit), order);
         out.push('\n');
     }
-    out.push_str("</ol>\n<div class=\"empty\" id=\"none\" hidden><p>No unit matches.</p><button type=\"button\" class=\"clear\" id=\"none-clear\">Clear the search and filters</button></div>\n</main>\n");
+    out.push_str("</ol>\n<div class=\"empty\" id=\"none\" hidden><p>No unit matches.</p><button type=\"button\" class=\"clear\" id=\"none-clear\">Clear the search and filters</button></div>\n");
+    out.push_str(crate::site::footer());
+    out.push_str("</main>\n");
     // Every unit's full card. Without scripts they show here, in a grid; with them, one at a
     // time, in the panel beside the roster.
     out.push_str("<section class=\"cards\" id=\"cards\" aria-label=\"Every unit's numbers\">\n");
