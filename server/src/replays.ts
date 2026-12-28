@@ -12,9 +12,11 @@
 // The bucket is bound as REPLAYS (wrangler.toml). Where it is not (a deploy before the bucket
 // was made), sharing answers 503 and says so.
 
+import { SECURITY_HEADERS } from "./headers";
+
 /** Visitor counts (GoatCounter: no cookies, no personal data), the same as data/site.toml's
  *  `counter`, which the rest of the site's pages carry. */
-const COUNTER_TAG = `<script data-goatcounter="https://calculusbelli.goatcounter.com/count" async src="//gc.zgo.at/count.js"></script>`;
+const COUNTER_TAG = `<script data-goatcounter="https://calculusbelli.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>`;
 
 /** The player counts, which come first (assets/web/player-counts.js). */
 const COUNTS_TAG = `<script src="/player-counts.js" data-counts="on"></script>`;
@@ -229,7 +231,7 @@ export async function replayPage(parts: string[], env: ReplayEnv, origin: string
     const object = await env.REPLAYS.get(key);
     if (!object) return notFound(siteName);
     return new Response(object.body, {
-      headers: { "content-type": "application/octet-stream", "content-disposition": `attachment; filename="${id}.simreplay"`, "cache-control": "public, max-age=31536000, immutable", ...CORS },
+      headers: { "content-type": "application/octet-stream", "content-disposition": `attachment; filename="${id}.simreplay"`, "x-content-type-options": "nosniff", "cache-control": "public, max-age=31536000, immutable", ...CORS },
     });
   }
   const object = await env.REPLAYS.head(key);
@@ -245,7 +247,7 @@ export async function replayPage(parts: string[], env: ReplayEnv, origin: string
   const now = await env.ASSETS?.fetch(`${origin}/units-hash.txt`).then((response) => (response.ok ? response.text() : ""), () => "");
   const units = /^[0-9a-f]{16}$/.exec(now?.trim() ?? "")?.[0];
   const stale = Boolean(units && facts.units && units !== facts.units);
-  return new Response(page(id, facts, origin, siteName, stale), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300" } });
+  return new Response(page(id, facts, origin, siteName, stale), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", ...SECURITY_HEADERS } });
 }
 
 const escape = (text: string) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
@@ -399,6 +401,6 @@ ${header(siteName)}
 ${FOOTER}
 </body>
 </html>`,
-    { status: 404, headers: { "content-type": "text/html; charset=utf-8" } },
+    { status: 404, headers: { "content-type": "text/html; charset=utf-8", ...SECURITY_HEADERS } },
   );
 }

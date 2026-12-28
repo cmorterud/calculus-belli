@@ -154,10 +154,23 @@ def check_tally(browser, url):
         page.close()
 
 
+class Site(SimpleHTTPRequestHandler):
+    """dist, with the headers the published site sends (assets/web/_headers): a script or connection
+    they block is a console error, which fails check_game. These tests' own waits need eval, which
+    the site does not allow."""
+
+    def end_headers(self):
+        for line in (Path("dist") / "_headers").read_text().splitlines():
+            if line.startswith("  "):
+                name, value = line.strip().split(": ", 1)
+                self.send_header(name, value.replace("'wasm-unsafe-eval'", "'wasm-unsafe-eval' 'unsafe-eval'"))
+        super().end_headers()
+
+
 def main():
     dist = Path("dist").resolve()
     assert (dist / "index.html").is_file(), "Run trunk build before the browser smoke test"
-    handler = partial(SimpleHTTPRequestHandler, directory=dist)
+    handler = partial(Site, directory=dist)
     with ThreadingHTTPServer(("127.0.0.1", 0), handler) as server:
         thread = Thread(target=server.serve_forever, daemon=True)
         thread.start()

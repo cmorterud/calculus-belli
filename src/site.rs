@@ -127,7 +127,7 @@ impl Site {
     /// The visitor-count script (GoatCounter: no cookies, no personal data) every published page
     /// carries at the end of its body.
     pub fn counter_tag(&self) -> String {
-        format!("<script data-goatcounter=\"{}\" async src=\"//gc.zgo.at/count.js\"></script>", escape(&self.counter))
+        format!("<script data-goatcounter=\"{}\" async src=\"https://gc.zgo.at/count.js\"></script>", escape(&self.counter))
     }
 
     /// A page in a folder of its own with the counting scripts: the player counts' in its head,
@@ -339,7 +339,7 @@ mod tests {
         assert!(site.counter.starts_with("https://") && site.counter.ends_with(".goatcounter.com/count"), "{}", site.counter);
         let page = site.with_counter("<html><body><p>x</p></body></html>");
         assert!(page.ends_with(&format!("{}\n</body></html>", site.counter_tag())), "{page}");
-        assert!(site.counter_tag().contains("src=\"//gc.zgo.at/count.js\""));
+        assert!(site.counter_tag().contains("src=\"https://gc.zgo.at/count.js\""));
         let page = site.with_counter("<head></head><body></body>");
         assert!(page.find("player-counts.js").expect("both count") < page.find("count.js\"></script>\n</body>").expect("both count"), "the switch is read first: {page}");
     }

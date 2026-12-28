@@ -1,0 +1,6 @@
+# What a browser is told about every file of the website, by Cloudflare (server/README.md, "Security
+# headers"). A shared replay's page comes from the Worker and has its own copy (server/src/headers.ts;
+# a test compares them). Lines are at most 2,000 characters.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://calculusbelli.com 'unsafe-inline' 'wasm-unsafe-eval' https://gc.zgo.at https://static.cloudflareinsights.com; worker-src 'self' blob:; connect-src 'self' https://calculusbelli.com wss://calculusbelli.com https://calculusbelli.goatcounter.com https://cloudflareinsights.com; img-src 'self' data: blob: https://calculusbelli.goatcounter.com; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'self'
+  X-Content-Type-Options: nosniff
