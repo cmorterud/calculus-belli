@@ -11,6 +11,11 @@ export const WAIT_MS = 4000;
 
 export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 
+/** A port for a test's `wrangler dev`, or for its debugger: each gets its own, as wrangler's usual one (9229)
+ *  may still be held by a relay that is stopping, and then the next never starts. The range leaves out
+ *  9229 and the ports the system hands to outgoing connections. */
+export const anyPort = () => 10_000 + Math.floor(Math.random() * 20_000);
+
 export class Relay {
   /** With `port`, a relay that is running already. `opened` is how many matches an address may open in a
    *  minute and in an hour (null for the site's own limits), and `vars` more settings, each "NAME:value". */
@@ -18,7 +23,7 @@ export class Relay {
     this.vars = vars;
     this.opened = opened;
     this.own = !port;
-    this.port = port || 8790 + Math.floor(Math.random() * 1000);
+    this.port = port || anyPort();
     this.base = `http://127.0.0.1:${this.port}`;
   }
 
@@ -26,7 +31,7 @@ export class Relay {
     if (!this.own) return;
     // The Worker serves the website's files from ../dist (wrangler.toml); the relay needs none.
     mkdirSync(new URL("../../dist", import.meta.url), { recursive: true });
-    const dev = spawn("npx", ["wrangler", "dev", "--port", String(this.port), "--ip", "127.0.0.1", "--persist-to", `.wrangler/test-${this.port}`, "--var", `RECONNECT_WAIT_MS:${WAIT_MS}`, "--var", "COUNTDOWN_MS:300", ...(this.opened ? ["--var", `OPENED_PER_MINUTE:${this.opened}`, "--var", `OPENED_PER_HOUR:${this.opened}`] : []), ...this.vars.flatMap((each) => ["--var", each])], { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+    const dev = spawn("npx", ["wrangler", "dev", "--port", String(this.port), "--ip", "127.0.0.1", "--inspector-port", String(anyPort()), "--persist-to", `.wrangler/test-${this.port}`, "--var", `RECONNECT_WAIT_MS:${WAIT_MS}`, "--var", "COUNTDOWN_MS:300", ...(this.opened ? ["--var", `OPENED_PER_MINUTE:${this.opened}`, "--var", `OPENED_PER_HOUR:${this.opened}`] : []), ...this.vars.flatMap((each) => ["--var", each])], { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
     this.dev = dev;
     let log = "";
     dev.stdout.on("data", (d) => (log += d));

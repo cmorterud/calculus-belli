@@ -7,8 +7,9 @@ import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node
 import { gzipSync } from "node:zlib";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
+import { anyPort } from "./harness.mjs";
 
-const PORT = Number(process.env.REPLAYS_PORT) || 8890 + Math.floor(Math.random() * 100);
+const PORT = Number(process.env.REPLAYS_PORT) || anyPort();
 /** The unit data the site in ../dist plays, as examples/site.rs writes it. Where no site has been
  *  built, the tests stand one in: 2^63 + 1, which a JSON number cannot hold exactly. */
 const UNITS_FILE = new URL("../../dist/units-hash.txt", import.meta.url);
@@ -21,7 +22,7 @@ before(async () => {
   if (process.env.REPLAYS_PORT) return;
   mkdirSync(new URL("../../dist", import.meta.url), { recursive: true });
   if (!built) writeFileSync(UNITS_FILE, UNITS.toString(16).padStart(16, "0"));
-  dev = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--persist-to", `.wrangler/test-${PORT}`], { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+  dev = spawn("npx", ["wrangler", "dev", "--port", String(PORT), "--ip", "127.0.0.1", "--inspector-port", String(anyPort()), "--persist-to", `.wrangler/test-${PORT}`], { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
   let log = "";
   dev.stdout.on("data", (d) => (log += d));
   dev.stderr.on("data", (d) => (log += d));
