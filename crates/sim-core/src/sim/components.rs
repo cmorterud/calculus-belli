@@ -41,11 +41,11 @@ impl PlayerId {
 
 /// How many enemy units a unit has destroyed: those it made the final hit on. Shown on its
 /// nameplate, and nothing else: it changes nothing in play, so it is not hashed.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Kills(pub u32);
 
 /// Selects a cost grid. The PoC only spawns `Land` units.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum MoveClass {
     Land,
     Hover,
@@ -56,13 +56,13 @@ pub enum MoveClass {
     Submarine,
 }
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Position(pub Vec3Fp);
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Velocity(pub Vec3Fp);
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct UnitStats {
     pub max_speed: Fp,
     pub radius: Fp,
@@ -80,13 +80,13 @@ pub struct UnitStats {
     pub phase: u32,
 }
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Health {
     pub current: Fp,
     pub max: Fp,
 }
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Combat {
     pub range: Fp,
     pub reload_ticks: u32,
@@ -144,7 +144,7 @@ impl Combat {
     }
 }
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Projectile {
     pub velocity: Vec3Fp,
     pub damage: Fp,
@@ -175,7 +175,7 @@ pub enum OrderKind {
 
 /// An air transport: the land units it carries, in the order they boarded, and where it is
 /// to set them down, with the route it was given to get there.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Transport {
     pub cargo: Vec<SimId>,
     pub unload: Option<(Vec2Fp, u32)>,
@@ -183,7 +183,7 @@ pub struct Transport {
 
 /// A land unit on its way to board a transport, by the route it was given to follow it. Any
 /// other order, which replaces the route, calls it off.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Boarding {
     pub transport: SimId,
     pub route: u32,
@@ -191,7 +191,7 @@ pub struct Boarding {
 
 /// A unit inside a transport, off the map until it is set down. `lists` records which of the
 /// world's lists it was in, so that it goes back into the same ones.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Carried {
     pub transport: SimId,
     pub lists: u32,
@@ -199,7 +199,7 @@ pub struct Carried {
 
 /// A unit just finished in a factory, driving out of its bay: straight to `exit`, through the
 /// factory's open end, before it heads for `rally` or follows an order given meanwhile.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LeavingFactory {
     pub exit: Vec2Fp,
     pub rally: Option<Vec2Fp>,
@@ -233,18 +233,18 @@ impl Order {
 }
 
 /// Marks a unit made from a blueprint. PoC stress-test units have none.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Blueprinted(pub BlueprintId);
 
 /// Present while a structure is being built. Finished structures lose this component.
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Construction {
     /// From 0 to 1.
     pub progress: Res,
 }
 
 /// The terrain cells a structure occupies.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Footprint {
     pub cell_x: u32,
     pub cell_y: u32,
@@ -253,7 +253,7 @@ pub struct Footprint {
 
 /// Bonuses from touching neighbors (GAME_SPECIFICATION.md §4), in hundred-thousandths, as in
 /// `blueprints::ADJACENCY_SCALE`. Discounts are positive, and never reach the whole cost.
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Adjacency {
     pub mass_output_bonus: i32,
     pub energy_output_bonus: i32,
@@ -327,7 +327,7 @@ impl BuildTask {
 /// radius, slowing but not stopping in a tight turn. A goal inside the circle it would turn in
 /// cannot be reached that way, so it pivots slowly on the spot instead. Without a radius, it
 /// turns on the spot, like a walker.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Turning {
     /// A unit vector.
     pub facing: Vec2Fp,
@@ -341,13 +341,13 @@ pub struct Turning {
 /// `Turning` faces, at its own height over land or water, in arcs. With nothing to do it lands,
 /// where there is open ground, and circles where there is none. Nothing on the ground blocks it,
 /// and it pushes nothing aside.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub(crate) enum MoveLanding {
     Glide = 1,
     Reposition = 2,
 }
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Flight {
     /// How high above the ground or the water it flies.
     pub elevation: Fp,
@@ -415,7 +415,7 @@ impl Flight {
 /// A weapon that fires in volleys (`WeaponDef::salvo`): where it is in its volley. A unit's main
 /// weapon carries it as a component, an extra weapon in its own `salvo`. Between shots the weapon
 /// waits on its usual `ticks_until_ready`, which `fire` sets.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Salvo {
     pub def: super::blueprints::SalvoDef,
     /// Shots fired so far in this volley: 0 between volleys.
@@ -459,10 +459,10 @@ impl Salvo {
 
 /// A unit's weapons beyond its main one, such as a battleship's other guns or a bomber's anti-air
 /// guns. Each picks its own targets, among what it can hit, reloads on its own, and has its own turret.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ExtraWeapons(pub Vec<ExtraWeapon>);
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ExtraWeapon {
     pub range: Fp,
     pub reload_ticks: u32,
@@ -531,7 +531,7 @@ impl ExtraWeapon {
 
 /// An artillery piece's weapon (GAME_SPECIFICATION.md §7): it cannot hit what is too close,
 /// its shells scatter, and a shot may cost energy, which the team must have when it fires.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Artillery {
     pub min_range: Fp,
     pub spread: Fp,
@@ -542,12 +542,12 @@ pub struct Artillery {
 
 /// A gun fixed to the nose, a fighter's (`WeaponDef::arc`): it fires only at what is within its
 /// arc of straight ahead, the cosine of the arc's half-angle, so the aircraft must face its target.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct NoseGun(pub Fp);
 
 /// Artillery that sets up before it fires (`WeaponDef::setup_ticks`). It is packed up when
 /// built, and any movement of its own packs it up again.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Setup {
     pub ticks: u32,
     /// Ticks still to stand still before it can fire.
@@ -569,11 +569,11 @@ impl Setup {
 /// A main weapon, other than artillery's, whose shots land up to this far from where they are
 /// aimed: the inspiration's FiringRandomness, at 20 units to its one. Artillery keeps its spread in
 /// `Artillery`. Fixed from the blueprint, so not hashed.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Scatter(pub Fp);
 
 /// A weapon that can aim at aircraft. A weapon without it only hits what is on the ground.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct AntiAir {
     /// Whether it can also hit what is on the ground.
     pub also_ground: bool,
@@ -587,31 +587,31 @@ pub struct AntiAir {
 /// A shell at an aircraft that does not steer, an anti-air gun's or flak's, flying straight to
 /// where it was aimed as its lifetime runs out: flak bursts there, and a gun's shell hits the
 /// aircraft there, if it is.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Fused;
 
 /// A laser's beam (`WeaponKind::Laser`): a shot that crosses to its target in a straight line
 /// within the tick it is fired and is spent. `from` is the muzzle it left, for drawing the beam
 /// from there to where it struck; it plays no part in the game.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Beam {
     pub from: Vec3Fp,
 }
 
 /// A torpedo weapon: it hits ships and submarines, and nothing else.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Torpedo {
     /// A submarine hunter's: it hits submarines, surfaced or not, and no ships (2026-12-12).
     pub submarines_only: bool,
 }
 
 /// A bomber's weapon: it drops its bomb as it flies over the target, and the bomb falls.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BombBay;
 
 /// A shot at an aircraft, or a torpedo at a ship or submarine, that steers itself to it, and
 /// hits only it.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Homing {
     pub target: SimId,
     /// How far it runs this tick. A torpedo leaves at a third of its top speed and gathers speed to
@@ -627,17 +627,17 @@ pub struct Homing {
 }
 
 /// A falling bomb. Bombs fall at the inspiration's gravity, which is stronger than that of shells.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Falling;
 
 /// An artillery shell in its high arc, falling by this much a tick, a gravity of its own
 /// (`combat::lobbed_solution`).
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Lobbed(pub Fp);
 
 /// A main gun that is not artillery but lobs its shells in a high arc, as a battleship's does
 /// (`WeaponDef::lobbed`). Fixed from the blueprint, so not hashed.
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct HighArc;
 
 /// Turns a unit vector towards another by at most `turn` radians, the short way round.
@@ -655,7 +655,7 @@ pub fn rotate_toward(facing: Vec2Fp, toward: Vec2Fp, turn: Fp) -> Vec2Fp {
 }
 
 /// A weapon that has to swivel to its target before it can fire.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Turret {
     /// A unit vector.
     pub facing: Vec2Fp,
@@ -830,27 +830,27 @@ impl Turning {
 }
 
 /// The commander's Discharge weapon, ready to fire again after its own reload.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DischargeWeapon {
     pub def: super::blueprints::DischargeDef,
     pub ticks_until_ready: u32,
 }
 
 /// An order to Discharge one enemy, as soon as it is in range and there is the energy.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DischargeOrder {
     pub target: SimId,
 }
 
 /// Marks a Discharge shell, whose damage and cost are worked out where it lands.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Discharged {
     pub def: super::blueprints::DischargeDef,
 }
 
 /// Experience from destroying enemies, and the rank it has earned, from 1 to 5. Units with
 /// none have neither component.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Veterancy {
     /// The mass of the enemies this unit has destroyed.
     pub experience: Res,
@@ -860,7 +860,7 @@ pub struct Veterancy {
 /// The damage enemies have done to a unit, by who did it, so that the experience for destroying
 /// it is shared out as the inspiration does: each by its share of the damage. Units nobody has hit
 /// have none.
-#[derive(Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Clone, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct VetDamage {
     /// Each attacker and the damage it has done, in the order they first hit.
     pub by: Vec<(SimId, Fp)>,
@@ -869,7 +869,7 @@ pub struct VetDamage {
 
 /// A shield generator's dome: a sphere around the generator's base that stops enemy shells
 /// coming in from outside, while shells from inside fly out freely (GAME_SPECIFICATION.md §8.1).
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Shield {
     pub radius: Fp,
     /// How high the dome rises at its middle (`ShieldDef::height`).
@@ -897,7 +897,7 @@ impl Shield {
 }
 
 /// A weapon that fires missiles instead of shells (GAME_SPECIFICATION.md §8).
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Launcher {
     /// Nuclear: one missile for each order. Otherwise it fires at its target until told to stop.
     pub strategic: bool,
@@ -915,7 +915,7 @@ pub struct Launcher {
 pub const MAX_DEFENSE_MOUNTS: usize = 4;
 
 /// A defense that destroys enemy missiles in flight.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct MissileDefense {
     /// Stops nuclear missiles, one interceptor each. Otherwise stops cruise missiles.
     pub strategic: bool,
@@ -930,7 +930,7 @@ pub struct MissileDefense {
 }
 
 /// Anti-torpedo charges, which shoot down enemy torpedoes in range, one each reload.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TorpedoDefense {
     pub range: Fp,
     pub reload_ticks: u32,
@@ -939,7 +939,7 @@ pub struct TorpedoDefense {
 
 /// A projectile that flies itself to a spot: up to its cruise height above the ground, along
 /// the ground at that height, and down onto the spot.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Missile {
     pub target: Vec2Fp,
     /// Units per tick, along the ground.
@@ -955,7 +955,7 @@ pub struct Missile {
 /// speed along its path, straight up to `apex`, a quarter turn to level, level flight there to
 /// over its target, a quarter turn down, and straight down onto the ground there. Nothing stops
 /// it on the way, shields and units included: only a strategic interceptor.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct NuclearFlight {
     /// Where it starts, inside its silo.
     pub start: Vec3Fp,
@@ -1071,7 +1071,7 @@ impl NuclearFlight {
 
 /// An upgrade in place, to the blueprint the unit's own one upgrades to. A commander stands
 /// still meanwhile. Factories upgrade through their queue instead.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Upgrading {
     pub into: BlueprintId,
     /// From 0 to 1.
@@ -1080,7 +1080,7 @@ pub struct Upgrading {
 
 /// What a unit does for intel: its sensors, stealth field, jamming, and cloak, all from its
 /// blueprint (GAME_SPECIFICATION.md §9).
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Intel {
     /// Built, not paused, and paid for this tick, so that its sensors, field, and jamming work.
     /// Always for a unit with no upkeep, such as the commander's built-in deep scan array.
@@ -1097,19 +1097,19 @@ pub struct Intel {
 
 /// How far along an enemy capture of this unit is. Gone if nobody works on it for a tick, so a
 /// capture that stops starts over.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct BeingCaptured {
     /// From 0 to 1.
     pub progress: Res,
 }
 
 /// The field enhancements a unit has, one for each slot (GAME_SPECIFICATION.md §2.1).
-#[derive(Copy, Clone, Debug, PartialEq, Eq, Default)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Default, serde::Serialize, serde::Deserialize)]
 pub struct Enhancements(pub [Option<EnhancementId>; 3]);
 
 /// An enhancement under way. The unit stands still and puts all its build power into it,
 /// and a new order cancels it, losing what was spent.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Enhancing {
     pub enhancement: EnhancementId,
     /// From 0 to 1.
@@ -1118,7 +1118,7 @@ pub struct Enhancing {
 
 /// A teleport charging up. It costs energy every tick, aborts if that cannot be paid, and
 /// jumps when the charge is done. The unit stands still meanwhile, and a new order cancels it.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Teleporting {
     pub destination: Vec2Fp,
     pub ticks_left: u32,
@@ -1127,23 +1127,23 @@ pub struct Teleporting {
 }
 
 /// Counting down to blowing itself up, leaving no debris.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SelfDestructing {
     pub ticks_left: u32,
 }
 
 /// Marks a factory or a construction site that the player has paused. It spends nothing and
 /// makes no progress until resumed, and keeps its queue and progress meanwhile.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Paused;
 
 /// Movement orders waiting their turn, for a unit that is not a builder. Builders keep theirs
 /// among their tasks. Each order holds a reference to its route until it starts.
-#[derive(Clone, Debug, Default)]
+#[derive(Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct OrderQueue(pub Vec<Order>);
 
 /// An engineer or commander. Works through its tasks in order.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Builder {
     pub power: Fp,
     pub range: Fp,
@@ -1164,7 +1164,7 @@ pub struct Builder {
     pub post: Option<(SimId, Vec2Fp)>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Factory {
     pub power: Fp,
     /// The front item is in production. An item that is a factory is an upgrade.
@@ -1184,7 +1184,7 @@ pub struct Factory {
 /// A silo's missile queue (`UnitClass::Silo`), apart from any factory's queue (2026-12-07, the
 /// design owner's): how many more missiles it has been told to build, or to keep building
 /// while it has room for them. A full silo waits, at no cost, until it fires one.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct MissileQueue {
     pub power: Fp,
     /// What it builds: its blueprint's one missile.
@@ -1205,7 +1205,7 @@ impl MissileQueue {
 }
 
 /// A repeating route through waypoints.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Patrol {
     pub points: Vec<Vec2Fp>,
     pub next: u32,
@@ -1230,7 +1230,7 @@ impl WreckKind {
 }
 
 /// Something builders can reclaim, for mass and energy.
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Wreck {
     pub mass: Res,
     pub energy: Res,
@@ -1245,7 +1245,7 @@ pub struct Wreck {
 /// Debris still on its way down (GAME_SPECIFICATION.md §6.1): an aircraft's, falling with the
 /// way it was flying until it strikes the ground or the water, or anything's in the water,
 /// sinking to the sea floor. Wrecks at rest have none, and lie half their radius over the ground.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Settling {
     /// The height of its middle, as a wreck at rest is reported half its radius up.
     pub z: Fp,
@@ -1400,32 +1400,32 @@ mod tests {
 
 /// Stunned by an EMP (GAME_SPECIFICATION.md §12): it cannot move or fire, its sensors, cloak,
 /// stealth and jamming are off, and its shield dome is down, until the time runs out.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Stunned {
     pub ticks_left: u32,
 }
 
 /// Lifted by a tractor beam (GAME_SPECIFICATION.md §12): held helpless, and drawn in to the unit
 /// holding it, which crushes it when the time runs out. Let go if that unit dies.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Held {
     pub by: SimId,
     pub ticks_left: u32,
 }
 
 /// A tractor beam: it holds one unit at a time, and crushes each after `crush_ticks`.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct TractorBeam {
     pub crush_ticks: u32,
     pub holding: Option<SimId>,
 }
 
 /// A unit whose main weapon stuns what it hits, for this many ticks.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct StunWeapon(pub u32);
 
 /// A shot that stuns what it hits, or what its blast reaches, for this many ticks.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Stunning(pub u32);
 
 /// Targets a weapon passes over for a while, each with the tick it may be picked again: those
@@ -1433,7 +1433,7 @@ pub struct Stunning(pub u32);
 /// single one, two targets behind hills took turns being passed over, and a weapon that kept
 /// picking whichever was not held fire on an enemy in plain reach beyond them for good (a
 /// Saddleback 3v3 soak, 2026-12-12).
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Blocked(pub [Option<(SimId, u32)>; BLOCKED_TARGETS]);
 
 /// How many targets a weapon can pass over at once. Past that, the one held longest goes first.

@@ -19,7 +19,7 @@ pub enum Sense {
     Sonar,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Visibility {
     side: usize,
     /// Per team and cell, the tick after the last sighting. Zero means never seen.

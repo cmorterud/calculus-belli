@@ -19,4 +19,5 @@ pub mod fuzz;
 pub mod invariants;
 pub mod math;
 pub mod replay;
+pub mod save;
 pub mod sim;

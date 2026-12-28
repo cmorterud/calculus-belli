@@ -11,10 +11,13 @@ publish = false
 
 [dependencies]
 fixed = { version = "1.28", features = ["serde"] }
-hecs = "0.10"
+hecs = { version = "0.10", features = ["serde"] }
 twox-hash = "1.6"
 serde = { version = "1", features = ["derive", "rc"] }
 toml = "0.8"
 # Replay files: gzip'd JSON (src/replay.rs).
 serde_json = "1"
 flate2 = "1"
+# Saved matches: gzip'd MessagePack, which keeps field names (src/save.rs).
+rmp-serde = "1"
+serde_bytes = "0.11"

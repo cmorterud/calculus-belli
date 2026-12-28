@@ -28,7 +28,7 @@ pub const REROUTE_INTERVAL_TICKS: u32 = 10;
 /// Units without a target search when `(SimId + tick) % TARGET_SEARCH_INTERVAL == 0`.
 pub const TARGET_SEARCH_INTERVAL: u32 = 5;
 
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum TerrainStyle {
     Flat,
     Hills,
@@ -36,7 +36,7 @@ pub enum TerrainStyle {
     MirroredHills,
 }
 
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct SimConfig {
     /// Map width and height in units.
     pub map_units: i32,

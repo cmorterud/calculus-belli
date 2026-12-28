@@ -148,7 +148,7 @@ const JOIN_PERCENT: i64 = 40;
 const DEFENSE_PERCENT: i64 = 150;
 
 /// An enemy that can fight the land army, as last seen.
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub(super) struct Foe {
     at: Vec2Fp,
     worth: i64,

@@ -25,7 +25,7 @@ const SITE_STARTING_HEALTH_PERMILLE: i32 = 10;
 pub const ENGINEER_ARM_TICKS: u8 = 5;
 
 /// One team's resources. Everything is per tick, except for stored amounts and capacities.
-#[derive(Copy, Clone, Debug, Default)]
+#[derive(Copy, Clone, Debug, Default, serde::Serialize, serde::Deserialize)]
 pub struct Economy {
     pub mass: Res,
     pub energy: Res,
@@ -106,7 +106,7 @@ impl Economy {
 }
 
 /// A builder that worked on something this tick.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct WorkLink {
     pub builder: SimId,
     pub target: SimId,
@@ -114,7 +114,7 @@ pub struct WorkLink {
 }
 
 /// What a unit of build power is being spent on.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, PartialOrd, Ord, serde::Serialize, serde::Deserialize)]
 pub(super) enum WorkKind {
     Construct,
     FactoryItem,

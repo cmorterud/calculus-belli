@@ -413,7 +413,7 @@ pub const BROADSIDE_RIPPLE_TICKS: u32 = 3;
 /// `reload_ticks` is from the start of one volley to the start of the next, so a cruiser that
 /// fires four missiles a second apart and reloads for six seconds has `reload_ticks = 100` and
 /// `salvo = { shots = 4, ticks = 40 }`.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SalvoDef {
     pub shots: u32,
     pub ticks: u32,
@@ -477,7 +477,7 @@ pub struct TorpedoDefenseDef {
 
 /// The commander's Discharge: a shot paid for from stored energy, that destroys almost any
 /// mobile unit but does little to structures.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 /// The commander's Discharge, by the inspiration's rule (GAME_SPECIFICATION.md §2.1): it fires only
 /// with
 /// `energy_required` in store, and when the shell lands, it spends what it needs to destroy
@@ -1188,6 +1188,33 @@ impl BlueprintDb {
     /// The data compiled into the program.
     pub fn standard() -> Self {
         Self::parse(STANDARD_DATA).expect("data/units.toml is valid").with_factions(FACTION_DATA).expect("data/factions.toml is valid")
+    }
+
+    /// The same, read once and shared.
+    pub fn shared() -> std::sync::Arc<Self> {
+        static SHARED: std::sync::OnceLock<std::sync::Arc<BlueprintDb>> = std::sync::OnceLock::new();
+        std::sync::Arc::clone(SHARED.get_or_init(|| std::sync::Arc::new(Self::standard())))
+    }
+
+    /// Names which units, weapons, enhancements and factions there are, in order, whatever their
+    /// numbers: a saved match holds their places in these lists, so it opens only where they are
+    /// the same (save.rs), and goes on with whatever numbers the game has now.
+    pub fn roster_hash(&self) -> u64 {
+        let mut hasher = XxHash64::with_seed(0);
+        let mut write = |text: &str, count: usize| {
+            hasher.write(text.as_bytes());
+            hasher.write(&(count as u64).to_le_bytes());
+        };
+        for unit in &self.blueprints {
+            write(&unit.key, unit.extra_weapons.len() * 2 + usize::from(unit.weapon.is_some()));
+        }
+        for enhancement in &self.enhancements {
+            write(&enhancement.key, 0);
+        }
+        for faction in &self.factions {
+            write(&faction.key, 0);
+        }
+        hasher.finish()
     }
 
     pub fn parse(text: &str) -> Result<Self, String> {
