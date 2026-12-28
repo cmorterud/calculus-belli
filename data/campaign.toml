@@ -1415,7 +1415,7 @@ camera = [1_500, 2_600, 2_300]
 briefing = [
     "The coast is yours, and the Accord has gone inland. One road follows it, and it runs under the Whetstone: a table of rock with sheer sides, a ramp at each end, and a view into every camp for miles.",
     "Prefect Vey is across from you with what she got out of the Narrows. She has guns on the table already, and something bigger on the way: a Rampart, a T4 land battery. From the top it can shell your base without moving again.",
-    "Take the table first. The Rampart has to stop and brace before it fires, and it is poor company up close: get Heavy Tanks and walkers in under its guns. Then finish the Prefect.",
+    "Take the table first. The Rampart has to stop and brace before it fires, and it is poor company up close: get your Heavy Walkers in under its guns. Then finish the Prefect.",
 ]
 victory = "The Whetstone is yours and the road inland is open. Prefect Vey walked out of her rig with her hands up, and she has things to tell you."
 defeat = "The Accord holds the Whetstone, and nothing moves on the road below it. Regroup and try again."
@@ -1440,11 +1440,11 @@ commander = [800, 2_900]
 materiel = 1_500
 energy = 12_000
 units = [
-    { unit = "land_factory_t2", at = [1_250, 2_600] },
-    { unit = "land_factory_t1", at = [1_250, 3_200] },
+    { unit = "land_factory_t3", at = [1_250, 2_600] },
+    { unit = "land_factory_t2", at = [1_250, 3_200] },
     { unit = "air_factory", at = [500, 3_300] },
-    { unit = "mass_extractor_t2", at = [780, 2_820] },
-    { unit = "mass_extractor_t2", at = [1_020, 2_780] },
+    { unit = "mass_extractor_t3", at = [780, 2_820] },
+    { unit = "mass_extractor_t3", at = [1_020, 2_780] },
     { unit = "mass_extractor_t2", at = [800, 3_040] },
     { unit = "mass_extractor_t2", at = [1_040, 3_000] },
     { unit = "power_generator_t2", at = [450, 2_600] },
@@ -1455,8 +1455,11 @@ units = [
     { unit = "energy_storage", at = [700, 3_250] },
     { unit = "radar", at = [1_000, 2_450] },
     { unit = "t2_point_defense", at = [1_350, 2_900] },
+    { unit = "t3_heavy_point_defense", at = [1_300, 3_000] },
     { unit = "t1_aa_turret", at = [900, 3_250] },
+    { unit = "t3_engineer", at = [1_050, 2_700] },
     { unit = "t2_engineer", at = [1_050, 2_600], count = 3 },
+    { unit = "t3_heavy_walker", at = [1_620, 2_300], count = 5, columns = 5 },
     { unit = "t2_heavy_tank", at = [1_500, 2_300], count = 6, columns = 6 },
     { unit = "t1_medium_tank", at = [1_400, 2_300], count = 8, columns = 8 },
     { unit = "t1_light_artillery", at = [1_300, 2_250], count = 4, columns = 4 },
@@ -1558,7 +1561,7 @@ radius = 750
 id = "take_table"
 kind = "primary"
 title = "Take the Whetstone"
-text = "Four point defenses and a radar on top. The ramp on your side is the west one. Light Artillery outranges the smaller guns, and Heavy Tanks have to take the rest at a run."
+text = "Four point defenses and a radar on top. The ramp on your side is the west one. Send the Heavy Walkers up first and everything else behind them."
 goal = "destroy"
 tag = "table_guns"
 area = "table"
@@ -1579,10 +1582,10 @@ after = "take_table"
 id = "heavy_walkers"
 kind = "secondary"
 title = "Field Heavy Walkers"
-text = "Upgrade your Land Factory (T2) to T3 and build four Heavy Walkers. Nothing on the ground is better at getting under a Rampart's guns."
+text = "You have five. Have ten before the Rampart moves: nothing on the ground is better at getting under its guns."
 goal = "have"
 units = ["t3_heavy_walker"]
-count = 4
+count = 10
 
 [[level.objective]]
 id = "break_rampart"
@@ -1608,7 +1611,7 @@ after = "break_rampart"
 id = "opening"
 when = { at = 2 }
 say = [
-    { who = "ops", text = "Commander, there's a Rampart on the road behind her camp. Nine minutes, maybe ten, before it's at the ramp. Be on top of the Whetstone by then." },
+    { who = "ops", text = "Commander, there's a Rampart on the road behind her camp. Ten minutes, maybe eleven, before it's at the ramp. Be on top of the Whetstone by then." },
 ]
 
 [[level.beat]]
@@ -1619,7 +1622,7 @@ say = [{ who = "prefect", text = "You again. I had the Narrows and you took it. 
 [[level.beat]]
 id = "walker_hint"
 when = { at = 100 }
-say = [{ who = "ops", text = "Get that factory upgraded to T3 while they're quiet. Heavy Walkers are what you want for a Rampart." }]
+say = [{ who = "ops", text = "Keep the T3 factory on Heavy Walkers while they're quiet. They're what you want for a Rampart." }]
 
 [[level.beat]]
 id = "table_reinforced"
@@ -1673,7 +1676,7 @@ alert = ["blue_base"]
 
 [[level.beat]]
 id = "rampart_rolls"
-when = { at = 540 }
+when = { at = 630 }
 send = [{ group = "rampart", path = ["east_ramp", "table"] }, { group = "rampart_escort", path = ["east_ramp", "table"] }]
 say = [
     { who = "scout", text = "That's it. That's the Rampart, and it's moving. The ground's shaking from here." },

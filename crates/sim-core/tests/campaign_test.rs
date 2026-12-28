@@ -276,10 +276,10 @@ fn destroying_a_unit_before_the_script_sends_it_does_not_stop_the_level() {
     let mut director = Director::new(index, &world);
     let early = ["rampart", "rampart_escort"].iter().flat_map(|tag| director.tagged_units(tag).to_vec()).collect();
     world.advance_tick(&[SimCommand::SelfDestruct { units: early }]);
-    play(&mut world, &mut director, 540 * 10);
+    play(&mut world, &mut director, 630 * 10);
     assert_eq!(director.tagged("rampart"), 0);
     assert_eq!(state(&director, "break_rampart"), ObjectiveState::Hidden);
-    play(&mut world, &mut director, 540 * 10 + 20);
+    play(&mut world, &mut director, 630 * 10 + 20);
     assert!(matches!(state(&director, "break_rampart"), ObjectiveState::Done(_)));
     assert_eq!(state(&director, "break_vey"), ObjectiveState::Active);
     assert!(director.status().radio.iter().all(|(_, _, text)| !text.contains("it's moving")), "the script announced a Rampart that is gone");
