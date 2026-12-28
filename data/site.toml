@@ -18,9 +18,9 @@ tagline = "a free real-time strategy simulation in your browser"
 description = "Every shot simulated: a free real-time strategy game in your browser. Command thousands of units on land, at sea and in the air, from tanks to T4 units."
 # The 1200x630 picture link previews show, and what it shows (for screen readers).
 image = "social-preview.png"
-image_alt = "The game's name and tagline beside a commander, tanks and a gunship under a shield dome"
+image_alt = "The game's name and tagline beside a Rampart, a T4 mobile fortress, firing its six guns"
 # The picture has the name drawn in: after a rename, make it again with
-# `cargo run --release --example generate_social_assets`.
+# `scripts/site_media.sh card`.
 author = "Cody Morterud"
 author_url = "https://codymorterud.com/"
 source = "https://github.com/cmorterud/calculus-belli"

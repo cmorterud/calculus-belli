@@ -80,3 +80,4 @@ job tells the owner.
 | Drawing cost, timing on a real card | `docs/frame-budget.md`, `tools/gpu-runner/README.md` |
 | Rule checks and the fuzzer | `docs/fuzzing.md` |
 | Website text, search engines, media | `docs/website-seo.md` |
+| The trailer, clips, screenshots | `docs/launch-media.md` |

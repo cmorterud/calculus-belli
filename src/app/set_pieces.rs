@@ -2,20 +2,27 @@
 
 use std::sync::Arc;
 
+use sim_engine::ai::ai_commands;
+use sim_engine::audio::{self, SoundTargets, Synth};
+use sim_engine::icons::ICON_ALTITUDE;
 use sim_engine::math::fp::{Fp, Vec2Fp};
 use sim_engine::player_colors::{AllyColors, PlayerColors};
-use sim_engine::render::camera::Camera;
+use sim_engine::render::camera::{Camera, HeightField};
 use sim_engine::render::instances::{self, InstanceBatches};
 use sim_engine::render::links;
-use sim_engine::render::pipeline::{FrameScene, Renderer};
+use sim_engine::render::pipeline::{FrameScene, Renderer, UiFrame};
+use sim_engine::render::planetfall::{self, Planetfall};
 use sim_engine::sim::blueprints::{BlueprintDb, BlueprintId};
 use sim_engine::sim::components::Team;
 use sim_engine::sim::scenario::MapSource;
+use sim_engine::sim::world::SimSnapshot;
+use sim_engine::ui;
 
 use winit::event_loop::EventLoop;
 use winit::window::WindowAttributes;
 
 use super::autotest::capture;
+use super::hearing::{entrance_sound, with_listener};
 use super::map_info::{climate_of, flora_of, read_map};
 use super::options::{DEFAULT_SEED, Options};
 use super::page::cannot_start;
@@ -24,7 +31,8 @@ use super::page::cannot_start;
 /// scenario with both sides fighting if it says, fires its launches on their ticks, and draws the
 /// world as the game does from the camera on its path, at fixed fractions of a tick, with no
 /// interface, so that every run gives the same frames. Frames are `frame_00000.bmp` and on, in
-/// `<dir>/<name>/`.
+/// `<dir>/<name>/`, and what the game would sound like over them, without its score, is
+/// `<dir>/<name>.wav`.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
     use sim_engine::render::scene::{FrameInputs, WorldScene};
@@ -33,15 +41,22 @@ pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
     use sim_engine::sim::components::Team;
     /// As the polish views: effects are followed from a minute before the first frame.
     const LEAD_TICKS: u32 = 600;
-    let pieces = set_pieces::all();
-    if let Some(problem) = pieces.iter().flat_map(set_pieces::SetPiece::problems).next() {
-        return cannot_start(&format!("data/set_pieces.toml: {problem}"));
-    }
+    // The README's, unless a file is given, such as the trailer's (data/trailer.toml).
+    let pieces = match &options.set_pieces_file {
+        None => set_pieces::all(),
+        Some(path) => match std::fs::read_to_string(path).map_err(|error| error.to_string()).and_then(|text| set_pieces::read(&text)) {
+            Ok(pieces) => pieces,
+            Err(problem) => return cannot_start(&format!("{}: {problem}", path.display())),
+        },
+    };
     let wanted = |name: &str| options.set_pieces_only.as_ref().is_none_or(|only| only.iter().any(|one| one == name));
     if let Some(only) = &options.set_pieces_only {
         if let Some(unknown) = only.iter().find(|name| pieces.iter().all(|piece| &piece.name != *name)) {
             return cannot_start(&format!("no set piece named {unknown}"));
         }
+    }
+    if let Some(problem) = pieces.iter().filter(|piece| wanted(&piece.name)).flat_map(set_pieces::SetPiece::problems).next() {
+        return cannot_start(&format!("set pieces: {problem}"));
     }
     let fps = options.set_pieces_fps.unwrap_or(20.0);
     let event_loop = EventLoop::new().expect("event loop starts");
@@ -51,7 +66,7 @@ pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
     for piece in pieces.iter().filter(|piece| wanted(&piece.name)) {
         // A map's own looks (climate, trees, rocks) go with it, on a map.
         let source = match piece.map_data() {
-            Some(map) => MapSource::Map(Arc::new(map)),
+            Some(map) => MapSource::Map(Arc::new(map)).teams(piece.played.as_ref().map_or(1, |played| played.per_team)).expect("checked above"),
             None => MapSource::Scenario(Arc::new(piece.playtest().expect("checked above"))),
         };
         let scenario = piece.scenario(DEFAULT_SEED).expect("checked above");
@@ -65,7 +80,8 @@ pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
             world.snapshot().units.iter().filter(|unit| unit.team == team_of(side) && unit.is_structure == structures && (wanted.is_empty() || wanted.contains(&unit.blueprint))).map(|unit| unit.id).collect()
         };
         let point = |at: [i32; 2]| Vec2Fp::new(Fp::from_num(at[0]), Fp::from_num(at[1]));
-        let step = |world: &mut sim_engine::sim::world::SimWorld| {
+        let mut brains = piece.played.as_ref().map(|played| played.brains(&world)).unwrap_or_default();
+        let mut step = |world: &mut sim_engine::sim::world::SimWorld| {
             let tick = world.current_tick;
             let mut pending = if tick == 0 { opening.clone() } else { Vec::new() };
             for order in piece.order.iter().filter(|order| order.tick == tick) {
@@ -85,6 +101,7 @@ pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
             for launch in piece.launch.iter().filter(|launch| launch.tick == tick) {
                 pending.push(SimCommand::AttackGround { units: pick(world, Side::Blue, &[], true), point: point(launch.at) });
             }
+            pending.extend(ai_commands(world, &mut brains).into_iter().map(|given| given.command));
             world.advance_tick(&pending);
         };
         let lead = piece.start.saturating_sub(LEAD_TICKS);
@@ -136,6 +153,8 @@ pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
             camera.set_view(yaw, pitch);
         };
         place(&mut camera, f64::from(piece.start), &world.snapshot(), &world.blueprints, 10.0);
+        // Where the planetfall's own camera comes to rest, to go on from there.
+        let rest = [camera.focus()[0], camera.focus()[1], camera.altitude()];
         // The camera eases onto the ground's height under it.
         for _ in 0..100 {
             camera.update(0.1, &map.heights);
@@ -150,6 +169,40 @@ pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
         let mut previous = world.snapshot();
         let mut current = previous.clone();
         let mut saved = 0usize;
+        let mut sound = Recorder::new(fps);
+        let mut overlay = piece.icons.then(|| Overlay::new(size.width, size.height));
+        // The commanders come down before the first tick, and their pods stay open after it.
+        let mut flight = None;
+        if piece.planetfall {
+            let is_commander = |unit: &sim_engine::sim::world::UnitView| unit.blueprint != u16::MAX && world.blueprints.get(BlueprintId(unit.blueprint)).is_commander();
+            flight = Planetfall::new(&current, is_commander, &map.heights, None, [map.map_units / 2.0; 2]);
+            for index in 0..(planetfall::CAMERA_SECONDS * fps) as usize {
+                let Some(opening) = flight.as_mut() else { break };
+                opening.advance(1.0 / fps);
+                if let Some(shot) = opening.shot(&camera, rest) {
+                    camera.look_at(shot.focus[0], shot.focus[1], shot.altitude);
+                    camera.set_view(shot.yaw, Some(shot.pitch));
+                }
+                camera.update(1.0 / fps, &map.heights);
+                instances.clear();
+                let hidden = opening.without_hidden(&current);
+                let shown = hidden.as_ref().unwrap_or(&current);
+                let time = index as f64 / fps - planetfall::CAMERA_SECONDS;
+                let frame = FrameInputs { previous: shown, current: shown, alpha: 1.0, eye: camera.eye(), selected: &[], palette: &palette, shown, beams: None, beam_time: 0.0, wave_time: time, ground_cover: renderer.quality() == sim_engine::render::pipeline::Quality::High };
+                scene.build(&frame, &features, &mut instances);
+                opening.build(camera.eye(), &palette, &mut instances);
+                for cue in opening.take_cues() {
+                    sound.synth.play(entrance_sound(cue));
+                }
+                sound.frame(&current, &world.blueprints, &camera, &map.heights, f64::from(map.water_level));
+                let drawn = FrameScene { camera: &camera, instances: &instances, selection_box: None, time: time as f32 };
+                let path = out.join(format!("frame_{saved:05}.bmp"));
+                if let Err(error) = capture(&mut renderer, &drawn, None, &path, false) {
+                    println!("set piece: {} failed: {error}", path.display());
+                }
+                saved += 1;
+            }
+        }
         let seconds = |time: f64| time / TICKS_PER_SECOND;
         'frames: for time in piece.frame_ticks(fps) {
             // A frame at `time` is drawn between the ticks either side of it. The ticks before
@@ -173,18 +226,130 @@ pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
             }
             let alpha = (time - f64::from(previous.tick)).clamp(0.0, 1.0);
             place(&mut camera, time, &current, &world.blueprints, piece.speed / fps);
+            if let Some(jolt) = sound.jolt(&previous, &current, &world.blueprints, &camera) {
+                camera.jolt(jolt);
+            }
             camera.update(piece.speed / fps, &map.heights);
             instances.clear();
             let frame = FrameInputs { previous: &previous, current: &current, alpha, eye: camera.eye(), selected: &[], palette: &palette, shown: &current, beams: Some(links::work_beams(&previous, &current, alpha)), beam_time: seconds(time), wave_time: seconds(time), ground_cover: renderer.quality() == sim_engine::render::pipeline::Quality::High };
             scene.build(&frame, &features, &mut instances);
+            if let Some(opening) = flight.as_mut() {
+                opening.advance(piece.speed / fps);
+                opening.build(camera.eye(), &palette, &mut instances);
+            }
+            sound.events(&previous, &current, &world.blueprints, &camera, &map.heights, f64::from(map.water_level));
+            sound.frame(&current, &world.blueprints, &camera, &map.heights, f64::from(map.water_level));
             let drawn = FrameScene { camera: &camera, instances: &instances, selection_box: None, time: seconds(time) as f32 };
+            let icons = overlay.as_mut().map(|overlay| overlay.frame(&camera, &current, &world.blueprints, &palette));
+            if let Some(icons) = &icons {
+                renderer.begin_ui(icons);
+            }
             let path = out.join(format!("frame_{saved:05}.bmp"));
-            if let Err(error) = capture(&mut renderer, &drawn, None, &path, false) {
+            if let Err(error) = capture(&mut renderer, &drawn, icons.as_ref(), &path, false) {
                 println!("set piece: {} failed: {error}", path.display());
+            }
+            if let Some(icons) = icons {
+                renderer.end_ui(icons);
             }
             saved += 1;
         }
+        if let Err(error) = sound.save(&directory.join(format!("{}.wav", piece.name))) {
+            println!("set piece: no sound of {}: {error}", piece.name);
+        }
         println!("set piece: {} saved {saved} frames in {} (ticks {} to {}, {} units at the end)", piece.name, out.display(), piece.start, current.tick, current.units.len());
+    }
+}
+
+/// What the game sounds like over a set piece, a frame of film at a time: everything but the
+/// score, which one track plays under a whole film.
+#[cfg(not(target_arch = "wasm32"))]
+struct Recorder {
+    synth: Synth,
+    movement: audio::Movement,
+    heard_tick: Option<u32>,
+    jolt_tick: Option<u32>,
+    /// How many frames of film, and how long each is, in samples.
+    filmed: usize,
+    samples_a_frame: f64,
+    samples: Vec<[f32; 2]>,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Recorder {
+    const RATE: u32 = 48_000;
+
+    fn new(fps: f64) -> Self {
+        Self { synth: Synth::new(Self::RATE as f32), movement: audio::Movement::default(), heard_tick: None, jolt_tick: None, filmed: 0, samples_a_frame: f64::from(Self::RATE) / fps, samples: Vec::new() }
+    }
+
+    /// How hard the view shakes, if a new tick has fired a great gun nearby.
+    fn jolt(&mut self, previous: &SimSnapshot, current: &SimSnapshot, blueprints: &BlueprintDb, camera: &Camera) -> Option<f64> {
+        if self.jolt_tick.replace(current.tick) == Some(current.tick) {
+            return None;
+        }
+        Some(sim_engine::render::shake::artillery_jolt(previous, current, blueprints, camera.focus(), camera.zoom_from_closest())).filter(|&jolt| jolt > 0.0)
+    }
+
+    /// Starts what a new tick makes heard.
+    fn events(&mut self, previous: &SimSnapshot, current: &SimSnapshot, blueprints: &BlueprintDb, camera: &Camera, heights: &HeightField, sea: f64) {
+        if self.heard_tick.replace(current.tick) != Some(current.tick) {
+            for event in with_listener(camera, heights, sea, |listener| audio::scene_events(previous, current, blueprints, listener)) {
+                self.synth.play(event);
+            }
+        }
+    }
+
+    /// Plays on for one frame of film.
+    fn frame(&mut self, current: &SimSnapshot, blueprints: &BlueprintDb, camera: &Camera, heights: &HeightField, sea: f64) {
+        self.movement.update(current);
+        let beds = with_listener(camera, heights, sea, |listener| audio::scene_levels(current, &self.movement, blueprints, listener));
+        let targets = SoundTargets { beds, volume: sim_engine::settings::Settings::default().master_gain(), ..SoundTargets::default() };
+        self.filmed += 1;
+        let until = (self.filmed as f64 * self.samples_a_frame).round() as usize;
+        while self.samples.len() < until {
+            self.samples.push(self.synth.next_frame(&targets));
+        }
+    }
+
+    fn save(&self, path: &std::path::Path) -> std::io::Result<()> {
+        std::fs::write(path, audio::wav(&self.samples, Self::RATE))
+    }
+}
+
+/// The map's icons, drawn over a set piece as the game draws them zoomed out.
+#[cfg(not(target_arch = "wasm32"))]
+struct Overlay {
+    context: egui::Context,
+    size: [u32; 2],
+    scale: f32,
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Overlay {
+    fn new(width: u32, height: u32) -> Self {
+        let context = egui::Context::default();
+        ui::install_fonts(&context);
+        ui::install_style(&context);
+        // Larger in the picture than on a screen, for films watched small.
+        let scale = height as f32 / 900.0;
+        Self { context, size: [width, height], scale }
+    }
+
+    fn frame(&mut self, camera: &Camera, current: &SimSnapshot, blueprints: &BlueprintDb, palette: &sim_engine::player_colors::Palette) -> UiFrame {
+        let screen = egui::Rect::from_min_size(egui::Pos2::ZERO, egui::vec2(self.size[0] as f32 / self.scale, self.size[1] as f32 / self.scale));
+        let mut input = egui::RawInput { screen_rect: Some(screen), ..egui::RawInput::default() };
+        input.viewports.entry(egui::ViewportId::ROOT).or_default().native_pixels_per_point = Some(self.scale);
+        let output = self.context.run_pass(input, |ctx| {
+            palette.clone().store(ctx);
+            if camera.altitude() >= ICON_ALTITUDE {
+                ui::world_overlay(ctx, camera, current, &[], blueprints, self.scale);
+            }
+        });
+        UiFrame {
+            primitives: self.context.tessellate(output.shapes, output.pixels_per_point),
+            textures: output.textures_delta,
+            screen: egui_wgpu::ScreenDescriptor { size_in_pixels: self.size, pixels_per_point: output.pixels_per_point },
+        }
     }
 }
 

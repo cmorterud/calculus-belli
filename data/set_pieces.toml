@@ -11,13 +11,20 @@
 #   blue, red     its own armies, laid out as a playtest scenario's are (data/scenarios.toml's
 #                 header): blocks of units at `at`, structures at `cell`; Blue's blocks run
 #                 back to the west, Red's to the east
+#   blue_faction, red_faction   each side's faction, by its key in data/factions.toml (the
+#                 Garrison Corps if not given)
+#   match         a match on `map`, AI against AI, in place of armies: `seed`, and if it likes
+#                 `per_team`, `difficulty` and `strategy` (data/ai_strategies.toml)
+#   planetfall    true to open that match with its commanders coming down from orbit
+#   icons         true to draw the map's icons where the camera is zoomed out
 #   order         orders on ticks: `side`, `units` (kinds; all its mobile units if none),
 #                 `kind` (move, attack_move, spread_attack, formation_move, patrol), `at`,
 #                 `via` (a patrol's other points), `queued`
 #   launch        strategic launches: Blue's launchers fire at `at` on `tick`
 #   start, end    the first and last tick filmed (10 ticks a second)
 #   skip          spans of ticks [from, to) played but not filmed, a jump in time
-#   speed         how fast it plays: 1 as the game runs, 0.5 half as fast (1 if not given)
+#   speed         how fast it plays: 1 as the game runs, 0.5 half as fast, 100 a
+#                 time-lapse (1 if not given)
 #   camera        keys in tick order; between them the camera eases from one to the next.
 #                 look_at = [x, y, altitude] in world units; yaw = degrees clockwise from
 #                 north, seen from above (0 looks north); pitch = degrees down (the game's
@@ -33,6 +40,7 @@
 name = "torpedo_swarm"
 title = "Hundreds of torpedo bombers fan out over the islands and fall on an escorted T3 fleet from every side"
 map = "scattered_isles"
+blue_faction = "directorate"
 blue = [{ unit = "t2_torpedo_bomber", count = 420, at = [5200, 5900], columns = 30 }]
 red = [
     { unit = "t2_destroyer", count = 4, at = [8700, 5800], columns = 4 },
@@ -65,6 +73,7 @@ camera = [
 name = "battle_at_the_pass"
 title = "A horde of tanks storms a land bridge into Heavy Walkers, artillery firing across the river and gunships overhead"
 map = "twin_passes"
+red_faction = "breakers"
 blue = [
     { unit = "t3_heavy_walker", count = 8, at = [9900, 6500], columns = 8 },
     { unit = "t2_heavy_tank", count = 12, at = [9750, 6500], columns = 6 },
@@ -108,6 +117,8 @@ camera = [
 name = "strategic_strike"
 title = "A strategic missile flattens a shielded base in the hills, and the army waiting behind it rolls in through the smoke"
 map = "highland"
+blue_faction = "breakers"
+red_faction = "directorate"
 blue = [
     { unit = "t2_heavy_tank", count = 16, at = [4300, 3000], columns = 8 },
     { unit = "t3_siege_walker", count = 4, at = [4100, 3000], columns = 4 },
@@ -152,6 +163,7 @@ camera = [
 name = "coastal_assault"
 title = "A fleet storms a defended island: battleship shells lob in from far out while hovercraft run up the beach under gunships"
 map = "scattered_isles"
+blue_faction = "breakers"
 blue = [
     { unit = "t2_assault_hovercraft", count = 14, at = [8700, 8780], columns = 7 },
     { unit = "t2_cruiser", count = 4, at = [8800, 8400], columns = 4 },
@@ -197,6 +209,7 @@ camera = [
 name = "fleet_against_air"
 title = "Fighters dogfight over a T3 fleet while heavy gunships fan out on its cruisers through the flak"
 map = "scattered_isles"
+blue_faction = "directorate"
 blue = [
     { unit = "t3_heavy_gunship", count = 20, at = [6500, 14600], columns = 10 },
     { unit = "t3_air_superiority", count = 16, at = [6700, 14600], columns = 8 },

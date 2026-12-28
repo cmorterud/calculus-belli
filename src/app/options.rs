@@ -168,6 +168,8 @@ Usage: sim-engine [options]
   --set-pieces <dir>   Save the frames of the set pieces in data/set_pieces.toml: staged
                        fights filmed along a fixed camera path, the same every run, for the
                        README's animations (scripts/set_pieces.sh), then exit
+  --set-pieces-file <file>  With --set-pieces, the pieces in this file instead, such as the
+                       launch trailer's shots, data/trailer.toml (docs/launch-media.md)
   --set-pieces-only <names>  With --set-pieces, only these, comma-separated
   --set-pieces-fps <n> With --set-pieces, frames a second of animation (20 if not given); a
                        low number gives a few stills along the path
@@ -375,6 +377,8 @@ pub struct Options {
     /// frames a second.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub set_pieces_dir: Option<PathBuf>,
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub set_pieces_file: Option<PathBuf>,
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub set_pieces_only: Option<Vec<String>>,
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -596,6 +600,7 @@ fn parse_arguments(mut args: impl Iterator<Item = String>) -> Result<Options, St
             "--profile" => options.profile = true,
             "--polish-only" => options.polish_only = Some(value("--polish-only")?.split(',').map(str::to_string).collect()),
             "--set-pieces" => options.set_pieces_dir = Some(PathBuf::from(value("--set-pieces")?)),
+            "--set-pieces-file" => options.set_pieces_file = Some(PathBuf::from(value("--set-pieces-file")?)),
             "--set-pieces-only" => options.set_pieces_only = Some(value("--set-pieces-only")?.split(',').map(str::to_string).collect()),
             "--set-pieces-size" => {
                 options.set_pieces_size = Some(parse_size(&value("--set-pieces-size")?).ok_or("--set-pieces-size needs a size like 1920x1200")?);
