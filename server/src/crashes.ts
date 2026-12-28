@@ -3,9 +3,10 @@
 // how often, in which browsers, and in which build last. CI reads the list each night and opens an issue for
 // new ones (scripts/report_crashes.sh).
 //
-// Anyone can send a report and anyone can read the list, so a report holds nothing about the
-// player (the browser's name and version are all that is kept of its user agent), and what a report says
-// is only ever shown as text. Each address may send only a few a minute, and the oldest rows make
+// Anyone can send a report, and what one says is free text, which could name somebody. So the list
+// answers only to its key (the secret CRASH_LIST_KEY, server/README.md), and to nobody where none is
+// set. A report still holds nothing about the player (the browser's name and version are all that is
+// kept of its user agent), and what one says is only ever shown as text. Each address may send only a few a minute, and the oldest rows make
 // way for new ones, so a flood costs the list its history and nothing else.
 
 import { DurableObject } from "cloudflare:workers";
@@ -132,11 +133,21 @@ export class CrashLog extends DurableObject<Env> {
   }
 }
 
-/** POST /api/crash takes a report, and GET /api/crashes?hours= lists them. */
+/** Whether a request brings the list's key, as "Authorization: Bearer <key>". The hashes are as long
+ *  as each other whatever was sent, and comparing them takes as long however much of it is right. */
+async function hasKey(request: Request, key: string | undefined): Promise<boolean> {
+  const given = /^Bearer (.+)$/.exec(request.headers.get("authorization") ?? "")?.[1];
+  if (!key || !given) return false;
+  const hash = (words: string) => crypto.subtle.digest("SHA-256", new TextEncoder().encode(words));
+  return crypto.subtle.timingSafeEqual(await hash(given), await hash(key));
+}
+
+/** POST /api/crash takes a report, and GET /api/crashes?hours= lists them to whoever has the key. */
 export async function crashRoute(request: Request, url: URL, env: Env, json: (body: unknown, status?: number) => Response): Promise<Response> {
   const log = env.CRASHES.get(env.CRASHES.idFromName("crashes"));
   if (url.pathname === "/api/crashes") {
     if (request.method !== "GET") return json({ error: "GET the list" }, 405);
+    if (!(await hasKey(request, env.CRASH_LIST_KEY))) return json({ error: "the list needs its key" }, 401);
     const hours = Number(url.searchParams.get("hours") ?? 24);
     if (!(hours > 0 && hours <= 24 * 60)) return json({ error: "hours is from 1 to 1440" }, 400);
     return json(await log.list(hours));

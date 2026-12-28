@@ -1049,6 +1049,7 @@ jobs:
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          CRASH_LIST_KEY: ${{ secrets.CRASH_LIST_KEY }}
           WRANGLER_SEND_METRICS: "false"
         run: |
           if [ -z "$CLOUDFLARE_API_TOKEN" ] || [ -z "$CLOUDFLARE_ACCOUNT_ID" ]; then
@@ -1062,13 +1063,21 @@ jobs:
             echo "::warning::No R2 bucket calculus-belli-replays (or the token cannot see R2): published with sharing replays off. See server/README.md."
             sed -i '/^\[\[r2_buckets\]\]/,/^bucket_name/d' wrangler.toml
           fi
+          # The key that reads the crash list, which the Worker keeps from one publish to the next.
+          keys=()
+          if [ -n "$CRASH_LIST_KEY" ]; then
+            jq -n '{CRASH_LIST_KEY: env.CRASH_LIST_KEY}' > "$RUNNER_TEMP/keys.json"
+            keys=(--secrets-file "$RUNNER_TEMP/keys.json")
+          else
+            echo "::warning::No repository secret CRASH_LIST_KEY: nobody can read the crash list until it is set. See server/README.md."
+          fi
           # wrangler's own exit status decides: piped through tee without pipefail, a failed deploy
           # once passed as published (every publish from 19 to 21 Dec 2026 was refused, unseen).
           # Cloudflare's API can refuse with "Rate limited" [code: 10429] for a while, so it tries
           # again after 1, 2, 4 and 8 minutes before failing the job.
           set -o pipefail
           for wait in 60 120 240 480 0; do
-            if npx wrangler deploy 2>&1 | tee deploy.txt; then
+            if npx wrangler deploy "${keys[@]}" 2>&1 | tee deploy.txt; then
               echo "Published to https://calculusbelli.com/" >> "$GITHUB_STEP_SUMMARY"
               exit 0
             fi
@@ -1651,6 +1660,7 @@ jobs:
       - env:
           GH_TOKEN: ${{ github.token }}
           OWNER: ${{ github.repository_owner }}
+          CRASH_LIST_KEY: ${{ secrets.CRASH_LIST_KEY }}
         run: scripts/report_crashes.sh "$(sed -n 's/^url = "\(.*\)"$/\1/p' data/site.toml)"
 
   # What a tick of the simulation costs, on this branch and on main: the instructions run for the
