@@ -41,6 +41,11 @@ tell the colors apart. Everything here is drawing and sound only: no unit's numb
 | A nuclear blast | One mushroom cloud | One cloud, ringed up its column | One mushroom cloud, its cap pink |
 | A unit blowing up | As its blasts | As its blasts | As its blasts |
 
+The Breakers' Union also fires more, smaller shots than the Garrison Corps does from the same unit: its
+Cruiser has flak guns where the others' has missiles, its Battleship fires four small shells for each
+great one, and its Attack Bomber drops a stick of four bombs for one (`own` in `data/units.toml`; the
+balance of it is in `docs/how-balance-works.md`).
+
 ## Its sounds
 
 The same idea, heard: a blow, a note with more after it, or two just apart.

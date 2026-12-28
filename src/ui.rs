@@ -326,7 +326,12 @@ pub fn item_details(db: &BlueprintDb, blueprint: BlueprintId) -> String {
             _ => "",
         };
         let splash = if weapon.splash_radius > Fp::ZERO { format!(", within {}", whole(weapon.splash_radius)) } else { String::new() };
-        lines.push(format!("Weapon: {} damage every {seconds:.1} s{splash}, range {}{aims}", whole(weapon.damage), whole(weapon.range)));
+        let shots = weapon.salvo.map_or(String::new(), |salvo| format!("{} shots of ", salvo.shots));
+        lines.push(format!("Weapon: {shots}{} damage every {seconds:.1} s{splash}, range {}{aims}", whole(weapon.damage), whole(weapon.range)));
+        // What this faction's has that others' do not (`own` in data/units.toml).
+        if let Some(flak) = unit.extra_weapons.iter().find(|weapon| unit.base != unit.id && weapon.kind == WeaponKind::Flak) {
+            lines.push(format!("Anti-air: flak within {}, range {}", whole(flak.splash_radius), whole(flak.range)));
+        }
     }
     if unit.speed > Fp::ZERO {
         let flies = unit.flight.map_or(String::new(), |flight| format!(", flies at {}", whole(flight.elevation)));
@@ -625,7 +630,7 @@ fn build_bar(
                     last_group = Some(group);
                     let extra = extra_hint(option);
                     // The name, after the key, heads the details, since the button shows neither in words.
-                    let details = item_details(db, option).replacen(&db.get(option).name, &item_label(db, option), 1);
+                    let details = item_details(db, db.variant(option, art_faction(ui.ctx()))).replacen(&db.get(option).name, &item_label(db, option), 1);
                     let hint = if extra.is_empty() { details } else { format!("{details}\n\n{extra}") };
                     let button = icon_button(ui, db, option, &label_suffix(option)).on_hover_text(hint);
                     if pointed_at == Some(option.0) {
@@ -4407,7 +4412,7 @@ pub fn selection_ranges(snapshot: &SimSnapshot, selected: &[SimId], db: &Bluepri
     let mut kinds = Vec::new();
     for unit in selected.iter().filter_map(|id| find_unit(snapshot, *id)).filter(|unit| unit.blueprint != u16::MAX).take(MOST_RANGES_SHOWN) {
         let center = [f64::from(unit.x) / 4096.0, f64::from(unit.y) / 4096.0];
-        for (kind, radius) in placement_ranges(db.get(BlueprintId(unit.blueprint))) {
+        for (kind, radius) in placement_ranges(db.fielded(unit.blueprint, unit.faction)) {
             add_ring(&mut kinds, kind, (center, radius));
         }
     }
@@ -4423,7 +4428,7 @@ pub fn overlay_ranges(snapshot: &SimSnapshot, team: Option<Team>, toggles: &Rang
     let mut kinds = Vec::new();
     for unit in snapshot.units.iter().filter(|unit| unit.blueprint != u16::MAX && unit.built_permille >= 1000 && team.is_none_or(|team| unit.team == team)) {
         let center = [world(unit.x), world(unit.y)];
-        for (kind, radius) in placement_ranges(db.get(BlueprintId(unit.blueprint))) {
+        for (kind, radius) in placement_ranges(db.fielded(unit.blueprint, unit.faction)) {
             if toggles.shown(kind) && !sensed(kind) {
                 add_ring(&mut kinds, kind, (center, radius));
             }

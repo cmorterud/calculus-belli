@@ -1214,6 +1214,52 @@ t1_combined_arms = { t1_medium_tank = 3, t1_light_walker = 2, t1_light_artillery
 t2_combined_arms = { t2_heavy_tank = 2, t2_grenadier_walker = 1, t2_mobile_missile_launcher = 1, t2_mobile_flak = 2, t1_interceptor = 3, t2_gunship = 4, t2_fighter_bomber = 2 }
 t3_combined_arms = { t3_heavy_walker = 2, t3_mobile_artillery = 1, t3_siege_walker = 1, t2_heavy_tank = 1, t2_mobile_shield = 1, t2_mobile_flak = 4, t3_air_superiority = 3, t3_heavy_gunship = 4 }
 
+[own_weapons]
+# What the Breakers' Union's copies of shared units carry in place of the unit's own weapons (`own` in
+# data/units.toml; the design owner's pick, 2026-12-28): many small hits from closer in, where the
+# Garrison Corps lands one heavy blow. Each costs what the shared unit does and is as good a buy on
+# the whole, better at some targets and worse at others (own_weapons.rs; `--balance-derive
+# own-weapons`). Everything here is before the faction's tempo. The targets the design owner set for
+# a cruiser, a battleship and an Attack Bomber by name ([volleys], [broadsides], [kills]) stay the
+# shared units'.
+faction = "breakers"
+
+[own_weapons.cruiser]
+# Flak in place of its anti-air missiles. "The cruiser should still be effective against T3 air ...
+# AA missiles should have a clear edge against T3 air (homing), but the breaker cruiser should be
+# stronger against massed aircraft" (the design owner, 2026-12-28). It reaches as far as other ships'
+# anti-air ([model] ship_anti_air_over_static), its shells fly this many times as fast as the Mobile
+# Flak's, which T3 aircraft outfly, and burst this many times as wide as the missiles do. Reload
+# and scatter are the Mobile Flak's. Its damage is what makes this many cruisers as strong for
+# their cost as with missiles, over these aircraft together (the geometric mean of the four).
+unit = "t2_cruiser"
+flak = "t2_mobile_flak"
+shell_speed_over_flak = 3
+blast_over_missiles = 1.25
+ships = 8
+aircraft = { t2_torpedo_bomber = 2, t2_gunship = 2, t3_strategic_bomber = 3, t3_heavy_gunship = 3 }
+# The design owner's rule, checked: at least this many times the missiles' strength against each
+# massed T2 aircraft, and between these shares of it against each T3 one.
+massed = ["t2_torpedo_bomber", "t2_gunship"]
+massed_edge_min = 1.1
+t3_share = [0.5, 0.9]
+
+[own_weapons.battleship]
+# This many shells for each of the shared unit's, each that share of its reload and damage, so that
+# its guns do the same damage a second.
+unit = "t3_battleship"
+shells_for_one = 4
+
+[own_weapons.bomber]
+# A stick of this many bombs in place of one, let go over this many ticks, with the same blast. Its
+# damage a bomb is what makes this many bombers as quick as with one bomb over these targets
+# together (the geometric mean of the times to destroy them all).
+unit = "t1_bomber"
+bombs = 4
+ticks = 8
+bombers = 6
+targets = [["t1_medium_tank", 15], ["t1_medium_tank", 30], ["t1_medium_tank", 60], ["t2_heavy_tank", 3], ["t2_heavy_tank", 6], ["t2_heavy_tank", 12]]
+
 [battle_line]
 # The battle line (2026-11-27, the design owner's pick; balance::battle_line_fight): a force
 # standing in fixed ranks, by rule (balance::battle_rank): direct fire in front, the shortest

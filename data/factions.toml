@@ -1,4 +1,5 @@
-# Factions (GAME_SPECIFICATION.md §14.2): one number each, the faction's tempo, and nothing else.
+# Factions (GAME_SPECIFICATION.md §14.2): one number each, the faction's tempo. The
+# weapons a faction's copy of a shared unit has of its own are with the unit (`own` in data/units.toml).
 #
 # Tempo scales the model's time to kill ([model] time_to_kill_base_seconds) for a faction's
 # fighting units, the same at every tier, so no faction is better early or late (the design

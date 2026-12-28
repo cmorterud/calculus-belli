@@ -77,13 +77,23 @@ A few rules are measured rather than calculated, because only the simulation kno
 
 ## 7. Factions
 
-A faction is one number, its tempo ([`data/factions.toml`](../data/factions.toml)): a factor on the time to kill of §3 for its fighting units, the same at every tier. Its units keep the model's strength, reach and cost:
+A faction is one number, its tempo, and a few weapons of its own. The tempo ([`data/factions.toml`](../data/factions.toml)) is a factor on the time to kill of §3 for its fighting units, the same at every tier. Its units keep the model's strength, reach and cost:
 
     health        × √tempo
     damage a shot ÷ √tempo        so √(health × damage a second) is unchanged
     speed         ÷ tempo         so reach, closing share × speed × time to kill, is unchanged
 
 Aircraft keep their speed, since a faster aircraft of the same strength won fights the model says are even. Structures, commanders and builders are the same for everyone. Between two factions, every unit kills every other in the same time, the square root of the two tempos times the model's, so only speed and the length of a faction's fights against itself tell them apart. The harness fights each tier's line, army, fleet, fighters and combined arms between every pair of factions at equal cost, and each faction's line against itself for the pace of a fight (`--balance-derive factions`). The tempos may go 0.10 either side of 1: at 0.15, the faster faction's T2 and T3 fights against itself end too soon.
+
+A few of a faction's copies also carry weapons of their own (`own` in [`data/units.toml`](../data/units.toml), `[own_weapons]` in [`data/balance_targets.toml`](../data/balance_targets.toml)), at the shared unit's cost. The Breakers' Union has three:
+
+| Unit | In place of | Better at | Worse at |
+| --- | --- | --- | --- |
+| Cruiser | anti-air missiles: fast flak | massed T2 aircraft | T3 aircraft |
+| Battleship | one great shell: four small ones, the same damage a second | small ships, wasting less on each | one heavy blow |
+| Attack Bomber | one bomb: a stick of four | crowds of light units | one tough target |
+
+The flak's and the bombs' damage are solved so that the unit is as good a buy on the whole as with the shared weapons, over the targets the section names (`--balance-derive own-weapons`).
 
 ## Where it stands
 

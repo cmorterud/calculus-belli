@@ -316,6 +316,7 @@ pub(super) fn own_shape(faction: FactionId, shape: Shape) -> Shape {
 /// light in place of the unit's tint. What a light says something by keeps its color: the
 /// engineers' yellow tools and a shield's blue emitter.
 pub(super) fn own_look(faction: FactionId, look: &UnitLook) -> UnitLook {
+    let look = &look.armed_for(faction);
     let own = |shape: Shape| own_shape(faction, shape);
     let keeps_tint = matches!(look.shape, Shape::Engineer | Shape::EngineerT2 | Shape::EngineerT3 | Shape::ShieldEmitter | Shape::EscortCorvette | Shape::ShieldGenerator | Shape::ShieldGeneratorT3);
     UnitLook {
@@ -730,9 +731,9 @@ impl Motion {
             } else {
                 [facing[0], facing[1], 0.0]
             };
-            let look = looks.get(usize::from(unit.blueprint));
+            let look = looks.get(usize::from(unit.blueprint)).map(|look| look.armed_for(unit.faction));
             let weapon =
-                look.map_or(0, |look| self.gun_that_fired(look, unit, projectile, from, direction));
+                look.as_ref().map_or(0, |look| self.gun_that_fired(look, unit, projectile, from, direction));
             let gun = look.and_then(|look| look.guns[usize::from(weapon)]);
             let across = (f64::from(direction[0])).hypot(f64::from(direction[1]));
             let heading = if across > 1e-6 {
@@ -1289,6 +1290,48 @@ pub struct UnitLook {
     /// How far a walker's body comes down over its legs with the sea over it, as a share of its
     /// size: enough to hide one too tall for the sea to cover standing. Zero for all but Isobath.
     pub stoop: f32,
+    /// The guns factions' copies of it carry that differ from the shared unit's (`own` in
+    /// data/units.toml), for `armed_for`. Empty from `unit_look`; `unit_looks` sets it.
+    pub own_guns: [Option<OwnGun>; OWN_GUNS],
+}
+
+/// How many guns of factions' own a look has room for.
+const OWN_GUNS: usize = 2;
+
+/// A gun one faction's copy of a unit has in place of the shared unit's.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct OwnGun {
+    pub faction: FactionId,
+    /// Which weapon it is, as the simulation counts them.
+    pub weapon: u8,
+    pub gun: GunLook,
+    /// What its shots look like.
+    pub shot: Option<ShotLook>,
+}
+
+impl UnitLook {
+    /// This look with the guns a faction's copy of the unit carries: what its shots are, and on a
+    /// ship whose missiles are flak there, anti-air guns on the mount in place of the launcher.
+    pub(super) fn armed_for(&self, faction: FactionId) -> Self {
+        let mut look = *self;
+        for own in self.own_guns.iter().flatten().filter(|own| own.faction == faction) {
+            look.guns[usize::from(own.weapon)] = Some(own.gun);
+            if let Some(shot) = own.shot {
+                let entry = Some((own.gun.splash, shot));
+                if !look.shots.contains(&entry) {
+                    // Ahead of the shared unit's, which its other guns may still fire.
+                    look.shots.rotate_right(1);
+                    look.shots[0] = entry;
+                }
+            }
+            for mount in look.turrets.iter_mut().flatten().filter(|mount| mount.weapon == own.weapon) {
+                if mount.shape == Shape::ShipSam && own.shot == Some(ShotLook::Flak) {
+                    mount.shape = Shape::ShipAntiAir;
+                }
+            }
+        }
+        look
+    }
 }
 
 /// How a unit gets about, for drawing it moving: a vehicle's hull rides its tracks or wheels
@@ -1487,7 +1530,8 @@ impl ShotStyle {
     /// water. With no shooter in sight, or no weapon that matches, a guess from its blast.
     pub fn resolve(projectile: &ProjectileView, shooter: Option<&UnitLook>, under_water: bool) -> Self {
         let mut found: Option<ShotLook> = None;
-        for &(splash, look) in shooter.iter().flat_map(|shooter| shooter.shots.iter().flatten()) {
+        let armed = shooter.map(|shooter| shooter.armed_for(projectile.faction));
+        for &(splash, look) in armed.iter().flat_map(|shooter| shooter.shots.iter().flatten()) {
             if splash != projectile.splash {
                 continue;
             }
@@ -1600,6 +1644,7 @@ pub fn unit_look(key: &str) -> UnitLook {
         apron: false,
         turrets: [None; MOUNTS],
         shots: [None; 4],
+        own_guns: [None; OWN_GUNS],
         shot_scale: 1.0,
         guns: [None; GUNS],
         flies: false,
@@ -2072,6 +2117,23 @@ pub fn unit_looks(blueprints: &BlueprintDb) -> Vec<UnitLook> {
             ) {
                 *gun = weapon.and_then(GunLook::of);
             }
+            let mut own_guns = [None; OWN_GUNS];
+            let own = blueprints.factions().iter().filter(|faction| unit.own.iter().any(|own| own.faction == faction.key)).flat_map(|faction| {
+                let armed = unit.armed_for(&faction.key);
+                let weapons: Vec<Option<WeaponDef>> = std::iter::once(armed.weapon).chain(armed.extra_weapons.iter().copied().map(Some)).collect();
+                weapons.into_iter().enumerate().filter_map(|(index, weapon)| {
+                    let weapon = weapon?;
+                    Some(OwnGun { faction: faction.id, weapon: index as u8, gun: GunLook::of(&weapon)?, shot: ShotLook::of(&weapon) })
+                })
+            });
+            // Only those that would be drawn otherwise than the shared unit's.
+            let differs = |own: &OwnGun| {
+                let shared = std::iter::once(unit.weapon.as_ref()).chain(unit.extra_weapons.iter().map(Some)).nth(usize::from(own.weapon)).flatten();
+                Some(own.gun) != shared.and_then(GunLook::of) || own.shot != shared.and_then(ShotLook::of)
+            };
+            for (slot, own) in own_guns.iter_mut().zip(own.filter(differs)) {
+                *slot = Some(own);
+            }
             let moves = if unit.is_structure() {
                 Moves::Stands
             } else if let Some(flight) = &unit.flight {
@@ -2093,6 +2155,7 @@ pub fn unit_looks(blueprints: &BlueprintDb) -> Vec<UnitLook> {
             };
             UnitLook {
                 guns,
+                own_guns,
                 moves,
                 flies: unit.flight.is_some(),
                 size: if look.length > 0.0 {
@@ -5257,8 +5320,41 @@ mod tests {
                 assert!(table.iter().flatten().any(|shot| *shot == (weapon.splash_radius.to_bits(), look)), "{}: its table {table:?} lacks {look:?}", unit.key);
                 checked += 1;
             }
+            // A faction's copy with weapons of its own fires them as what they are, too.
+            for faction in db.factions() {
+                let look = looks[usize::from(unit.id.0)].armed_for(faction.id);
+                let armed = unit.armed_for(&faction.key);
+                let weapons = std::iter::once(armed.weapon.as_ref()).chain(armed.extra_weapons.iter().map(Some));
+                for (index, weapon) in weapons.enumerate().take(GUNS) {
+                    assert_eq!(look.guns[index], weapon.and_then(GunLook::of), "{} {}'s weapon {index}", faction.key, unit.key);
+                    if let Some(shot) = weapon.and_then(|weapon| ShotLook::of(weapon).map(|look| (weapon.splash_radius.to_bits(), look))) {
+                        assert!(look.shots.contains(&Some(shot)), "{} {}: its table {:?} lacks {shot:?}", faction.key, unit.key, look.shots);
+                    }
+                }
+            }
         }
         assert!(checked > 30, "only {checked} weapons");
+    }
+
+    /// The Breakers' Cruiser has flak in place of its anti-air missiles (2026-12-28): its mount
+    /// carries guns, and what it fires is flak.
+    #[test]
+    fn the_breakers_cruiser_carries_flak_guns_and_the_others_missiles() {
+        let db = BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let shared = &looks[usize::from(db.id("t2_cruiser").0)];
+        for faction in db.factions() {
+            let copy = db.fielded(db.id("t2_cruiser").0, faction.id);
+            let anti_air = copy.extra_weapons[1];
+            let mount = own_look(faction.id, shared).turrets.into_iter().flatten().find(|mount| mount.weapon == 2).expect("its anti-air mount").shape;
+            let fired = ProjectileView { splash: anti_air.splash_radius.to_bits(), faction: faction.id, ..shell(1, 1) };
+            let look = ShotStyle::resolve(&fired, Some(shared), false).look;
+            if faction.id == BREAKERS {
+                assert_eq!((mount, look), (Shape::BreakersShipAntiAir, ShotLook::Flak));
+            } else {
+                assert_eq!((mount, look), (own_shape(faction.id, Shape::ShipSam), ShotLook::AirMissile));
+            }
+        }
     }
 
     /// The look of a shell from a unit of `key`, drawn halfway through its flight, and the

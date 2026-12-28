@@ -13,7 +13,7 @@ use sim_engine::settings::Settings;
 use sim_engine::sim::blueprints::BlueprintDb;
 use sim_engine::sim::scenario::MapSource;
 use sim_engine::soak::run_soak_as;
-use sim_engine::{balance, experimentals, factions, price_list, stat_sources};
+use sim_engine::{balance, experimentals, factions, own_weapons, price_list, stat_sources};
 
 use super::options::{Options, resolve_factions};
 
@@ -81,6 +81,7 @@ fn derive_report(which: &str) {
         "air-bases" => balance::derive_air_bases_report(),
         "counters" => balance::derive_counters_report(),
         "factions" => factions::derive_factions_report(),
+        "own-weapons" => own_weapons::derive_own_weapons_report(),
         "quality" => factions::derive_quality_report(),
         "structures" => balance::derive_structures_report(),
         "battle-line" => balance::derive_battle_line_report(),
@@ -93,7 +94,7 @@ fn derive_report(which: &str) {
         other if other.starts_with("family ") => stat_sources::sources_report(&BlueprintDb::standard(), Some(&other["family ".len()..])),
         other if other.starts_with("experimental ") => experimentals::report(&other["experimental ".len()..]),
         other if other.starts_with("unit ") => price_list::unit_report(&BlueprintDb::standard(), &other["unit ".len()..]),
-        other => println!("--balance-derive takes t1, t2, t3, t1-air, air-bases, counters, factions, quality, structures, battle-line, domains, list, enhancements, factories, sources, stat-sources, family <name>, unit <key>, or experimental <key>, not {other}"),
+        other => println!("--balance-derive takes t1, t2, t3, t1-air, air-bases, counters, factions, own-weapons, quality, structures, battle-line, domains, list, enhancements, factories, sources, stat-sources, family <name>, unit <key>, or experimental <key>, not {other}"),
     }
 }
 
