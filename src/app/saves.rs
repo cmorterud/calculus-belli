@@ -311,7 +311,7 @@ impl Game {
         match self.saver.as_mut().and_then(Saver::poll) {
             Some(Outcome::Tell(result)) => {
                 self.game_menu.note = Some(match result {
-                    Ok(()) => format!("Saved, {} in. Saved matches has it.", clock(tick)),
+                    Ok(()) => format!("Saved, {} in. It is under Saved matches.", clock(tick)),
                     Err(why) => format!("The match could not be saved: {why}"),
                 });
             }

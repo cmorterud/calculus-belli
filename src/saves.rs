@@ -321,11 +321,11 @@ impl SaveList {
         if entries.is_empty() {
             ui.label(egui::RichText::new("No saved matches yet. Save one from the menu; the game also keeps the match you are playing every two minutes, and when you leave it.").color(hud::DIM_TEXT));
         }
-        egui::ScrollArea::vertical().auto_shrink([false, true]).max_height(340.0).show(ui, |ui| {
+        egui::ScrollArea::vertical().auto_shrink([false, true]).max_height(340.0).min_scrolled_height(340.0).show(ui, |ui| {
             for entry in entries {
                 ui.horizontal(|ui| {
                     ui.vertical(|ui| {
-                        ui.set_width(ui.available_width() - 150.0);
+                        ui.set_width(ui.available_width() - 110.0);
                         ui.label(egui::RichText::new(format!("{}, {} in", entry.map, crate::campaign_panel::clock(entry.ticks))).size(hud::LEAD).strong());
                         let how = if entry.automatic { "Kept by the game" } else { "Saved by you" };
                         ui.label(egui::RichText::new(format!("{}. {how}, {}.", entry.kind, crate::replay_vault::when(entry.saved_at, now).to_lowercase())).color(hud::DIM_TEXT));
