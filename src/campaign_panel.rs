@@ -196,7 +196,7 @@ impl CampaignPanel {
             let active = |kind: Kind| level.objective.iter().enumerate().rev().find(|(index, objective)| objective.kind == kind && status.objectives[*index].0 == ObjectiveState::Active).map(|(index, _)| index);
             active(Kind::Primary).or_else(|| active(Kind::Secondary))
         });
-        hud::panel(ctx, "campaign objectives", Align2::RIGHT_TOP, Vec2::new(-QUICK_SELECT_CLEARANCE, 92.0), |ui| {
+        let ((), panel) = hud::panel_rect(ctx, "campaign objectives", Align2::RIGHT_TOP, Vec2::new(-QUICK_SELECT_CLEARANCE, 92.0), |ui| {
             ui.set_width(PANEL_WIDTH);
             ui.horizontal(|ui| {
                 ui.label(RichText::new(format!("MISSION {} \u{00b7} {}", self.level_number, level.title.to_uppercase())).size(hud::SMALL).color(hud::GLOW).strong().family(hud::strong_family()));
@@ -257,6 +257,7 @@ impl CampaignPanel {
                 }
             }
         });
+        crate::ui::note_side_panel(ctx, panel.bottom());
     }
 
     fn show_debriefing(&mut self, ctx: &egui::Context, status: &CampaignStatus, outcome: Outcome, at: u32, web: bool, actions: &mut Vec<CampaignAction>) {

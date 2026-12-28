@@ -9,7 +9,8 @@
 # first row at `at` and the rest behind it, away from the enemy; Red's units "attack" (attack-move
 # at the player's first group, or commander) or "hold" (the default).
 #
-# `camera = [x, y, altitude]` is where the view starts, over the player's units if not given.
+# `camera = [x, y, altitude]` is where the view starts, over the player's units if not given. It
+# goes higher in a small window if less than `across` of the ground shows between the panels.
 #
 # A step's goal is one of:
 #   next     the player presses Next (for steps that only explain)
@@ -19,14 +20,79 @@
 #   reach    `count` of the player's mobile units (of `unit`) stand in the ring `at`, `radius`
 #   destroy  no enemy is left
 #   have     the player has `count` finished `unit`, counting what they started with
+#   win      the match is won (only in `first_match`, which marks the enemy's start for it)
+#
+# `hold = true` stops the lesson's clock while a step is up, for one that is read or answered with
+# a selection while enemies are on their way.
+#
+# `first_match` is the guide shown over an ordinary match against the AI (`--guide`, `?guide=on`),
+# which the website's Play now button starts for someone new, against the Beginner AI.
 #
 # Text names no unit's numbers, which would go stale: `{materiel:key}`, `{energy:key}` and
 # `{name:key}` are filled in from data/units.toml. Keys go in brackets, like [F], and show in bold.
 
+[first_match]
+title = "Your first match"
+intro = "Build an army, find the enemy commander, and destroy it. The enemy leaves you alone for a good while, so take your time."
+beaten = "That attack was beaten back, but the enemy lost units too. Queue another fifteen tanks, wait until they're all out, and send them together."
+close_by = "You've reached the enemy's base. If its {name:command_rig} isn't in the circle, it's just outside: look around, and send your army on to it."
+found = "There's the enemy's {name:command_rig}, in the red circle. Select your army and right-click it: destroy it and you win."
+last_seen = "The red circle is where you last saw the enemy's {name:command_rig}. Send your army there, and right-click it as soon as you see it."
+
+[[first_match.step]]
+text = "This is your commander, the {name:command_rig}. It builds your base, and if it's destroyed you lose. Click it to select it. [Space] always brings the camera back to it."
+goal = "select"
+unit = "command_rig"
+
+[[first_match.step]]
+text = "Everything costs materiel and energy. Press [E] for a {name:mass_extractor} and click a green square to build one there. Hold [Shift] while you click to place both in a row. [Arrow] keys pan, the mouse wheel zooms."
+goal = "have"
+unit = "mass_extractor"
+count = 2
+
+[[first_match.step]]
+text = "Press [S] for a {name:power_generator} and build two near your commander. If a bar at the top left runs empty, everything builds slower."
+goal = "have"
+unit = "power_generator"
+count = 2
+
+[[first_match.step]]
+text = "Press [W] for a {name:land_factory_t1} and place it near your commander."
+goal = "have"
+unit = "land_factory_t1"
+
+[[first_match.step]]
+text = "Click the factory, then hold [Shift] and click the {name:t1_medium_tank} button to queue five. To speed it up, select your commander and right-click the factory."
+goal = "have"
+unit = "t1_medium_tank"
+count = 5
+
+[[first_match.step]]
+text = "More income means more tanks. Queue another five, then have your commander build until you have four {name:mass_extractor}s. Zoom out to find more green squares."
+goal = "have"
+unit = "mass_extractor"
+count = 4
+
+[[first_match.step]]
+text = "Now four {name:power_generator}s, so that the factory never waits for energy."
+goal = "have"
+unit = "power_generator"
+count = 4
+
+[[first_match.step]]
+text = "Queue more {name:t1_medium_tank}s until you have twenty, and keep them at home. Anything that attacks will come a few at a time, and your tanks shoot on their own."
+goal = "have"
+unit = "t1_medium_tank"
+count = 20
+
+[[first_match.step]]
+text = "Attack. Press [Ctrl] + [A] to select your army, then hold [Alt] and right-click the red circle on the minimap: that's where the enemy started. They'll fight whatever they meet on the way. Once you see the enemy's {name:command_rig}, right-click it. Keep queuing tanks at home, and send them after the first."
+goal = "win"
+
 [[lesson]]
 id = "look_and_move"
 title = "Look and move"
-camera = [1_600, 2_560, 1_300]
+camera = [1_300, 2_560, 800]
 intro = "Welcome. This first lesson covers moving the camera, picking out units, and giving them somewhere to go. Each step moves on by itself once you've done it."
 outro = "That's the basics of moving. Next, a fight."
 blue = [{ unit = "t1_medium_tank", count = 5, at = [1_200, 2_560] }]
@@ -53,7 +119,7 @@ at = [2_000, 2_950]
 radius = 170
 
 [[lesson.step]]
-text = "Now hold the right button down on the ground. After a moment you'll see where each tank will stop. Drag to choose the way they face, and let go inside the new ring."
+text = "Now press the right button inside the new ring and keep it down. After a moment you'll see where each tank will stop. Drag to choose the way they face, then let go."
 goal = "reach"
 count = 5
 at = [1_500, 2_150]
@@ -66,7 +132,8 @@ goal = "next"
 [[lesson]]
 id = "fight"
 title = "Fight"
-camera = [2_100, 2_560, 1_500]
+camera = [1_900, 2_560, 1_190]
+across = 1_700
 intro = "Units shoot on their own at any enemy in reach, so your job is getting them to the right place in the right order."
 outro = "You won the fight. Next, an economy, so that you can build an army of your own."
 fail_if_wiped = true
@@ -89,7 +156,8 @@ goal = "destroy"
 [[lesson]]
 id = "economy"
 title = "Build an economy"
-camera = [1_450, 2_520, 1_000]
+camera = [1_300, 2_560, 1_000]
+across = 1_000
 intro = "Everything costs materiel and energy. In a real match you start with a commander and a little of each, and grow an income by building."
 outro = "That's an economy and a factory: the start of every match. Next, what things cost, and why."
 commander = [1_200, 2_560]
@@ -102,7 +170,7 @@ goal = "select"
 unit = "command_rig"
 
 [[lesson.step]]
-text = "Materiel comes from deposits, the green dots round your commander. With it selected, press [E] for a {name:mass_extractor}, then click on a deposit to build one."
+text = "Materiel comes from deposits, marked in green round your commander. With it selected, press [E] for a {name:mass_extractor}, then click on a deposit to build one."
 goal = "have"
 unit = "mass_extractor"
 
@@ -136,7 +204,8 @@ goal = "next"
 [[lesson]]
 id = "what_things_cost"
 title = "What things cost"
-camera = [2_450, 2_560, 1_700]
+camera = [2_450, 2_560, 1_190]
+across = 2_100
 intro = "Every price in this game is worked out from what the unit can do: how much damage it can take, how hard and how far it hits, and how fast it moves, each priced from one list."
 outro = "Even trades are won by how you play, not by what you can afford. Next, the matchups where it isn't even at all."
 fail_if_wiped = true
@@ -146,21 +215,24 @@ red = [{ unit = "t1_medium_tank", count = 10, at = [3_300, 2_560], order = "atta
 [[lesson.step]]
 text = "A {name:t1_medium_tank} costs {materiel:t1_medium_tank} materiel and {energy:t1_medium_tank} energy. A {name:t1_light_walker} is quicker and weaker, so it costs less: {materiel:t1_light_walker} materiel. Hover over any button in a build menu to see a unit's price and numbers."
 goal = "next"
+hold = true
 
 [[lesson.step]]
-text = "Since prices follow ability, two armies of the same materiel should come out about even, and the player decides it. Ten tanks are coming for your ten. Select yours."
+text = "Since prices follow ability, two armies of the same materiel should come out about even, and the player decides it. Ten tanks are waiting to come for your ten. Press [Ctrl] + [A] to select yours, and the fight begins."
 goal = "select"
 unit = "t1_medium_tank"
 count = 10
+hold = true
 
 [[lesson.step]]
-text = "Win the fight. Hold together so that every tank fires at once, right-click the enemy's most damaged tank to finish it, and pull your badly hurt tanks back out of reach."
+text = "Win the fight. Your tanks stand in a block, so they all shoot at once if you leave them where they are: let the enemy come to you. Or press [F] and left-click past the enemy, and they'll stop to shoot at what they meet. A plain right-click on the ground keeps them driving, and loses."
 goal = "destroy"
 
 [[lesson]]
 id = "counters_on_the_ground"
 title = "Counters on the ground"
 camera = [1_800, 2_560, 1_000]
+across = 700
 intro = "Prices match ability, but no unit is good against everything. Each is a good buy for its job and a poor one outside it. That's what counters are."
 outro = "Artillery beats a slow line from far off, and raiders beat artillery left on its own. Next, aircraft."
 fail_if_wiped = true
@@ -170,12 +242,14 @@ red = [{ unit = "t1_light_artillery", count = 2, at = [2_000, 2_560], columns = 
 [[lesson.step]]
 text = "{name:t1_light_artillery} outranges tanks and shells them from far off. It wins against a slow line that walks in, unless that line spreads out and charges without stopping to shoot."
 goal = "next"
+hold = true
 
 [[lesson.step]]
 text = "But artillery fires slowly and can't hold off anything that gets close. Your four {name:t1_light_walker}s are raiders, fast and cheap. Select them."
 goal = "select"
 unit = "t1_light_walker"
 count = 4
+hold = true
 
 [[lesson.step]]
 text = "Right-click straight past the artillery to run in, then attack. Moving fast keeps the shells from landing on you."
@@ -184,9 +258,10 @@ goal = "destroy"
 [[lesson]]
 id = "counters_in_the_air"
 title = "Counters in the air"
-camera = [1_600, 2_560, 1_400]
+camera = [1_500, 2_560, 1_190]
+across = 1_000
 intro = "Bombers wreck anything that can't shoot back. Tanks can't shoot at aircraft, so an army needs anti-air with it."
-outro = "That's the tutorial. You've moved, fought, built an economy, seen what things cost, and used counters. Try a skirmish against the Easy AI next, or the playtest scenarios for more matchups."
+outro = "That's the tutorial. You've moved, fought, built an economy, seen what things cost, and used counters. Next, a match of your own against the Beginner AI, with a guide to follow."
 fail_if_wiped = true
 blue = [
     { unit = "t1_medium_tank", count = 10, at = [1_200, 2_560] },
@@ -195,10 +270,11 @@ blue = [
 red = [{ unit = "t1_bomber", count = 3, at = [4_200, 2_560], columns = 3, order = "attack" }]
 
 [[lesson.step]]
-text = "Three bombers are on their way to your tanks. Click one of your {name:t1_mobile_aa} to select it, then double-click it to select all of that type on screen. They shoot only at aircraft."
+text = "Three bombers are about to fly at your tanks. Click one of your {name:t1_mobile_aa} to select it, then double-click it to select all of that type on screen. They shoot only at aircraft. The bombers wait until you have all eight."
 goal = "select"
 unit = "t1_mobile_aa"
 count = 8
+hold = true
 
 [[lesson.step]]
 text = "Your anti-air stands in front of the tanks, where it meets the bombers first. Let them come, and shoot every bomber down. A bomber takes a while to bring down, so an army needs plenty of anti-air with it."

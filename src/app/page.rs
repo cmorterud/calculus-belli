@@ -81,6 +81,22 @@ pub fn log_frame(log: &js_sys::Array, began: Duration, shows: f64, worked: Durat
     log.push(&js_sys::Array::of3(&(began.as_secs_f64() * 1000.0).into(), &shows.into(), &(worked.as_secs_f64() * 1000.0).into()));
 }
 
+/// The first frame is on the canvas: the page's loading picture, which covers it until then so that
+/// nobody looks at a black page, goes (index.html, `html.drawn`).
+#[cfg(target_arch = "wasm32")]
+pub fn show_canvas() {
+    if let Some(page) = web_sys::window().and_then(|window| window.document()).and_then(|document| document.document_element()) {
+        let _ = page.class_list().add_1("drawn");
+    }
+}
+
+/// Whether the page asks before it is closed, reloaded or left (index.html, `beforeunload`), for
+/// a match that would be lost.
+#[cfg(target_arch = "wasm32")]
+pub fn ask_before_leaving(ask: bool) {
+    let _ = js_sys::Reflect::set(&js_sys::global(), &"simEngineAskBeforeLeaving".into(), &ask.into());
+}
+
 /// Why a match cannot start, from options that ask for one that cannot be: a map or scenario
 /// that does not exist, or a map that cannot be generated. In a terminal it is printed, and the
 /// program exits failing. In the browser, where the page has already put up its loading line

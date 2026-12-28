@@ -38,6 +38,8 @@ pub struct Plan {
     /// tier, for its score.
     pub scenario_start: Option<(f64, f64, u8)>,
     pub fog: bool,
+    /// Whether the guide through a first match shows: only in a match against the AI.
+    pub guide: bool,
     /// Each team's faction, where they were chosen (`--factions`, `?factions=`). Otherwise each
     /// side is what its map makes it: a campaign level's own factions, or the Garrison Corps.
     factions: Option<[FactionId; 2]>,
@@ -87,6 +89,13 @@ impl Plan {
             None if playtest => Strategy::named("turtle").expect("data/ai_strategies.toml has turtle"),
             None => Strategy::balanced(),
         };
+        let guide = options.guide && !options.watch && !options.battle && !online && level.is_none() && lesson.is_none() && scenario_start.is_none();
+        let difficulty = match options.difficulty {
+            Some(difficulty) => difficulty,
+            None if playtest => Difficulty::Normal,
+            None if guide => Difficulty::Beginner,
+            None => Difficulty::Easy,
+        };
         Ok(Self {
             seed,
             map_ref,
@@ -101,7 +110,8 @@ impl Plan {
             // A lesson shows everything, as its steps talk about what is there.
             fog: !options.no_fog && lesson.is_none(),
             factions: options.factions.as_ref().map(|keys| resolve_factions(Some(keys))).transpose()?,
-            difficulty: options.difficulty.unwrap_or(if playtest { Difficulty::Normal } else { Difficulty::Easy }),
+            guide,
+            difficulty,
             strategy,
             map_source,
             options,
@@ -138,6 +148,11 @@ impl Plan {
             (None, true) if self.watching => watch_source(seed, self.map_source.per_team(), self.map_source.map_units()),
             (None, true) => CommandSource::PlayerVsAi { seed, difficulty: self.difficulty, strategy: self.strategy },
         }
+    }
+
+    /// Whether a win should lead on to the Easy AI: after a match against the Beginner one.
+    pub fn easy_is_next(&self) -> bool {
+        self.difficulty == Difficulty::Beginner && matches!(self.source(), CommandSource::PlayerVsAi { .. }) && !self.online
     }
 
     /// Whether this is a test run of a playtest scenario, which waits for its first frame.
@@ -229,6 +244,17 @@ mod tests {
         assert!(plan.fog && plan.has_opening() && plan.waits_for_opening() && plan.counts_in_tally());
         assert!(plan.record().is_some_and(|record| record.human) && plan.recipe().is_some());
         assert!(plan.driver_options(None).start_paused, "the match waits for its opening");
+    }
+
+    #[test]
+    fn a_guided_match_is_against_the_beginner_ai_unless_asked() {
+        let guided = plan(Options { guide: true, ..Options::default() });
+        assert!(guided.guide && guided.easy_is_next() && guided.has_opening() && guided.record().is_some());
+        assert!(matches!(guided.source(), CommandSource::PlayerVsAi { difficulty: Difficulty::Beginner, .. }));
+        let harder = plan(Options { guide: true, difficulty: Some(Difficulty::Normal), ..Options::default() });
+        assert!(harder.guide && !harder.easy_is_next());
+        assert!(!plan(Options { guide: true, watch: true, ..Options::default() }).guide, "there is nobody to guide");
+        assert!(!plan(Options { guide: true, tutorial: Some(None), ..Options::default() }).guide, "a lesson has its own steps");
     }
 
     #[test]

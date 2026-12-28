@@ -187,6 +187,8 @@ pub enum UiAction {
     SetPaused { units: Vec<SimId>, paused: bool },
     /// Stop or restart the game clock.
     TogglePause,
+    /// Leave a match won against the Beginner AI for one against the Easy AI.
+    PlayEasyAi,
     /// Open the game menu (Esc): resume, settings, save a replay, play again, leave.
     OpenMenu,
     /// Shows each ally in their own color, or all in one shared ally color (`AllyColors`).
@@ -584,6 +586,17 @@ enum BarClick {
     Right(BlueprintId),
 }
 
+/// The build button a tutorial step asks for, kept in the context's memory from the step's panel
+/// to the build bar, which draws after it.
+const POINTED_AT: &str = "build button pointed at";
+
+/// Has the build bar mark this item's button this frame, for a tutorial step that asks for it.
+pub(crate) fn point_at_build_button(ctx: &egui::Context, item: Option<BlueprintId>) {
+    if let Some(item) = item {
+        ctx.data_mut(|data| data.insert_temp(egui::Id::unique(POINTED_AT), item.0));
+    }
+}
+
 fn build_bar(
     ui: &mut egui::Ui,
     memory: &str,
@@ -596,6 +609,7 @@ fn build_bar(
     let chosen = ui.ctx().data(|data| data.get_temp::<u8>(id));
     let shown = shown_tier(chosen, options, db)?;
     let mut clicked = None;
+    let pointed_at = ui.ctx().data_mut(|data| data.remove_temp::<u16>(egui::Id::unique(POINTED_AT)));
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         tier_toggles(ui, id, options, shown, db);
@@ -614,6 +628,11 @@ fn build_bar(
                     let details = item_details(db, option).replacen(&db.get(option).name, &item_label(db, option), 1);
                     let hint = if extra.is_empty() { details } else { format!("{details}\n\n{extra}") };
                     let button = icon_button(ui, db, option, &label_suffix(option)).on_hover_text(hint);
+                    if pointed_at == Some(option.0) {
+                        let pulse = (ui.input(|input| input.time) * 3.0).sin().mul_add(0.3, 0.7) as f32;
+                        ui.painter().rect_stroke(button.rect.shrink(1.0), 3.0, Stroke::new(3.0_f32, hud::GLOW.gamma_multiply(pulse)), egui::StrokeKind::Inside);
+                        ui.ctx().request_repaint();
+                    }
                     if button.clicked() {
                         clicked = Some(BarClick::Left(option));
                     } else if button.secondary_clicked() {
@@ -2214,14 +2233,23 @@ pub fn commander_alert(ctx: &egui::Context, strength: f32) {
     });
 }
 
+const SIDE_PANEL: &str = "side panel bottom";
+
+/// Remembers where a panel under the score panel ends, a tutorial's or a mission's, for the
+/// alerts to go under. Each frame it shows, so that it is forgotten once it does not.
+pub(crate) fn note_side_panel(ctx: &egui::Context, bottom: f32) {
+    ctx.data_mut(|data| data.insert_temp(egui::Id::unique(SIDE_PANEL), bottom + 6.0));
+}
+
 /// The battlefield alerts (`crate::alerts`): a few short lines down the right, beside the quick
 /// select column, newest at the bottom, each fading after its time. Clicking a line with a
 /// place looks there, as Tab does for the latest.
 pub fn alert_feed(ctx: &egui::Context, alerts: &crate::alerts::Alerts, actions: &mut Vec<UiAction>) {
+    let side_panel = ctx.data_mut(|data| data.remove_temp::<f32>(egui::Id::unique(SIDE_PANEL)));
     if alerts.feed().is_empty() {
         return;
     }
-    let top = ctx.data(|data| data.get_temp::<f32>(egui::Id::unique(BELOW_SCORE))).unwrap_or(QUICK_SELECT_TOP);
+    let top = side_panel.unwrap_or_else(|| below_score_top(ctx));
     egui::Area::new(egui::Id::unique("alert feed")).anchor(Align2::RIGHT_TOP, Vec2::new(-(QUICK_BUTTON + 22.0), top)).show(ctx, |ui| {
         ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
@@ -2765,6 +2793,9 @@ fn paused_banner(ctx: &egui::Context) {
     });
 }
 
+/// How wide the game controls last were, kept in the context's memory.
+const CONTROLS_WIDTH: &str = "game controls width";
+
 /// The panels along the top of the screen: the economy at the top left, game controls in the
 /// middle, and the clock, the players, and the map at the top right.
 /// `you` is the team the person plays, and online, `seat` which player. `names` are what an online match's players are called, by
@@ -2777,7 +2808,10 @@ pub fn resource_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintD
     let (rows, economy) = hud::panel_rect(ctx, "economy", Align2::LEFT_TOP, Vec2::new(4.0, 4.0), |ui| economy_rows(ui, &snapshot.economy, None, false));
     crate::minimap::note_economy_bottom(ctx, economy.bottom());
     economy_breakdown(ctx, snapshot, db, economy, &rows, actions);
-    hud::panel(ctx, "game controls", Align2::CENTER_TOP, Vec2::new(0.0, 4.0), |ui| {
+    // In the middle, or as far right of it as the economy needs in a narrow window.
+    let width = ctx.data(|data| data.get_temp::<f32>(egui::Id::unique(CONTROLS_WIDTH))).unwrap_or(0.0);
+    let aside = (economy.right() + 4.0 - (ctx.content_rect().center().x - width / 2.0)).max(0.0);
+    let ((), controls) = hud::panel_rect(ctx, "game controls", Align2::CENTER_TOP, Vec2::new(aside, 4.0), |ui| {
         ui.horizontal(|ui| {
             ui.spacing_mut().item_spacing.x = 6.0;
             let (glyph, hint) = if paused { (Glyph::Resume, "[Ctrl+P] Resume\nRestart the game clock.") } else { (Glyph::Pause, "[Ctrl+P] Pause\nStop the game clock. Orders given while paused are carried out on resuming.") };
@@ -2795,11 +2829,12 @@ pub fn resource_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintD
             save_replay_button(ui, actions);
         });
     });
+    ctx.data_mut(|data| data.insert_temp(egui::Id::unique(CONTROLS_WIDTH), controls.width()));
     let ((), score) = hud::panel_rect(ctx, "score", Align2::RIGHT_TOP, Vec2::new(-4.0, 4.0), |ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
         // The person's own units: in a team match, not their allies'.
         let mine = seat.map_or_else(|| snapshot.players.iter().find(|player| player.team == you), |seat| snapshot.players.get(seat.index())).map_or_else(|| snapshot.units.iter().filter(|unit| unit.team == you && unit.blueprint != u16::MAX).count(), |player| player.units as usize);
-        score_header(ui, SLIM_WIDTH, snapshot.tick, &format!("{} · {mine} units", short_map_name(map)));
+        score_header(ui, SLIM_WIDTH, snapshot.tick, &format!("{} · {mine} {}", short_map_name(map), if mine == 1 { "unit" } else { "units" }));
         panel_rule(ui, SLIM_WIDTH);
         let lines = if snapshot.players.len() > 2 {
             let mut lines = team_match_lines(&snapshot.players, snapshot.match_result, false, &crate::player_colors::Palette::of(ui.ctx()));

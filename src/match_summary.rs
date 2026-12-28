@@ -78,6 +78,8 @@ pub struct Summary<'a> {
     pub map: &'a str,
     /// Whether "Play again" is offered.
     pub can_restart: bool,
+    /// Whether it was against the Beginner AI, so that a win leads on to the Easy one.
+    pub easy_is_next: bool,
     /// What this match added to the world tally, and the world's totals, where it counts.
     pub world: Option<WorldLine>,
 }
@@ -165,6 +167,9 @@ pub fn window(ctx: &egui::Context, summary: &Summary, state: &mut SummaryState, 
             observer::graph(ui, summary.snapshot, summary.history, state.measure, &palette, Vec2::new(WIDTH, GRAPH_HEIGHT), &names);
             ui.add_space(8.0);
             ui.horizontal(|ui| {
+                if summary.easy_is_next && summary.result == MatchResult::Winner(summary.player) && hud::main_button(ui, "Next: the Easy AI").clicked() {
+                    actions.push(UiAction::PlayEasyAi);
+                }
                 if summary.can_restart && ui.button(RichText::new("Play again").size(hud::LEAD)).clicked() {
                     actions.push(UiAction::Restart);
                 }
@@ -350,7 +355,7 @@ mod tests {
         };
         let history = History::default();
         let names = ["You".to_string(), "Red (AI)".to_string()];
-        let summary = Summary { result: MatchResult::Winner(Team::Blue), player: Team::Blue, snapshot: &snapshot, history: &history, names: &names, map: "Saddleback", can_restart: true, world: None };
+        let summary = Summary { result: MatchResult::Winner(Team::Blue), player: Team::Blue, snapshot: &snapshot, history: &history, names: &names, map: "Saddleback", can_restart: true, easy_is_next: false, world: None };
         let ctx = egui::Context::default();
         crate::hud::install_fonts(&ctx);
         let mut state = SummaryState::default();

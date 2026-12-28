@@ -29,7 +29,12 @@ use super::orders::commander_of;
 use super::replays::{VaultSave, keep_in_vault, report_vault};
 use super::session::player_team;
 #[cfg(target_arch = "wasm32")]
-use super::page::{log_frame, publish_frame_stats};
+use super::page::{ask_before_leaving, log_frame, publish_frame_stats, show_canvas};
+
+/// A match this many ticks in, a minute, is one its player would not want to lose to a stray
+/// Ctrl+W.
+#[cfg(target_arch = "wasm32")]
+const LEAVING_MATTERS_AT: u32 = 600;
 
 impl Game {
     pub fn frame(&mut self, target: &ActiveEventLoop) {
@@ -399,6 +404,10 @@ impl Game {
             }
         }
         self.renderer.render(&scene, Some(&ui_frame));
+        #[cfg(target_arch = "wasm32")]
+        if self.frames_seen == 0 {
+            show_canvas();
+        }
         self.renderer.end_ui(ui_frame);
     }
 
@@ -420,6 +429,8 @@ impl Game {
             ));
             #[cfg(target_arch = "wasm32")]
             publish_frame_stats(fps, tick_ms, self.session.current.tick, self.renderer.backend());
+            #[cfg(target_arch = "wasm32")]
+            ask_before_leaving(self.plan.counts_in_tally() && self.session.current.match_result.is_none() && self.session.current.tick >= LEAVING_MATTERS_AT);
             self.title_timer = Instant::now();
             self.title_frames = 0;
         }

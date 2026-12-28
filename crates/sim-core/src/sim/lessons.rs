@@ -5,6 +5,9 @@
 //! what the player sees: nothing here gives an order the player did not, and nothing changes how
 //! the simulation plays.
 //!
+//! The same file holds the guide through a first match (`first_match`): steps of the same kinds,
+//! followed in an ordinary match against the AI instead of on a lesson's ground.
+//!
 //! Every lesson is fought on the same ground, with the same deposits, so that moving from one
 //! lesson to the next restarts the match without drawing a new map.
 
@@ -41,6 +44,10 @@ pub struct Lesson {
     /// Where the camera starts: over the point, at the altitude. Over the player's start, at the
     /// game's usual height, if not given.
     pub camera: Option<[i32; 3]>,
+    /// The least ground, in world units across, that has to show between the panels as it starts:
+    /// in a small window the camera goes higher for it.
+    #[serde(default)]
+    pub across: i32,
     /// What the lesson teaches, shown before its first step.
     pub intro: String,
     /// Shown once its last step is done.
@@ -65,6 +72,25 @@ pub struct Lesson {
     pub step: Vec<Step>,
 }
 
+/// The guide through a first match against the AI (`--guide`, `?guide=on`): steps as a lesson's,
+/// with nothing of its own on the map.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Guide {
+    pub title: String,
+    /// Shown before its first step.
+    pub intro: String,
+    /// Shown in its last step once an attack has cost the player their army.
+    pub beaten: String,
+    /// Shown in its last step once the player's army stands where the enemy started, as the enemy
+    /// commander may be off building nearby.
+    pub close_by: String,
+    /// Shown in its last step while the enemy commander is in sight, and once it is out of it again.
+    pub found: String,
+    pub last_seen: String,
+    pub step: Vec<Step>,
+}
+
 /// One thing for the player to do, and how the interface tells it is done.
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -80,6 +106,10 @@ pub struct Step {
     /// For `reach`: the centre of the ring to reach, in world units, and its radius.
     pub at: Option<[i32; 2]>,
     pub radius: Option<i32>,
+    /// The lesson's clock stands still while this step is up, so that nobody is attacked while
+    /// they read.
+    #[serde(default)]
+    pub hold: bool,
 }
 
 /// How a step is done.
@@ -92,7 +122,8 @@ pub enum Goal {
     Pan,
     /// The camera zooms well in or out.
     Zoom,
-    /// The selection holds `count` of the player's units (of `unit`).
+    /// The selection holds `count` of the player's units (of `unit`), or all of them if fewer
+    /// are left.
     Select,
     /// `count` of the player's mobile units (of `unit`) stand in the ring.
     Reach,
@@ -100,16 +131,29 @@ pub enum Goal {
     Destroy,
     /// The player has `count` finished units or structures of `unit`, counting what they started with.
     Have,
+    /// The player has won the match. Only in the first match's guide, which marks the enemy's
+    /// start for it.
+    Win,
 }
 
 #[derive(Deserialize)]
 struct File {
+    first_match: Guide,
     lesson: Vec<Lesson>,
+}
+
+fn read() -> File {
+    toml::from_str(SOURCE).expect("data/tutorial.toml parses")
 }
 
 /// Every lesson, in the file's order. Panics if the file is malformed, which a test checks.
 pub fn all() -> Vec<Lesson> {
-    toml::from_str::<File>(SOURCE).expect("data/tutorial.toml parses").lesson
+    read().lesson
+}
+
+/// The guide through a first match. Panics as `all` does.
+pub fn first_match() -> Guide {
+    read().first_match
 }
 
 /// The lesson with this id, or its position in the list.
@@ -129,6 +173,51 @@ impl Step {
     /// Its text, with the unit data's names and numbers filled in.
     pub fn text(&self, db: &BlueprintDb) -> String {
         fill(&self.text, db)
+    }
+
+    /// What is wrong with it against the unit data, wherever it is used.
+    fn problems(&self, db: &BlueprintDb) -> Vec<String> {
+        let mut problems = Vec::new();
+        if let Some(unit) = &self.unit {
+            if db.find(unit).is_none() {
+                problems.push(format!("no unit {unit}"));
+            }
+        }
+        if self.goal == Goal::Reach && (self.at.is_none() || self.radius.is_none_or(|radius| radius <= 0)) {
+            problems.push("a reach step needs a ring: at and a radius above 0".to_string());
+        }
+        if self.goal == Goal::Have && self.unit.is_none() {
+            problems.push("a have step needs a unit".to_string());
+        }
+        if self.hold && matches!(self.goal, Goal::Reach | Goal::Destroy | Goal::Have | Goal::Win) {
+            problems.push("nothing can move or be built while the clock is held".to_string());
+        }
+        let text = self.text(db);
+        if text.contains('{') || text.contains('}') {
+            problems.push(format!("a placeholder names no unit: {text}"));
+        }
+        problems
+    }
+}
+
+impl Guide {
+    /// What is wrong with it against the unit data, if anything.
+    pub fn problems(&self, db: &BlueprintDb) -> Vec<String> {
+        let mut problems: Vec<String> = self.step.iter().enumerate().flat_map(|(index, step)| step.problems(db).into_iter().map(move |detail| format!("first match: step {}: {detail}", index + 1))).collect();
+        if self.step.last().is_none_or(|step| step.goal != Goal::Win) {
+            problems.push("first match: its last step should be to win".to_string());
+        }
+        for text in [&self.beaten, &self.close_by, &self.found, &self.last_seen] {
+            if fill(text, db).contains('{') {
+                problems.push(format!("first match: no such unit in: {text}"));
+            }
+        }
+        for (index, step) in self.step.iter().enumerate() {
+            if step.hold || matches!(step.goal, Goal::Reach | Goal::Destroy) {
+                problems.push(format!("first match: step {}: a match against the AI has no ring to reach, no fixed enemies, and a clock that runs", index + 1));
+            }
+        }
+        problems
     }
 }
 
@@ -191,24 +280,12 @@ impl Lesson {
             }
         }
         for (index, step) in self.step.iter().enumerate() {
-            let step_what = |detail: &str| what(&format!("step {}: {detail}", index + 1));
-            if let Some(unit) = &step.unit {
-                if db.find(unit).is_none() {
-                    problems.push(step_what(&format!("no unit {unit}")));
-                }
-            }
-            if step.goal == Goal::Reach && (step.at.is_none() || step.radius.is_none_or(|radius| radius <= 0)) {
-                problems.push(step_what("a reach step needs a ring: at and a radius above 0"));
-            }
-            if step.goal == Goal::Have && step.unit.is_none() {
-                problems.push(step_what("a have step needs a unit"));
-            }
+            problems.extend(step.problems(db).into_iter().map(|detail| what(&format!("step {}: {detail}", index + 1))));
             if step.goal == Goal::Destroy && self.red.is_empty() {
-                problems.push(step_what("a destroy step needs an enemy"));
+                problems.push(what(&format!("step {}: a destroy step needs an enemy", index + 1)));
             }
-            let text = step.text(db);
-            if text.contains('{') || text.contains('}') {
-                problems.push(step_what(&format!("a placeholder names no unit: {text}")));
+            if step.goal == Goal::Win {
+                problems.push(what(&format!("step {}: only the first match's guide has a match to win", index + 1)));
             }
         }
         problems

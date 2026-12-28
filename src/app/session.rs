@@ -189,6 +189,7 @@ pub fn leave_game(target: &ActiveEventLoop) {
     #[cfg(target_arch = "wasm32")]
     {
         let _ = target;
+        super::page::ask_before_leaving(false);
         if let Some(location) = web_sys::window().map(|window| window.location()) {
             let page = location.pathname().unwrap_or_else(|_| "/".to_string());
             // Once the page has kept the match in the replay vault.
