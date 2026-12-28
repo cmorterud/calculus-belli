@@ -766,8 +766,9 @@ fn artillery_cannot_hit_inside_its_minimum_range() {
         checked += 1;
         let least = counted.iter().map(|weapon| weapon.min_range.to_num::<i32>()).min().unwrap();
         let mut world = world(MAP);
-        let shooter = place(&mut world, &def.key, Team::Blue, LAND);
-        let target = dummy(&mut world, Kind::Land.dummy(), (LAND.0 + least * 6 / 10, LAND.1));
+        let (from, kind) = if sails(def) { (OPEN_WATER, "t1_frigate") } else { (LAND, Kind::Land.dummy()) };
+        let shooter = place(&mut world, &def.key, Team::Blue, from);
+        let target = dummy(&mut world, kind, (from.0 + least * 6 / 10, from.1));
         if !def.is_structure() {
             world.advance_tick(&[SimCommand::Attack { units: vec![shooter], target }]);
             // It may back off to fire; held in place, it must not fire at all.
