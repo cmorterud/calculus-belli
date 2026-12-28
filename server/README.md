@@ -119,7 +119,8 @@ they give up show. The page sends what happened (`assets/web/player-counts.js`; 
 through `src/player_counts.rs`), and the Worker adds it to the day's sums (`src/counts.ts`, one
 Durable Object named "counts"). The sums hold nothing about anyone, and nothing is saved on the
 player's device. Players can turn it off in the game's menu, under Sharing, or on the privacy page,
-which turns GoatCounter off too. Only the published site counts.
+which turns GoatCounter off too. Neither stops Cloudflare's Web Analytics, which Cloudflare adds to
+every page while it is on in the dashboard; the privacy page says so. Only the published site counts.
 
 The private page `/counts/` shows them. Its link has a key, which the Worker made itself. To find
 it, sign in to Cloudflare: **Durable Objects**, the `PlayerCounts` namespace, **Data Studio**, the
