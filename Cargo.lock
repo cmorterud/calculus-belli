@@ -3385,6 +3385,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "86c8de8f13bac4bb046743409c751e2343621c0293a805c143ede57c5c95c3f8"
 dependencies = [
  "once_cell",
+ "ring",
  "rustls-pki-types",
  "rustls-webpki",
  "subtle",
@@ -3613,6 +3614,7 @@ dependencies = [
  "pollster",
  "postcard",
  "rmp-serde",
+ "rustls",
  "serde",
  "serde_bytes",
  "serde_json",

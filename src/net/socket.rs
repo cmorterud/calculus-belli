@@ -136,6 +136,37 @@ mod native {
     }
 }
 
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::*;
+    use std::time::{Duration, Instant};
+
+    /// A build with no encryption for rustls panics on the first secure connection, which leaves
+    /// the socket open and silent for good.
+    #[test]
+    fn a_secure_connection_is_tried_and_its_failure_told() {
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        let address = listener.local_addr().unwrap();
+        // Takes the hello, a TLS handshake record, and hangs up.
+        let server = std::thread::spawn(move || {
+            let mut first = [0];
+            std::io::Read::read_exact(&mut listener.accept().unwrap().0, &mut first).map(|()| first[0])
+        });
+        let socket = Socket::connect(&format!("wss://{address}/")).unwrap();
+        let started = Instant::now();
+        let why = loop {
+            if let Some(Incoming::Closed(why)) = socket.poll().pop() {
+                break why;
+            }
+            assert!(started.elapsed() < Duration::from_secs(20), "the socket never said that it closed");
+            std::thread::sleep(Duration::from_millis(5));
+        };
+        assert!(why.starts_with("cannot reach wss://"), "{why}");
+        const HANDSHAKE: u8 = 22;
+        assert_eq!(server.join().unwrap().unwrap(), HANDSHAKE);
+    }
+}
+
 #[cfg(target_arch = "wasm32")]
 mod web {
     use super::Incoming;
