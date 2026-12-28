@@ -72,7 +72,7 @@ impl<'de> serde::Deserialize<'de> for Vec2Fp {
     }
 }
 
-#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub struct Vec3Fp {
     pub x: Fp,
     pub y: Fp,

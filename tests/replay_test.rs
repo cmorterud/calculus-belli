@@ -45,7 +45,7 @@ fn a_played_match_is_recorded_with_the_players_orders_and_plays_back_the_same() 
     let source = CommandSource::PlayerVsAi { seed, difficulty: Difficulty::Normal, strategy: Strategy::balanced() };
     // Paused, so that the order is there for the first tick.
     let options = DriverOptions { start_paused: true, ..DriverOptions::default() };
-    let driver = SimDriver::start_recorded(scenario, source, false, options, Some(header(&map, seed)));
+    let driver = SimDriver::start_recorded(scenario, source, false, options, Some(Replay::new(header(&map, seed))));
     driver.send(SimCommand::Move { units: vec![commander], goal: Vec2Fp::new(fp_int(900), fp_int(900)) });
     driver.set_paused(false);
     wait_for_tick(&driver, 450);
@@ -74,7 +74,7 @@ fn a_watched_ai_match_is_recorded_and_plays_back_to_the_same_end() {
     let map = MapRef::Bundled { name: "highland".into() };
     let seed = 2;
     let scenario = map.resolve(1).unwrap().scenario(seed);
-    let driver = SimDriver::start_recorded(scenario, CommandSource::AiVsAi { seed, ticks: 600 }, false, DriverOptions::default(), Some(header(&map, seed)));
+    let driver = SimDriver::start_recorded(scenario, CommandSource::AiVsAi { seed, ticks: 600 }, false, DriverOptions::default(), Some(Replay::new(header(&map, seed))));
     while !driver.is_finished() {
         std::thread::yield_now();
     }
@@ -214,7 +214,7 @@ fn a_campaign_level_is_recorded_and_plays_back_the_same() {
     let map = MapRef::Campaign { id: "the_narrows".into() };
     let seed = 3;
     let scenario = map.resolve(1).unwrap().scenario(seed);
-    let driver = SimDriver::start_recorded(scenario, CommandSource::Campaign(0), false, DriverOptions::default(), Some(header(&map, seed)));
+    let driver = SimDriver::start_recorded(scenario, CommandSource::Campaign(0), false, DriverOptions::default(), Some(Replay::new(header(&map, seed))));
     wait_for_tick(&driver, 700);
     let replay = driver.replay().expect("the level is recorded");
     drop(driver);

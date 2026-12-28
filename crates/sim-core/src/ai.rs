@@ -453,7 +453,7 @@ struct TransportInfo {
 }
 
 /// A transport drop under way.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct Drop {
     transport: SimId,
     passengers: Vec<SimId>,
@@ -462,7 +462,7 @@ struct Drop {
     since: u32,
 }
 
-#[derive(Copy, Clone, PartialEq, Eq)]
+#[derive(Copy, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 enum DropPhase {
     Boarding,
     Flying,
@@ -715,14 +715,17 @@ impl Skill {
     }
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct AiBrain {
     team: Team,
     /// The player it plays: whose units, economy, and commander are its own.
     player: PlayerId,
     /// Where its allies started, whose bases it defends as well as its own.
     allies: Vec<Vec2Fp>,
+    /// How it plays comes from the match's settings, so a saved match leaves it out (`wake`).
+    #[serde(skip, default = "normal_skill")]
     skill: Skill,
+    #[serde(skip, default = "Strategy::balanced")]
     strategy: &'static Strategy,
     home: Vec2Fp,
     enemy_home: Vec2Fp,
@@ -736,6 +739,7 @@ pub struct AiBrain {
     /// The most idle combat units seen since the last wave, and when that was first reached.
     gathered: (usize, u32),
     deposit_attempts: Vec<((u32, u32), u32)>,
+    #[serde(skip)]
     roster: Option<Roster>,
     rally_set_on: Vec<SimId>,
     unit_counter: u32,
@@ -759,7 +763,7 @@ pub struct AiBrain {
     foes: std::collections::BTreeMap<SimId, tactics::Foe>,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 struct NavalPlan {
     sites: Vec<(u32, u32)>,
     enemy_water: Option<Vec2Fp>,
@@ -769,7 +773,24 @@ struct NavalPlan {
     sea_distance: Vec<u16>,
 }
 
+/// A saved brain's skill until `AiBrain::wake` gives it its own.
+fn normal_skill() -> Skill {
+    Difficulty::Normal.skill()
+}
+
 impl AiBrain {
+    /// Puts back what a saved match leaves out, from `start`, this player's brain as the match
+    /// began.
+    pub(crate) fn wake(&mut self, start: &Self, world: &SimWorld) {
+        self.skill = start.skill;
+        self.strategy = start.strategy;
+        // Its first turn, which works out the roster, works out these plans too, and from a map
+        // with nothing built on it. Its next turn adds its faction's own units if it is time.
+        if self.naval_plan.is_some() {
+            self.roster = Some(Roster::new(world, self.strategy, world.faction_of(self.player), false));
+        }
+    }
+
     /// A brain for one team, with both teams' starts from the map, playing normally.
     pub fn new(team: Team, seed: u64, starts: [Vec2Fp; 2]) -> Self {
         Self::with_difficulty(team, seed, starts, Difficulty::Normal)

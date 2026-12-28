@@ -35,7 +35,7 @@ const fn list_index(team: Team, layer: Layer) -> usize {
 }
 
 /// A unit's per-tick state, stored inline so queries avoid ECS lookups.
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct GridEntry {
     pub x: i32,
     pub y: i32,
@@ -86,7 +86,7 @@ pub struct GridUnit {
 
 /// One list's occupied cells: entries sorted by `(row, column, SimId)`,
 /// with `row_start` giving the slice for each row.
-#[derive(Default, Clone)]
+#[derive(Default, Clone, serde::Serialize, serde::Deserialize)]
 struct TeamEntries {
     entries: Vec<GridEntry>,
     row_start: Vec<u32>,
@@ -95,7 +95,7 @@ struct TeamEntries {
 /// Sparse grid. Memory and rebuild cost depend on the unit count plus the row
 /// count, so large empty maps cost almost nothing, and results are deterministic
 /// by construction because no hashing or ECS iteration order is involved.
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct SpatialGrid {
     rows: usize,
     columns: i32,

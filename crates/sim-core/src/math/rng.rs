@@ -1,7 +1,7 @@
 use super::fp::Fp;
 
 /// Seeded SplitMix64 generator owned by `SimWorld`. All simulation randomness comes from here.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct SimRng {
     state: u64,
 }

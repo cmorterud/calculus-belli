@@ -7,7 +7,7 @@ use super::components::{MoveClass, SimId};
 use crate::math::fp::{mul_toward_zero, wide_mul, Fp, Vec2Fp, FP_FRAC_BITS};
 
 /// The grid for a group order.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Formation {
     /// Each unit's spot, in the order the units were given.
     pub slots: Vec<Vec2Fp>,
@@ -270,7 +270,7 @@ const MAX_TURN_RAW: i32 = 430;
 
 /// A group on a formation move. A leader point walks the group's route at a speed every member
 /// can keep, and each member keeps to its own spot in a grid that moves and turns with it.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Travel {
     pub leader: Vec2Fp,
     /// A unit vector.

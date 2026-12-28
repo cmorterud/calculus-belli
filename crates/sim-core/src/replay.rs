@@ -200,6 +200,17 @@ impl Replay {
         self.end = ReplayEnd { tick: world.current_tick, checksum: Some(world.compute_checksum()), result: world.match_result };
     }
 
+    /// The recording as it was once `tick` ticks had been played.
+    pub fn up_to(&self, tick: u32) -> Self {
+        let mut earlier = self.clone();
+        if self.end.tick > tick {
+            earlier.ticks.truncate(self.ticks.partition_point(|entry| entry.tick < tick));
+            earlier.checksums.truncate((tick / CHECKSUM_INTERVAL) as usize);
+            earlier.end = ReplayEnd { tick, checksum: None, result: None };
+        }
+        earlier
+    }
+
     /// The commands applied on `tick`, if any.
     pub fn commands_at(&self, tick: u32) -> &[PlayerCommand] {
         self.ticks.binary_search_by_key(&tick, |entry| entry.tick).map_or(&[], |index| &self.ticks[index].commands)

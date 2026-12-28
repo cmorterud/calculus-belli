@@ -211,7 +211,10 @@ impl Game {
             self.playing_panels(ctx, shown, asked);
         }
         let menu_options = MenuOptions {
-            can_save_replay: self.plan.is_match && !self.plan.watching,
+            can_save_replay: self.plan.is_match && !self.plan.watching && (self.session.vault.is_some() || !self.plan.going_on),
+            can_save_match: self.can_save_now(),
+            has_saves: self.session.online.is_none(),
+            leaving: self.saver.as_ref().is_some_and(super::saves::Saver::is_leaving),
             can_restart: self.plan.is_match && !self.plan.watching && self.tutorial.is_none() && self.campaign.is_none() && self.session.online.is_none(),
             confirm_leave: self.plan.is_match && !self.plan.watching && shown.snapshot.match_result.is_none(),
             bloom_supported: self.renderer.bloom_supported(),

@@ -1,7 +1,7 @@
 use super::fp::{Fp, Vec2Fp};
 
 /// Fixed-point 2D axis-aligned box. `min` is inclusive and `max` is exclusive.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct RectFp {
     pub min: Vec2Fp,
     pub max: Vec2Fp,

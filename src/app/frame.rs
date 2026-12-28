@@ -78,6 +78,7 @@ impl Game {
         let staged = progress.and_then(|fraction| self.stage_for_capture(fraction));
         // The match kept in the replay vault every so often, and once it ends.
         report_vault(keep_in_vault(&mut self.session, VaultSave::WhenDue));
+        self.save_when_due(target);
         let mut asked = Asked { actions: std::mem::take(&mut self.hands.actions), ..Asked::default() };
         let shown = self.show(dt, alpha, staged);
         let ui_frame = self.run_interface(&shown, &mut asked);
@@ -96,8 +97,8 @@ impl Game {
             }
             test.peak_projectiles = test.peak_projectiles.max(self.session.current.projectiles.len());
             test.peak_instances = test.peak_instances.max(drawn_units_and_shells);
-            let scenario_test_done = self.plan.testing_scenario() && progress.is_some_and(|fraction| fraction >= 1.0);
-            if scenario_test_done || self.session.driver.as_ref().is_some_and(SimDriver::is_finished) {
+            let played_test_done = (self.plan.testing_scenario() || self.plan.going_on) && progress.is_some_and(|fraction| fraction >= 1.0);
+            if played_test_done || self.session.driver.as_ref().is_some_and(SimDriver::is_finished) {
                 let result = self.session.driver.take().expect("driver is present").finish();
                 test.report(result);
                 match self.renderer.gpu_timing() {

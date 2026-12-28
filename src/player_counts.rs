@@ -40,6 +40,13 @@ impl MatchCounts {
         Self { team, slot, difficulty, begun_with: None, structure: false, unit: false, fight: false, minutes: 0, step: 0, ended: false }
     }
 
+    /// For a saved match gone on with at `ticks`, and at this step of the guide, from 0: what it had
+    /// reached by then was counted before it was saved.
+    pub fn going_on(self, ticks: u32, guide_step: Option<usize>) -> Self {
+        let minutes = MINUTES.iter().filter(|&&minute| ticks >= minute * TICKS_PER_MINUTE).count();
+        Self { begun_with: Some(BTreeSet::new()), structure: true, unit: true, fight: true, minutes, step: guide_step.map_or(0, |step| step + 1), ..self }
+    }
+
     /// What is new in this snapshot. `step` is the guide's step, from 1, or 0 with no guide.
     pub fn note(&mut self, snapshot: &SimSnapshot, step: usize) -> Vec<Happened> {
         let mut happened = Vec::new();
@@ -181,6 +188,14 @@ mod tests {
         snapshot.match_result = Some(MatchResult::Winner(Team::Red));
         assert_eq!(names(&counts.note(&snapshot, 2)), ["end lost:easy"]);
         assert!(counts.note(&snapshot, 2).is_empty(), "nothing after the end");
+    }
+
+    #[test]
+    fn a_saved_match_gone_on_with_counts_only_what_comes_after() {
+        let snapshot = SimSnapshot { tick: 1_300, ..SimSnapshot::default() };
+        let mut counts = MatchCounts::new(Team::Blue, 0, None).going_on(1_300, Some(2));
+        assert!(counts.note(&snapshot, 3).is_empty(), "its start and its minutes were counted before");
+        assert_eq!(names(&counts.note(&SimSnapshot { tick: 1_800, ..snapshot }, 4)), ["step 4", "minute 3"]);
     }
 
     #[test]

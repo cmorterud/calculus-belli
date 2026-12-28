@@ -341,14 +341,14 @@ pub fn block_points(db: &BlueprintDb, group: &Group, team: Team) -> Vec<(i32, i3
 }
 
 /// What happens in the world: the outcome the director reports.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Outcome {
     Won,
     Lost,
 }
 
 /// How an objective stands.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum ObjectiveState {
     /// Not given yet.
     Hidden,
@@ -360,7 +360,7 @@ pub enum ObjectiveState {
 }
 
 /// How the level stands, as the script sees it: for the player's interface.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CampaignStatus {
     /// The level, by position in `all()`.
     pub level: usize,

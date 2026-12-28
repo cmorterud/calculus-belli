@@ -5,4 +5,5 @@
 /docs/media/*.mp4
 # Matches kept by the game when it is run from here.
 /replays
+/saves
 online-seat.json

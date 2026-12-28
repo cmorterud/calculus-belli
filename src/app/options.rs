@@ -140,6 +140,9 @@ Usage: sim-engine [options]
                        replays/ (Esc, Replays lists them); Ctrl+S stars it, or keeps a
                        watched match. With --headless, play it without a window and
                        check its checksums
+  --resume <file>      Go on with a saved match (.simsave). Save match in the menu (Esc) puts
+                       them in saves/, and Saved matches lists them. The match you are
+                       playing is also kept there every two minutes, and as you leave it
   --record <file>      With --headless, save the AI match as a replay
   --fog <on|off>       Fog of war, for every team and the AI too (default on)
   --quality <low|high> How much the land and sea draw (default high; low in the browser)
@@ -267,7 +270,7 @@ Controls:
   Scroll               Zoom, towards the cursor
   Arrow keys           Pan
   Esc                  Cancel placement or attack-move, or clear the selection; with
-                       nothing to cancel, open the menu (settings, save replay, leave)
+                       nothing to cancel, open the menu (save match, settings, replays, leave)
   F10                  Open the menu
 
 A marker and a line of text confirm each order. A click that shows nothing never reached
@@ -331,6 +334,9 @@ pub struct Options {
     /// Watch a saved replay: a file on the desktop; in the browser, `upload` for the one the
     /// page was given, or the address of one.
     pub replay: Option<String>,
+    /// Go on with a saved match (`sim_engine::saves`): a file on the desktop; in the browser, its
+    /// id in the page's store.
+    pub resume: Option<String>,
     /// With --headless, save the match as a replay here.
     pub record: Option<PathBuf>,
     /// Play the tutorial (data/tutorial.toml) instead of a match, from this lesson, or the first.
@@ -466,6 +472,7 @@ fn options_from(get: impl Fn(&str) -> Option<String>) -> Options {
     options.no_fog = get("fog").and_then(|name| parse_switch(&name)) == Some(false);
     options.scenario = get("scenario");
     options.replay = get("replay");
+    options.resume = get("save").filter(|id| !id.is_empty());
     // `?tutorial` starts at the first lesson, and `?tutorial=<id>` at that one.
     options.tutorial = has("tutorial").then(|| get("tutorial").filter(|id| !id.is_empty()));
     // `?campaign` starts at the first level, and `?campaign=<id>` at that one.
@@ -599,6 +606,7 @@ fn parse_arguments(mut args: impl Iterator<Item = String>) -> Result<Options, St
             "--quality" => options.quality = Some(Quality::parse(&value("--quality")?).ok_or("--quality needs low or high")?),
             "--scenario" => options.scenario = Some(value("--scenario")?),
             "--replay" => options.replay = Some(value("--replay")?),
+            "--resume" => options.resume = Some(value("--resume")?),
             "--record" => options.record = Some(PathBuf::from(value("--record")?)),
             "--tutorial" => options.tutorial = Some(options.tutorial.flatten()),
             "--lesson" => options.tutorial = Some(Some(value("--lesson")?)),

@@ -36,6 +36,12 @@ impl Guide {
         Self { guide: lessons::first_match(), walk: Walk::default(), enemy_start, hunt: Hunt::default(), put_away: false, last_tick: 0 }
     }
 
+    /// Goes on from this step, for a saved match.
+    pub fn go_on_from(&mut self, step: usize) {
+        self.walk = Walk::default();
+        self.walk.step = step;
+    }
+
     pub fn step_index(&self) -> usize {
         self.walk.step
     }

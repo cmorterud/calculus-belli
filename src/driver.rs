@@ -21,7 +21,8 @@ use crate::ai::{ai_commands, AiBrain, Difficulty};
 use crate::ai_strategy::Strategy;
 use crate::campaign::Director;
 use crate::net::OnlineMatch;
-use crate::replay::{Replay, ReplayHeader, Timeline};
+use crate::replay::{Replay, Timeline};
+use crate::save::{Moment, SaveError};
 use crate::sim::commands::{PlayerCommand, SimCommand};
 use crate::sim::components::PlayerId;
 use crate::sim::components::Team;
@@ -111,6 +112,52 @@ pub struct DriverOptions {
     pub linger: bool,
 }
 
+/// How a match starts beyond its settings.
+#[derive(Clone, Debug, Default)]
+pub struct Start {
+    /// The recording to add each tick's commands to: an empty one, or for a saved match, the one
+    /// kept with it.
+    pub recording: Option<Replay>,
+    /// A saved match to go on with (`save::to_bytes`), instead of starting at the beginning.
+    /// Check it first (`check_saved`).
+    pub saved: Option<Arc<[u8]>>,
+}
+
+impl From<Option<Replay>> for Start {
+    fn from(recording: Option<Replay>) -> Self {
+        Self { recording, saved: None }
+    }
+}
+
+/// A match under way, saved (`SimDriver::request_save`).
+#[derive(Clone, Debug)]
+pub struct Saved {
+    /// The ticks played.
+    pub tick: u32,
+    /// `save::to_bytes`, or why it could not be saved.
+    pub bytes: Result<Vec<u8>, String>,
+    /// The recording up to there, if there is one.
+    pub recording: Option<Replay>,
+}
+
+/// The match as it begins: at the settings' start, or where it was saved. Also the opening
+/// commands, for the first tick.
+fn begin(scenario: Scenario, source: CommandSource, saved: Option<&[u8]>) -> Result<(Moment, Vec<SimCommand>), SaveError> {
+    let Scenario { world, opening_commands } = scenario;
+    let brains = brains_for(&world, source);
+    let director = director_for(&world, source);
+    let start = Moment { world, brains, director, pending: Vec::new() };
+    Ok(match saved {
+        Some(bytes) => (Moment::from_bytes(bytes, &start)?, opening_commands),
+        None => (start, opening_commands),
+    })
+}
+
+/// Whether a saved match opens, with the settings that made it: the reason if it does not.
+pub fn check_saved(scenario: Scenario, source: CommandSource, saved: &[u8]) -> Result<(), SaveError> {
+    begin(scenario, source, Some(saved)).map(|_| ())
+}
+
 /// The simulation's state when its thread ended.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct DriverResult {
@@ -127,6 +174,7 @@ pub struct SimDriver {
     paused: Arc<AtomicBool>,
     controls: Arc<Controls>,
     recording: Arc<Mutex<Option<Replay>>>,
+    saved: Receiver<Saved>,
     online: bool,
     thread: Option<JoinHandle<DriverResult>>,
 }
@@ -141,6 +189,8 @@ struct Controls {
     seek_target: AtomicU32,
     /// Whether a seek is asked for or under way.
     seeking: AtomicBool,
+    /// Whether a save is asked for.
+    save_wanted: AtomicBool,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -151,13 +201,15 @@ impl SimDriver {
     }
 
     pub fn start_with(scenario: Scenario, source: CommandSource, paced: bool, options: DriverOptions) -> Self {
-        Self::start_recorded(scenario, source, paced, options, None)
+        Self::start_recorded(scenario, source, paced, options, Start::default())
     }
 
-    /// `start_with`, recording every command applied into a replay with this header, when
-    /// there is one (`SimDriver::replay`).
-    pub fn start_recorded(scenario: Scenario, source: CommandSource, paced: bool, options: DriverOptions, record: Option<ReplayHeader>) -> Self {
-        let recording = Arc::new(Mutex::new(record.map(Replay::new)));
+    /// `start_with`, adding every command applied to a recording, when there is one
+    /// (`SimDriver::replay`), and going on with a saved match, when there is one.
+    pub fn start_recorded(scenario: Scenario, source: CommandSource, paced: bool, options: DriverOptions, start: impl Into<Start>) -> Self {
+        let Start { recording, saved } = start.into();
+        let recording = Arc::new(Mutex::new(recording));
+        let (saved_sender, saved_receiver) = mpsc::channel();
         let thread_recording = Arc::clone(&recording);
         let (command_sender, command_receiver) = mpsc::channel();
         let (snapshot_sender, snapshot_receiver) = mpsc::channel();
@@ -167,12 +219,12 @@ impl SimDriver {
         let thread_stop = Arc::clone(&stop);
         let paused = Arc::new(AtomicBool::new(options.start_paused));
         let thread_paused = Arc::clone(&paused);
-        let controls = Arc::new(Controls { viewer: std::sync::atomic::AtomicU8::new(viewer_code(options.viewer)), speed: AtomicU32::new(1), seek_target: AtomicU32::new(NO_SEEK), seeking: AtomicBool::new(false) });
+        let controls = Arc::new(Controls { viewer: std::sync::atomic::AtomicU8::new(viewer_code(options.viewer)), speed: AtomicU32::new(1), seek_target: AtomicU32::new(NO_SEEK), seeking: AtomicBool::new(false), save_wanted: AtomicBool::new(false) });
         let thread_controls = Arc::clone(&controls);
         let thread = thread::Builder::new()
             .name("simulation".into())
             .spawn(move || {
-                run(scenario, source, paced, options, &command_receiver, &snapshot_sender, &thread_micros, &thread_stop, &thread_paused, &thread_controls, &thread_recording)
+                run(scenario, source, paced, options, saved.as_deref(), &command_receiver, &snapshot_sender, &saved_sender, &thread_micros, &thread_stop, &thread_paused, &thread_controls, &thread_recording)
             })
             .expect("simulation thread starts");
         Self {
@@ -183,6 +235,7 @@ impl SimDriver {
             paused,
             controls,
             recording,
+            saved: saved_receiver,
             online: false,
             thread: Some(thread),
         }
@@ -197,7 +250,7 @@ impl SimDriver {
         let tick_micros = Arc::new(AtomicU32::new(0));
         let stop = Arc::new(AtomicBool::new(false));
         let (thread_micros, thread_stop) = (Arc::clone(&tick_micros), Arc::clone(&stop));
-        let controls = Arc::new(Controls { viewer: std::sync::atomic::AtomicU8::new(viewer_code(viewer)), speed: AtomicU32::new(1), seek_target: AtomicU32::new(NO_SEEK), seeking: AtomicBool::new(false) });
+        let controls = Arc::new(Controls { viewer: std::sync::atomic::AtomicU8::new(viewer_code(viewer)), speed: AtomicU32::new(1), seek_target: AtomicU32::new(NO_SEEK), seeking: AtomicBool::new(false), save_wanted: AtomicBool::new(false) });
         let thread_controls = Arc::clone(&controls);
         let thread = thread::Builder::new()
             .name("simulation".into())
@@ -211,6 +264,8 @@ impl SimDriver {
             paused: Arc::new(AtomicBool::new(false)),
             controls,
             recording: Arc::new(Mutex::new(None)),
+            // Nothing sends one: an online match is not this machine's to save.
+            saved: mpsc::channel().1,
             online: true,
             thread: Some(thread),
         }
@@ -219,6 +274,16 @@ impl SimDriver {
     /// The match so far, as a replay, if it is being recorded.
     pub fn replay(&self) -> Option<Replay> {
         self.recording.lock().expect("the simulation thread does not panic holding it").clone()
+    }
+
+    /// Asks for the match to be saved as it stands before its next tick, or now while paused.
+    /// `take_saved` gives it once it is ready. An online match or a replay never answers.
+    pub fn request_save(&self) {
+        self.controls.save_wanted.store(true, Ordering::Relaxed);
+    }
+
+    pub fn take_saved(&self) -> Option<Saved> {
+        self.saved.try_recv().ok()
     }
 
     pub fn send(&self, command: SimCommand) {
@@ -316,17 +381,18 @@ fn run(
     source: CommandSource,
     paced: bool,
     options: DriverOptions,
+    saved: Option<&[u8]>,
     commands: &Receiver<SimCommand>,
     snapshots: &Sender<Arc<SimSnapshot>>,
+    saves: &Sender<Saved>,
     tick_micros: &AtomicU32,
     stop: &AtomicBool,
     paused: &AtomicBool,
     controls: &Controls,
     recording: &Mutex<Option<Replay>>,
 ) -> DriverResult {
-    let Scenario { mut world, opening_commands } = scenario;
-    let mut brains = brains_for(&world, source);
-    let mut director = director_for(&world, source);
+    let (moment, opening_commands) = begin(scenario, source, saved).expect("a saved match is checked before it starts");
+    let Moment { mut world, mut brains, mut director, mut pending } = moment;
     let mut timeline = match source {
         CommandSource::Replay(replay) => Some(Timeline::new(replay, &world, TIMELINE_COPIES)),
         _ => None,
@@ -335,7 +401,8 @@ fn run(
         if world.match_result.is_some() {
             break;
         }
-        let given = step(&mut world, source, &opening_commands, commands.try_iter().collect(), &mut brains, &mut director);
+        pending.extend(commands.try_iter());
+        let given = step(&mut world, source, &opening_commands, std::mem::take(&mut pending), &mut brains, &mut director);
         record(&mut recording.lock().expect("only this thread writes it"), &world, &given);
         if let Some(timeline) = &mut timeline {
             timeline.note(&world);
@@ -350,6 +417,13 @@ fn run(
     loop {
         if stop.load(Ordering::Relaxed) {
             break;
+        }
+        if timeline.is_none() && controls.save_wanted.swap(false, Ordering::Relaxed) {
+            // Orders given while paused wait for the next tick, and are saved waiting.
+            pending.extend(commands.try_iter());
+            let bytes = crate::save::to_bytes(&world, &brains, director.as_ref(), &pending);
+            let recording = recording.lock().expect("only this thread writes it").clone();
+            let _ = saves.send(Saved { tick: world.current_tick, bytes, recording });
         }
         let wanted = viewer_from_code(controls.viewer.load(Ordering::Relaxed));
         if let Some(timeline) = &mut timeline {
@@ -396,7 +470,8 @@ fn run(
         let started = Instant::now();
         // A finished match stays on screen until the player leaves it.
         if world.match_result.is_none() {
-            let given = step(&mut world, source, &opening_commands, commands.try_iter().collect(), &mut brains, &mut director);
+            pending.extend(commands.try_iter());
+            let given = step(&mut world, source, &opening_commands, std::mem::take(&mut pending), &mut brains, &mut director);
             record(&mut recording.lock().expect("only this thread writes it"), &world, &given);
             if let Some(timeline) = &mut timeline {
                 timeline.note(&world);
@@ -631,7 +706,8 @@ struct Remote {
     options: DriverOptions,
     /// The page's copy of the recording, from what each tick in the worker applied.
     recording: Option<Replay>,
-    record_header: Option<ReplayHeader>,
+    /// How it started, to start it again on the page.
+    start: Start,
 }
 
 /// The page's own simulation, or the worker's, which runs the same one.
@@ -655,6 +731,8 @@ pub(crate) struct Inline {
     next_tick: Instant,
     pub(crate) tick_micros: u32,
     recording: Option<Replay>,
+    /// The match saved, once asked for.
+    saved: Option<Saved>,
     /// A replay's copies for seeking, and the seek asked for and the one under way.
     timeline: Option<Timeline>,
     seek_asked: Option<u32>,
@@ -671,19 +749,20 @@ impl SimDriver {
     }
 
     pub fn start_with(scenario: Scenario, source: CommandSource, paced: bool, options: DriverOptions) -> Self {
-        Self::start_recorded(scenario, source, paced, options, None)
+        Self::start_recorded(scenario, source, paced, options, Start::default())
     }
 
-    /// `start_with`, recording every command applied into a replay with this header, when
-    /// there is one (`SimDriver::replay`).
-    pub fn start_recorded(scenario: Scenario, source: CommandSource, paced: bool, options: DriverOptions, record_header: Option<ReplayHeader>) -> Self {
-        Self { mode: shared(Mode::Inline(Box::new(Inline::new(scenario, source, paced, options, record_header, false)))), in_background: None }
+    /// `start_with`, adding every command applied to a recording, when there is one
+    /// (`SimDriver::replay`), and going on with a saved match, when there is one.
+    pub fn start_recorded(scenario: Scenario, source: CommandSource, paced: bool, options: DriverOptions, start: impl Into<Start>) -> Self {
+        let inline = Inline::new(scenario, source, paced, options, start.into(), false).expect("a saved match is checked before it starts");
+        Self { mode: shared(Mode::Inline(Box::new(inline))), in_background: None }
     }
 
     /// Starts an online match on the page: ticks run as their turns arrive from the relay, and
     /// commands sent go to the relay. Pausing and speed do nothing online.
     pub fn start_online(scenario: Scenario, online: OnlineMatch, viewer: Option<Team>) -> Self {
-        let mut state = Inline::new(scenario, CommandSource::Player, true, DriverOptions { viewer, ..DriverOptions::default() }, None, false);
+        let mut state = Inline::new(scenario, CommandSource::Player, true, DriverOptions { viewer, ..DriverOptions::default() }, Start::default(), false).expect("nothing saved to open");
         state.online = Some(online);
         let mode = shared(Mode::Inline(Box::new(state)));
         let in_background = run_while_hidden(&mode);
@@ -693,17 +772,17 @@ impl SimDriver {
     /// `start_recorded`, with the simulation in a Web Worker, built there again from `recipe`,
     /// which must be what built `scenario`. On the page where no worker can start or run it,
     /// and for a replay, which seeks on the page.
-    pub fn start_in_worker(recipe: crate::sim_worker::MatchRecipe, scenario: Scenario, source: CommandSource, paced: bool, options: DriverOptions, record_header: Option<ReplayHeader>) -> Self {
-        match crate::sim_worker::Remote::start(recipe.clone(), &scenario, source, paced, options) {
+    pub fn start_in_worker(recipe: crate::sim_worker::MatchRecipe, scenario: Scenario, source: CommandSource, paced: bool, options: DriverOptions, start: Start) -> Self {
+        match crate::sim_worker::Remote::start(recipe.clone(), &scenario, source, paced, options, start.saved.as_deref()) {
             Some(worker) => {
-                let recording = record_header.clone().map(Replay::new);
-                Self { mode: shared(Mode::Worker(Box::new(Remote { worker, recipe, source, paced, options, recording, record_header }))), in_background: None }
+                let recording = start.recording.clone();
+                Self { mode: shared(Mode::Worker(Box::new(Remote { worker, recipe, source, paced, options, recording, start }))), in_background: None }
             }
             None => {
                 if !matches!(source, CommandSource::Replay(_)) {
                     log::warn!("no worker for the simulation: it runs on the page");
                 }
-                Self::start_recorded(scenario, source, paced, options, record_header)
+                Self::start_recorded(scenario, source, paced, options, start)
             }
         }
     }
@@ -726,12 +805,11 @@ impl SimDriver {
         crate::crash::tell("worker", &why, "", remote.worker.last_tick());
         // As the player has it now: a match held only for its opening would otherwise stay held.
         let options = DriverOptions { start_paused: remote.worker.is_paused(), viewer: remote.worker.viewer(), ..remote.options };
-        let (source, paced, speed, header) = (remote.source, remote.paced, remote.worker.speed(), remote.record_header.clone());
+        let (source, paced, speed, start) = (remote.source, remote.paced, remote.worker.speed(), remote.start.clone());
         let built = remote.recipe.scenario();
         drop(mode);
-        match built {
-            Ok(scenario) => {
-                let mut state = Inline::new(scenario, source, paced, options, header, false);
+        match built.and_then(|scenario| Inline::new(scenario, source, paced, options, start, false).map_err(|error| error.to_string())) {
+            Ok(mut state) => {
                 state.speed = speed;
                 *self.mode.borrow_mut() = Mode::Inline(Box::new(state));
             }
@@ -744,6 +822,27 @@ impl SimDriver {
         match &*self.mode.borrow() {
             Mode::Inline(state) => state.recording.clone(),
             Mode::Worker(remote) => remote.recording.clone(),
+        }
+    }
+
+    /// Asks for the match to be saved as it stands between two ticks. `take_saved` gives it once
+    /// it is ready. An online match or a replay never answers.
+    pub fn request_save(&self) {
+        match &mut *self.mode.borrow_mut() {
+            Mode::Inline(state) => state.save(),
+            Mode::Worker(remote) => remote.worker.request_save(),
+        }
+    }
+
+    pub fn take_saved(&self) -> Option<Saved> {
+        match &mut *self.mode.borrow_mut() {
+            Mode::Inline(state) => state.saved.take(),
+            Mode::Worker(remote) => {
+                let recording = remote.recording.as_ref();
+                // The page may not have taken every tick up to there yet, or some after it.
+                let (tick, bytes) = remote.worker.take_saved(recording.map_or(u32::MAX, |recording| recording.end.tick))?;
+                Some(Saved { tick, bytes, recording: recording.map(|recording| recording.up_to(tick)) })
+            }
         }
     }
 
@@ -874,11 +973,10 @@ impl SimDriver {
 #[cfg(target_arch = "wasm32")]
 impl Inline {
     /// `report` keeps what each tick applied beside its snapshot, for the worker to send.
-    pub(crate) fn new(scenario: Scenario, source: CommandSource, paced: bool, options: DriverOptions, record_header: Option<ReplayHeader>, report: bool) -> Self {
-        let Scenario { mut world, opening_commands } = scenario;
-        let mut brains = brains_for(&world, source);
-        let mut director = director_for(&world, source);
-        let mut recording = record_header.map(Replay::new);
+    pub(crate) fn new(scenario: Scenario, source: CommandSource, paced: bool, options: DriverOptions, start: Start, report: bool) -> Result<Self, SaveError> {
+        let Start { mut recording, saved } = start;
+        let (moment, opening_commands) = begin(scenario, source, saved.as_deref())?;
+        let Moment { mut world, mut brains, mut director, mut pending } = moment;
         let mut timeline = match source {
             CommandSource::Replay(replay) => Some(Timeline::new(replay, &world, TIMELINE_COPIES)),
             _ => None,
@@ -887,14 +985,14 @@ impl Inline {
             if world.match_result.is_some() {
                 break;
             }
-            let given = step(&mut world, source, &opening_commands, Vec::new(), &mut brains, &mut director);
+            let given = step(&mut world, source, &opening_commands, std::mem::take(&mut pending), &mut brains, &mut director);
             record(&mut recording, &world, &given);
             if let Some(timeline) = &mut timeline {
                 timeline.note(&world);
             }
         }
         let first = snapshot_of(&world, options.viewer, director.as_ref(), timeline.as_ref());
-        Self {
+        Ok(Self {
             world,
             source,
             opening: opening_commands,
@@ -906,17 +1004,34 @@ impl Inline {
             paced,
             paused: options.start_paused,
             finished: false,
-            pending: Vec::new(),
+            pending,
             snapshots: std::collections::VecDeque::from([first]),
             ticks: report.then(|| std::collections::VecDeque::from([None])),
             next_tick: Instant::now(),
             tick_micros: 0,
             recording,
+            saved: None,
             timeline,
             seek_asked: None,
             seek_to: None,
             online: None,
+        })
+    }
+
+    /// Saves the match as it stands, for `SimDriver::take_saved`.
+    fn save(&mut self) {
+        if self.timeline.is_none() && self.online.is_none() {
+            self.saved = Some(Saved { tick: self.world.current_tick, bytes: self.saved_bytes(), recording: self.recording.clone() });
         }
+    }
+
+    /// The match as it stands, with the orders waiting for its next tick.
+    pub(crate) fn saved_bytes(&self) -> Result<Vec<u8>, String> {
+        crate::save::to_bytes(&self.world, &self.brains, self.director.as_ref(), &self.pending)
+    }
+
+    pub(crate) fn tick(&self) -> u32 {
+        self.world.current_tick
     }
 
     /// Queues a snapshot of the world, with what the tick behind it applied, if it ran one.

@@ -245,7 +245,7 @@ pub enum MatchResult {
 }
 
 /// A Discharge shell that landed, where, and on whose dome if it struck one.
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct DischargeImpact {
     def: super::blueprints::DischargeDef,
     source: SimId,
@@ -547,7 +547,7 @@ pub struct EconomyView {
 /// Structures). Structures do not move, so once found one stays on the team's map, as it was
 /// when last seen, and can be fired at, until the team sees that it is gone. Values are raw
 /// `Fp` bits.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct KnownStructure {
     pub id: SimId,
     /// What it is, as a raw blueprint id: `None` while it has only been on radar.
@@ -846,7 +846,7 @@ pub struct StormView {
 }
 
 /// A blast waiting to be applied.
-#[derive(Copy, Clone, Debug)]
+#[derive(Copy, Clone, Debug, serde::Serialize, serde::Deserialize)]
 struct Explosion {
     x: i32,
     y: i32,
@@ -914,7 +914,7 @@ pub fn vet_regen_per_second(unit: &super::blueprints::Blueprint, rank: u8) -> i6
     VET_REGEN_ROWS[row] * i64::from(rank)
 }
 
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, serde::Serialize, serde::Deserialize)]
 struct PendingShot {
     source: SimId,
     team: Team,
@@ -959,7 +959,7 @@ const INTERCEPTOR_BURST_UNITS: i32 = 40;
 /// A strategic defense's interceptor, flying to the nuclear missile it was fired at. Where they
 /// meet is worked out at launch from the missile's path, which is fixed, so it never misses: on
 /// the tick it arrives, the missile is destroyed, even if the defense is gone by then.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Interceptor {
     id: SimId,
     team: Team,
@@ -1007,7 +1007,7 @@ impl Interceptor {
 /// A nuclear missile on its way out of a silo or a submarine's hatch (2026-11-25): the doors
 /// open over `SILO_DOOR_TICKS`, the missile rises out once they are open, and they close behind
 /// it. `ticks` counts from the order.
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, serde::Serialize, serde::Deserialize)]
 struct SiloLaunch {
     shot: PendingShot,
     ticks: u32,
@@ -1033,7 +1033,7 @@ pub const fn silo_doors_open(ticks: u32) -> u32 {
 }
 
 /// What a launcher gives the missile it fires.
-#[derive(Copy, Clone)]
+#[derive(Copy, Clone, serde::Serialize, serde::Deserialize)]
 struct MissileShot {
     cruise_height: Fp,
     strategic: bool,
@@ -1041,7 +1041,7 @@ struct MissileShot {
     inner_damage: Fp,
 }
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct SimWorld {
     /// Every unit, projectile and wreck's components. A copy of the world copies them too
     /// (`ecs_copy::Ecs`).
@@ -1073,6 +1073,8 @@ pub struct SimWorld {
     pub projectiles: Vec<(SimId, hecs::Entity)>,
     /// Box obstacles added to the terrain, for the renderer.
     pub obstacles: Vec<RectFp>,
+    /// Not in a saved match, which plays on with the game's own.
+    #[serde(skip, default = "BlueprintDb::shared")]
     pub blueprints: Arc<BlueprintDb>,
     pub visibility: Visibility,
     /// Each player's team, by player: two players, Blue's and Red's, unless `set_players` says
@@ -1259,6 +1261,14 @@ fn projectile_view(id: SimId, position: &Position, projectile: &Projectile, disc
 }
 
 impl SimWorld {
+    /// Puts back what a saved match leaves out, from `start`, its world as the match began. False
+    /// if that is another map or other sides.
+    pub(crate) fn wake(&mut self, start: &Self) -> bool {
+        self.blueprints = Arc::clone(&start.blueprints);
+        self.flow_field.wake();
+        self.players == start.players && self.terrain.wake(&start.terrain)
+    }
+
     pub fn new(config: SimConfig, seed: u64) -> Self {
         let mut rng = SimRng::new(seed);
         let terrain = Terrain::generate(config.map_units, config.terrain, &mut rng);

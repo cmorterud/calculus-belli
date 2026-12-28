@@ -78,8 +78,10 @@ fn point(at: [i32; 2]) -> Vec2Fp {
 }
 
 /// The level's script, running.
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct Director {
+    /// Not in a saved match, which finds it by the match's settings.
+    #[serde(skip, default = "first_level")]
     level: &'static Level,
     /// The units each tag names that are still alive and on the side they were tagged on, in order.
     tags: BTreeMap<String, Vec<SimId>>,
@@ -100,7 +102,19 @@ pub struct Director {
     status: Arc<CampaignStatus>,
 }
 
+/// Any level, for a saved director until `Director::wake` gives it its own.
+fn first_level() -> &'static Level {
+    &crate::sim::campaign::all()[0]
+}
+
 impl Director {
+    /// Gives a director from a saved match its level again, from `start`, the level's director as
+    /// the match began.
+    pub(crate) fn wake(&mut self, start: &Self) {
+        self.level = start.level;
+        Arc::make_mut(&mut self.status).level = start.status.level;
+    }
+
     /// The script for the level at `index` in `sim::campaign::all()`, for its world as it was
     /// built (`Level::build`), before its first tick.
     pub fn new(index: usize, world: &SimWorld) -> Self {

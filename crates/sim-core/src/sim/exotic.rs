@@ -19,7 +19,7 @@ const TRACTOR_LIFT_UNITS: i32 = 10;
 const EXPERIMENTAL_TIER: u8 = 4;
 
 /// A storm roaming the battlefield where a unit died. It hurts every enemy of `team` beneath it.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Storm {
     /// The side of the unit that left it.
     pub team: Team,

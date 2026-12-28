@@ -24,22 +24,29 @@ const OBSTACLE_HEIGHT_UNITS: i32 = 12;
 
 const CELL_RAW: i64 = (TERRAIN_CELL_UNITS as i64) << FP_FRAC_BITS;
 
-#[derive(Clone)]
+#[derive(Clone, serde::Serialize, serde::Deserialize)]
 pub struct Terrain {
     map_units: i32,
     cells: usize,
     samples: usize,
+    /// The map's own, so a saved match leaves it out, and takes it from the map again (`wake`).
+    #[serde(skip)]
     heights: Vec<i16>,
     water_level: Fp,
+    #[serde(with = "serde_bytes")]
     land_cost: Vec<u8>,
     /// `land_cost` as it is with no structures: what the ground under one goes back to once it is
     /// gone. Fixed once the map is made, and in `content_hash` as `land_cost` was then.
+    /// Left out of a saved match, as the heights are.
+    #[serde(skip)]
     bare_land_cost: Vec<u8>,
     /// Open where the water is deep enough for ships. Worked out from the heights, the water,
     /// and structures, so it is not hashed.
+    #[serde(with = "serde_bytes")]
     naval_cost: Vec<u8>,
     /// Open on land and on any water, for hovercraft and units that walk the seabed. Worked out
     /// the same way, and not hashed either.
+    #[serde(with = "serde_bytes")]
     amphibious_cost: Vec<u8>,
     /// Whether any cell is under the water. Without water, amphibians move as land units do.
     has_water: bool,
@@ -47,6 +54,15 @@ pub struct Terrain {
 }
 
 impl Terrain {
+    /// Puts back what a saved match leaves out, from the same map as it is made. False if that is
+    /// another map.
+    pub(super) fn wake(&mut self, map: &Self) -> bool {
+        self.heights.clone_from(&map.heights);
+        self.bare_land_cost.clone_from(&map.bare_land_cost);
+        let grids = [&self.land_cost, &self.naval_cost, &self.amphibious_cost].iter().all(|grid| grid.len() == map.land_cost.len() || grid.is_empty());
+        grids && self.content_hash == map.content_hash && self.samples == map.samples && self.cells == map.cells
+    }
+
     pub fn generate(map_units: i32, style: TerrainStyle, rng: &mut SimRng) -> Self {
         assert!(
             map_units > 0 && map_units % SECTOR_UNITS == 0,
