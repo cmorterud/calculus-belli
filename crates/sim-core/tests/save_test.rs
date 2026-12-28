@@ -110,10 +110,20 @@ fn damaged_saves_and_other_matches_are_refused() {
     let start = ai_match(&MapRef::Skirmish, 1, 1, Difficulty::Easy);
     assert!(matches!(why(b"not a saved match", &start), SaveError::Damaged(_)));
     assert!(matches!(why(&bytes[..bytes.len() / 2], &start), SaveError::Damaged(_)));
-    let mut changed = bytes.clone();
-    let middle = changed.len() / 2;
-    changed[middle] ^= 0x55;
-    assert!(matches!(why(&changed, &start), SaveError::Damaged(_)));
+    // A few of the packed bytes can change and unpack to the very same match, which may open.
+    const PLACES: usize = 100;
+    let mut refused = 0;
+    for place in 0..PLACES {
+        let at = bytes.len() / 10 + bytes.len() * 8 / 10 * place / PLACES;
+        let mut changed = bytes.clone();
+        changed[at] ^= 0x55;
+        match Moment::from_bytes(&changed, &start) {
+            Err(SaveError::Damaged(_)) => refused += 1,
+            Err(other) => panic!("byte {at} changed: {other}"),
+            Ok(opened) => assert!(opened.to_bytes().unwrap() == bytes, "byte {at} changed: opens as another match"),
+        }
+    }
+    assert!(refused > PLACES * 9 / 10, "only {refused} of {PLACES} damaged saves are refused");
     let elsewhere = ai_match(&MapRef::Bundled { name: "highland".into() }, 1, 1, Difficulty::Easy);
     assert!(matches!(why(&bytes, &elsewhere), SaveError::Damaged(_)));
 }
