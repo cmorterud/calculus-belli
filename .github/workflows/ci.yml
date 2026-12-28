@@ -2223,7 +2223,8 @@ jobs:
     permissions:
       contents: write
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+    # The bombers' raid takes an hour and a half on a slow runner.
+    timeout-minutes: 150
     strategy:
       fail-fast: false
       matrix:
