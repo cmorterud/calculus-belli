@@ -17,10 +17,11 @@ export interface Listing {
 
 /** Listings are dropped this long after a match was created, whatever state it reports. */
 const STALE_MS = 6 * 60 * 60 * 1000;
-/** Matches one address may open in a minute and in an hour. Every match is kept, so a script
- *  that opened them without end would fill the storage and stop online play for everyone. */
-const OPENED_PER_MINUTE = 10;
-const OPENED_PER_HOUR = 60;
+/** Matches one address may open in a minute and in an hour. Matches are kept for weeks, so a
+ *  script that opened them without end would fill the storage and stop online play for everyone.
+ *  A rematch is not counted: its match makes it, once (src/match.ts). */
+const OPENED_PER_MINUTE = 2;
+const OPENED_PER_HOUR = 10;
 const HOUR_MS = 60 * 60 * 1000;
 
 /** Who counts as one address: an IPv6 network's first half, since a home has all of its second. */
@@ -34,26 +35,34 @@ export function addressOf(ip: string): string {
 }
 
 export class Lobby extends DurableObject<Env> {
-  /** When each address opened its matches of the last hour. In memory only, never stored. */
-  private opened = new Map<string, number[]>();
-
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, created_at INTEGER NOT NULL, listing TEXT NOT NULL)");
+    // When each address opened its matches of the last hour. Stored, since the lobby is out of
+    // memory within minutes when nobody asks for it, and an hour's count would go with it.
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS opened (address TEXT NOT NULL, at INTEGER NOT NULL)");
   }
 
   /** Whether an address may open another match now; if so, counts it. */
-  mayOpen(ip: string): boolean {
+  async mayOpen(ip: string): Promise<boolean> {
     const now = Date.now();
     const from = addressOf(ip);
-    const recent = (this.opened.get(from) ?? []).filter((at) => now - at < HOUR_MS);
+    const sql = this.ctx.storage.sql;
+    const since = (ms: number) => sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM opened WHERE address = ? AND at > ?", from, now - ms).one().n;
     const perMinute = Number(this.env.OPENED_PER_MINUTE) || OPENED_PER_MINUTE;
-    if (recent.length >= OPENED_PER_HOUR || recent.filter((at) => now - at < 60_000).length >= perMinute) return false;
-    recent.push(now);
-    this.opened.set(from, recent);
-    // Now and then, those who have opened none for an hour.
-    if (this.opened.size > 1000) for (const [each, times] of this.opened) if (now - times[times.length - 1] >= HOUR_MS) this.opened.delete(each);
+    const perHour = Number(this.env.OPENED_PER_HOUR) || OPENED_PER_HOUR;
+    if (since(HOUR_MS) >= perHour || since(60_000) >= perMinute) return false;
+    sql.exec("INSERT INTO opened (address, at) VALUES (?, ?)", from, now);
+    if ((await this.ctx.storage.getAlarm()) === null) await this.ctx.storage.setAlarm(now + HOUR_MS);
     return true;
+  }
+
+  /** Forgets the addresses that opened a match an hour ago, and wakes again for the next. */
+  async alarm() {
+    const sql = this.ctx.storage.sql;
+    sql.exec("DELETE FROM opened WHERE at <= ?", Date.now() - HOUR_MS);
+    const { next } = sql.exec<{ next: number | null }>("SELECT MIN(at) AS next FROM opened").one();
+    if (next !== null) await this.ctx.storage.setAlarm(next + HOUR_MS);
   }
 
   update(listing: Listing) {

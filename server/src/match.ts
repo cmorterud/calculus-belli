@@ -48,8 +48,12 @@ export interface Env {
   RECONNECT_WAIT_MS?: string;
   /** Overrides COUNTDOWN_MS, in milliseconds; for tests. */
   COUNTDOWN_MS?: string;
+  /** Overrides KEPT_MS, in milliseconds; for tests. */
+  KEPT_MS?: string;
   /** Overrides how many matches an address may open in a minute (src/lobby.ts); for tests. */
   OPENED_PER_MINUTE?: string;
+  /** The same for an hour. */
+  OPENED_PER_HOUR?: string;
 }
 
 type Phase = "new" | "waiting" | "running" | "ended";
@@ -94,6 +98,8 @@ interface Meta {
   seats: Seat[];
   nextTurn: number;
   createdAt: number;
+  /** When it ended. Matches that ended before 29 December 2026 may have none. */
+  endedAt?: number;
   /** The rematch's id, once someone has asked for one, and who has. */
   rematch?: { id: string; asked: number[] };
 }
@@ -102,6 +108,9 @@ interface Meta {
 const MAX_CATCH_UP = 10;
 /** A match nobody is connected to ends after this long. */
 const ABANDON_MS = 5 * 60 * 1000;
+/** A match is deleted, names and orders and all, this long after it ended. The privacy page
+ *  (assets/web/privacy.html) says so. */
+const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 /** How often a paused clock looks again at who is back. */
 const PAUSE_CHECK_MS = 250;
 /** `meta` is stored every this many turns, and after a restart the match goes on this many later. */
@@ -148,9 +157,12 @@ export class Match extends DurableObject<Env> {
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.blockConcurrencyWhile(async () => {
-      ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS turns (turn INTEGER PRIMARY KEY, commands TEXT NOT NULL)");
+      // Only read here: an object that is asked for but holds no match must store nothing.
       this.meta = (await ctx.storage.get<Meta>("meta")) ?? null;
       if (this.meta?.phase === "running") await this.restarted(this.meta);
+      // A stored match always has an alarm set, which in the end deletes it. Those from before
+      // matches were deleted have none until they are next woken (`tidy`).
+      if (this.meta && (await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(this.deleteAt(this.meta));
     });
   }
 
@@ -182,8 +194,11 @@ export class Match extends DurableObject<Env> {
   private async init(body: { id: string; name: string; settings: MatchSettings; seats?: Seat[] }): Promise<Response> {
     if (this.meta) return json({ error: "match exists" }, 409);
     const seats = (body.seats ?? []).map((s) => ({ slot: s.slot, name: s.name, token: s.token, left: false, ready: false })).sort((a, b) => a.slot - b.slot);
+    this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS turns (turn INTEGER PRIMARY KEY, commands TEXT NOT NULL)");
     this.meta = { id: body.id, name: body.name, settings: body.settings, phase: "waiting", seats, nextTurn: 0, createdAt: Date.now() };
     await this.save();
+    // For a match that nobody ever joins.
+    await this.ctx.storage.setAlarm(this.deleteAt(this.meta));
     return json(this.summary());
   }
 
@@ -547,7 +562,7 @@ export class Match extends DurableObject<Env> {
     if (this.sockets.size === 0) {
       this.stopClock();
       if (this.meta) void this.save();
-      void this.ctx.storage.setAlarm(Date.now() + ABANDON_MS);
+      if (this.meta && this.meta.phase !== "ended") void this.ctx.storage.setAlarm(Date.now() + ABANDON_MS);
     }
   }
 
@@ -563,13 +578,53 @@ export class Match extends DurableObject<Env> {
   }
 
   async alarm() {
-    if (this.sockets.size === 0 && this.meta && this.meta.phase !== "ended") await this.end("abandoned");
+    const meta = this.meta;
+    if (!meta) return;
+    if (meta.phase !== "ended") {
+      if (this.sockets.size === 0) await this.end("abandoned");
+      else await this.ctx.storage.setAlarm(Date.now() + this.kept());
+    } else if (Date.now() < this.deleteAt(meta)) {
+      await this.ctx.storage.setAlarm(this.deleteAt(meta));
+    } else {
+      await this.erase();
+    }
+  }
+
+  private kept(): number {
+    return Number(this.env.KEPT_MS) || KEPT_MS;
+  }
+
+  /** When a match is to be deleted, if nothing more happens in it. */
+  private deleteAt(meta: Meta): number {
+    return (meta.endedAt ?? meta.createdAt) + this.kept();
+  }
+
+  /** Deletes everything stored of this match. */
+  private async erase() {
+    this.stopClock();
+    this.meta = null;
+    for (const socket of [...this.sockets.keys()]) socket.close(1000, "the match was deleted");
+    this.sockets.clear();
+    await this.ctx.storage.deleteAlarm();
+    await this.ctx.storage.deleteAll();
+  }
+
+  /**
+   * For scripts/tidy_matches.sh, which wakes the objects stored before matches were deleted: waking
+   * one sets its alarm (the constructor), and one that never held a match is emptied.
+   */
+  async tidy(): Promise<"kept" | "emptied"> {
+    if (this.meta) return "kept";
+    await this.erase();
+    return "emptied";
   }
 
   private async end(reason: string) {
     this.stopClock();
     this.meta!.phase = "ended";
+    this.meta!.endedAt ??= Date.now();
     await this.save();
+    await this.ctx.storage.setAlarm(this.deleteAt(this.meta!));
     this.broadcast({ t: "ended", reason });
     await this.tellLobby();
   }

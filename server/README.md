@@ -155,6 +155,16 @@ test). `trunk serve` sends none of it, but `scripts/browser_smoke.py` and `npx w
 - Scripts written in the pages are allowed (`'unsafe-inline'`), so it does not stop
   markup put into a page. Text from players must still go in as text, never as HTML.
 
+## How long matches are kept
+
+A match deletes itself, names and orders and all, 30 days after it ended (`KEPT_MS` in
+`src/match.ts`); one that nobody joins, 30 days after it was opened and found abandoned. Cloudflare
+can restore a deleted one for up to 30 days more. The privacy page says both.
+
+Matches stored before 29 December 2026 have nothing set to delete them until something wakes them.
+`gh workflow run ci.yml -f run=tidy-matches` wakes every one (`scripts/tidy_matches.sh`). It is
+needed once, after this first goes live, and does no harm again.
+
 ## Running it locally
 
 ```sh
@@ -172,7 +182,8 @@ With `wrangler dev` running, the Rust side's end-to-end test plays two real clie
 RELAY_URL=http://127.0.0.1:8787 cargo test --release --test online_test
 ```
 
-`npx wrangler dev --var COUNTDOWN_MS:300` shortens the start countdown for it.
+`npx wrangler dev --var COUNTDOWN_MS:300 --var OPENED_PER_MINUTE:100 --var OPENED_PER_HOUR:100`
+shortens the start countdown for it, and lets it open as many matches as it needs.
 
 ## Routes
 
@@ -180,7 +191,8 @@ RELAY_URL=http://127.0.0.1:8787 cargo test --release --test online_test
 | --- | --- |
 | `GET /api/health` | Whether the relay is up, and its protocol version |
 | `GET /api/matches` | Matches waiting for players |
-| `POST /api/matches` | Make a match: `{ name?, settings }`, the settings at most 16 KB; 10 a minute and 60 an hour per address |
+| `POST /api/matches` | Make a match: `{ name?, settings }`, the settings at most 16 KB; 2 a minute and 10 an hour per address, rematches not counted |
+| `POST /api/matches/tidy` | Wake stored matches, with the crash list's key (`scripts/tidy_matches.sh`) |
 | `GET /api/matches/:id` | One match's state |
 | `GET /api/matches/:id/ws` | The WebSocket a player plays through |
 | `GET /api/matches/:id/replay` | The turn log so far, as a replay |

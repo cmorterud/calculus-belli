@@ -21,7 +21,7 @@ name: CI
 #   it opens, which get no checks otherwise), `soak` (sized by the inputs below), `fuzz` (the
 #   order fuzzer alone, sized by `fuzz_matches`), `strategy-soak`,
 #   `coverage`, `autotest`, `set-pieces`, `trailer` (films the trailer's shots), `pages` (publish main again), `audit` (the dependency
-#   audit), `crashes` (new crash reports from browsers), `speed` (the simulation's cost against
+#   audit), `crashes` (new crash reports from browsers), `tidy-matches` (old online matches), `speed` (the simulation's cost against
 #   main's), or `alert` (sends a test report, to check that reports arrive).
 #
 # Code scanning is GitHub's CodeQL default setup, configured in the repository's settings rather
@@ -45,7 +45,7 @@ on:
         description: What to run
         type: choice
         default: checks
-        options: [checks, soak, fuzz, strategy-soak, coverage, autotest, set-pieces, trailer, pages, audit, crashes, speed, alert]
+        options: [checks, soak, fuzz, strategy-soak, coverage, autotest, set-pieces, trailer, pages, audit, crashes, tidy-matches, speed, alert]
       skirmish_matches:
         description: "soak: matches on the generated skirmish map"
         default: "200"
@@ -640,7 +640,7 @@ jobs:
         run: |
           cargo build --locked --release --test online_test
           mkdir -p dist  # the site's files, which the Worker also serves; the relay needs none
-          (cd server && npx wrangler dev --port 8787 --ip 127.0.0.1 --var OPENED_PER_MINUTE:100 > ../wrangler.log 2>&1 &)
+          (cd server && npx wrangler dev --port 8787 --ip 127.0.0.1 --var OPENED_PER_MINUTE:100 --var OPENED_PER_HOUR:100 > ../wrangler.log 2>&1 &)
           for i in $(seq 90); do curl -sf http://127.0.0.1:8787/api/health && break; sleep 1; done
           RELAY_URL=http://127.0.0.1:8787 cargo test --locked --release --test online_test -- --nocapture
 
@@ -1656,6 +1656,23 @@ jobs:
           OWNER: ${{ github.repository_owner }}
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
         run: scripts/report_crashes.sh "$(sed -n 's/^url = "\(.*\)"$/\1/p' data/site.toml)"
+
+  # Wakes the online matches stored before matches deleted themselves, so that they do too. By hand,
+  # once (server/README.md, "How long matches are kept").
+  tidy-matches:
+    name: Set old online matches to be deleted
+    if: ${{ inputs.run == 'tidy-matches' && github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v7
+
+      - env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: scripts/tidy_matches.sh "$(sed -n 's/^url = "\(.*\)"$/\1/p' data/site.toml)"
 
   # What a tick of the simulation costs, on this branch and on main: the instructions run for the
   # same battle (scripts/tick_cost.sh), which are the same on every runner, where times are not.

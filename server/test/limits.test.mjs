@@ -5,10 +5,12 @@
 import { readFileSync } from "node:fs";
 import { test, before, after } from "node:test";
 import assert from "node:assert/strict";
-import { Relay, VERSION } from "./harness.mjs";
+import { Relay, VERSION, sleep } from "./harness.mjs";
 
-const PER_MINUTE = 5;
-const relay = new Relay(undefined, PER_MINUTE);
+// The site's own limits (src/lobby.ts).
+const PER_MINUTE = 2;
+const PER_HOUR = 10;
+const relay = new Relay(undefined, null);
 const good = { seed: 7, map: "Skirmish", per_team: 1, fog: true, version: VERSION };
 const open = (settings, address = "192.0.2.1") => fetch(`${relay.base}/api/matches`, { method: "POST", headers: { "cf-connecting-ip": address }, body: JSON.stringify({ name: "test", settings }) });
 
@@ -33,6 +35,25 @@ test("an address opens only so many matches a minute", async () => {
   for (let i = 0; i < PER_MINUTE; i++) assert.equal((await open(good, `2001:db8:1:2::${i + 1}`)).status, 200);
   assert.equal((await open(good, "2001:db8:1:2:aaaa::9")).status, 429);
   assert.equal((await open(good, "2001:db8:1:3::1")).status, 200);
+});
+
+test("an address opens only so many matches an hour, also when the relay restarts", async () => {
+  const hourly = new Relay(undefined, null, ["OPENED_PER_MINUTE:1000"]);
+  const statuses = async (count) => {
+    const each = [];
+    for (let i = 0; i < count; i++) each.push((await fetch(`${hourly.base}/api/matches`, { method: "POST", headers: { "cf-connecting-ip": "192.0.2.4" }, body: JSON.stringify({ settings: good }) })).status);
+    return each;
+  };
+  try {
+    await hourly.start();
+    assert.deepEqual(await statuses(PER_HOUR - 1), Array(PER_HOUR - 1).fill(200));
+    hourly.stop();
+    await sleep(1000);
+    await hourly.start();
+    assert.deepEqual(await statuses(2), [200, 429]);
+  } finally {
+    hourly.stop();
+  }
 });
 
 test("a game that hosts too often is told so on its WebSocket", async () => {

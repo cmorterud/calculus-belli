@@ -9,6 +9,8 @@
 //   GET  /api/host?settings=&name=     create a match and join it as its first player, in one
 //                                     WebSocket, for clients with no HTTP client of their own
 //   GET  /api/matches/:id/replay      the turn log so far, as a replay
+//   POST /api/matches/tidy            wakes stored matches by their objects' ids, with the crash list's
+//                                     key (scripts/tidy_matches.sh)
 //   GET  /api/world                   the world tally's totals and its last 24 hours, cached at
 //                                     the edge for 10 s so that page views never reach the tally
 //   POST /api/world/report            a match's running totals: { match, tick, totals }
@@ -32,7 +34,7 @@
 import { Match, matchIdFor, type Env } from "./match";
 import { Lobby } from "./lobby";
 import { WorldTally, validReport } from "./world";
-import { CrashLog, crashRoute } from "./crashes";
+import { CrashLog, crashRoute, sameKey } from "./crashes";
 import { PlayerCounts, countsRoute } from "./counts";
 import { PROTOCOL, type MatchSettings } from "./protocol";
 import { ReplayPress } from "./press";
@@ -64,6 +66,7 @@ export default {
     const lobby = env.LOBBY.get(env.LOBBY.idFromName("lobby"));
     if (parts.length === 2 && request.method === "GET") return json(await lobby.list());
     if (parts.length === 2 && request.method === "POST") return create(request, env);
+    if (parts[2] === "tidy" && parts.length === 3 && request.method === "POST") return tidy(request, env);
     const id = parts[2];
     if (!/^[a-z0-9]{6,16}$/.test(id)) return json({ error: "bad match id" }, 400);
     const match = env.MATCH.get(env.MATCH.idFromName(id));
@@ -75,6 +78,15 @@ export default {
     return withCors(response);
   },
 };
+
+/** Wakes the matches with these objects' ids, so that each sets the alarm that will delete it. */
+async function tidy(request: Request, env: Env): Promise<Response> {
+  if (!(await sameKey(request, env.CRASH_LIST_KEY))) return json({ error: "tidying needs its key" }, 401);
+  const ids = (await request.json().catch(() => null)) as unknown;
+  if (!Array.isArray(ids) || ids.length > 40 || !ids.every((id) => typeof id === "string" && /^[0-9a-f]{64}$/.test(id))) return json({ error: "send at most 40 objects' ids" }, 400);
+  const done = await Promise.all(ids.map((id: string) => env.MATCH.get(env.MATCH.idFromString(id)).tidy()));
+  return json({ kept: done.filter((each) => each === "kept").length, emptied: done.filter((each) => each === "emptied").length });
+}
 
 async function create(request: Request, env: Env): Promise<Response> {
   let body: { name?: string; settings?: MatchSettings };
