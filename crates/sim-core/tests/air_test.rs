@@ -992,6 +992,34 @@ fn a_fighter_stays_on_a_slower_aircrafts_tail_until_it_is_down() {
     assert!(down.is_some(), "the bomber went down");
 }
 
+/// Two enemy fighters out of fuel, flying side by side inside each other's turning circles, come
+/// round at one another. Each flew straight on to open the gap, at the same speed the same way, so
+/// it never opened, and they flew off the map together (Lantern Atoll soak, seed 81, 2026-12-28).
+#[test]
+fn fighters_flying_side_by_side_out_of_fuel_come_round_at_one_another() {
+    // Level, and one a little ahead of the other, as they were in the soak.
+    for ahead in [0, 15] {
+        let mut world = world();
+        let blue = spawn(&mut world, "t1_interceptor", Team::Blue, point(1_000, 2_500));
+        let red = spawn(&mut world, "t1_interceptor", Team::Red, point(1_000 + ahead, 2_520));
+        for id in [blue, red] {
+            let entity = world.unit_entity(id).unwrap();
+            world.ecs.get::<&mut Turning>(entity).unwrap().facing = Vec2Fp::new(Fp::ONE, Fp::ZERO);
+            let mut flight = world.ecs.get::<&mut sim_core::sim::components::Flight>(entity).unwrap();
+            (flight.fuel, flight.altitude, flight.speed) = (0, flight.elevation / 2, fp_int(13));
+        }
+        world.advance_tick(&[SimCommand::Attack { units: vec![blue], target: red }, SimCommand::Attack { units: vec![red], target: blue }]);
+        let down = (0..600).find(|_| {
+            world.advance_tick(&[]);
+            for id in [blue, red] {
+                assert!(world.unit_position(id).is_none_or(|at| on_map(at.xy())), "{ahead} ahead: they fly off the map");
+            }
+            world.unit_health(blue).is_none() || world.unit_health(red).is_none()
+        });
+        assert!(down.is_some(), "{ahead} ahead: neither shoots the other down in a minute");
+    }
+}
+
 /// Each aircraft flies at its share of the T3 spy plane's height ([air.heights] in
 /// data/balance_targets.toml), and the spy plane flies highest of all.
 #[test]
