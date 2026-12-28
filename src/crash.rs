@@ -6,7 +6,12 @@ use wasm_bindgen::prelude::*;
 
 /// Has every panic tell the page, as well as the console. In the simulation's worker, which has
 /// no page, the panic's words go to the page as the reason the worker failed (`sim_worker`).
+/// It also tells the page that the game has downloaded and started, so that a connection lost
+/// after this is not taken for a game that did not load.
 pub fn install() {
+    if web_sys::window().is_some() {
+        let _ = js_sys::Reflect::set(&js_sys::global(), &"simGameStarted".into(), &true.into());
+    }
     std::panic::set_hook(Box::new(|info| {
         console_error_panic_hook::hook(info);
         let place = info.location().map(ToString::to_string).unwrap_or_default();
