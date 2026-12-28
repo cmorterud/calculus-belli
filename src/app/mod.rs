@@ -26,6 +26,7 @@ pub mod plan;
 pub mod preferences;
 pub mod replays;
 pub mod reports;
+pub mod saves;
 pub mod session;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod set_pieces;

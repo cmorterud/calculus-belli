@@ -48,7 +48,7 @@ pub fn play_online(options: Options, join: &Join) {
         Err(message) => return cannot_start(&message),
     };
     println!("online match {} started: you are player {}", online.match_id, online.player.0 + 1);
-    pollster::block_on(run_windowed(online.settings.seed, options, map_source, online.settings.map.clone(), None, Some(online)));
+    pollster::block_on(run_windowed(online.settings.seed, options, map_source, online.settings.map.clone(), None, Some(online), None));
 }
 
 /// Connects, waits for the match to start, showing how the wait goes on the page, and plays it.
@@ -119,7 +119,7 @@ pub async fn play_online(options: Options, join: Join) {
         Err(message) => return cannot_start(&message),
     };
     show_status("Starting the match…");
-    run_windowed(online.settings.seed, options, map_source, online.settings.map.clone(), None, Some(online)).await;
+    run_windowed(online.settings.seed, options, map_source, online.settings.map.clone(), None, Some(online), None).await;
 }
 
 /// This page's address with `host` swapped for `join=<id>`, for the other player.
@@ -277,21 +277,45 @@ pub fn online_match_end_window(ctx: &egui::Context, result: sim_engine::sim::wor
 pub fn open_campaign_level(level: usize) {
     let id = &sim_engine::sim::campaign::all()[level].id;
     #[cfg(target_arch = "wasm32")]
-    go_to(&[("campaign", Some(id))]);
+    go_to(&[("save", None), ("campaign", Some(id))]);
     #[cfg(not(target_arch = "wasm32"))]
     start_game_with(&["--campaign", "--level", id]);
 }
 
 /// Leaves for a match against this AI on the same map, or the skirmish map from the tutorial, with
-/// the first match's guide or without.
-pub fn open_match_against(ai: &str, guided: bool) {
+/// the first match's guide or without. `ground` is what else picks the ground, from a saved match
+/// (`Plan::same_ground`).
+pub fn open_match_against(ai: &str, guided: bool, ground: &[(&str, String)]) {
     #[cfg(target_arch = "wasm32")]
-    go_to(&[("tutorial", None), ("ai", Some(ai)), ("guide", guided.then_some("on"))]);
+    {
+        let mut options = vec![("tutorial", None), ("save", None), ("ai", Some(ai)), ("guide", guided.then_some("on"))];
+        options.extend(ground.iter().map(|(name, value)| (*name, Some(value.as_str()))));
+        go_to(&options);
+    }
     #[cfg(not(target_arch = "wasm32"))]
     {
+        let ground: Vec<String> = ground.iter().flat_map(|(name, value)| [format!("--{name}"), value.clone()]).collect();
         let mut args = vec!["--ai", ai];
+        args.extend(ground.iter().map(String::as_str));
         args.extend(guided.then_some("--guide"));
         start_game_with(&args);
+    }
+}
+
+/// Goes on with a saved match, by its id, in place of the one being played.
+pub fn open_saved_match(id: &str) {
+    #[cfg(target_arch = "wasm32")]
+    {
+        // Everything else about the match comes from the save.
+        let others = ["map", "kind", "size", "players", "resources", "reclaim", "terrain", "water", "mapseed", "seed", "battle", "ai", "strategy", "guide", "teams", "factions", "watch", "view", "fog", "scenario", "replay", "tutorial", "campaign", "entrance"];
+        let mut options: Vec<(&str, Option<&str>)> = others.into_iter().map(|name| (name, None)).collect();
+        options.push(("save", Some(id)));
+        go_to(&options);
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let path = sim_engine::saves::disk::path(&sim_engine::saves::disk::folder(), id);
+        start_game_with(&["--resume", &path.to_string_lossy()]);
     }
 }
 
@@ -332,7 +356,7 @@ fn options_to_keep(given: impl Iterator<Item = String>) -> Vec<String> {
     while let Some(arg) = given.next() {
         match arg.as_str() {
             "--campaign" | "--tutorial" | "--guide" => {}
-            "--level" | "--lesson" | "--ai" => {
+            "--level" | "--lesson" | "--ai" | "--resume" => {
                 given.next();
             }
             _ => kept.push(arg),

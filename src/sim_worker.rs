@@ -88,8 +88,11 @@ impl SourceRecipe {
 /// From the page to the worker.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum ToWorker {
-    /// Build the match and start it. `checksum` is the page's world's, to check against.
-    Start { recipe: MatchRecipe, source: SourceRecipe, paced: bool, options: DriverOptions, checksum: u64 },
+    /// Build the match and start it. `checksum` is the page's world's as
+    /// the match begins, to check against, and `saved` a saved match to go on with from there.
+    Start { recipe: MatchRecipe, source: SourceRecipe, paced: bool, options: DriverOptions, checksum: u64, saved: Option<Vec<u8>> },
+    /// Save the match as it stands (`SimDriver::request_save`).
+    Save,
     Command(SimCommand),
     Paused(bool),
     Viewer(Option<Team>),
@@ -112,6 +115,8 @@ pub enum FromWorker {
     Snapshot { tick_micros: u32, tick: Option<Tick>, snapshot: Box<SimSnapshot> },
     /// The command source ran its course.
     Finished(DriverResult),
+    /// The match saved, and the ticks it had played.
+    Saved { tick: u32, bytes: Result<Vec<u8>, String> },
     /// The worker cannot run the match: the page runs it itself.
     Failed(String),
 }
@@ -138,7 +143,7 @@ mod web {
     use wasm_bindgen::JsCast;
 
     use super::{decode, encode, FromWorker, MatchRecipe, SourceRecipe, Tick, ToWorker};
-    use crate::driver::{CommandSource, DriverOptions, DriverResult, Inline, MAX_SPEED};
+    use crate::driver::{CommandSource, DriverOptions, DriverResult, Inline, Start, MAX_SPEED};
     use crate::sim::commands::SimCommand;
     use crate::sim::components::Team;
     use crate::sim::scenario::Scenario;
@@ -151,6 +156,7 @@ mod web {
         tick_micros: u32,
         finished: Option<DriverResult>,
         failed: Option<String>,
+        saved: Option<(u32, Result<Vec<u8>, String>)>,
         last_tick: u32,
     }
 
@@ -178,7 +184,7 @@ mod web {
 
     impl Remote {
         /// Starts the match in a worker, or nothing where the page cannot have one.
-        pub fn start(recipe: MatchRecipe, scenario: &Scenario, source: CommandSource, paced: bool, options: DriverOptions) -> Option<Self> {
+        pub fn start(recipe: MatchRecipe, scenario: &Scenario, source: CommandSource, paced: bool, options: DriverOptions, saved: Option<&[u8]>) -> Option<Self> {
             let sent_source = SourceRecipe::of(source)?;
             let (glue, wasm) = module_urls()?;
             // Messages that come before the game's WebAssembly is running in the worker wait.
@@ -212,6 +218,7 @@ mod web {
                     Some(0) => inbox.snapshots.push_back(bytes),
                     _ => match decode::<FromWorker>(&bytes) {
                         Ok(FromWorker::Finished(result)) => inbox.finished = Some(result),
+                        Ok(FromWorker::Saved { tick, bytes }) => inbox.saved = Some((tick, bytes)),
                         Ok(FromWorker::Failed(why)) => inbox.failed = Some(why),
                         Ok(FromWorker::Snapshot { .. }) => unreachable!("tag 0"),
                         Err(why) => inbox.failed = Some(why),
@@ -236,7 +243,7 @@ mod web {
                 viewer: Cell::new(options.viewer),
                 speed: Cell::new(1),
             };
-            remote.post(&ToWorker::Start { recipe, source: sent_source, paced, options, checksum: scenario.world.compute_checksum() });
+            remote.post(&ToWorker::Start { recipe, source: sent_source, paced, options, checksum: scenario.world.compute_checksum(), saved: saved.map(<[u8]>::to_vec) });
             Some(remote)
         }
 
@@ -248,6 +255,15 @@ mod web {
         /// Why the worker cannot run the match, once it has said so.
         pub fn failure(&self) -> Option<String> {
             self.inbox.borrow().failed.clone()
+        }
+
+        pub fn request_save(&self) {
+            self.post(&ToWorker::Save);
+        }
+
+        /// The match saved, once it is and the page has taken every tick up to it, being at `seen`.
+        pub fn take_saved(&self, seen: u32) -> Option<(u32, Result<Vec<u8>, String>)> {
+            self.inbox.borrow_mut().saved.take_if(|(tick, _)| *tick <= seen)
         }
 
         pub fn send(&self, command: SimCommand) {
@@ -365,7 +381,7 @@ mod web {
                 };
                 let mut slot = running.borrow_mut();
                 match message {
-                    ToWorker::Start { recipe, source, paced, options, checksum } => {
+                    ToWorker::Start { recipe, source, paced, options, checksum, saved } => {
                         let scenario = match recipe.scenario() {
                             Ok(scenario) => scenario,
                             Err(why) => return reply(&FromWorker::Failed(why)),
@@ -376,13 +392,25 @@ mod web {
                         let Some(source) = source.source() else {
                             return reply(&FromWorker::Failed("unknown strategy".into()));
                         };
-                        *slot = Some(Running { inline: Inline::new(scenario, source, paced, options, None, true), reported_finish: false });
+                        let start = Start { recording: None, saved: saved.map(Into::into) };
+                        let inline = match Inline::new(scenario, source, paced, options, start, true) {
+                            Ok(inline) => inline,
+                            Err(why) => return reply(&FromWorker::Failed(why.to_string())),
+                        };
+                        *slot = Some(Running { inline, reported_finish: false });
                         drop(slot);
                         schedule(&pump, 0);
                     }
                     ToWorker::Command(command) => {
                         if let Some(running) = slot.as_mut() {
                             running.inline.pending.push(command);
+                        }
+                    }
+                    ToWorker::Save => {
+                        if let Some(running) = slot.as_mut() {
+                            // The snapshots up to it go first, for the page's recording.
+                            send_snapshots(running);
+                            reply(&FromWorker::Saved { tick: running.inline.tick(), bytes: running.inline.saved_bytes() });
                         }
                     }
                     ToWorker::Paused(paused) => {

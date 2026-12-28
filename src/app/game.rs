@@ -11,6 +11,7 @@ use sim_engine::driver::DriverOptions;
 use sim_engine::game_menu::GameMenu;
 use sim_engine::input::hotkeys;
 use sim_engine::input::feedback::MarkerKind;
+use sim_engine::input::selection::ControlGroups;
 use sim_engine::match_summary::SummaryState;
 use sim_engine::minimap::Minimap;
 use sim_engine::net::OnlineMatch;
@@ -47,7 +48,7 @@ use super::options::Options;
 use super::page::cannot_start;
 use super::plan::Plan;
 use super::preferences::Preferences;
-use super::replays::{VaultSave, keep_in_vault, report_vault};
+use super::saves::{After, Resume, Saver, welcome_back};
 use super::session::{Session, close_menu, player_team, set_player_team};
 #[cfg(target_arch = "wasm32")]
 use super::page::frame_log;
@@ -102,6 +103,8 @@ pub struct Game {
     pub guide: Option<Guide>,
     pub watcher: Watcher,
     pub opening: Opening,
+    /// Saves the match, where it can be.
+    pub saver: Option<Saver>,
     pub hands: Hands,
     pub hearing: Hearing,
     pub preferences: Preferences,
@@ -158,10 +161,16 @@ pub struct Game {
 
 /// Plays the match in a window until it is closed. In the browser it returns at once, and the
 /// page keeps the match going.
-pub async fn run_windowed(seed: u64, options: Options, map_source: MapSource, map_ref: MapRef, replay: Option<&'static Replay>, online: Option<OnlineMatch>) {
+pub async fn run_windowed(seed: u64, options: Options, map_source: MapSource, map_ref: MapRef, replay: Option<&'static Replay>, online: Option<OnlineMatch>, resume: Option<Resume>) {
     let event_loop = EventLoop::<UserEvent>::with_user_event().build().expect("event loop starts");
     let opened = match Plan::new(seed, options, map_source, map_ref, replay, online.is_some()) {
-        Ok(plan) => Game::open(plan, online, &event_loop).await,
+        Ok(mut plan) => {
+            plan.going_on = resume.is_some();
+            match resume.as_ref().map_or(Ok(()), |resume| resume.check(&plan)) {
+                Ok(()) => Game::open(plan, online, resume, &event_loop).await,
+                Err(why) => Err(why),
+            }
+        }
         Err(message) => Err(message),
     };
     let mut game = match opened {
@@ -177,7 +186,7 @@ pub async fn run_windowed(seed: u64, options: Options, map_source: MapSource, ma
 
 impl Game {
     /// Starts the match and opens its window.
-    async fn open(plan: Plan, online: Option<OnlineMatch>, event_loop: &EventLoop<UserEvent>) -> Result<Self, String> {
+    async fn open(plan: Plan, online: Option<OnlineMatch>, resume: Option<Resume>, event_loop: &EventLoop<UserEvent>) -> Result<Self, String> {
         let scenario = match &online {
             // Online, everyone builds the match from the host's settings, and plays their own seat.
             Some(online) => {
@@ -196,10 +205,14 @@ impl Game {
         };
         let map = read_map(&plan.map_source, &scenario);
         let climate = climate_of(&plan.map_source);
-        let campaign = plan.level.map(CampaignPanel::new);
+        let mut campaign = plan.level.map(CampaignPanel::new);
+        let briefed = campaign.is_some();
+        if let (Some(campaign), Some(_)) = (campaign.as_mut(), &resume) {
+            campaign.skip_briefing();
+        }
         let preferences = Preferences::new(options.autotest_seconds.is_none(), options);
         let tutorial = plan.lesson.map(|index| Tutorial::new(sim_engine::sim::lessons::all(), index, preferences.settings.lessons_done.clone()));
-        let guide = plan.guide.then(|| {
+        let mut guide = plan.guide.then(|| {
             let start = scenario.world.starts[player_team().enemy().index()];
             Guide::new([raw_to_world(start.x.to_bits()), raw_to_world(start.y.to_bits())])
         });
@@ -216,12 +229,16 @@ impl Game {
                 session.tally = plan.counts_in_tally().then(|| sim_engine::world_tally::Reporter::online(&seat.server, &seat.match_id));
                 session
             }
-            None => Session::start(scenario, plan.source(), driver_options, plan.record(), plan.recipe()),
+            None => {
+                // A saved match waits for its player to look round and go on.
+                let options = DriverOptions { start_paused: if resume.is_some() { autotest.is_none() } else { driver_options.start_paused }, ..driver_options };
+                Session::start(scenario, plan.source(), options, plan.record(), plan.recipe(), resume.as_ref())
+            }
         };
         if session.online.is_none() {
-            session.tally = plan.local_tally();
+            session.tally = plan.local_tally(resume.as_ref().and_then(|resume| resume.saved.view.tally.as_deref()));
         }
-        let watcher = Watcher {
+        let mut watcher = Watcher {
             view: watch_view,
             focus: None,
             measure: Measure::default(),
@@ -272,6 +289,26 @@ impl Game {
             camera.look_at(x, y, altitude);
         }
         let opening_view = [camera.focus()[0], camera.focus()[1], camera.altitude()];
+        let mut opening = Opening::new(plan.has_opening(), plan.waits_for_opening(), briefed, opening_view);
+        let saver = plan.can_be_saved().then(|| Saver::new(&plan, resume.as_ref()));
+        let mut hands = Hands::new(&map);
+        let mut game_menu = GameMenu::default();
+        // Back as the player left it, with the menu up until they are ready.
+        if let Some(Resume { saved, .. }) = resume {
+            opening.pass();
+            if options.look_at.is_none() {
+                camera.look_at(saved.view.camera[0], saved.view.camera[1], saved.view.camera[2]);
+            }
+            sim_engine::saves::unpack_figures(&saved.view.figures, &mut watcher.history);
+            hands.control_groups = ControlGroups::from_saved(saved.view.groups.clone());
+            if let Some(guide) = guide.as_mut() {
+                guide.go_on_from(saved.view.guide_step);
+            }
+            if autotest.is_none() {
+                game_menu.open(true);
+                game_menu.note = Some(welcome_back(&saved));
+            }
+        }
 
         let egui_context = egui::Context::default();
         ui::install_fonts(&egui_context);
@@ -296,13 +333,14 @@ impl Game {
             driver_options,
             climate,
             map_features: map.features(flora_of(&plan.map_source)),
-            opening: Opening::new(plan.has_opening(), plan.waits_for_opening(), campaign.is_some(), opening_view),
+            opening,
+            saver,
             campaign,
             tutorial,
             lesson_held: false,
             guide,
             watcher,
-            hands: Hands::new(&map),
+            hands,
             hearing: Hearing::new(sound),
             preferences,
 
@@ -325,7 +363,7 @@ impl Game {
             egui_state,
             #[cfg(not(target_arch = "wasm32"))]
             screen_reader: event_loop.create_proxy(),
-            game_menu: GameMenu::default(),
+            game_menu,
             minimap: Minimap::default(),
             quick_select: QuickSelectState::default(),
             summary_state: SummaryState::default(),
@@ -352,8 +390,9 @@ impl Game {
 
     /// Starts the match again, or the one of a new seed.
     pub fn start_again(&mut self) {
-        self.session = Session::start(self.plan.scenario(), self.plan.source(), self.driver_options, self.plan.record(), self.plan.recipe());
-        self.session.tally = self.plan.local_tally();
+        self.session = Session::start(self.plan.scenario(), self.plan.source(), self.driver_options, self.plan.record(), self.plan.recipe(), None);
+        self.session.tally = self.plan.local_tally(None);
+        self.saver = self.plan.can_be_saved().then(|| Saver::new(&self.plan, None));
         self.lesson_held = false;
         // The match opens again, a campaign level's after its briefing.
         self.opening.again(self.campaign.is_some());
@@ -408,11 +447,10 @@ impl Game {
         }
         match event {
             WindowEvent::CloseRequested => {
-                report_vault(keep_in_vault(&mut self.session, VaultSave::Now));
-                if let Some(driver) = &self.session.driver {
-                    driver.leave();
+                // Closed again while the match is being saved, it closes at once.
+                if self.saver.as_ref().is_some_and(Saver::is_leaving) || !self.save_and_go(After::Quit) {
+                    self.quit(target);
                 }
-                target.exit();
             }
             WindowEvent::Resized(new_size) => {
                 self.renderer.resize(new_size.width, new_size.height);

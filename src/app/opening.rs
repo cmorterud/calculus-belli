@@ -18,6 +18,8 @@ pub struct Opening {
     pub pending: bool,
     pub holds_camera: bool,
     holds_clock: bool,
+    /// A campaign level's briefing is up, and the clock waits for it as well.
+    briefing: bool,
     /// Where the opening hands the camera back, x, y and altitude: where it would have started.
     view: [f64; 3],
     /// Pictures taken of it so far (`--entrance-capture`).
@@ -29,12 +31,22 @@ impl Opening {
     /// `briefed` for a match that waits behind a briefing first, and `view` for where the
     /// camera starts.
     pub fn new(wanted: bool, waits: bool, briefed: bool, view: [f64; 3]) -> Self {
-        Self { wanted, waits, pending: wanted && !briefed, holds_clock: waits, view, ..Self::default() }
+        Self { wanted, waits, pending: wanted && !briefed, holds_clock: waits, briefing: briefed, view, ..Self::default() }
     }
 
     /// The match starts again, and opens again.
     pub fn again(&mut self, briefed: bool) {
-        (self.flight, self.pending, self.holds_clock) = (None, self.wanted && !briefed, self.waits);
+        (self.flight, self.pending, self.holds_clock, self.briefing) = (None, self.wanted && !briefed, self.waits, briefed);
+    }
+
+    /// The match goes on from where it was saved: there is no opening until it starts again.
+    pub fn pass(&mut self) {
+        (self.flight, self.pending, self.holds_clock, self.briefing) = (None, false, false, false);
+    }
+
+    /// The briefing has been read: the opening is next.
+    pub fn briefed(&mut self) {
+        (self.pending, self.briefing) = (self.wanted, false);
     }
 
     /// Any key or click cuts it short, while it has the camera. Whether it did.
@@ -80,7 +92,7 @@ impl Opening {
             camera.end_orbit();
             camera.look_at(self.view[0], self.view[1], self.view[2]);
         }
-        let start_clock = self.holds_clock && !self.pending && !self.holds_camera;
+        let start_clock = self.holds_clock && !self.briefing && !self.pending && !self.holds_camera;
         if start_clock {
             self.holds_clock = false;
         }
@@ -88,5 +100,25 @@ impl Opening {
             self.flight = None;
         }
         start_clock
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn advance(opening: &mut Opening) -> bool {
+        let heights = HeightField::new(2, vec![0; 4], 100.0, 1.0);
+        opening.advance(0.1, false, &SimSnapshot::default(), &mut Camera::new(100.0, [100.0, 100.0]), &heights)
+    }
+
+    #[test]
+    fn a_match_behind_a_briefing_waits_for_it() {
+        let mut opening = Opening::new(true, true, true, [0.0; 3]);
+        assert!(!advance(&mut opening), "the briefing is still up");
+        opening.briefed();
+        assert!(opening.pending && !advance(&mut opening), "and then the opening plays");
+        opening.pass();
+        assert!(!advance(&mut opening), "a saved match starts when its player says so");
     }
 }

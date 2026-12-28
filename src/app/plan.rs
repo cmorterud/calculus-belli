@@ -5,6 +5,7 @@ use sim_engine::ai::Difficulty;
 use sim_engine::ai_strategy::Strategy;
 use sim_engine::driver::{CommandSource, DriverOptions};
 use sim_engine::replay::{MapRef, Replay};
+use sim_engine::saves::Settings;
 use sim_engine::sim::blueprints::{BlueprintDb, FactionId};
 use sim_engine::sim::components::Team;
 use sim_engine::sim::scenario::{MapSource, Scenario};
@@ -29,6 +30,8 @@ pub struct Plan {
     pub watching: bool,
     /// Not the stress test's scripted battle.
     pub is_match: bool,
+    /// Whether it goes on from a saved match (`saves`), which a person played, whoever tests it.
+    pub going_on: bool,
     /// The campaign level played, by its position. Not for a replay of a level, which plays the
     /// recording back as any replay does.
     pub level: Option<usize>,
@@ -104,6 +107,7 @@ impl Plan {
             online,
             watching: options.watch && !options.battle,
             is_match: !options.battle,
+            going_on: false,
             level,
             lesson,
             scenario_start,
@@ -137,7 +141,7 @@ impl Plan {
         if let Some(replay) = self.replay {
             return CommandSource::Replay(replay);
         }
-        let test_ticks = self.options.autotest_seconds.map(|seconds| self.options.fast_forward + seconds * 10);
+        let test_ticks = self.options.autotest_seconds.filter(|_| !self.going_on).map(|seconds| self.options.fast_forward + seconds * 10);
         match (test_ticks, self.is_match) {
             // Playtest captures use the same opening orders as interactive play.
             (_, true) if self.scenario_start.is_some() || self.lesson.is_some() => CommandSource::Player,
@@ -199,6 +203,57 @@ impl Plan {
         recorded.then(|| RecordAs { map: self.map_ref.clone(), seed: self.seed, per_team: self.map_source.per_team(), human: !self.watching, map_name: self.map_name.clone() })
     }
 
+    /// Whether the match can be saved, to go on with later: one a person plays against the AI, or
+    /// a campaign level. Online, the match is everyone's.
+    pub fn can_be_saved(&self) -> bool {
+        self.record().is_some_and(|record| record.human) && (self.options.autotest_seconds.is_none() || self.going_on)
+    }
+
+    /// The settings to save with it.
+    pub fn settings(&self) -> Settings {
+        Settings {
+            seed: self.seed,
+            map: self.map_ref.clone(),
+            per_team: self.map_source.per_team(),
+            fog: self.fog,
+            factions: self.options.factions.clone(),
+            difficulty: self.difficulty,
+            strategy: self.strategy.id.clone(),
+            guide: self.guide,
+        }
+    }
+
+    /// What is played, for the list of saved matches.
+    pub fn kind(&self) -> String {
+        match self.level {
+            Some(level) => format!("Campaign, mission {}", level + 1),
+            None => {
+                let level = match self.difficulty {
+                    Difficulty::Beginner => "Beginner",
+                    Difficulty::Easy => "Easy",
+                    Difficulty::Normal => "Normal",
+                    Difficulty::Hard => "Hard",
+                };
+                format!("Against the {level} AI")
+            }
+        }
+    }
+
+    /// The options that play on the same ground again with the same sides, for a match that was
+    /// not started with them, but from a save.
+    pub fn same_ground(&self) -> Vec<(&'static str, String)> {
+        let mut options = Vec::new();
+        if !self.going_on {
+            return options;
+        }
+        if let MapRef::Bundled { name } = &self.map_ref {
+            options.push(("map", name.clone()));
+            options.push(("teams", format!("{0}v{0}", self.map_source.per_team())));
+        }
+        options.extend(self.options.factions.as_ref().map(|keys| ("factions", keys.join(","))));
+        options
+    }
+
     /// What built the match, to build it again in a worker in the browser. Not for test runs,
     /// which report the world's own checksum, nor the tutorial or a campaign level, whose
     /// scripts run on the page, nor online play, whose ticks come from the relay, nor where the
@@ -215,9 +270,14 @@ impl Plan {
         self.is_match && !self.watching && self.replay.is_none() && self.lesson.is_none() && self.scenario_start.is_none() && self.options.autotest_seconds.is_none() && self.options.fast_forward == 0
     }
 
-    /// The report of a match on this machine to the world tally, where it counts.
-    pub fn local_tally(&self) -> Option<sim_engine::world_tally::Reporter> {
-        self.counts_in_tally().then(|| sim_engine::world_tally::Reporter::local(&self.options.online.clone().unwrap_or_else(tally_server)))
+    /// The report of a match on this machine to the world tally, where it counts: under `key`, for
+    /// a saved match gone on with.
+    pub fn local_tally(&self, key: Option<&str>) -> Option<sim_engine::world_tally::Reporter> {
+        use sim_engine::world_tally::Reporter;
+        self.counts_in_tally().then(|| {
+            let server = self.options.online.clone().unwrap_or_else(tally_server);
+            key.map_or_else(|| Reporter::local(&server), |key| Reporter::resumed(&server, key))
+        })
     }
 }
 
@@ -297,6 +357,37 @@ mod tests {
         let plan = plan(Options { autotest_seconds: Some(30), fast_forward: 100, ..Options::default() });
         assert!(matches!(plan.source(), CommandSource::AiVsAi { ticks: 400, .. }));
         assert!(!plan.has_opening() && !plan.counts_in_tally() && plan.recipe().is_none());
+    }
+
+    #[test]
+    fn what_a_person_plays_can_be_saved_and_is_named() {
+        let skirmish = plan(Options { difficulty: Some(Difficulty::Hard), ..Options::default() });
+        assert!(skirmish.can_be_saved());
+        assert_eq!(skirmish.kind(), "Against the Hard AI");
+        let mission = plan(Options { campaign: Some(None), ..Options::default() });
+        assert!(mission.can_be_saved());
+        assert_eq!(mission.kind(), "Campaign, mission 1");
+        for other in [Options { watch: true, ..Options::default() }, Options { tutorial: Some(None), ..Options::default() }, Options { scenario: Some(scenario_id()), ..Options::default() }, Options { battle: true, ..Options::default() }, Options { autotest_seconds: Some(3), ..Options::default() }] {
+            assert!(!plan(other).can_be_saved());
+        }
+    }
+
+    #[test]
+    fn a_saved_matchs_settings_make_the_same_plan() {
+        let factions = Some(["directorate".to_string(), "breakers".to_string()]);
+        let options = Options { map: Some("highland".into()), difficulty: Some(Difficulty::Hard), strategy: Some("random".into()), factions, no_fog: true, guide: true, ..Options::default() };
+        let mut first = plan(options);
+        first.going_on = true;
+        let settings = first.settings();
+        let entry = sim_engine::saves::Entry { id: "a".into(), saved_at: 0, map: String::new(), kind: String::new(), ticks: 900, automatic: false, game_version: sim_engine::VERSION.into(), replay: None };
+        let saved = sim_engine::saves::SavedMatch::new(entry, settings.clone(), sim_engine::saves::View::default(), Vec::new(), None);
+        // Whatever else the game was started with gives way to the save.
+        let mut options = Options { watch: true, battle: true, tutorial: Some(None), ..Options::default() };
+        let (_, source) = super::super::saves::Resume::open(saved, None, &mut options).unwrap();
+        let again = Plan::new(settings.seed, options, source, settings.map.clone(), None, false).unwrap();
+        assert_eq!(again.settings(), settings);
+        assert_eq!(again.scenario().world.compute_checksum(), first.scenario().world.compute_checksum());
+        assert_eq!(first.same_ground(), [("map", "highland".to_string()), ("teams", "1v1".to_string()), ("factions", "directorate,breakers".to_string())]);
     }
 
     /// Blue's first player's faction, and Red's.

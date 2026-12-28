@@ -1,5 +1,5 @@
-//! The game menu, opened with Esc, F10 or the menu button: resume, settings, save a replay,
-//! the replay vault (on the desktop), play again, and leave. Its settings pages change `Settings`, which the game applies and
+//! The game menu, opened with Esc, F10 or the menu button: resume, save the match, go on with a
+//! saved one, settings, save a replay, the replay vault (on the desktop), play again, and leave. Its settings pages change `Settings`, which the game applies and
 //! saves (`crate::settings`). Presentation only: it never reaches the simulation, and only
 //! hands back what the player chose (`MenuAction`).
 
@@ -7,6 +7,7 @@ use egui::{Align2, Color32, RichText, Vec2};
 
 use crate::hud;
 use crate::replay_vault::{Browser, BrowserAction, ShareSlot, Vault};
+use crate::saves::{Entry, ListAction, ListSlot, SaveList};
 use crate::settings::{ChatFrom, QualityChoice, Settings, PAN_SPEED_RANGE, UI_SCALE_RANGE, UI_SCALE_STEP};
 
 /// The menu's width, in points.
@@ -22,6 +23,12 @@ pub enum MenuAction {
     /// Close the menu and carry on.
     Resume,
     SaveReplay,
+    /// Save the match, to go on with later.
+    SaveMatch,
+    /// The saved matches page opened: the game hands it the list (`set_saves`, `saves_slot`).
+    OpenSaves,
+    /// Something done in the list of saved matches.
+    Saves(ListAction),
     /// The replays page opened: the game hands it the vault (`GameMenu::set_vault`).
     OpenReplays,
     /// Something done in the replays list, for the game to carry out.
@@ -64,6 +71,8 @@ pub(crate) enum Page {
     Settings(Tab),
     /// The replay vault's list.
     Replays,
+    /// The list of saved matches.
+    Saves,
     /// Asking whether to leave a match under way.
     ConfirmLeave,
 }
@@ -73,6 +82,13 @@ pub(crate) enum Page {
 pub struct MenuOptions {
     /// A match being recorded, which can be saved as a replay.
     pub can_save_replay: bool,
+    /// A match under way that can be saved to go on with later, which is also saved as the player
+    /// leaves it.
+    pub can_save_match: bool,
+    /// Whether saved matches can be opened from here.
+    pub has_saves: bool,
+    /// The match is being saved, and the game leaves it once it is.
+    pub leaving: bool,
     /// A match that can start again from the beginning.
     pub can_restart: bool,
     /// A match the player is in, still going, so leaving asks first.
@@ -103,6 +119,11 @@ pub struct GameMenu {
     vault: Option<Vault>,
     /// Where the game puts what came of a share.
     share_slot: ShareSlot,
+    /// The saved matches page's list.
+    saves: SaveList,
+    /// A line at the top of the first page, until the menu closes: how a save went, or what match
+    /// this is.
+    pub note: Option<String>,
 }
 
 impl GameMenu {
@@ -116,6 +137,7 @@ impl GameMenu {
             Page::Main => "Menu",
             Page::Settings(_) => "Settings",
             Page::Replays => "Your replays",
+            Page::Saves => "Saved matches",
             Page::ConfirmLeave => "Leave the match?",
         }
     }
@@ -147,6 +169,7 @@ impl GameMenu {
         self.page = Page::Main;
         self.paused_it = false;
         self.capturing = None;
+        self.note = None;
         resume
     }
 
@@ -157,7 +180,7 @@ impl GameMenu {
             return true;
         }
         match self.page {
-            Page::Settings(_) | Page::Replays | Page::ConfirmLeave => {
+            Page::Settings(_) | Page::Replays | Page::Saves | Page::ConfirmLeave => {
                 self.page = Page::Main;
                 true
             }
@@ -180,6 +203,16 @@ impl GameMenu {
     /// Gives the replays page the vault to show, as it is now.
     pub fn set_vault(&mut self, vault: Vault) {
         self.vault = Some(vault);
+    }
+
+    /// Gives the saved matches page its list.
+    pub fn set_saves(&mut self, entries: Vec<Entry>) {
+        self.saves.set(entries);
+    }
+
+    /// Where the page puts that list in the browser, once it has read it.
+    pub fn saves_slot(&self) -> ListSlot {
+        std::sync::Arc::clone(&self.saves.slot)
     }
 
     /// A share of the replay `id` started: what comes of it goes in the slot returned.
@@ -223,12 +256,16 @@ impl GameMenu {
             .anchor(Align2::CENTER_TOP, Vec2::new(0.0, (screen.height() * 0.3).max(60.0)) + rise)
             .collapsible(false)
             .resizable(false)
-            .fixed_size(Vec2::new(if self.page == Page::Replays { REPLAYS_WIDTH } else { WIDTH }, 0.0))
+            .fixed_size(Vec2::new(if matches!(self.page, Page::Replays | Page::Saves) { REPLAYS_WIDTH } else { WIDTH }, 0.0))
             .frame(egui::Frame::window(&ctx.global_style()).fill(hud::PANEL_FILL))
             .show(ctx, |ui| match self.page {
+                _ if options.leaving => {
+                    ui.label("Saving the match...");
+                }
                 Page::Main => self.main_page(ui, options, &mut actions),
                 Page::Settings(tab) => self.settings_page(ui, tab, settings, options),
                 Page::Replays => self.replays_page(ui, &mut actions),
+                Page::Saves => self.saves_page(ui, &mut actions),
                 Page::ConfirmLeave => self.confirm_page(ui, options, &mut actions),
             });
         actions
@@ -237,8 +274,19 @@ impl GameMenu {
     fn main_page(&mut self, ui: &mut egui::Ui, options: &MenuOptions, actions: &mut Vec<MenuAction>) {
         let wide = |ui: &mut egui::Ui, text: &str| ui.add_sized(Vec2::new(WIDTH, 30.0), egui::Button::new(RichText::new(text).size(hud::LEAD)));
         ui.spacing_mut().item_spacing.y = 6.0;
+        if let Some(note) = &self.note {
+            ui.label(RichText::new(note).color(hud::DIM_TEXT));
+        }
         if wide(ui, "Resume").on_hover_text("[Esc] Back to the game.").clicked() {
             actions.push(MenuAction::Resume);
+        }
+        if options.can_save_match && wide(ui, "Save match").on_hover_text("Keep the match as it is now, to go on with whenever you like.").clicked() {
+            actions.push(MenuAction::SaveMatch);
+        }
+        if options.has_saves && wide(ui, "Saved matches").on_hover_text("Go on with a match or mission you saved, or one the game kept as you left it.").clicked() {
+            self.saves.clear();
+            self.page = Page::Saves;
+            actions.push(MenuAction::OpenSaves);
         }
         if wide(ui, "Settings").on_hover_text("Sound, graphics, interface size and camera.").clicked() {
             self.page = Page::Settings(Tab::default());
@@ -264,8 +312,12 @@ impl GameMenu {
     }
 
     fn confirm_page(&mut self, ui: &mut egui::Ui, options: &MenuOptions, actions: &mut Vec<MenuAction>) {
-        ui.label("The match is still going. Leaving ends it for you.");
-        if options.can_save_replay {
+        if options.can_save_match {
+            ui.label("The match is still going. It is saved as you leave, to go on with from Saved matches.");
+        } else {
+            ui.label("The match is still going. Leaving ends it for you.");
+        }
+        if options.can_save_replay && !options.can_save_match {
             ui.label(RichText::new("It is kept in your replays either way. Save it to star it.").color(hud::DIM_TEXT));
         }
         ui.add_space(6.0);
@@ -273,13 +325,20 @@ impl GameMenu {
             if ui.button(if options.in_browser { "Leave" } else { "Quit" }).clicked() {
                 actions.push(MenuAction::Leave);
             }
-            if options.can_save_replay && ui.button("Save replay").clicked() {
+            if options.can_save_replay && !options.can_save_match && ui.button("Save replay").clicked() {
                 actions.push(MenuAction::SaveReplay);
             }
             if ui.button("Stay").clicked() {
                 self.page = Page::Main;
             }
         });
+    }
+
+    fn saves_page(&mut self, ui: &mut egui::Ui, actions: &mut Vec<MenuAction>) {
+        actions.extend(self.saves.show(ui, crate::replay_vault::now_seconds()).map(MenuAction::Saves));
+        if ui.button("Back").on_hover_text("[Esc]").clicked() {
+            self.page = Page::Main;
+        }
     }
 
     fn replays_page(&mut self, ui: &mut egui::Ui, actions: &mut Vec<MenuAction>) {
@@ -535,6 +594,17 @@ mod tests {
     }
 
     #[test]
+    fn a_note_lasts_until_the_menu_closes() {
+        let mut menu = GameMenu::default();
+        menu.open(true);
+        menu.note = Some("Saved".into());
+        menu.page = Page::Saves;
+        assert!(menu.back() && menu.note.is_some(), "from the saved matches back to the first page");
+        menu.close();
+        assert_eq!(menu.note, None);
+    }
+
+    #[test]
     fn a_key_pressed_while_asking_moves_the_letter() {
         let mut menu = GameMenu::default();
         let mut settings = Settings::default();
@@ -582,9 +652,9 @@ mod tests {
         let ctx = egui::Context::default();
         let mut menu = GameMenu::default();
         let mut settings = Settings::default();
-        let options = MenuOptions { can_save_replay: true, can_restart: true, confirm_leave: true, bloom_supported: false, has_sound: false, in_browser: true, has_vault: true };
+        let options = MenuOptions { can_save_replay: true, can_save_match: true, has_saves: true, leaving: false, can_restart: true, confirm_leave: true, bloom_supported: false, has_sound: false, in_browser: true, has_vault: true };
         menu.open(false);
-        for page in [Page::Main, Page::Settings(Tab::Sound), Page::Settings(Tab::Graphics), Page::Settings(Tab::Camera), Page::Settings(Tab::Controls), Page::Settings(Tab::Sharing), Page::Replays, Page::ConfirmLeave] {
+        for page in [Page::Main, Page::Settings(Tab::Sound), Page::Settings(Tab::Graphics), Page::Settings(Tab::Camera), Page::Settings(Tab::Controls), Page::Settings(Tab::Sharing), Page::Replays, Page::Saves, Page::ConfirmLeave] {
             menu.page = page;
             ctx.run_pass(egui::RawInput::default(), |ctx| {
                 menu.show(ctx, &mut settings, &options);

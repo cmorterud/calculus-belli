@@ -430,7 +430,7 @@ mod tests {
         ctx.enable_accesskit();
         let mut menu = GameMenu::default();
         let mut settings = Settings::default();
-        let options = MenuOptions { can_save_replay: true, can_restart: true, confirm_leave: true, bloom_supported: true, has_sound: true, in_browser: true, has_vault: true };
+        let options = MenuOptions { can_save_replay: true, can_save_match: true, has_saves: true, leaving: false, can_restart: true, confirm_leave: true, bloom_supported: true, has_sound: true, in_browser: true, has_vault: true };
         menu.open(false);
         menu.page = page;
         let mut update = None;
@@ -449,7 +449,29 @@ mod tests {
     #[test]
     fn the_main_menu_is_its_buttons() {
         let names: Vec<String> = menu_controls(Page::Main).into_iter().filter(|control| matches!(control.kind, Kind::Button { .. })).map(|control| control.name).collect();
-        assert_eq!(names, ["Resume", "Settings", "Save replay", "Replays", "Play again", "Leave to the front page"]);
+        assert_eq!(names, ["Resume", "Save match", "Saved matches", "Settings", "Save replay", "Replays", "Play again", "Leave to the front page"]);
+    }
+
+    #[test]
+    fn each_saved_match_has_buttons_that_name_it() {
+        let ctx = egui::Context::default();
+        ctx.enable_accesskit();
+        let mut menu = GameMenu::default();
+        menu.open(false);
+        menu.page = Page::Saves;
+        let entry = |id: &str, map: &str, ticks| crate::saves::Entry { id: id.into(), saved_at: 0, map: map.into(), kind: "Against the Easy AI".into(), ticks, automatic: false, game_version: crate::VERSION.into(), replay: None };
+        menu.set_saves(vec![entry("a", "Highland", 7_540), entry("b", "The Narrows", 900)]);
+        let mut update = None;
+        for _ in 0..3 {
+            let mut output = ctx.run_pass(egui::RawInput::default(), |ctx| {
+                menu.show(ctx, &mut Settings::default(), &MenuOptions { has_saves: true, ..MenuOptions::default() });
+            });
+            update = output.platform_output.accesskit_update.take();
+            output.drop_without_applying_deltas();
+        }
+        let area = ctx.memory(|memory| memory.area_rect(GameMenu::window_id())).expect("the menu has a window");
+        let names: Vec<String> = controls(&update.expect("egui writes its tree"), area, menu.backdrop()).into_iter().filter(|control| matches!(control.kind, Kind::Button { .. })).map(|control| control.name).collect();
+        assert_eq!(names, ["Load Highland, 12:34 in", "Delete Highland, 12:34 in", "Load The Narrows, 1:30 in", "Delete The Narrows, 1:30 in", "Back"]);
     }
 
     #[test]
@@ -505,7 +527,7 @@ mod tests {
 
     #[test]
     fn every_page_names_every_control() {
-        for page in [Page::Settings(Tab::Graphics), Page::Settings(Tab::Camera), Page::Settings(Tab::Controls), Page::Settings(Tab::Sharing), Page::Replays, Page::ConfirmLeave] {
+        for page in [Page::Settings(Tab::Graphics), Page::Settings(Tab::Camera), Page::Settings(Tab::Controls), Page::Settings(Tab::Sharing), Page::Replays, Page::Saves, Page::ConfirmLeave] {
             let controls = menu_controls(page);
             assert!(controls.iter().any(|control| matches!(control.kind, Kind::Button { .. })), "{page:?} has buttons");
             for control in &controls {
