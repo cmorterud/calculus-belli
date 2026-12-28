@@ -355,6 +355,18 @@ pub enum Shape {
     /// behind it, brightest where it faces the eye and fading to nothing at its rim, so that
     /// overlapping glows run together. Stretched along a shot's flight, a glowing streak.
     Flare,
+    /// A ring of light about +X, added over what is behind it as
+    /// a `Flare` is: the Survey Directorate's mark in its fire (docs/faction-design.md), round a
+    /// round in flight, at a muzzle, in a missile's trail, and opening out of a blast.
+    LightRing,
+    /// The Survey Directorate's missile (`instances::own_missile`): a smooth pod with a ring for a tail.
+    SurveyMissile,
+    /// The Breakers' Union's missile: two darts side by side, braced together, lit between.
+    BreakersMissile,
+    /// The Survey Directorate's heavy round, bomb or flak shell: a pearl of light in a band.
+    SurveyRound,
+    /// The Breakers' Union's: two slugs side by side.
+    BreakersRound,
     /// The Survey Directorate's halo (`instances::build_unit_instances`): a thin ring of
     /// survey-white light floating over each of its units, with a tick in the team's color,
     /// turning slowly.
@@ -880,7 +892,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 428] = [
+    pub const ALL: [Self; 433] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -1038,6 +1050,11 @@ impl Shape {
         Self::PodCap,
         Self::Gull,
         Self::Flare,
+        Self::LightRing,
+        Self::SurveyMissile,
+        Self::BreakersMissile,
+        Self::SurveyRound,
+        Self::BreakersRound,
         Self::Halo,
         Self::SurveyHeavyTankHull,
         Self::SurveyHeavyTank,
@@ -1355,6 +1372,9 @@ impl Shape {
                 | Self::Reed
                 | Self::Gull
                 | Self::Flare
+                | Self::LightRing
+                | Self::SurveyRound
+                | Self::BreakersRound
                 | Self::Halo
                 | Self::SurveyRaiseRing
                 | Self::Apron
@@ -1403,6 +1423,11 @@ impl Shape {
             | Self::Reed
             | Self::Gull
             | Self::Flare
+            | Self::LightRing
+            | Self::SurveyMissile
+            | Self::BreakersMissile
+            | Self::SurveyRound
+            | Self::BreakersRound
             | Self::Halo => wear::NONE,
             Self::Aircraft
             | Self::Bomber
@@ -2337,6 +2362,11 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::Scaffold => scenery::scaffold(mesh),
         Shape::Fireball => scenery::fireball(mesh),
         Shape::Flare => scenery::flare(mesh),
+        Shape::LightRing => scenery::light_ring(mesh),
+        Shape::SurveyMissile => scenery::survey_missile(mesh),
+        Shape::BreakersMissile => scenery::breakers_missile(mesh),
+        Shape::SurveyRound => scenery::survey_round(mesh),
+        Shape::BreakersRound => scenery::breakers_round(mesh),
         Shape::Smoke => scenery::smoke(mesh),
         Shape::Wake => scenery::wake(mesh),
         Shape::Scar => scenery::scar(mesh),
@@ -2562,6 +2592,11 @@ const fn occlusion_ground(shape: Shape) -> Option<bool> {
         | Shape::MuzzleFlash
         | Shape::Smoke
         | Shape::Flare
+        | Shape::LightRing
+        | Shape::SurveyMissile
+        | Shape::BreakersMissile
+        | Shape::SurveyRound
+        | Shape::BreakersRound
         | Shape::Wake
         | Shape::Scar
         | Shape::Dome

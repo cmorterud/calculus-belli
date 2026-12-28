@@ -732,7 +732,7 @@ fn a_sound_played_once_comes_from_its_side_of_the_screen() {
 }
 
 fn shell(id: u32, source: u32, x: i32, from: Option<[i32; 3]>, kind: ProjectileKind) -> ProjectileView {
-    ProjectileView { id: SimId(id), team: Team::Red, x, y: 0, z: 0, kind, source: SimId(source), from, splash: 0 }
+    ProjectileView { id: SimId(id), team: Team::Red, x, y: 0, z: 0, kind, source: SimId(source), from, splash: 0, faction: Default::default() }
 }
 
 /// Hears the events between two snapshots, with what is on screen and how far zoomed out.
@@ -950,6 +950,7 @@ fn the_directorate_is_heard_as_its_own() {
     assert!(matches!(heard(&current).as_slice(), [OneShot::Gun(_)]), "{:?}", heard(&current));
     shooter.faction = crate::render::instances::DIRECTORATE;
     current.units = vec![shooter];
+    current.projectiles[0].faction = shooter.faction;
     assert!(matches!(heard(&current).as_slice(), [OneShot::SurveyGun(_)]), "{:?}", heard(&current));
     // Its own: a chirp that falls fast, where the Garrison gun is a thump and a puff of noise.
     let falls = |samples: &[f32]| {
@@ -977,7 +978,7 @@ fn the_breakers_are_heard_as_their_own() {
     let (previous, mut current) = ticks();
     let shooter = UnitView { faction: crate::render::instances::BREAKERS, ..view(1, db.id("t1_medium_tank").0, 0, 1000) };
     current.units = vec![shooter];
-    current.projectiles = vec![shell(10, 1, 0, Some([0, 0, 0]), ProjectileKind::Shell)];
+    current.projectiles = vec![ProjectileView { faction: shooter.faction, ..shell(10, 1, 0, Some([0, 0, 0]), ProjectileKind::Shell) }];
     let heard = events_between(&previous, &current, 0.0, true).iter().map(|event| event.sound).collect::<Vec<_>>();
     assert!(matches!(heard.as_slice(), [OneShot::RailGun(_)]), "{heard:?}");
 

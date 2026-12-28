@@ -146,6 +146,29 @@ fn blueprint_of(world: &SimWorld, unit: SimId) -> BlueprintId {
 }
 
 #[test]
+fn a_shot_is_seen_as_its_owners_factions() {
+    let mut world = rich_world();
+    let directorate = world.blueprints.find_faction("directorate").unwrap();
+    world.set_faction(PlayerId(1), directorate);
+    let tank = world.blueprints.id("t1_medium_tank");
+    world.spawn_mobile(tank, Team::Blue, point(2_000, 2_000));
+    world.spawn_mobile(tank, Team::Red, point(2_150, 2_000));
+    let (mut blue, mut red) = (0, 0);
+    for _ in 0..200 {
+        world.advance_tick(&[]);
+        let snapshot = world.snapshot();
+        for shot in snapshot.projectiles.iter().chain(&snapshot.landed) {
+            match shot.team {
+                Team::Blue => blue += 1,
+                Team::Red => red += 1,
+            }
+            assert_eq!(shot.faction, if shot.team == Team::Blue { FactionId::GARRISON } else { directorate });
+        }
+    }
+    assert!(blue > 0 && red > 0, "both fired: {blue} and {red}");
+}
+
+#[test]
 fn every_player_is_the_garrison_corps_unless_chosen() {
     let mut world = rich_world();
     assert_eq!(world.factions, vec![FactionId::GARRISON; 2]);

@@ -1444,6 +1444,11 @@ fn fs_smoke(input: SmokeOutput) -> @location(0) vec4<f32> {
 // cools, and break its edge into tongues of flame. Glows past white with bloom on.
 const FIRE_CORE: f32 = 2.2;
 const FIRE_RIM: vec3<f32> = vec3<f32>(0.62, 0.20, 0.06);
+// A faction whose rounds burn cold, blue-white or pink (docs/faction-design.md), has more blue in its
+// fire than green, which a powder fire never has: its rim is a deeper shade of its own color
+// rather than red, and it leaves no soot.
+const COLD_RIM: f32 = 0.55;
+const COLD_CORE: f32 = 0.22;
 const SOOT: vec3<f32> = vec3<f32>(0.035, 0.022, 0.018);
 @fragment
 fn fs_fire(input: SmokeOutput) -> @location(0) vec4<f32> {
@@ -1455,10 +1460,11 @@ fn fs_fire(input: SmokeOutput) -> @location(0) vec4<f32> {
     let heat = clamp(facing * facing * 0.9 + (churn - 0.5) * 1.1, 0.0, 1.0);
     // The color's green falls as it cools: how far from white-hot it is.
     let cooled = 1.0 - smoothstep(0.03, 0.45, input.albedo.g);
-    let core = input.albedo * FIRE_CORE + vec3<f32>(0.25, 0.18, 0.08) * heat;
-    var color = mix(input.albedo * FIRE_RIM, input.albedo, smoothstep(0.0, 0.5, heat));
+    let cold = smoothstep(0.0, 0.06, input.albedo.b - input.albedo.g);
+    let core = input.albedo * FIRE_CORE + mix(vec3<f32>(0.25, 0.18, 0.08), vec3<f32>(COLD_CORE), cold) * heat;
+    var color = mix(input.albedo * mix(FIRE_RIM, input.albedo * COLD_RIM, cold), input.albedo, smoothstep(0.0, 0.5, heat));
     color = mix(color, core, smoothstep(0.5, 0.95, heat));
-    color = mix(color, SOOT, cooled * (1.0 - smoothstep(0.1, 0.5, heat)) * 0.85);
+    color = mix(color, SOOT, cooled * (1.0 - smoothstep(0.1, 0.5, heat)) * 0.85 * (1.0 - cold));
     let gain = select(1.0, globals.post.y, globals.post.x > 0.5);
     let solid = smoothstep(0.05, 0.45, facing - (1.0 - churn) * (1.0 - facing) * FIRE_RAGGED);
     return vec4<f32>(color * gain, solid);

@@ -126,7 +126,7 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
                     (0.15 + 0.22 * f32::from(tier.saturating_sub(1)) + units_of(projectile.splash) / 200.0).clamp(0.0, 1.0)
                 };
                 // A Directorate gun is heard as its own, and so is a Breakers' rail gun.
-                match shooter.map(|unit| Gunnery::of(unit.faction)).unwrap_or_default() {
+                match Gunnery::of(projectile.faction) {
                     Gunnery::Powder => OneShot::Gun(size),
                     Gunnery::Field => OneShot::SurveyGun(size),
                     Gunnery::Rail => OneShot::RailGun(size),

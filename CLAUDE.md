@@ -42,6 +42,8 @@ crate's directory, so read data with `include_str!`.
 - **Unit pictures follow the models.** After changing a model, redraw every faction's
   portraits with `examples/portrait_sheet.rs` (its first comment says how); a test fails until
   they match.
+- **A faction looks and fires like itself.** Its units, shots, wakes and blasts follow one idea: the
+  Garrison's block, the Directorate's ring, the Breakers' pair (`docs/faction-design.md`).
 - **The privacy page says what is so.** A change to what the site or the game sends, stores or shows
   others changes `assets/web/privacy.html` as well.
 - **Look at what you draw.** For anything visible, compare before and after with
@@ -77,6 +79,7 @@ job tells the owner.
 | Numbers | `docs/how-balance-works.md`, `BALANCE.md` |
 | A T4 unit, a campaign level, a map | `docs/adding-a-t4-unit.md`, `docs/adding-a-campaign-level.md`, `docs/map-files.md` |
 | Online play, the relay | `docs/online-play.md`, `server/README.md` |
+| Each faction's look and weapon effects | `docs/faction-design.md` |
 | Drawing cost, timing on a real card | `docs/frame-budget.md`, `tools/gpu-runner/README.md` |
 | Rule checks and the fuzzer | `docs/fuzzing.md` |
 | Website text, search engines, media | `docs/website-seo.md` |

@@ -9,6 +9,7 @@ use std::collections::{BTreeMap, VecDeque};
 use super::instances::{
     merge_by_id, painted, Gunnery, InstanceBatches, Launch, Moves, ShotLook, ShotStyle, UnitLook, RAW_TO_WORLD, STRUCTURE_SHARE,
 };
+use super::instances::{light_ring_instance, LEVEL, BREAKERS_TRACER_GLOW, SURVEY_TRACER_GLOW};
 use super::meshes::Shape;
 use crate::sim::blueprints::FactionId;
 use crate::sim::components::{SimId, WreckKind};
@@ -111,6 +112,8 @@ const EXHAUST_ID: u32 = 1 << 30;
 /// Kept apart from a unit's own trail by id: each wingtip's vapour, and each engine's contrail.
 const WINGTIP_IDS: [u32; 2] = [1 << 28, 1 << 27];
 const CONTRAIL_IDS: [u32; 2] = [1 << 26, 1 << 25];
+/// Kept apart from a shot's own trail by id: the two halves of a Breakers' pair. A shot has no wingtips.
+const PAIR_IDS: [u32; 2] = WINGTIP_IDS;
 const HOVER_IDS: [u32; 2] = [1 << 24, 1 << 23];
 /// How hard an aircraft must turn to draw vapour off its wingtips: its speed times its turning,
 /// in world units a second per second.
@@ -328,6 +331,8 @@ pub struct Effects {
     drifts: VecDeque<Drift>,
     /// Pieces thrown out of units as they blow up, tumbling, bouncing and coming to rest.
     debris: VecDeque<Debris>,
+    /// Rings of light the Directorate's weapons leave, each opening and thinning as it goes.
+    rings: VecDeque<Ring>,
     /// When stacks and cooling towers last sent up smoke or steam (`vent_smoke`).
     vents_at: Option<f64>,
     /// Glowing bits of burning stuff thrown out of explosions, arcing down as they cool.
@@ -343,6 +348,8 @@ struct Ember {
     born: f64,
     life: f64,
     size: f32,
+    hot: [f32; 3],
+    cool: [f32; 3],
 }
 
 impl Ember {
@@ -408,6 +415,29 @@ impl Debris {
     }
 }
 
+/// A ring of light about `direction`, opening from `size` across by `growth` of it over its life,
+/// and dying away: the Survey Directorate's mark (docs/faction-design.md).
+#[derive(Copy, Clone, Debug, PartialEq)]
+struct Ring {
+    at: [f64; 3],
+    direction: [f32; 3],
+    born: f64,
+    life: f64,
+    size: f32,
+    growth: f32,
+    strength: f32,
+    color: [f32; 3],
+}
+
+impl Ring {
+    /// How wide and how bright it is at `time`, or `None` before or after it shows.
+    fn at_time(&self, time: f64) -> Option<(f32, f32)> {
+        let t = ((time - self.born) / self.life) as f32;
+        // It opens fast and slows, as a ripple does.
+        (0.0..1.0).contains(&t).then_some((self.size * (1.0 + self.growth * t * (2.0 - t)), self.strength * (1.0 - t * t)))
+    }
+}
+
 /// A gun's muzzle flash: a star of flame out from its muzzle the way the shot left.
 #[derive(Copy, Clone, Debug, PartialEq)]
 struct Flash {
@@ -442,7 +472,12 @@ struct Drift {
 enum Trail {
     Solid(Puff),
     Soft(Drift),
+    Light(Ring),
 }
+
+/// Lays a trail as far as what it follows, known by an id, has come: the effects, the id, where it is
+/// now, how far apart the pieces are, and the piece (`Effects::trail`).
+type LayTrail<'a> = dyn FnMut(&mut Effects, SimId, [f64; 3], f64, Trail) + 'a;
 
 impl Drift {
     /// Where it is, how big, what color, and how opaque, at `time`, or `None` once it has gone
@@ -467,24 +502,29 @@ impl Drift {
     }
 }
 
+/// The way something flew from `then` to `now`, as a unit vector: north if it did not move.
+fn flown(then: [i32; 3], now: [i32; 3]) -> [f32; 3] {
+    let way = glam::DVec3::from(std::array::from_fn(|axis| f64::from(now[axis]) - f64::from(then[axis])));
+    way.try_normalize().unwrap_or(glam::DVec3::Y).as_vec3().to_array()
+}
+
 /// How long smoke blown out of a muzzle takes to slow down, in seconds: it carries this long
 /// times its first speed in all.
 const DRIFT_SLOWING: f64 = 0.35;
 /// The most muzzle flashes, and puffs of gunsmoke, kept at once, the oldest going first.
 const MAX_FLASHES: usize = 1_000;
 const MAX_DRIFTS: usize = 3_000;
-/// A muzzle flash's colors: white-hot from a gun, orange from a launcher's rocket motor, and
-/// blue-white from a discharge.
+/// A Garrison muzzle flash's colors: white-hot from a gun or a discharge, and orange from a
+/// launcher's rocket motor.
 const MUZZLE_HOT: [f32; 3] = [1.0, 0.86, 0.52];
 const ROCKET_FIRE: [f32; 3] = [1.0, 0.62, 0.22];
-const DISCHARGE_FLASH: [f32; 3] = [0.7, 0.9, 1.0];
 /// A Survey Directorate gun's flash: blue-white, a lance this many times as long as a
 /// Garrison gun's flash is for its width, cooling to a cold blue; the thin haze it leaves; its
 /// rounds' sparks; and the blue-white pop where its rounds strike, as wide as this share of
 /// the blast.
 const SURVEY_FLASH: [f32; 3] = [0.80, 0.92, 1.0];
 const SURVEY_GLOW: [f32; 3] = [0.35, 0.60, 1.0];
-const SURVEY_LANCE: f32 = 1.3;
+const SURVEY_LANCE: f32 = 1.0;
 const SURVEY_HAZE: [f32; 3] = [0.84, 0.88, 0.93];
 const SURVEY_SPARK: [f32; 3] = [0.72, 0.88, 1.0];
 const SURVEY_POP: f32 = 1.4;
@@ -494,6 +534,101 @@ const RAIL_FLASH: [f32; 3] = [1.0, 0.90, 0.96];
 const RAIL_ARC: [f32; 3] = [1.0, 0.42, 0.74];
 const RAIL_LANCE: f32 = 1.1;
 const RAIL_SPARK: [f32; 3] = [1.0, 0.68, 0.86];
+/// The rings of light a Directorate weapon leaves (`Ring`): the most kept at once; how wide the
+/// one at a gun's muzzle opens, in flash lengths; and how far apart those in a missile's wake
+/// are, in their own widths.
+const MAX_RINGS: usize = 1_200;
+const MUZZLE_RING: f32 = 0.95;
+const WAKE_RING_APART: f64 = 1.25;
+/// The mist its blasts leave, where powder leaves smoke; and the thin grey a Breakers' does.
+const SURVEY_MIST: [f32; 3] = [0.80, 0.85, 0.92];
+const RAIL_SMOKE: [f32; 3] = [0.50, 0.44, 0.48];
+const RAIL_SMOKE_OLD: [f32; 3] = [0.62, 0.58, 0.60];
+/// The shards a Breakers' blast throws out each way along its cut, and how far either side of the
+/// line they stray, in radians.
+const CUT_SHARDS: u64 = 6;
+const CUT_SPREAD: f64 = 0.75;
+/// How far past the middle each half of the cut starts, as a share of the blast's size.
+const CUT_OVERLAP: f64 = 0.25;
+/// How wide the glow about a Breakers' blast is, against another's: the cut is what shows.
+const CUT_GLOW: f32 = 0.42;
+
+/// What one faction's fire looks like, from its first instant to the last of its embers.
+struct Burn {
+    /// A blast's white first instant, its fire as it starts and as it dies.
+    white: [f32; 3],
+    hot: [f32; 3],
+    cool: [f32; 3],
+    /// Light added over the scene: the flash, the glow about the fire, and as that dies.
+    flash: [f32; 3],
+    light: [f32; 3],
+    light_cool: [f32; 3],
+    /// Its light on the ground.
+    ground: [f32; 3],
+    ember_hot: [f32; 3],
+    ember_cool: [f32; 3],
+    /// The smoke of a missile's motor, fresh and old.
+    motor_smoke: [[f32; 3]; 2],
+    /// A launcher's flash.
+    motor_flash: [f32; 3],
+}
+
+const POWDER_BURN: Burn = Burn {
+    white: FLASH_WHITE,
+    hot: FIRE_HOT,
+    cool: FIRE_COOL,
+    flash: FLASH_LIGHT,
+    light: FIRE_LIGHT,
+    light_cool: FIRE_LIGHT_COOL,
+    ground: GROUND_LIGHT,
+    ember_hot: EMBER_HOT,
+    ember_cool: EMBER_COOL,
+    motor_smoke: [TRAIL_FRESH, TRAIL_OLD],
+    motor_flash: ROCKET_FIRE,
+};
+const FIELD_BURN: Burn = Burn {
+    white: [0.92, 0.96, 1.0],
+    hot: SURVEY_FLASH,
+    cool: [0.10, 0.26, 0.78],
+    flash: [0.55, 0.68, 0.82],
+    light: [0.16, 0.36, 0.66],
+    light_cool: [0.02, 0.08, 0.28],
+    ground: [0.18, 0.34, 0.55],
+    ember_hot: [0.85, 0.95, 1.0],
+    ember_cool: [0.20, 0.45, 1.0],
+    motor_smoke: [SURVEY_MIST, SURVEY_MIST],
+    motor_flash: SURVEY_FLASH,
+};
+const RAIL_BURN: Burn = Burn {
+    white: [1.0, 0.92, 0.97],
+    hot: [1.0, 0.62, 0.84],
+    cool: [0.62, 0.05, 0.34],
+    flash: [0.80, 0.55, 0.70],
+    light: [0.60, 0.16, 0.40],
+    light_cool: [0.26, 0.02, 0.14],
+    ground: [0.48, 0.16, 0.34],
+    ember_hot: [1.0, 0.85, 0.94],
+    ember_cool: [0.95, 0.18, 0.55],
+    motor_smoke: [RAIL_SMOKE, RAIL_SMOKE_OLD],
+    motor_flash: RAIL_FLASH,
+};
+
+impl Gunnery {
+    fn burn(self) -> &'static Burn {
+        match self {
+            Self::Powder => &POWDER_BURN,
+            Self::Field => &FIELD_BURN,
+            Self::Rail => &RAIL_BURN,
+        }
+    }
+}
+
+/// The line a Breakers' blast cuts across the ground, for its `seed`.
+fn cut_line(seed: u64) -> [f64; 2] {
+    let (sin, cos) = (noise(seed ^ 0xf0) * std::f64::consts::TAU).sin_cos();
+    [cos, sin]
+}
+
 /// Gunsmoke: pale grey from a gun, near white from a rocket, dark from flak.
 const GUNSMOKE: [f32; 3] = [0.62, 0.61, 0.58];
 const GUNSMOKE_OLD: [f32; 3] = [0.70, 0.70, 0.68];
@@ -514,6 +649,7 @@ struct LaserBeam {
     to: [f64; 3],
     born: f64,
     color: [f32; 3],
+    gunnery: Gunnery,
 }
 
 /// How long a laser's beam shows, in seconds, how wide it starts, in units, and how far its
@@ -527,6 +663,14 @@ const LASER_REACH_SECONDS: f64 = 0.07;
 /// about 20 degrees.
 const LASER_TURNED: f32 = 0.94;
 const MAX_BEAMS: usize = 512;
+/// How far apart the rings along a Directorate beam are, in units, and the most on one.
+const LASER_RING_APART: f64 = 22.0;
+const LASER_RINGS_MOST: f64 = 24.0;
+
+/// The way from one point to another, as a unit vector.
+fn flown_to(from: [f64; 3], to: [f64; 3]) -> [f32; 3] {
+    (glam::DVec3::from(to) - glam::DVec3::from(from)).try_normalize().unwrap_or(glam::DVec3::Y).as_vec3().to_array()
+}
 
 /// How wide an anti-air missile's burst is, at the least and the most, and how far apart its trail's
 /// puffs are, in world units.
@@ -549,6 +693,13 @@ impl Effects {
             self.flashes.pop_front();
         }
         self.flashes.push_back(flash);
+    }
+
+    fn add_ring(&mut self, ring: Ring) {
+        if self.rings.len() >= MAX_RINGS {
+            self.rings.pop_front();
+        }
+        self.rings.push_back(ring);
     }
 
     fn add_drift(&mut self, drift: Drift) {
@@ -582,7 +733,7 @@ impl Effects {
                     let (flash, smoke, puffs, life, dark, blast) = match style.look {
                         ShotLook::Bomb => continue,
                         ShotLook::AirMissile => {
-                            self.rocket_launch(at, direction, bore, time, seed);
+                            self.rocket_launch(at, direction, bore, style.gunnery, time, seed);
                             continue;
                         }
                         ShotLook::Torpedo => {
@@ -620,7 +771,7 @@ impl Effects {
                         }
                         self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: flash_life * 1.8, size: bore * flash * 0.75, growth: 0.4, height_share: 1.0, color: RAIL_FLASH, fade_to: RAIL_ARC, dense: false });
                         if let Some((strength, foot)) = launch.blast {
-                            self.muzzle_blast(at, along, bore, strength * 0.6, foot, time, seed);
+                            self.muzzle_blast(at, along, bore, strength * 0.6, foot, style.gunnery, time, seed);
                         }
                         continue;
                     }
@@ -629,8 +780,10 @@ impl Effects {
                         // a bright point at the muzzle, and only a breath of haze after.
                         self.add_flash(Flash { at, direction, length: bore * flash * SURVEY_LANCE, width: bore * flash * 0.3, born: time, life: flash_life * 0.8, color: SURVEY_FLASH });
                         self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: flash_life * 1.5, size: bore * flash * 0.7, growth: 0.6, height_share: 1.0, color: SURVEY_FLASH, fade_to: SURVEY_GLOW, dense: false });
+                        // And its ring, opening round the muzzle.
+                        self.add_ring(Ring { at, direction: LEVEL, born: time, life: 0.18 + flash_life, size: bore * flash * MUZZLE_RING * 0.4, growth: 1.5, strength: 1.0, color: SURVEY_TRACER_GLOW });
                         if let Some((strength, foot)) = launch.blast {
-                            self.muzzle_blast(at, along, bore, strength * 0.6, foot, time, seed);
+                            self.muzzle_blast(at, along, bore, strength * 0.6, foot, style.gunnery, time, seed);
                         }
                         self.add_drift(Drift { at, velocity: along.map(|axis| axis * f64::from(bore) * 4.0), rise: f64::from(bore) * 0.8, born: time, life: life * 0.6, size: bore * smoke * 0.7, growth: 1.8, color: SURVEY_HAZE, fade_to: SURVEY_HAZE, opacity: 0.2 });
                         continue;
@@ -666,7 +819,7 @@ impl Effects {
                         });
                     }
                     if let Some((strength, foot)) = launch.blast {
-                        self.muzzle_blast(at, along, bore, strength, foot, time, seed);
+                        self.muzzle_blast(at, along, bore, strength, foot, style.gunnery, time, seed);
                     }
                     let (color, fade_to) = if dark {
                         (FLAK_BLACK.map(|channel| channel * 2.5), SMOKE_DARK)
@@ -696,6 +849,10 @@ impl Effects {
                     }
                 }
                 ProjectileKind::Discharge => {
+                    let gunnery = self.shot(&launch.projectile).gunnery;
+                    if gunnery == Gunnery::Field {
+                        self.add_ring(Ring { at, direction: LEVEL, born: time, life: 0.3, size: bore * 2.0, growth: 1.8, strength: 1.0, color: SURVEY_TRACER_GLOW });
+                    }
                     self.add_flash(Flash {
                         at,
                         direction,
@@ -703,15 +860,28 @@ impl Effects {
                         width: bore * 3.5,
                         born: time,
                         life: 0.1,
-                        color: DISCHARGE_FLASH,
+                        color: match gunnery {
+                            Gunnery::Powder => MUZZLE_HOT,
+                            Gunnery::Field => SURVEY_FLASH,
+                            Gunnery::Rail => RAIL_FLASH,
+                        },
                     });
                 }
                 ProjectileKind::TacticalMissile | ProjectileKind::Interceptor => {
-                    self.rocket_launch(at, direction, bore, time, seed);
+                    let gunnery = self.shot(&launch.projectile).gunnery;
+                    self.rocket_launch(at, direction, bore, gunnery, time, seed);
                 }
                 ProjectileKind::StrategicMissile => {
                     // A great billow round the silo, rolling out over the ground.
                     let size = 14.0_f32;
+                    let gunnery = self.shot(&launch.projectile).gunnery;
+                    let burn = gunnery.burn();
+                    if gunnery == Gunnery::Field {
+                        for index in 0..3 {
+                            self.add_ring(Ring { at: [at[0], at[1], at[2] + 6.0 * f64::from(index)], direction: LEVEL, born: time + 0.15 * f64::from(index), life: 1.1, size: size * 1.2, growth: 2.5, strength: 1.0, color: SURVEY_TRACER_GLOW });
+                        }
+                    }
+                    let [fresh, old] = if gunnery == Gunnery::Powder { [ROCKET_SMOKE, GUNSMOKE_OLD] } else { burn.motor_smoke };
                     self.add(Puff {
                         shape: Shape::Fireball,
                         at,
@@ -721,13 +891,15 @@ impl Effects {
                         size: size * 0.8,
                         growth: 0.5,
                         height_share: 1.0,
-                        color: FLASH_WHITE,
-                        fade_to: FIRE_HOT,
+                        color: burn.white,
+                        fade_to: burn.hot,
                         dense: false,
                     });
                     for index in 0..10 {
                         let vary = |salt: u64| noise(seed ^ (index * 41 + salt));
                         let angle = (index as f64 + vary(1) * 0.7) / 10.0 * std::f64::consts::TAU;
+                        // A Breakers' silo vents two ways, down its slot.
+                        let angle = if gunnery == Gunnery::Rail { (angle.sin() * 0.45) + if index % 2 == 0 { 0.0 } else { std::f64::consts::PI } } else { angle };
                         let speed = f64::from(size) * (2.0 + 1.5 * vary(2));
                         self.add_drift(Drift {
                             at,
@@ -741,8 +913,8 @@ impl Effects {
                             life: 4.0 + 2.0 * vary(4),
                             size: size * (0.8 + 0.5 * vary(5) as f32),
                             growth: 1.5,
-                            color: ROCKET_SMOKE,
-                            fade_to: GUNSMOKE_OLD,
+                            color: fresh,
+                            fade_to: old,
                             opacity: 0.6,
                         });
                     }
@@ -793,9 +965,9 @@ impl Effects {
 
     /// A blast of `size` across at `at`: a fireball that swells to that width, and smoke that
     /// rises and drifts off.
-    fn explode(&mut self, at: [f64; 3], size: f32, time: f64, seed: u64) {
-        let life = self.fireball(at, size, time, seed);
-        self.smoke(at, size, life, if size < 4.0 { 1 } else { 3 }, time, seed);
+    fn explode(&mut self, at: [f64; 3], size: f32, gunnery: Gunnery, time: f64, seed: u64) {
+        let life = self.fireball_of(gunnery, at, size, time, seed);
+        self.smoke_of(gunnery, at, size, life, if size < 4.0 { 1 } else { 3 }, time, seed);
     }
 
     /// Fire that swells to `size` across, and how long it burns. A big blast billows: a white-hot
@@ -803,12 +975,55 @@ impl Effects {
     /// which together reach as wide as the blast; it was once one pale ball, which from above
     /// was a flat yellow disc. A small one is a single ball.
     pub(super) fn fireball(&mut self, at: [f64; 3], size: f32, time: f64, seed: u64) -> f64 {
+        self.fireball_of(Gunnery::Powder, at, size, time, seed)
+    }
+
+    /// `fireball`, as a faction's fire burns. A Directorate blast is one smooth ball of light with
+    /// a ring opening out of it over the ground, as wide as the blast; a Breakers' is a cut: a
+    /// line of white light slashed across the damage, with shards flying out along it, and no ball.
+    fn fireball_of(&mut self, gunnery: Gunnery, at: [f64; 3], size: f32, time: f64, seed: u64) -> f64 {
+        let burn = gunnery.burn();
         let life = 0.25 + f64::from(size).sqrt() * 0.08;
         // A flash of light as it goes off, wider than the fire and gone in a moment, a glow
         // about the fire while it burns, and burning bits thrown out, arcing down as they cool.
-        self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: BLAST_FLASH_LIFE, size: size * BLAST_FLASH, growth: 0.3, height_share: 1.0, color: FLASH_LIGHT, fade_to: FIRE_LIGHT, dense: false });
-        self.add(Puff { shape: Shape::Flare, at, rise: f64::from(size) * 0.1, born: time, life: life * 1.3, size: size * FIRE_GLOW, growth: 0.25, height_share: 0.9, color: FIRE_LIGHT, fade_to: FIRE_LIGHT_COOL, dense: false });
-        self.throw_embers(at, size, time, seed);
+        let glow = if gunnery == Gunnery::Rail { CUT_GLOW } else { 1.0 };
+        self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: BLAST_FLASH_LIFE, size: size * BLAST_FLASH * glow, growth: 0.3, height_share: 1.0, color: burn.flash, fade_to: burn.light, dense: false });
+        self.add(Puff { shape: Shape::Flare, at, rise: f64::from(size) * 0.1, born: time, life: life * 1.3, size: size * FIRE_GLOW * glow, growth: 0.25, height_share: 0.9, color: burn.light, fade_to: burn.light_cool, dense: false });
+        match gunnery {
+            Gunnery::Powder => self.throw_embers(gunnery, at, size, time, seed),
+            Gunnery::Field => {
+                // No embers: the ring is what flies.
+                let open = 3.0;
+                self.add_ring(Ring { at: [at[0], at[1], at[2] + f64::from(size) * 0.05], direction: LEVEL, born: time, life: life * 1.5, size: size / (1.0 + open), growth: open, strength: 1.0, color: SURVEY_TRACER_GLOW });
+                let big = size >= LOBED_FIREBALL;
+                self.add(Puff { shape: Shape::Fireball, at, rise: 0.0, born: time, life: life * 0.9, size: size * if big { 0.7 } else { 0.9 } / FIREBALL_PEAK, growth: FIREBALL_GROWTH, height_share: 1.0, color: burn.hot, fade_to: burn.cool, dense: false });
+                if big {
+                    self.add(Puff { shape: Shape::Fireball, at, rise: 0.0, born: time, life: life * 0.5, size: size * 0.4 / FIREBALL_PEAK, growth: FIREBALL_GROWTH, height_share: 1.0, color: burn.white, fade_to: burn.hot, dense: false });
+                    // A second ring standing over the first, slower and smaller.
+                    self.add_ring(Ring { at: [at[0], at[1], at[2] + f64::from(size) * 0.3], direction: LEVEL, born: time + 0.08, life: life * 1.7, size: size * 0.2, growth: 2.0, strength: 0.7, color: SURVEY_TRACER_GLOW });
+                }
+                return life;
+            }
+            Gunnery::Rail => {
+                self.throw_embers(gunnery, at, size, time, seed);
+                let [x, y] = cut_line(seed);
+                let low = [at[0], at[1], at[2] + f64::from(size) * 0.08];
+                for way in [-1.0, 1.0] {
+                    let along = glam::Vec3::new((x * way) as f32, (y * way) as f32, 0.1).normalize().to_array();
+                    // Each half starts well behind the middle, where a flash is thin, so that the two make one line.
+                    let foot = std::array::from_fn(|axis| low[axis] - f64::from(along[axis] * size) * CUT_OVERLAP);
+                    self.add_flash(Flash { at: foot, direction: along, length: size * (0.6 + CUT_OVERLAP as f32), width: (size * 0.24).max(0.9), born: time, life, color: RAIL_ARC });
+                    self.add_flash(Flash { at: foot, direction: along, length: size * (0.56 + CUT_OVERLAP as f32), width: (size * 0.11).max(0.5), born: time, life: life * 0.9, color: RAIL_FLASH });
+                    for index in 0..CUT_SHARDS {
+                        let vary = |salt: u64| noise(seed ^ (index * 29 + salt + if way > 0.0 { 0x700 } else { 0x300 }));
+                        let (sin, cos) = ((vary(1) * 2.0 - 1.0) * CUT_SPREAD).sin_cos();
+                        let shard = glam::Vec3::new(((x * cos - y * sin) * way) as f32, ((y * cos + x * sin) * way) as f32, 0.1 + 0.7 * vary(2) as f32).normalize();
+                        self.add_flash(Flash { at: low, direction: shard.to_array(), length: size * (0.3 + 0.25 * vary(3) as f32), width: (size * 0.1).clamp(0.5, 9.0), born: time, life: life * (0.5 + 0.5 * vary(4)), color: if index % 2 == 0 { RAIL_FLASH } else { RAIL_ARC } });
+                    }
+                }
+                return life;
+            }
+        }
         if size < LOBED_FIREBALL {
             self.add(Puff { shape: Shape::Fireball, at, rise: 0.0, born: time, life, size: size / FIREBALL_PEAK, growth: FIREBALL_GROWTH, height_share: 1.0, color: FIRE_HOT, fade_to: FIRE_COOL, dense: false });
             return life;
@@ -837,7 +1052,7 @@ impl Effects {
     }
 
     /// Burning bits flung out of an explosion `size` across, more and faster the bigger it is.
-    pub(super) fn throw_embers(&mut self, at: [f64; 3], size: f32, time: f64, seed: u64) {
+    fn throw_embers(&mut self, gunnery: Gunnery, at: [f64; 3], size: f32, time: f64, seed: u64) {
         if size < 2.0 {
             return;
         }
@@ -858,13 +1073,21 @@ impl Effects {
                 born: time,
                 life: 0.45 + 0.6 * noise(seed ^ 0x64),
                 size: (0.5 + 0.06 * size).min(2.2) * (0.7 + 0.6 * noise(seed ^ 0x65) as f32),
+                hot: gunnery.burn().ember_hot,
+                cool: gunnery.burn().ember_cool,
             });
         }
     }
 
     /// The light of a blast `size` across falling on the ground at `spot`, gone in a moment.
     pub(super) fn ground_flash(&mut self, spot: [f64; 3], size: f32, time: f64) {
-        self.add(Puff { shape: Shape::Flare, at: [spot[0], spot[1], spot[2] + 0.4], rise: 0.0, born: time, life: GROUND_FLASH_LIFE, size: size * GROUND_FLASH, growth: 0.4, height_share: 0.04, color: GROUND_LIGHT, fade_to: FIRE_LIGHT_COOL, dense: false });
+        self.ground_flash_of(Gunnery::Powder, spot, size, time);
+    }
+
+    fn ground_flash_of(&mut self, gunnery: Gunnery, spot: [f64; 3], size: f32, time: f64) {
+        let burn = gunnery.burn();
+        let size = if gunnery == Gunnery::Rail { size * CUT_GLOW } else { size };
+        self.add(Puff { shape: Shape::Flare, at: [spot[0], spot[1], spot[2] + 0.4], rise: 0.0, born: time, life: GROUND_FLASH_LIFE, size: size * GROUND_FLASH, growth: 0.4, height_share: 0.04, color: burn.ground, fade_to: burn.light_cool, dense: false });
     }
 
     /// A column thrown up where a shell lands: earth on the ground, spray on the water.
@@ -891,7 +1114,13 @@ impl Effects {
     /// and dust blown off the ground under the muzzle by the shock. A dozen or so particles a shot, and the gun
     /// fires every several seconds, so it costs next to nothing.
     #[allow(clippy::too_many_arguments)]
-    fn muzzle_blast(&mut self, at: [f64; 3], along: [f64; 3], bore: f32, strength: f32, foot: [f64; 3], time: f64, seed: u64) {
+    fn muzzle_blast(&mut self, at: [f64; 3], along: [f64; 3], bore: f32, strength: f32, foot: [f64; 3], gunnery: Gunnery, time: f64, seed: u64) {
+        let burn = gunnery.burn();
+        let (smoke, smoke_old, thick) = match gunnery {
+            Gunnery::Powder => (GUNSMOKE, GUNSMOKE_OLD, 0.5),
+            Gunnery::Field => (SURVEY_MIST, SURVEY_MIST, 0.16),
+            Gunnery::Rail => (RAIL_SMOKE, RAIL_SMOKE_OLD, 0.24),
+        };
         let bore = f64::from(bore);
         let out = |reach: f64| std::array::from_fn::<f64, 3, _>(|axis| at[axis] + along[axis] * bore * reach);
         self.add(Puff {
@@ -903,10 +1132,17 @@ impl Effects {
             size: (bore * (1.2 + 1.3 * f64::from(strength))) as f32,
             growth: 0.9,
             height_share: 0.8,
-            color: FLASH_WHITE,
-            fade_to: FIRE_HOT,
+            color: burn.white,
+            fade_to: burn.hot,
             dense: false,
         });
+        if gunnery == Gunnery::Field {
+            // Three rings after the round, each wider than the last, where powder rolls out smoke.
+            for index in 0..3 {
+                let reach = 1.0 + 1.8 * f64::from(index);
+                self.add_ring(Ring { at: out(reach), direction: LEVEL, born: time + 0.05 * f64::from(index), life: 0.5 + 0.12 * f64::from(index), size: (bore * (1.2 + 0.6 * f64::from(index))) as f32, growth: 1.2 + strength, strength: 1.0, color: SURVEY_TRACER_GLOW });
+            }
+        }
         // The bank of smoke: puffs strung out along the shell's way, slow, broad and long-lived.
         let puffs = 3 + (4.0 * strength).round() as u64;
         for index in 0..puffs {
@@ -921,9 +1157,9 @@ impl Effects {
                 life: (2.5 + 2.5 * f64::from(strength)) * (0.8 + 0.4 * (vary(5) + 0.5)),
                 size: (bore * (1.3 + 0.9 * f64::from(strength)) * (0.8 + 0.4 * (vary(6) + 0.5))) as f32,
                 growth: 2.2,
-                color: GUNSMOKE,
-                fade_to: GUNSMOKE_OLD,
-                opacity: 0.5,
+                color: smoke,
+                fade_to: smoke_old,
+                opacity: thick,
             });
         }
         // The ground round the gun scoured by the blast: dust blown off it under the muzzle, out
@@ -960,20 +1196,27 @@ impl Effects {
 
     /// A missile leaving its launcher: a burst of rocket fire, and white smoke blown back out of the
     /// tube and round its mouth. `bore` is as wide as the tube.
-    fn rocket_launch(&mut self, at: [f64; 3], direction: [f32; 3], bore: f32, time: f64, seed: u64) {
+    fn rocket_launch(&mut self, at: [f64; 3], direction: [f32; 3], bore: f32, gunnery: Gunnery, time: f64, seed: u64) {
         let along = direction.map(f64::from);
         let bore = bore.max(1.5);
-        self.add_flash(Flash {
-            at,
-            direction,
-            length: bore * 3.5,
-            width: bore * 2.0,
-            born: time,
-            life: 0.15,
-            color: ROCKET_FIRE,
-        });
-        // Smoke blown back out of the tube, and round its mouth.
-        for index in 0..5 {
+        let color = gunnery.burn().motor_flash;
+        let flash = Flash { at, direction, length: bore * 3.5, width: bore * 2.0, born: time, life: 0.15, color };
+        match gunnery {
+            Gunnery::Powder => self.add_flash(flash),
+            Gunnery::Field => {
+                self.add_flash(Flash { width: bore * 1.2, ..flash });
+                self.add_ring(Ring { at, direction: LEVEL, born: time, life: 0.45, size: bore * 1.6, growth: 1.8, strength: 1.0, color: SURVEY_TRACER_GLOW });
+            }
+            Gunnery::Rail => {
+                for at in super::instances::pair(at, direction, bore * 0.6) {
+                    self.add_flash(Flash { at, width: bore * 0.9, ..flash });
+                }
+            }
+        }
+        // Smoke blown back out of the tube, and round its mouth: thick from powder, a wisp from the others.
+        let [fresh, old] = if gunnery == Gunnery::Powder { [ROCKET_SMOKE, GUNSMOKE_OLD] } else { gunnery.burn().motor_smoke };
+        let (puffs, opacity) = if gunnery == Gunnery::Powder { (5, 0.5) } else { (3, 0.25) };
+        for index in 0..puffs {
             let vary = |salt: u64| noise(seed ^ (index * 37 + salt)) - 0.5;
             let back = if index == 0 { 0.0 } else { -2.5 };
             let velocity = [
@@ -989,9 +1232,9 @@ impl Effects {
                 life: 1.6 + 0.6 * (vary(4) + 0.5),
                 size: bore * 2.4,
                 growth: 1.8,
-                color: ROCKET_SMOKE,
-                fade_to: GUNSMOKE_OLD,
-                opacity: 0.5,
+                color: fresh,
+                fade_to: old,
+                opacity,
             });
         }
     }
@@ -1001,55 +1244,83 @@ impl Effects {
     /// heaviest with a ring of dust; a battleship's round is an artillery round with less of a
     /// bang; flak bursts into black smoke, and an anti-air missile into fire; a torpedo throws up a column of water.
     fn burst(&mut self, at: [f64; 3], style: ShotStyle, size: f32, on_water: bool, time: f64, seed: u64) {
-        // A Directorate round goes off in a blue-white pop of light first, wider than its fire,
-        // and one with no blast is that pop alone, with no fire.
+        // A light round with no blast has no fire of its own but a Garrison one's: a Breakers' slugs
+        // strike as metal, in a hard spray of sparks up out of the hit, and a Directorate pearl breaks
+        // in a pop of light and a ring.
         if style.gunnery == Gunnery::Rail && matches!(style.look, ShotLook::Tracer | ShotLook::Cannon | ShotLook::HeavyGun) {
-            // A slug off the rails strikes as metal: a hard spray of sparks up out of the hit, and
-            // no fire of its own from a light one.
             self.sparks(at, glam::Vec3::NEG_Z, (size * 0.12).clamp(0.6, 2.2), Gunnery::Rail, time, seed ^ 0x5b);
-            self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: BLAST_FLASH_LIFE * 1.2, size: size * BLAST_FLASH, growth: 0.3, height_share: 1.0, color: RAIL_FLASH, fade_to: RAIL_ARC, dense: false });
-            if style.look == ShotLook::Tracer {
-                self.kick_up(at, size, on_water, time);
-                return;
-            }
         }
-        if style.gunnery == Gunnery::Field && style.look != ShotLook::Torpedo {
-            self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: BLAST_FLASH_LIFE * 1.6, size: size * BLAST_FLASH * SURVEY_POP, growth: 0.5, height_share: 1.0, color: SURVEY_FLASH, fade_to: SURVEY_GLOW, dense: false });
-            if style.look == ShotLook::Tracer {
+        if style.look == ShotLook::Tracer && style.gunnery != Gunnery::Powder {
+            let (flash, glow, wide) = if style.gunnery == Gunnery::Rail { (RAIL_FLASH, RAIL_ARC, 1.0) } else { (SURVEY_FLASH, SURVEY_GLOW, SURVEY_POP) };
+            self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: BLAST_FLASH_LIFE * 1.4, size: size * BLAST_FLASH * wide, growth: 0.4, height_share: 1.0, color: flash, fade_to: glow, dense: false });
+            if style.gunnery == Gunnery::Field {
                 self.add(Puff { shape: Shape::Fireball, at, rise: 0.0, born: time, life: 0.18, size: size / FIREBALL_PEAK * 0.8, growth: FIREBALL_GROWTH, height_share: 1.0, color: SURVEY_FLASH, fade_to: SURVEY_GLOW, dense: false });
-                self.kick_up(at, size, on_water, time);
-                return;
+                self.add_ring(Ring { at, direction: LEVEL, born: time, life: 0.3, size: size * 0.8, growth: 1.6, strength: 0.9, color: SURVEY_TRACER_GLOW });
             }
+            self.kick_up(at, size, on_water, time);
+            return;
         }
         match style.look {
             ShotLook::Tracer => {
-                self.fireball(at, size, time, seed);
+                self.fireball_of(style.gunnery, at, size, time, seed);
                 self.kick_up(at, size, on_water, time);
             }
             ShotLook::Cannon => {
-                let life = self.fireball(at, size, time, seed);
-                self.smoke(at, size, life, 1, time, seed);
+                let life = self.fireball_of(style.gunnery, at, size, time, seed);
+                self.smoke_of(style.gunnery, at, size, life, 1, time, seed);
                 self.kick_up(at, size * 0.8, on_water, time);
             }
             ShotLook::Artillery | ShotLook::Bomb => {
-                let life = self.fireball(at, size, time, seed);
-                self.smoke(at, size, life, 2, time, seed);
+                let life = self.fireball_of(style.gunnery, at, size, time, seed);
+                self.smoke_of(style.gunnery, at, size, life, 2, time, seed);
                 let heavy = style.look == ShotLook::Bomb || style.scale >= 1.3;
-                self.fountain(at, size, if heavy { 4 } else { 3 }, on_water, time, seed);
+                self.fountain(at, size, match style.gunnery {
+                    Gunnery::Powder if heavy => 4,
+                    Gunnery::Powder => 3,
+                    // Light hardly digs, and a cut lifts no earth: a column over it would hide it.
+                    Gunnery::Field => 1,
+                    Gunnery::Rail => u64::from(on_water),
+                }, on_water, time, seed);
                 if heavy {
                     self.ring(at, size, 0.8, time);
                 }
             }
             ShotLook::HeavyGun => {
-                let life = self.fireball(at, size, time, seed);
-                self.smoke(at, size, life, 1, time, seed);
+                let life = self.fireball_of(style.gunnery, at, size, time, seed);
+                self.smoke_of(style.gunnery, at, size, life, 1, time, seed);
                 if on_water {
                     self.fountain(at, size, 2, true, time, seed);
                 }
             }
-            // A small flash, and black smoke as wide as the blast.
+            // A small flash, and black smoke as wide as the blast; a ball of rings from a Directorate
+            // gun; and a star of shards about one longer cut from a Breakers'.
             ShotLook::Flak => {
-                self.add(Puff { shape: Shape::Fireball, at, rise: 0.0, born: time, life: 0.15, size: size * 0.3, growth: 0.4, height_share: 1.0, color: FIRE_HOT, fade_to: FIRE_COOL, dense: false });
+                let burn = style.gunnery.burn();
+                let core = if style.gunnery == Gunnery::Rail { 0.12 } else { 0.3 };
+                self.add(Puff { shape: Shape::Fireball, at, rise: 0.0, born: time, life: 0.15, size: size * core, growth: 0.4, height_share: 1.0, color: burn.hot, fade_to: burn.cool, dense: false });
+                match style.gunnery {
+                    Gunnery::Powder => {}
+                    Gunnery::Field => {
+                        let around = noise(seed ^ 0x33) * std::f64::consts::TAU;
+                        for direction in [LEVEL, [around.cos() as f32, around.sin() as f32, 0.0]] {
+                            self.add_ring(Ring { at, direction, born: time, life: 0.5, size: size * 0.25, growth: 3.0, strength: 0.9, color: SURVEY_TRACER_GLOW });
+                        }
+                        self.add_drift(Drift { at, velocity: [0.0; 3], rise: 0.6, born: time, life: 1.0, size: size * 0.4, growth: 0.9, color: SURVEY_MIST, fade_to: SURVEY_MIST, opacity: 0.25 });
+                        return;
+                    }
+                    Gunnery::Rail => {
+                        let [x, y] = cut_line(seed);
+                        for (index, way) in [[x, y], [-x, -y], [-y, x], [y, -x]].into_iter().enumerate() {
+                            let up = if index < 2 { 0.0 } else { 0.3 };
+                            let direction = glam::Vec3::new(way[0] as f32, way[1] as f32, up).normalize();
+                            let (back, length) = if index < 2 { (CUT_OVERLAP, 0.55 + CUT_OVERLAP as f32) } else { (0.0, 0.35) };
+                            let foot = std::array::from_fn(|axis| at[axis] - f64::from(direction[axis] * size) * back);
+                            self.add_flash(Flash { at: foot, direction: direction.to_array(), length: size * length, width: (size * 0.07).max(0.8), born: time, life: 0.32, color: if index < 2 { RAIL_FLASH } else { RAIL_ARC } });
+                        }
+                        self.add_drift(Drift { at, velocity: [0.0; 3], rise: 0.6, born: time, life: 1.0, size: size * 0.25, growth: 0.9, color: RAIL_SMOKE, fade_to: RAIL_SMOKE_OLD, opacity: 0.25 });
+                        return;
+                    }
+                }
                 for index in 0..3 {
                     let angle = noise(seed ^ (index * 13 + 1)) * std::f64::consts::TAU;
                     let reach = f64::from(size) * 0.25 * noise(seed ^ (index * 13 + 2));
@@ -1062,13 +1333,13 @@ impl Effects {
             // far its fragments reach.
             ShotLook::AirMissile => {
                 let size = size.clamp(AIR_MISSILE_BURST[0], AIR_MISSILE_BURST[1]);
-                let life = self.fireball(at, size, time, seed);
-                self.smoke(at, size, life, 2, time, seed);
+                let life = self.fireball_of(style.gunnery, at, size, time, seed);
+                self.smoke_of(style.gunnery, at, size, life, 2, time, seed);
             }
             // A column of water as tall as a ship, whatever the torpedo's blast.
             ShotLook::Torpedo => {
                 let size = size.max(TORPEDO_SPOUT);
-                self.fireball(at, size * 0.4, time, seed);
+                self.fireball_of(style.gunnery, at, size * 0.4, time, seed);
                 self.fountain(at, size, 3, on_water, time, seed);
                 if on_water {
                     self.add(Puff { shape: Shape::Smoke, at, rise: f64::from(size) * 1.5, born: time, life: 1.3, size: size * 0.5, growth: 0.6, height_share: 3.0, color: FOAM, fade_to: FOAM_OLD, dense: false });
@@ -1106,9 +1377,9 @@ impl Effects {
     }
 
     /// A tactical missile's blast: its fireball and smoke, and a ring of dust or foam.
-    fn missile_burst(&mut self, at: [f64; 3], size: f32, time: f64, seed: u64) {
-        let life = self.fireball(at, size, time, seed);
-        self.smoke(at, size, life, 3, time, seed);
+    fn missile_burst(&mut self, at: [f64; 3], size: f32, gunnery: Gunnery, time: f64, seed: u64) {
+        let life = self.fireball_of(gunnery, at, size, time, seed);
+        self.smoke_of(gunnery, at, size, life, 3, time, seed);
         self.ring(at, size, 0.9, time);
     }
 
@@ -1116,11 +1387,18 @@ impl Effects {
     /// running out over the ground, a skirt of dust, and a mushroom cloud: a column of dust rising
     /// from the ground into a broad cap that billows out as it climbs, lit orange from below at
     /// first and greying over some ten seconds. Its smoke is dense, thinning only at the end.
-    fn mushroom(&mut self, at: [f64; 3], size: f32, time: f64, seed: u64) {
+    fn mushroom(&mut self, at: [f64; 3], size: f32, gunnery: Gunnery, time: f64, seed: u64) {
         let across = f64::from(size);
+        let burn = gunnery.burn();
+        // The dust it lifts is the ground's, whoever's it is; the cloud above is tinted by its fire.
+        let (stem, cap_hot, cap_old) = match gunnery {
+            Gunnery::Powder => (STEM, FIRE_COOL, SMOKE_PALE),
+            Gunnery::Field => (SURVEY_MIST.map(|channel| channel * 0.8), [0.35, 0.58, 0.95], SURVEY_MIST),
+            Gunnery::Rail => (RAIL_SMOKE, [0.88, 0.22, 0.52], RAIL_SMOKE_OLD),
+        };
         let dense = |shape, at, rise, born, life, size, growth, height_share, color, fade_to| Puff { shape, at, rise, born, life, size, growth, height_share, color, fade_to, dense: true };
-        self.fireball(at, size, time, seed);
-        self.add(Puff { shape: Shape::Fireball, at, rise: 0.0, born: time, life: 0.4, size: size * 0.6, growth: 0.5, height_share: 1.0, color: FLASH_WHITE, fade_to: FIRE_HOT, dense: false });
+        self.fireball_of(gunnery, at, size, time, seed);
+        self.add(Puff { shape: Shape::Fireball, at, rise: 0.0, born: time, life: 0.4, size: size * 0.6, growth: 0.5, height_share: 1.0, color: burn.white, fade_to: burn.hot, dense: false });
         self.add(Puff { shape: Shape::Scar, at, rise: 0.0, born: time, life: 2.0, size: size * 0.5, growth: 3.0, height_share: 0.0, color: DUST, fade_to: DUST, dense: false });
         // The skirt: dust rolling out low round the foot of the column.
         for index in 0..6 {
@@ -1132,25 +1410,56 @@ impl Effects {
         let cap = at[2] + across * 0.75;
         for index in 0..8 {
             let height = across * (0.05 + 0.09 * f64::from(index));
-            self.add(dense(Shape::Smoke, [at[0], at[1], at[2] + height], across * 0.03, time + 0.2 + 0.12 * f64::from(index), 12.0, size * 0.21, 0.4, 1.3, STEM, SMOKE_PALE));
+            self.add(dense(Shape::Smoke, [at[0], at[1], at[2] + height], across * 0.03, time + 0.2 + 0.12 * f64::from(index), 12.0, size * 0.21, 0.4, 1.3, stem, cap_old));
         }
         // The fireball climbing ahead of the column into the cap.
-        self.add(Puff { shape: Shape::Fireball, at: [at[0], at[1], at[2] + across * 0.15], rise: across * 0.18, born: time + 0.2, life: 3.5, size: size * 0.28, growth: 0.5, height_share: 1.0, color: FIRE_HOT, fade_to: FIRE_COOL, dense: false });
+        self.add(Puff { shape: Shape::Fireball, at: [at[0], at[1], at[2] + across * 0.15], rise: across * 0.18, born: time + 0.2, life: 3.5, size: size * 0.28, growth: 0.5, height_share: 1.0, color: burn.hot, fade_to: burn.cool, dense: false });
         // The cap: a ring of cloud rolling outward round its rim, and a dome over it.
         for index in 0..10 {
             let angle = f64::from(index) / 10.0 * std::f64::consts::TAU;
             let spot = [at[0] + angle.cos() * across * 0.22, at[1] + angle.sin() * across * 0.22, cap];
-            self.add(dense(Shape::Smoke, spot, across * 0.04, time + 0.7, 12.0, size * 0.28, 0.8, 0.6, FIRE_COOL, SMOKE_PALE));
+            self.add(dense(Shape::Smoke, spot, across * 0.04, time + 0.7, 12.0, size * 0.28, 0.8, 0.6, cap_hot, cap_old));
         }
         for index in 0..4 {
             let angle = (f64::from(index) + 0.5) / 4.0 * std::f64::consts::TAU;
             let spot = [at[0] + angle.cos() * across * 0.1, at[1] + angle.sin() * across * 0.1, cap + across * 0.08];
-            self.add(dense(Shape::Smoke, spot, across * 0.04, time + 0.8, 12.5, size * 0.3, 0.7, 0.7, FIRE_COOL, SMOKE_PALE));
+            self.add(dense(Shape::Smoke, spot, across * 0.04, time + 0.8, 12.5, size * 0.3, 0.7, 0.7, cap_hot, cap_old));
+        }
+        if gunnery == Gunnery::Field {
+            // Rings standing round the column, one over another, each opening after the one below.
+            for index in 0..4 {
+                let up = f64::from(index);
+                self.add_ring(Ring { at: [at[0], at[1], at[2] + across * (0.12 + 0.2 * up)], direction: LEVEL, born: time + 0.3 + 0.35 * up, life: 4.5, size: size * 0.3, growth: 1.6 + 0.3 * index as f32, strength: 1.0, color: SURVEY_TRACER_GLOW });
+            }
         }
     }
 
     /// Smoke after a fireball that burns for `life`: `clouds` of it, rising and drifting off.
     pub(super) fn smoke(&mut self, at: [f64; 3], size: f32, life: f64, clouds: u64, time: f64, seed: u64) {
+        self.smoke_of(Gunnery::Powder, at, size, life, clouds, time, seed);
+    }
+
+    /// `smoke`, as a faction's blast leaves it: thick and dark from powder; one pale breath of mist
+    /// from a Directorate's; and a thin haze strung along the cut from a Breakers'.
+    #[allow(clippy::too_many_arguments)]
+    fn smoke_of(&mut self, gunnery: Gunnery, at: [f64; 3], size: f32, life: f64, clouds: u64, time: f64, seed: u64) {
+        let plume = Drift { at, velocity: [0.0; 3], rise: f64::from(size) * 0.5, born: time + life * 0.35, life: life * 2.6, size: size * 0.6, growth: 1.1, color: SURVEY_MIST, fade_to: SURVEY_MIST, opacity: 0.2 };
+        match gunnery {
+            Gunnery::Powder => {}
+            Gunnery::Field => {
+                self.add_drift(plume);
+                return;
+            }
+            Gunnery::Rail => {
+                let [x, y] = cut_line(seed);
+                for (index, share) in [-0.36, -0.12, 0.12, 0.36].into_iter().enumerate() {
+                    let out = f64::from(size) * share;
+                    let spot = [at[0] + x * out, at[1] + y * out, at[2]];
+                    self.add_drift(Drift { at: spot, velocity: [x * out * 0.3, y * out * 0.3, 0.0], size: size * (0.2 + 0.04 * (index % 2) as f32), color: RAIL_SMOKE, fade_to: RAIL_SMOKE_OLD, opacity: 0.22, ..plume });
+                }
+                return;
+            }
+        }
         // A big blast sends up more of it, and the first of it black, out of the heart of the fire.
         let clouds = if size >= 6.0 { clouds + 1 } else { clouds };
         for index in 0..clouds {
@@ -1186,14 +1495,14 @@ impl Effects {
     fn note_shots(&mut self, current: &SimSnapshot, water: Option<f64>, looks: &[UnitLook]) {
         let mut fresh: Vec<(SimId, ShotStyle)> = Vec::new();
         for projectile in current.projectiles.iter().chain(&current.landed) {
-            if projectile.kind != ProjectileKind::Shell || self.shots.binary_search_by_key(&projectile.id, |shot| shot.0).is_ok() || fresh.iter().any(|shot| shot.0 == projectile.id) {
+            if projectile.kind == ProjectileKind::Beam || self.shots.binary_search_by_key(&projectile.id, |shot| shot.0).is_ok() || fresh.iter().any(|shot| shot.0 == projectile.id) {
                 continue;
             }
             let unit = current.units.binary_search_by_key(&projectile.source, |unit| unit.id).ok().map(|index| &current.units[index]);
             let shooter = unit.and_then(|unit| looks.get(usize::from(unit.blueprint)));
             let under_water = water.is_some_and(|water| f64::from(projectile.z) * RAW_TO_WORLD < water);
             let style = ShotStyle::resolve(projectile, shooter, under_water);
-            fresh.push((projectile.id, unit.map_or(style, |unit| style.of_faction(unit.faction))));
+            fresh.push((projectile.id, style));
         }
         if !fresh.is_empty() {
             self.shots.extend(fresh);
@@ -1281,8 +1590,8 @@ impl Effects {
             let missile = matches!(projectile.kind, ProjectileKind::TacticalMissile | ProjectileKind::StrategicMissile | ProjectileKind::Interceptor);
             if missile && at[2] - ground(at[0], at[1]).max(water.unwrap_or(f64::MIN)) > AIRBURST_HEIGHT {
                 let across = if projectile.kind == ProjectileKind::StrategicMissile { NUCLEAR_AIRBURST_SIZE } else { least.max(blast) };
-                let life = self.fireball(at, across, time, seed);
-                self.smoke(at, across, life, 3, time, seed);
+                let life = self.fireball_of(style.gunnery, at, across, time, seed);
+                self.smoke_of(style.gunnery, at, across, life, 3, time, seed);
                 return;
             }
             // A gun's shell that strikes a unit's armor throws sparks back the way it came.
@@ -1301,15 +1610,15 @@ impl Effects {
             }
             match projectile.kind {
                 ProjectileKind::Shell => self.burst(at, style, size, on_water, time, seed),
-                ProjectileKind::TacticalMissile | ProjectileKind::Interceptor => self.missile_burst(at, size, time, seed),
-                ProjectileKind::StrategicMissile => self.mushroom(at, size, time, seed),
-                ProjectileKind::Discharge | ProjectileKind::Beam => self.explode(at, size, time, seed),
+                ProjectileKind::TacticalMissile | ProjectileKind::Interceptor => self.missile_burst(at, size, style.gunnery, time, seed),
+                ProjectileKind::StrategicMissile => self.mushroom(at, size, style.gunnery, time, seed),
+                ProjectileKind::Discharge | ProjectileKind::Beam => self.explode(at, size, style.gunnery, time, seed),
             }
             // Shells that land leave a crater, and a strategic missile scorches a wide circle. Flak
             // and anti-air missiles burst in the air, and a torpedo in the water.
             let marking = projectile.kind != ProjectileKind::Shell || !matches!(style.look, ShotLook::Flak | ShotLook::AirMissile | ShotLook::Torpedo);
             if let Some(spot) = marks(at, SCAR_REACH).filter(|_| projectile.kind != ProjectileKind::Shell || style.look != ShotLook::Torpedo) {
-                self.ground_flash(spot, size, time);
+                self.ground_flash_of(style.gunnery, spot, size, time);
             }
             if let Some(spot) = marks(at, SCAR_REACH).filter(|_| marking) {
                 let strategic = projectile.kind == ProjectileKind::StrategicMissile;
@@ -1347,11 +1656,12 @@ impl Effects {
             let fired_from = raw_point(from[0], from[1], from[2]);
             let shooter = current.units.binary_search_by_key(&struck.source, |unit| unit.id).ok().map(|index| &current.units[index]);
             let from = shooter.and_then(|unit| looks.get(usize::from(unit.blueprint)).map(|look| super::instances::laser_muzzle(look, unit, struck.id, fired_from, to, water))).unwrap_or(fired_from);
+            let gunnery = Gunnery::of(struck.faction);
             // Beams fired in the same tick flash one after another within it, as shells burst.
             let born = arrival + strike_offset(struck.id);
             let gun = shooter.and_then(|unit| looks.get(usize::from(unit.blueprint)).and_then(|look| super::instances::laser_fired(look, unit, struck.id, fired_from, to)).map(|weapon| (unit.id, weapon)));
-            self.beams.push_back(LaserBeam { gun, from, to, born, color: team.map(|channel| channel + (1.0 - channel) * LASER_WHITEN) });
-            self.explode(to, 3.0, born + LASER_REACH_SECONDS, u64::from(struck.id.0));
+            self.beams.push_back(LaserBeam { gun, from, to, born, color: team.map(|channel| channel + (1.0 - channel) * LASER_WHITEN), gunnery });
+            self.explode(to, 3.0, gunnery, born + LASER_REACH_SECONDS, u64::from(struck.id.0));
         }
         // A unit that dies leaves a wreck where it stood. One that only goes out of sight does not,
         // nor a remembered structure found gone: it died out of sight, long since.
@@ -1370,9 +1680,12 @@ impl Effects {
             let at = [x, y, water.map_or(height, |water| height.max(water))];
             let size = (f64::from(blast.radius) * RAW_TO_WORLD * 2.0) as f32;
             let seed = (u64::from(current.tick) << 20) ^ index as u64 ^ 0x5eed;
-            self.explode(at, size, time, seed);
+            // Whose it was: the nearest of its side's that went with it.
+            let away = |unit: &&UnitView| f64::from(unit.x - blast.x).hypot(f64::from(unit.y - blast.y));
+            let gunnery = gone.iter().filter(|unit| unit.team == blast.team).min_by(|a, b| away(a).total_cmp(&away(b))).map_or_else(Gunnery::default, |unit| Gunnery::of(unit.faction));
+            self.explode(at, size, gunnery, time, seed);
             if let Some(spot) = marks(at, SCAR_REACH) {
-                self.ground_flash(spot, size, time);
+                self.ground_flash_of(gunnery, spot, size, time);
                 self.scar(spot, size * 0.55, false, time, seed);
             }
         }
@@ -1403,12 +1716,13 @@ impl Effects {
             let radius = f64::from(unit.radius) * RAW_TO_WORLD;
             let size = (radius * 2.6) as f32;
             let at = raw_point(unit.x, unit.y, unit.z);
-            self.explode(at, size, time, u64::from(unit.id.0) << 1);
+            let gunnery = Gunnery::of(unit.faction);
+            self.explode(at, size, gunnery, time, u64::from(unit.id.0) << 1);
             let floor = ground(at[0], at[1]).max(water.unwrap_or(f64::MIN));
             self.scatter_debris(&unit, at, radius, floor, time);
             // Units that die on the ground light it up and scorch it.
             if let Some(spot) = marks(at, radius * 2.0 + SCAR_REACH) {
-                self.ground_flash(spot, size, time);
+                self.ground_flash_of(gunnery, spot, size, time);
                 self.scar(spot, (radius * 1.6) as f32, false, time, u64::from(unit.id.0) << 1);
             }
         }
@@ -1449,7 +1763,8 @@ impl Effects {
                 }
                 _ if fell => {
                     let spot = [at[0], at[1], ground(at[0], at[1])];
-                    self.explode(spot, size, time, seed);
+                    let gunnery = self.wreck_origin(wreck.id).map_or_else(Gunnery::default, |origin| Gunnery::of(origin.faction));
+                    self.explode(spot, size, gunnery, time, seed);
                     self.fountain(spot, size, 3, false, time, seed);
                     self.scar(spot, (radius * 1.8) as f32, false, time, seed);
                 }
@@ -1518,7 +1833,7 @@ impl Effects {
             let length = tumble.iter().map(|value| value * value).sum::<f32>().sqrt();
             let color = match index % 4 {
                 0 => team.map(|channel| channel * 0.7),
-                1 => super::instances::FACTION_HULL.map(|channel| channel * 0.8),
+                1 => super::instances::hull_color(unit.faction).map(|channel| channel * 0.8),
                 _ => CHARRED_PIECE,
             };
             if self.debris.len() >= MAX_DEBRIS {
@@ -1659,6 +1974,7 @@ impl Effects {
                     match trail {
                         Trail::Solid(puff) => effects.add(Puff { at: end, ..puff }),
                         Trail::Soft(drift) => effects.add_drift(Drift { at: end, ..drift }),
+                        Trail::Light(ring) => effects.add_ring(Ring { at: end, ..ring }),
                     }
                 }
             }
@@ -1682,15 +1998,24 @@ impl Effects {
                         ProjectileKind::Interceptor => (6.0, 14.0, 4.0),
                         _ => (3.0, 9.0, 1.6),
                     };
-                    let puff = Puff { shape: Shape::Smoke, at, rise: 1.5, born: time, life: 1.6, size, growth: 1.4, height_share: 1.0, color: TRAIL_FRESH, fade_to: TRAIL_OLD, dense: false };
-                    lay(self, projectile.id, at, f64::from(size) * TRAIL_SPACING, Trail::Solid(puff));
-                    // A flame at its tail, brief, the way it has come.
+                    let gunnery = self.shot(projectile).gunnery;
                     let way: [f64; 3] = std::array::from_fn(|axis| f64::from(now[axis] - then[axis]));
                     let distance = way[0].hypot(way[1]).hypot(way[2]);
+                    let along = if distance > 0.0 { way.map(|axis| (axis / distance) as f32) } else { [0.0, 1.0, 0.0] };
+                    self.missile_wake(gunnery, projectile.id, at, along, size, 1.6, time, &mut lay);
+                    // A flame at its tail, brief, the way it has come: two for a Breakers' two motors.
                     if distance > 0.0 {
                         let tail: [f64; 3] = std::array::from_fn(|axis| at[axis] - way[axis] / distance * length * 0.5);
-                        let fire = Puff { shape: Shape::Fireball, at: tail, rise: 0.0, born: time, life: 0.06, size: flame, growth: 0.0, height_share: 1.0, color: FIRE_HOT, fade_to: FIRE_COOL, dense: false };
-                        lay(self, second, tail, f64::from(flame) * 0.8, Trail::Solid(fire));
+                        let burn = gunnery.burn();
+                        let flame = if gunnery == Gunnery::Rail { flame * 0.6 } else { flame };
+                        let fire = Puff { shape: Shape::Fireball, at: tail, rise: 0.0, born: time, life: 0.06, size: flame, growth: 0.0, height_share: 1.0, color: burn.hot, fade_to: burn.cool, dense: false };
+                        if gunnery == Gunnery::Rail {
+                            for (tail, id) in super::instances::pair(tail, along, flame * 0.75).into_iter().zip([second, SimId(second.0 ^ PAIR_IDS[1])]) {
+                                lay(self, id, tail, f64::from(flame) * 0.8, Trail::Solid(fire));
+                            }
+                        } else {
+                            lay(self, second, tail, f64::from(flame) * 0.8, Trail::Solid(fire));
+                        }
                     }
                 }
                 ProjectileKind::Shell => match self.shot(projectile) {
@@ -1698,20 +2023,48 @@ impl Effects {
                     style @ ShotStyle { look: ShotLook::Artillery | ShotLook::HeavyGun | ShotLook::Bomb, .. } => {
                         let size = 1.6 * style.scale;
                         let wisp = Puff { shape: Shape::Smoke, at, rise: 0.5, born: time, life: 0.45, size, growth: 1.0, height_share: 1.0, color: TRAIL_FRESH, fade_to: TRAIL_OLD, dense: false };
-                        lay(self, second, at, f64::from(size) * 5.0, Trail::Solid(wisp));
+                        match style.gunnery {
+                            Gunnery::Powder => lay(self, second, at, f64::from(size) * 5.0, Trail::Solid(wisp)),
+                            // A Directorate round leaves small rings on its way, wide apart.
+                            Gunnery::Field => {
+                                let ring = Ring { at, direction: LEVEL, born: time, life: 0.4, size: size * 1.8, growth: 0.8, strength: 0.7, color: SURVEY_TRACER_GLOW };
+                                lay(self, second, at, f64::from(size) * 12.0, Trail::Light(ring));
+                            }
+                            // A Breakers' pair draws light behind it, not smoke (`build_projectile_instances`);
+                            // its bombs, which fall unlit, leave two wisps.
+                            Gunnery::Rail if style.look == ShotLook::Bomb => {
+                                for (at, id) in super::instances::pair(at, flown(then, now), size * 0.7).into_iter().zip(PAIR_IDS) {
+                                    lay(self, SimId(projectile.id.0 ^ id), at, f64::from(size) * 5.0, Trail::Solid(Puff { at, size: size * 0.6, color: RAIL_SMOKE, fade_to: RAIL_SMOKE_OLD, ..wisp }));
+                                }
+                            }
+                            Gunnery::Rail => {}
+                        }
                     }
                     // An anti-air missile's smoke is thin and soon gone: it flies three times as
                     // fast as a cruise missile, and a cruiser fires eight at once.
-                    ShotStyle { look: ShotLook::AirMissile, .. } => {
-                        let smoke = Drift { at, velocity: [0.0; 3], rise: 1.0, born: time, life: 0.55, size: 3.2, growth: 1.0, color: ROCKET_SMOKE, fade_to: GUNSMOKE_OLD, opacity: 0.4 };
-                        lay(self, second, at, AIR_MISSILE_TRAIL_SPACING, Trail::Soft(smoke));
+                    ShotStyle { look: ShotLook::AirMissile, gunnery, .. } => {
+                        if gunnery == Gunnery::Powder {
+                            let smoke = Drift { at, velocity: [0.0; 3], rise: 1.0, born: time, life: 0.55, size: 3.2, growth: 1.0, color: ROCKET_SMOKE, fade_to: GUNSMOKE_OLD, opacity: 0.4 };
+                            lay(self, second, at, AIR_MISSILE_TRAIL_SPACING, Trail::Soft(smoke));
+                        } else {
+                            self.missile_wake(gunnery, projectile.id, at, flown(then, now), 2.4, 0.55, time, &mut lay);
+                        }
                     }
                     // A torpedo under the water shows by bubbles on the surface over it.
-                    ShotStyle { look: ShotLook::Torpedo, .. } => {
+                    style @ ShotStyle { look: ShotLook::Torpedo, .. } => {
                         if let Some(water) = water.filter(|water| at[2] < *water) {
                             let surface = [at[0], at[1], water + 0.2];
                             let bubbles = Puff { shape: Shape::Wake, at: surface, rise: 0.0, born: time, life: 1.4, size: 1.4, growth: 1.2, height_share: 0.2, color: FOAM, fade_to: FOAM_OLD, dense: false };
-                            lay(self, second, surface, 4.0, Trail::Solid(bubbles));
+                            match style.gunnery {
+                                Gunnery::Powder => lay(self, second, surface, 4.0, Trail::Solid(bubbles)),
+                                // A string of rings, wide and far apart, and two lines side by side.
+                                Gunnery::Field => lay(self, second, surface, 9.0, Trail::Solid(Puff { size: 3.2, growth: 1.6, color: [0.66, 0.86, 1.0], ..bubbles })),
+                                Gunnery::Rail => {
+                                    for (at, id) in super::instances::pair(surface, flown(then, now), 1.6).into_iter().zip(PAIR_IDS) {
+                                        lay(self, SimId(projectile.id.0 ^ id), at, 4.0, Trail::Solid(Puff { at, size: 1.0, ..bubbles }));
+                                    }
+                                }
+                            }
                         }
                     }
                     _ => {}
@@ -1840,6 +2193,31 @@ impl Effects {
         self.lay_tracks(previous, current, alpha, looks, water, time);
         if let Some(water) = water {
             self.lay_wakes(previous, current, alpha, looks, water, time);
+        }
+    }
+
+    /// What a missile leaves behind it, `size` wide and `life` long: a rope of smoke from a Garrison one,
+    /// a string of rings from a Directorate one, and two thin lines from a Breakers' two motors.
+    #[allow(clippy::too_many_arguments)]
+    fn missile_wake(&mut self, gunnery: Gunnery, id: SimId, at: [f64; 3], along: [f32; 3], size: f32, life: f64, time: f64, lay: &mut LayTrail) {
+        let [fresh, old] = gunnery.burn().motor_smoke;
+        match gunnery {
+            Gunnery::Powder => {
+                let puff = Puff { shape: Shape::Smoke, at, rise: 1.5, born: time, life, size, growth: 1.4, height_share: 1.0, color: fresh, fade_to: old, dense: false };
+                lay(self, id, at, f64::from(size) * TRAIL_SPACING, Trail::Solid(puff));
+            }
+            Gunnery::Field => {
+                let ring = Ring { at, direction: LEVEL, born: time, life: life * 0.8, size: size * 1.2, growth: 1.1, strength: 0.9, color: SURVEY_TRACER_GLOW };
+                lay(self, id, at, f64::from(size) * 1.2 * WAKE_RING_APART * 2.0, Trail::Light(ring));
+                let mist = Drift { at, velocity: [0.0; 3], rise: 0.5, born: time, life: life * 0.6, size: size * 0.5, growth: 0.8, color: fresh, fade_to: old, opacity: 0.16 };
+                lay(self, SimId(id.0 ^ PAIR_IDS[0]), at, f64::from(size) * 0.45, Trail::Soft(mist));
+            }
+            Gunnery::Rail => {
+                for (at, bit) in super::instances::pair(at, along, size * 0.6).into_iter().zip(PAIR_IDS) {
+                    let line = Drift { at, velocity: [0.0; 3], rise: 0.5, born: time, life: life * 0.8, size: size * 0.4, growth: 0.7, color: BREAKERS_TRACER_GLOW, fade_to: fresh, opacity: 0.5 };
+                    lay(self, SimId(id.0 ^ bit), at, f64::from(size) * 0.3, Trail::Soft(line));
+                }
+            }
         }
     }
 
@@ -1996,6 +2374,8 @@ impl Effects {
             .retain(|beam| time - beam.born < LASER_LIFE && beam.born - time < 10.0);
         self.flashes
             .retain(|flash| time - flash.born < flash.life && flash.born - time < 10.0);
+        self.rings
+            .retain(|ring| time - ring.born < ring.life && ring.born - time < 10.0);
         self.drifts
             .retain(|drift| time - drift.born < drift.life && drift.born - time < 10.0);
         self.debris
@@ -2023,11 +2403,16 @@ impl Effects {
             let speed = velocity.iter().map(|axis| axis * axis).sum::<f64>().sqrt();
             let direction = velocity.map(|axis| (axis / speed.max(1e-6)) as f32);
             let t = (age / ember.life) as f32;
-            let color: [f32; 3] = std::array::from_fn(|channel| EMBER_HOT[channel] + (EMBER_COOL[channel] - EMBER_HOT[channel]) * t);
+            let color: [f32; 3] = std::array::from_fn(|channel| ember.hot[channel] + (ember.cool[channel] - ember.hot[channel]) * t);
             let length = ember.size + (speed * 0.035) as f32;
             let mut flare = super::instances::streak_instance(at, direction, length, ember.size, color, eye);
             flare.hull[3] = ((1.0 - t * t) * 255.0).round() as u8;
             out.push(Shape::Flare, flare);
+        }
+        for ring in &self.rings {
+            if let Some((width, strength)) = ring.at_time(time) {
+                out.push(Shape::LightRing, light_ring_instance(ring.at, ring.direction, width, ring.color, strength, eye));
+            }
         }
         for flash in &self.flashes {
             let age = (time - flash.born) / flash.life;
@@ -2082,8 +2467,30 @@ impl Effects {
             let width = LASER_WIDTH * (1.0 - age * age);
             let reached = ((time - beam.born) / LASER_REACH_SECONDS).min(1.0);
             let tip = std::array::from_fn(|axis| beam.from[axis] + (beam.to[axis] - beam.from[axis]) * reached);
-            if let Some(rod) = super::links::stretched(beam.from, tip, width, width, beam.color, beam.color, eye) {
-                out.push(Shape::Beam, rod);
+            let along = flown_to(beam.from, tip);
+            // One bar of light from a Garrison lens, two thin ones side by side from a Breakers', and
+            // from a Directorate one a thread through a row of rings. The team's color says whose.
+            let (rods, thick) = match beam.gunnery {
+                Gunnery::Powder => (vec![[beam.from, tip]], 1.0),
+                Gunnery::Field => (vec![[beam.from, tip]], 0.55),
+                Gunnery::Rail => {
+                    let (from, to) = (super::instances::pair(beam.from, along, LASER_WIDTH * 1.1), super::instances::pair(tip, along, LASER_WIDTH * 1.1));
+                    (vec![[from[0], to[0]], [from[1], to[1]]], 0.5)
+                }
+            };
+            for [from, to] in rods {
+                if let Some(rod) = super::links::stretched(from, to, width * thick, width * thick, beam.color, beam.color, eye) {
+                    out.push(Shape::Beam, rod);
+                }
+            }
+            if beam.gunnery == Gunnery::Field {
+                let length = glam::DVec3::from(tip).distance(glam::DVec3::from(beam.from));
+                let rings = (length / LASER_RING_APART).ceil().clamp(1.0, LASER_RINGS_MOST);
+                for index in 0..rings as usize {
+                    let share = (index as f64 + 0.5) / rings;
+                    let at = std::array::from_fn(|axis| beam.from[axis] + (tip[axis] - beam.from[axis]) * share);
+                    out.push(Shape::LightRing, light_ring_instance(at, LEVEL, LASER_WIDTH * (3.6 + 2.4 * age), beam.color, 1.0 - age * age, eye));
+                }
             }
         }
         for track in &self.tracks {
@@ -2169,7 +2576,7 @@ mod tests {
     }
 
     fn shell(id: u32, kind: ProjectileKind) -> ProjectileView {
-        ProjectileView { id: SimId(id), team: Team::Blue, x: 4096 * 100, y: 0, z: 4096 * 5, kind, source: SimId(1), from: None, splash: 0 }
+        ProjectileView { id: SimId(id), team: Team::Blue, x: 4096 * 100, y: 0, z: 4096 * 5, kind, source: SimId(1), from: None, splash: 0, faction: FactionId::GARRISON }
     }
 
     fn unit(id: u32) -> UnitView {
@@ -2440,7 +2847,7 @@ mod tests {
     #[test]
     fn an_explosion_flashes_glows_and_throws_embers() {
         let mut effects = Effects::new();
-        effects.explode([0.0, 0.0, 10.0], 12.0, 0.0, 7);
+        effects.explode([0.0, 0.0, 10.0], 12.0, Gunnery::Powder, 0.0, 7);
         assert!(count(&mut effects, 0.05, Shape::Flare) > 2, "a flash, a glow and embers");
         let ember = *effects.embers.front().expect("embers thrown");
         let (up, _) = ember.at_age(0.05);
@@ -2474,12 +2881,22 @@ mod tests {
                 effects.build(f64::from(step) * 0.005, [0.0; 3], &mut out);
                 let mut low = [f32::MAX; 2];
                 let mut high = [f32::MIN; 2];
-                for fireball in out.shape(Shape::Fireball) {
+                // A ring of light is as wide as its blast too: it lies level, on its second and third axes.
+                for (fireball, axes) in out.shape(Shape::Fireball).iter().map(|part| (part, [0, 1])).chain(out.shape(Shape::LightRing).iter().map(|part| (part, [1, 2]))) {
                     let across = |row: usize| fireball.model_matrix[row][0].hypot(fireball.model_matrix[row][1]);
-                    let half = (across(0) + across(1)) / 4.0;
+                    let half = (across(axes[0]) + across(axes[1])) / 4.0;
                     for axis in 0..2 {
                         low[axis] = low[axis].min(fireball.model_matrix[3][axis] - half);
                         high[axis] = high[axis].max(fireball.model_matrix[3][axis] + half);
+                    }
+                }
+                // A Breakers' blast is blades of light from its middle, each along its second axis.
+                for blade in out.shape(Shape::MuzzleFlash) {
+                    for axis in 0..2 {
+                        let half = blade.model_matrix[1][axis] / 2.0;
+                        let (foot, tip) = (blade.model_matrix[3][axis] - half, blade.model_matrix[3][axis] + half);
+                        low[axis] = low[axis].min(foot.min(tip));
+                        high[axis] = high[axis].max(foot.max(tip));
                     }
                 }
                 (0..2).map(|axis| high[axis] - low[axis]).fold(0.0, f32::max)
@@ -2497,7 +2914,8 @@ mod tests {
             let splashes = def.weapon.iter().chain(&def.extra_weapons).map(|weapon| (weapon.splash_radius, false));
             let discharge = def.discharge.iter().map(|discharge| (discharge.splash_radius, false));
             let death = def.death_explosion.iter().map(|blast| (blast.radius, true));
-            for (radius, dies) in splashes.chain(discharge).chain(death).filter(|(radius, _)| *radius > crate::math::fp::Fp::ZERO) {
+            let blasts = splashes.chain(discharge).chain(death).filter(|(radius, _)| *radius > crate::math::fp::Fp::ZERO);
+            for ((radius, dies), faction) in blasts.flat_map(|blast| FACTIONS.map(|faction| (blast, faction))) {
                 let mut effects = Effects::new();
                 let before = snapshot(1);
                 let mut after = snapshot(2);
@@ -2508,12 +2926,13 @@ mod tests {
                     let mut before = before;
                     let mut bomb = shell(5, ProjectileKind::Shell);
                     bomb.splash = radius.to_bits();
+                    bomb.faction = faction;
                     before.projectiles = vec![bomb];
                     effects.note_events(&before, &after, 0.0, &|_, _| 0.0, None, &[]);
                 }
                 let across = radius.to_num::<f32>() * 2.0;
                 let width = widest_fireball(&mut effects);
-                assert!(width >= across * 0.7 && width <= across.max(2.5) * 1.3, "{}: a blast reaching {} swells to {width} across, not about {across}", def.key, radius.to_num::<f32>());
+                assert!(width >= across * 0.7 && width <= across.max(2.5) * 1.3, "{} of {faction:?}: a blast reaching {} swells to {width} across, not about {across}", def.key, radius.to_num::<f32>());
                 checked += 1;
             }
         }
@@ -2887,6 +3306,86 @@ mod tests {
         let mut out = InstanceBatches::default();
         effects.build(1.02, [0.0; 3], &mut out);
         assert!(out.shape(Shape::Fireball).is_empty(), "and no fire");
+    }
+
+    const FACTIONS: [FactionId; 3] = [FactionId::GARRISON, super::super::instances::DIRECTORATE, super::super::instances::BREAKERS];
+
+    /// The design language of each faction's fire (docs/faction-design.md), held for every kind of
+    /// shot, in flight, in its wake and as it lands: only the Directorate's has rings of light, only
+    /// the Breakers' flies in pairs, only the Garrison's leaves solid smoke, and each burns its own color.
+    #[test]
+    fn every_kind_of_shot_is_its_factions_own() {
+        use super::super::instances::build_projectile_instances;
+        let looks = [ShotLook::Tracer, ShotLook::Cannon, ShotLook::Artillery, ShotLook::HeavyGun, ShotLook::Flak, ShotLook::Bomb, ShotLook::Torpedo, ShotLook::AirMissile];
+        let shells = looks.map(|look| (ProjectileKind::Shell, look));
+        let others = [ProjectileKind::Discharge, ProjectileKind::TacticalMissile, ProjectileKind::StrategicMissile, ProjectileKind::Interceptor].map(|kind| (kind, ShotLook::Cannon));
+        let burning = |part: &UnitInstanceRaw| {
+            let [red, green, blue, _] = part.color;
+            // Orange has the least blue, blue-white the least red, and pink the least green.
+            if blue < green && blue < red { FactionId::GARRISON } else if red <= green { FACTIONS[1] } else { FACTIONS[2] }
+        };
+        for (kind, look) in shells.into_iter().chain(others) {
+            for faction in FACTIONS {
+                let what = format!("{kind:?} {look:?} of {faction:?}");
+                let style = ShotStyle { look, scale: 1.0, gunnery: Gunnery::of(faction) };
+                let at = |x: i32| ProjectileView { x: 4096 * x, faction, splash: 4096 * 12, ..shell(7, kind) };
+                let mut flight = InstanceBatches::default();
+                build_projectile_instances(&[at(100)], &[at(130)], &[], 0.5, [0.0; 3], &|_| style, &|_| None, None, &mut flight);
+                let rings = flight.shape(Shape::LightRing).len();
+                let bodies: Vec<UnitInstanceRaw> = [Shape::Shell, Shape::Round, Shape::Missile, Shape::SurveyRound, Shape::SurveyMissile, Shape::BreakersRound, Shape::BreakersMissile].iter().flat_map(|&shape| flight.shape(shape).to_vec()).collect();
+                let own = |shape: Shape| !flight.shape(shape).is_empty();
+                if faction == FactionId::GARRISON {
+                    assert!(rings == 0 && bodies.len() == 1, "{what}: one body, no ring");
+                    assert!(own(Shape::Shell) || own(Shape::Round) || own(Shape::Missile), "{what}");
+                } else if faction == FACTIONS[1] {
+                    assert!(rings == 1 || own(Shape::SurveyMissile), "{what}: a ring round it, or for a tail");
+                } else {
+                    assert!(bodies.len() == 2 || own(Shape::BreakersRound) || own(Shape::BreakersMissile), "{what}: a pair");
+                }
+                for light in flight.shape(Shape::Flare) {
+                    assert_eq!(burning(light), faction, "{what} in flight: {:?}", light.color);
+                }
+                // Its wake, over two hundred units, and its blast.
+                let (mut before, mut after) = (snapshot(1), snapshot(2));
+                before.projectiles = vec![at(100)];
+                after.projectiles = vec![at(200)];
+                let mut effects = Effects::new();
+                effects.shots.push((SimId(7), style));
+                effects.trail(&before, &after, 0.0, &[], None, 1.0);
+                effects.trail(&before, &after, 1.0, &[], None, 1.0);
+                if kind == ProjectileKind::Shell {
+                    effects.burst([0.0, 0.0, 5.0], style, 24.0, false, 1.0, 7);
+                } else {
+                    effects.missile_burst([0.0, 0.0, 5.0], 24.0, style.gunnery, 1.0, 7);
+                }
+                let mut out = InstanceBatches::default();
+                effects.build(1.03, [0.0; 3], &mut out);
+                assert_eq!(!out.shape(Shape::LightRing).is_empty(), faction == FACTIONS[1], "{what}: rings are the Directorate's alone");
+                for fire in out.shape(Shape::Fireball).iter().chain(out.shape(Shape::Flare)) {
+                    assert_eq!(burning(fire), faction, "{what} landing: {:?}", fire.color);
+                }
+            }
+        }
+    }
+
+    /// A Directorate beam runs through a row of rings, a Breakers' is two side by side, and a
+    /// Garrison one is one bar, all in the team's color.
+    #[test]
+    fn each_factions_laser_is_its_own() {
+        let drawn = |faction: FactionId| {
+            let mut effects = Effects::new();
+            let mut after = snapshot(2);
+            after.landed = vec![ProjectileView { from: Some([0, 0, 4096 * 9]), faction, ..shell(5, ProjectileKind::Beam) }];
+            effects.note_events(&snapshot(1), &after, 0.2, &|_, _| 0.0, None, &[]);
+            let mut out = InstanceBatches::default();
+            effects.build(0.36, [0.0; 3], &mut out);
+            // Its blast opens a ring as well: count those in the team's color.
+            let team = out.shape(Shape::Beam)[0].color;
+            (out.shape(Shape::Beam).len(), out.shape(Shape::LightRing).iter().filter(|ring| ring.color[..3] == team[..3]).count())
+        };
+        let [garrison, survey, breakers] = FACTIONS.map(drawn);
+        assert_eq!((garrison, breakers), ((1, 0), (2, 0)));
+        assert!(survey.0 == 1 && survey.1 >= 4, "{survey:?}");
     }
 
     fn launch(kind: ProjectileKind, splash: i32) -> Launch {
