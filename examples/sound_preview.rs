@@ -4,7 +4,6 @@
 //! and out at the end as it does in the game.
 //!
 //! `cargo run --release --example sound_preview -- <output folder>`
-use std::io::Write;
 use std::path::{Path, PathBuf};
 
 use sim_engine::audio::{Bed, BedLevel, Cue, FightHeat, OneShot, SoundEvent, SoundTargets, Synth, BEDS};
@@ -44,28 +43,8 @@ fn render_events(targets: SoundTargets, events: &[(f32, SoundEvent)], seconds: f
 /// A preview of sounds that play once: its name, each sound with its time, and how long it runs.
 type Preview<'a> = (&'a str, Vec<(f32, SoundEvent)>, f32);
 
-/// 16-bit stereo PCM.
 fn save(path: &Path, frames: &[[f32; 2]]) {
-    let data = (frames.len() * 4) as u32;
-    let mut bytes = Vec::with_capacity(44 + data as usize);
-    bytes.extend_from_slice(b"RIFF");
-    bytes.extend_from_slice(&(36 + data).to_le_bytes());
-    bytes.extend_from_slice(b"WAVEfmt ");
-    bytes.extend_from_slice(&16u32.to_le_bytes());
-    bytes.extend_from_slice(&1u16.to_le_bytes());
-    bytes.extend_from_slice(&2u16.to_le_bytes());
-    bytes.extend_from_slice(&RATE.to_le_bytes());
-    bytes.extend_from_slice(&(RATE * 4).to_le_bytes());
-    bytes.extend_from_slice(&4u16.to_le_bytes());
-    bytes.extend_from_slice(&16u16.to_le_bytes());
-    bytes.extend_from_slice(b"data");
-    bytes.extend_from_slice(&data.to_le_bytes());
-    for frame in frames {
-        for sample in frame {
-            bytes.extend_from_slice(&((sample.clamp(-1.0, 1.0) * f32::from(i16::MAX)) as i16).to_le_bytes());
-        }
-    }
-    std::fs::File::create(path).and_then(|mut file| file.write_all(&bytes)).expect("the sound saves");
+    std::fs::write(path, sim_engine::audio::wav(frames, RATE)).expect("the sound saves");
     println!("saved {}", path.display());
 }
 

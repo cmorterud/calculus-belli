@@ -1,0 +1,436 @@
+# The trailer's shots, staged and filmed like the website's set pieces (data/set_pieces.toml's
+# header explains every field), each with the sounds of its fight. Filmed with
+# scripts/trailer_footage.sh, or all at once on CI: docs/launch-media.md says how, and how they are
+# cut together. They run longer than the trailer uses, for clips and shorter cuts.
+#
+# The score keeps 80 beats a minute, so the cuts fall every 3 seconds, and shots last that or more.
+
+[[piece]]
+name = "planetfall"
+title = "A commander comes down from orbit in an armored pod onto the snow of Hoarfrost Sound"
+map = "hoarfrost_sound"
+match = { seed = 7 }
+planetfall = true
+start = 0
+end = 60
+camera = [
+    { tick = 0, look_at = [0, 0, 170], follow = { side = "blue" }, yaw = 20, pitch = 26 },
+    { tick = 60, look_at = [0, 0, 130], follow = { side = "blue" }, yaw = 50, pitch = 22 },
+]
+
+[[piece]]
+name = "first_factory"
+title = "A commander raises its first factory in the snow"
+map = "hoarfrost_sound"
+match = { seed = 7 }
+start = 60
+end = 340
+speed = 2
+camera = [
+    { tick = 60, look_at = [0, 20, 150], follow = { side = "blue", units = ["command_rig"] }, yaw = 20, pitch = 26 },
+    { tick = 340, look_at = [0, 20, 170], follow = { side = "blue", units = ["command_rig"] }, yaw = 70, pitch = 26 },
+]
+
+[[piece]]
+name = "base_grows"
+title = "A base grows from one commander to a war economy in seconds"
+map = "highland"
+blue_faction = "directorate"
+match = { seed = 1 }
+start = 100
+end = 9000
+speed = 100
+camera = [
+    { tick = 100, look_at = [2830, 8030, 220], yaw = 335, pitch = 34 },
+    { tick = 9000, look_at = [2850, 8040, 330], yaw = 25, pitch = 36 },
+]
+
+[[piece]]
+name = "base_garrison"
+title = "A Garrison Corps base at full production in the snow"
+map = "hoarfrost_sound"
+match = { seed = 7 }
+start = 7000
+end = 7080
+camera = [
+    { tick = 7000, look_at = [2700, 6900, 130], yaw = 330, pitch = 22 },
+    { tick = 7080, look_at = [2700, 6900, 160], yaw = 10, pitch = 25 },
+]
+
+[[piece]]
+name = "base_directorate"
+title = "A Survey Directorate base on Whetstone"
+map = "whetstone"
+blue_faction = "directorate"
+match = { seed = 5 }
+start = 7000
+end = 7080
+camera = [
+    { tick = 7000, look_at = [900, 2900, 130], yaw = 30, pitch = 22 },
+    { tick = 7080, look_at = [900, 2900, 160], yaw = 60, pitch = 25 },
+]
+
+[[piece]]
+name = "zoom_out"
+title = "From one unit to the whole war in one move of the wheel"
+map = "saltreach"
+blue_faction = "breakers"
+red_faction = "directorate"
+match = { seed = 3, per_team = 4 }
+icons = true
+start = 14000
+end = 14075
+camera = [
+    { tick = 14000, look_at = [2400, 8000, 120], yaw = 20, pitch = 24 },
+    { tick = 14014, look_at = [2400, 8000, 140], yaw = 22, pitch = 25 },
+    { tick = 14035, look_at = [3000, 8700, 1500], yaw = 10, pitch = 55 },
+    { tick = 14065, look_at = [7200, 11000, 9500], yaw = 0, pitch = 76 },
+]
+
+[[piece]]
+name = "salt_charge"
+title = "The Breakers' Union rolls out across the salt pan"
+map = "saltreach"
+blue_faction = "breakers"
+red_faction = "directorate"
+blue = [
+    { unit = "t3_heavy_walker", count = 12, at = [9300, 8200], columns = 12 },
+    { unit = "t3_shear", count = 10, at = [9250, 8200], columns = 10 },
+    { unit = "t2_heavy_tank", count = 48, at = [9150, 8200], columns = 16 },
+    { unit = "t1_medium_tank", count = 60, at = [9000, 8200], columns = 20 },
+    { unit = "t2_mobile_flak", count = 6, at = [8850, 8200], columns = 6 },
+    { unit = "t2_gunship", count = 14, at = [8300, 8200], columns = 7 },
+]
+red = [{ unit = "t3_heavy_walker", count = 1, at = [12500, 8200] }]
+order = [{ tick = 0, side = "blue", kind = "attack_move", at = [11500, 8200] }]
+start = 20
+end = 50
+speed = 0.5
+camera = [
+    { tick = 20, look_at = [70, 0, 62], follow = { side = "blue", units = ["t3_shear"] }, yaw = 255, pitch = 11 },
+    { tick = 50, look_at = [60, 0, 58], follow = { side = "blue", units = ["t3_shear"] }, yaw = 268, pitch = 11 },
+]
+
+[[piece]]
+name = "caldera_clash"
+title = "Two armies collide inside the crater of Caldera"
+map = "caldera"
+blue_faction = "breakers"
+red_faction = "directorate"
+blue = [
+    { unit = "t3_heavy_walker", count = 10, at = [4650, 6200], columns = 10 },
+    { unit = "t3_shear", count = 8, at = [4600, 6200], columns = 8 },
+    { unit = "t2_heavy_tank", count = 36, at = [4550, 6200], columns = 12 },
+    { unit = "t1_medium_tank", count = 45, at = [4420, 6200], columns = 15 },
+    { unit = "t2_mobile_flak", count = 4, at = [4300, 6200], columns = 4 },
+]
+red = [
+    { unit = "t3_siege_walker", count = 5, at = [5600, 6200], columns = 5 },
+    { unit = "t3_heavy_walker", count = 12, at = [5640, 6200], columns = 12 },
+    { unit = "t2_heavy_tank", count = 36, at = [5720, 6200], columns = 12 },
+    { unit = "t2_mobile_shield", count = 2, at = [5780, 6200], columns = 2 },
+    { unit = "t2_mobile_flak", count = 4, at = [5850, 6200], columns = 4 },
+]
+order = [
+    { tick = 0, side = "blue", kind = "spread_attack", at = [5700, 6200] },
+    { tick = 0, side = "red", kind = "spread_attack", at = [4900, 6200] },
+]
+start = 10
+end = 170
+speed = 0.5
+camera = [
+    { tick = 10, look_at = [40, 0, 95], follow = { side = "blue", units = ["t2_heavy_tank"] }, yaw = 75, pitch = 16 },
+    { tick = 40, look_at = [60, 0, 110], follow = { side = "blue", units = ["t2_heavy_tank"] }, yaw = 95, pitch = 18 },
+    { tick = 41, look_at = [0, 0, 160], follow = { side = "fight" }, yaw = 340, pitch = 20, cut = true },
+    { tick = 85, look_at = [0, 0, 170], follow = { side = "fight" }, yaw = 5, pitch = 22 },
+    { tick = 86, look_at = [0, 0, 100], follow = { side = "fight" }, yaw = 255, pitch = 16, cut = true },
+    { tick = 125, look_at = [0, 0, 110], follow = { side = "fight" }, yaw = 285, pitch = 18 },
+    { tick = 126, look_at = [0, 0, 330], follow = { side = "fight" }, yaw = 190, pitch = 34, cut = true },
+    { tick = 170, look_at = [0, 0, 360], follow = { side = "fight" }, yaw = 205, pitch = 36 },
+]
+
+[[piece]]
+name = "sound_battle"
+title = "Two fleets trade broadsides in Hoarfrost Sound"
+map = "hoarfrost_sound"
+red_faction = "breakers"
+blue = [
+    { unit = "t3_battleship", count = 4, at = [8000, 11350], columns = 1 },
+    { unit = "t3_battlecruiser", count = 3, at = [8050, 11050], columns = 1 },
+    { unit = "t2_destroyer", count = 10, at = [8250, 11200], columns = 10 },
+    { unit = "t2_cruiser", count = 6, at = [8150, 11200], columns = 6 },
+    { unit = "t1_frigate", count = 10, at = [8330, 11200], columns = 10 },
+]
+red = [
+    { unit = "t3_battleship", count = 4, at = [9150, 11050], columns = 1 },
+    { unit = "t3_battlecruiser", count = 3, at = [9100, 11350], columns = 1 },
+    { unit = "t2_destroyer", count = 10, at = [8900, 11200], columns = 10 },
+    { unit = "t2_cruiser", count = 6, at = [9000, 11200], columns = 6 },
+    { unit = "t2_cutter", count = 8, at = [8820, 11200], columns = 8 },
+]
+order = [
+    { tick = 0, side = "blue", kind = "attack_move", at = [8700, 11200] },
+    { tick = 0, side = "red", kind = "attack_move", at = [8400, 11200] },
+]
+start = 5
+end = 165
+speed = 0.5
+camera = [
+    { tick = 5, look_at = [140, 60, 120], follow = { side = "blue", units = ["t3_battleship"] }, yaw = 65, pitch = 15 },
+    { tick = 45, look_at = [140, 40, 130], follow = { side = "blue", units = ["t3_battleship"] }, yaw = 85, pitch = 17 },
+    { tick = 46, look_at = [0, 0, 170], follow = { side = "fight" }, yaw = 340, pitch = 20, cut = true },
+    { tick = 85, look_at = [0, 0, 180], follow = { side = "fight" }, yaw = 0, pitch = 22 },
+    { tick = 86, look_at = [-40, 130, 110], follow = { side = "red", units = ["t3_battleship"] }, yaw = 285, pitch = 15, cut = true },
+    { tick = 125, look_at = [-40, 130, 120], follow = { side = "red", units = ["t3_battleship"] }, yaw = 305, pitch = 17 },
+    { tick = 126, look_at = [0, 0, 420], follow = { side = "fight" }, yaw = 20, pitch = 36, cut = true },
+    { tick = 165, look_at = [0, 0, 460], follow = { side = "fight" }, yaw = 35, pitch = 38 },
+]
+
+[[piece]]
+name = "swarm"
+title = "Hundreds of torpedo bombers fan out over the atoll and fall on an escorted fleet"
+map = "lantern_atoll"
+blue_faction = "directorate"
+blue = [{ unit = "t2_torpedo_bomber", count = 360, at = [7400, 15000], columns = 24 }]
+red = [
+    { unit = "t2_destroyer", count = 6, at = [10700, 15000], columns = 6 },
+    { unit = "t2_cruiser", count = 10, at = [10780, 15000], columns = 5 },
+    { unit = "t2_escort_corvette", count = 3, at = [10900, 15000], columns = 3 },
+    { unit = "t3_battleship", count = 2, at = [11000, 15000], columns = 2 },
+]
+order = [{ tick = 0, side = "blue", kind = "spread_attack", at = [10850, 15000] }]
+start = 50
+end = 150
+speed = 0.5
+camera = [
+    { tick = 50, look_at = [330, 0, 430], follow = { side = "blue" }, yaw = 78, pitch = 22 },
+    { tick = 85, look_at = [430, 0, 450], follow = { side = "blue" }, yaw = 95, pitch = 23 },
+    { tick = 86, look_at = [-220, 0, 200], follow = { side = "red" }, yaw = 280, pitch = 13, cut = true },
+    { tick = 118, look_at = [-200, 0, 220], follow = { side = "red" }, yaw = 258, pitch = 15 },
+    { tick = 119, look_at = [-40, 0, 330], follow = { side = "red" }, yaw = 310, pitch = 28, cut = true },
+    { tick = 150, look_at = [-40, 0, 350], follow = { side = "red" }, yaw = 330, pitch = 30 },
+]
+
+[[piece]]
+name = "rampart"
+title = "Garrison Corps T4: the Rampart braces on its jacks and shells a position two ridges away"
+map = "sunken_road"
+red_faction = "directorate"
+blue = [
+    { unit = "rampart", count = 1, at = [4200, 13600] },
+    { unit = "t3_heavy_walker", count = 4, at = [4330, 13760], columns = 4 },
+    { unit = "t2_heavy_tank", count = 12, at = [4330, 13440], columns = 6 },
+    { unit = "t2_mobile_flak", count = 3, at = [4100, 13600], columns = 3 },
+]
+red = [
+    { unit = "t3_heavy_shield", cell = [293, 679] },
+    { unit = "t3_heavy_point_defense", cell = [286, 678] },
+    { unit = "t3_heavy_point_defense", cell = [290, 690] },
+    { unit = "t3_heavy_point_defense", cell = [290, 670] },
+    { unit = "power_generator_t3", cell = [304, 676] },
+    { unit = "mass_fabricator_t3", cell = [304, 688] },
+]
+order = [
+    { tick = 0, side = "blue", units = ["rampart"], kind = "attack_move", at = [5900, 13600] },
+]
+start = 10
+end = 200
+speed = 0.8
+camera = [
+    { tick = 10, look_at = [0, 0, 90], follow = { side = "blue", units = ["rampart"] }, yaw = 40, pitch = 16 },
+    { tick = 90, look_at = [20, 0, 100], follow = { side = "blue", units = ["rampart"] }, yaw = 330, pitch = 17 },
+    { tick = 91, look_at = [80, 0, 80], follow = { side = "blue", units = ["rampart"] }, yaw = 100, pitch = 14, cut = true },
+    { tick = 200, look_at = [100, 0, 95], follow = { side = "blue", units = ["rampart"] }, yaw = 120, pitch = 16 },
+]
+
+[[piece]]
+name = "dreadnoughts"
+title = "Dreadnoughts of the Garrison Corps and the Breakers' Union slug it out off Lantern Atoll"
+map = "lantern_atoll"
+red_faction = "breakers"
+blue = [
+    { unit = "dreadnought", count = 2, at = [9000, 14600], columns = 2 },
+    { unit = "t2_escort_corvette", count = 2, at = [8900, 14900], columns = 2 },
+    { unit = "t2_destroyer", count = 6, at = [9200, 14600], columns = 6 },
+]
+red = [
+    { unit = "dreadnought", count = 2, at = [10200, 14600], columns = 2 },
+    { unit = "t2_cutter", count = 6, at = [10000, 14600], columns = 6 },
+]
+order = [
+    { tick = 0, side = "blue", kind = "attack_move", at = [9700, 14600] },
+    { tick = 0, side = "red", kind = "attack_move", at = [9500, 14600] },
+]
+start = 5
+end = 150
+speed = 0.6
+camera = [
+    { tick = 5, look_at = [60, 60, 210], follow = { side = "blue", units = ["dreadnought"] }, yaw = 40, pitch = 19 },
+    { tick = 70, look_at = [80, 40, 200], follow = { side = "blue", units = ["dreadnought"] }, yaw = 68, pitch = 18 },
+    { tick = 71, look_at = [-30, 90, 180], follow = { side = "red", units = ["dreadnought"] }, yaw = 322, pitch = 16, cut = true },
+    { tick = 150, look_at = [-30, 90, 190], follow = { side = "red", units = ["dreadnought"] }, yaw = 298, pitch = 17 },
+]
+
+[[piece]]
+name = "isobath"
+title = "Survey Directorate T4: the Isobath rises out of the sea and burns its way ashore"
+map = "lantern_atoll"
+blue_faction = "directorate"
+red_faction = "garrison"
+blue = [{ unit = "isobath", count = 1, at = [5900, 4900] }]
+red = [
+    { unit = "t2_point_defense", cell = [238, 236] },
+    { unit = "t2_point_defense", cell = [238, 252] },
+    { unit = "power_generator_t3", cell = [215, 236] },
+    { unit = "mass_fabricator_t3", cell = [215, 250] },
+    { unit = "t2_heavy_tank", count = 24, at = [4500, 4900], columns = 12 },
+    { unit = "t3_heavy_walker", count = 5, at = [4600, 4900], columns = 5 },
+]
+order = [
+    { tick = 0, side = "blue", kind = "move", at = [4500, 4900] },
+    { tick = 120, side = "red", kind = "spread_attack", at = [5100, 4900] },
+]
+start = 195
+end = 380
+speed = 0.8
+camera = [
+    { tick = 195, look_at = [-90, 0, 130], follow = { side = "blue" }, yaw = 225, pitch = 18 },
+    { tick = 295, look_at = [-90, 0, 135], follow = { side = "blue" }, yaw = 262, pitch = 19 },
+    { tick = 296, look_at = [-60, 0, 85], follow = { side = "blue" }, yaw = 122, pitch = 13, cut = true },
+    { tick = 380, look_at = [-60, 0, 95], follow = { side = "blue" }, yaw = 92, pitch = 15 },
+]
+
+[[piece]]
+name = "courser"
+title = "Breakers' Union T4: the Courser skims in off the water at a shore base"
+map = "lantern_atoll"
+blue_faction = "breakers"
+red_faction = "garrison"
+blue = [
+    { unit = "courser", count = 1, at = [6700, 4900] },
+    { unit = "t2_assault_hovercraft", count = 10, at = [6830, 4900], columns = 5 },
+]
+red = [
+    { unit = "t2_point_defense", cell = [238, 236] },
+    { unit = "t2_point_defense", cell = [238, 252] },
+    { unit = "power_generator_t3", cell = [212, 236] },
+    { unit = "mass_fabricator_t3", cell = [212, 250] },
+    { unit = "t2_heavy_tank", count = 24, at = [4500, 4900], columns = 12 },
+    { unit = "t1_medium_tank", count = 30, at = [4350, 4900], columns = 15 },
+]
+order = [
+    { tick = 0, side = "blue", kind = "attack_move", at = [4600, 4900] },
+    { tick = 60, side = "red", kind = "spread_attack", at = [5000, 4900] },
+]
+start = 20
+end = 260
+speed = 0.8
+camera = [
+    { tick = 20, look_at = [-40, 0, 95], follow = { side = "blue", units = ["courser"] }, yaw = 300, pitch = 14 },
+    { tick = 120, look_at = [-60, 0, 110], follow = { side = "blue", units = ["courser"] }, yaw = 245, pitch = 16 },
+    { tick = 121, look_at = [-110, 0, 120], follow = { side = "blue", units = ["courser"] }, yaw = 285, pitch = 16, cut = true },
+    { tick = 260, look_at = [-110, 0, 130], follow = { side = "blue", units = ["courser"] }, yaw = 262, pitch = 18 },
+]
+
+[[piece]]
+name = "ecliptic"
+title = "Survey Directorate T4: the Ecliptic lays its stick of bombs across a base"
+map = "hoarfrost_sound"
+blue_faction = "directorate"
+red_faction = "breakers"
+blue = [
+    { unit = "ecliptic", count = 2, at = [10850, 4760], columns = 2 },
+    { unit = "t3_air_superiority", count = 8, at = [10650, 4760], columns = 4 },
+]
+red = [
+    { unit = "t3_heavy_point_defense", cell = [640, 238] },
+    { unit = "t3_heavy_point_defense", cell = [648, 245] },
+    { unit = "t2_point_defense", cell = [640, 247] },
+    { unit = "power_generator_t3", cell = [650, 235] },
+    { unit = "power_generator_t2", cell = [632, 229] },
+    { unit = "power_generator_t2", cell = [632, 237] },
+    { unit = "mass_fabricator_t3", cell = [632, 245] },
+    { unit = "land_factory_t2", cell = [638, 225] },
+    { unit = "t2_flak", cell = [648, 227] },
+    { unit = "t2_flak", cell = [656, 245] },
+]
+order = [{ tick = 0, side = "blue", kind = "attack_move", at = [12880, 4760] }]
+start = 10
+end = 95
+speed = 0.5
+camera = [
+    { tick = 10, look_at = [630, 364, 420], follow = { side = "blue", units = ["ecliptic"] }, yaw = 60, pitch = 25 },
+    { tick = 40, look_at = [725, 63, 420], follow = { side = "blue", units = ["ecliptic"] }, yaw = 85, pitch = 25 },
+    { tick = 41, look_at = [12880, 4760, 290], yaw = 295, pitch = 22, cut = true },
+    { tick = 95, look_at = [12880, 4760, 330], yaw = 318, pitch = 24 },
+]
+
+[[piece]]
+name = "meridian"
+title = "Survey Directorate T4: Meridians cut a battle line apart with lasers"
+map = "lantern_atoll"
+blue_faction = "directorate"
+red_faction = "garrison"
+blue = [{ unit = "meridian", count = 2, at = [8900, 4900], columns = 2 }]
+red = [
+    { unit = "t3_battleship", count = 3, at = [9900, 4900], columns = 3 },
+    { unit = "t2_destroyer", count = 6, at = [9700, 4900], columns = 6 },
+]
+order = [
+    { tick = 0, side = "blue", kind = "attack_move", at = [9500, 4900] },
+    { tick = 0, side = "red", kind = "attack_move", at = [9300, 4900] },
+]
+start = 5
+end = 130
+speed = 0.5
+camera = [
+    { tick = 5, look_at = [60, 40, 150], follow = { side = "blue" }, yaw = 45, pitch = 16 },
+    { tick = 60, look_at = [80, 40, 160], follow = { side = "blue" }, yaw = 75, pitch = 17 },
+    { tick = 61, look_at = [-60, 0, 110], follow = { side = "red", units = ["t3_battleship"] }, yaw = 320, pitch = 16, cut = true },
+    { tick = 130, look_at = [-60, 0, 120], follow = { side = "red", units = ["t3_battleship"] }, yaw = 345, pitch = 17 },
+]
+
+[[piece]]
+name = "nuke"
+title = "A strategic missile ends a shielded Survey Directorate base"
+map = "sunken_road"
+blue_faction = "breakers"
+red_faction = "directorate"
+blue = [
+    { unit = "t3_heavy_walker", count = 10, at = [4100, 13600], columns = 10 },
+    { unit = "t2_heavy_tank", count = 30, at = [4000, 13600], columns = 15 },
+    { unit = "strategic_missile_launcher", cell = [170, 680], stock = 2 },
+    { unit = "power_generator_t3", cell = [163, 688] },
+]
+red = [
+    { unit = "t3_heavy_shield", cell = [268, 672] },
+    { unit = "land_factory_t3", cell = [262, 676] },
+    { unit = "land_factory_t2", cell = [262, 684] },
+    { unit = "power_generator_t3", cell = [272, 676] },
+    { unit = "power_generator_t3", cell = [278, 676] },
+    { unit = "power_generator_t3", cell = [272, 684] },
+    { unit = "mass_fabricator_t3", cell = [268, 681] },
+    { unit = "mass_fabricator_t3", cell = [278, 683] },
+    { unit = "air_factory_t3", cell = [284, 678] },
+    { unit = "deep_scan_array", cell = [280, 690] },
+    { unit = "t3_heavy_point_defense", cell = [256, 672] },
+    { unit = "t3_heavy_point_defense", cell = [256, 690] },
+    { unit = "t2_point_defense", cell = [254, 681] },
+    { unit = "t2_flak", cell = [268, 690] },
+    { unit = "t3_sam", cell = [276, 670] },
+    { unit = "t3_siege_walker", count = 6, at = [4900, 13620], columns = 6 },
+    { unit = "t2_heavy_tank", count = 16, at = [5010, 13620], columns = 8 },
+]
+launch = [{ tick = 2, at = [5450, 13620] }]
+order = [{ tick = 280, side = "blue", kind = "spread_attack", at = [5400, 13600] }]
+start = 20
+end = 460
+skip = [[90, 275]]
+camera = [
+    { tick = 20, look_at = [3430, 13620, 95], yaw = 50, pitch = 18 },
+    { tick = 89, look_at = [3460, 13640, 230], yaw = 75, pitch = 6 },
+    { tick = 275, look_at = [5420, 13650, 560], yaw = 25, pitch = 19, cut = true },
+    { tick = 380, look_at = [5420, 13800, 1150], yaw = 42, pitch = 20 },
+    { tick = 381, look_at = [200, 0, 130], follow = { side = "blue", units = ["t3_heavy_walker"] }, yaw = 75, pitch = 16, cut = true },
+    { tick = 460, look_at = [240, 0, 150], follow = { side = "blue", units = ["t3_heavy_walker"] }, yaw = 85, pitch = 18 },
+]
