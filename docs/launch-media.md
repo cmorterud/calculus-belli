@@ -32,6 +32,13 @@ tick where the base or the front looks good.
 Each `<name>.wav` holds the shot's sounds as a player with the camera there hears them, without the
 music.
 
+If only the game's sounds changed, keep the pictures and make the sounds again, which takes minutes:
+
+```bash
+scripts/trailer_footage.sh sound target/release/sim-engine footage
+scripts/trailer_cut.py footage cut --sound   # over the films already in cut/
+```
+
 ## The music
 
 The trailer uses the game's own score, which grows with the fighting. `examples/film_score.rs`

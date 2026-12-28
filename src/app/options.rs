@@ -177,6 +177,8 @@ Usage: sim-engine [options]
                        given); the camera frames the same view at any size of the same shape
   --set-pieces-still <tick>  With --set-pieces, one picture of each piece, at this tick, in
                        place of its frames (scripts/screenshots.py)
+  --set-pieces-sound   With --set-pieces, only each piece's sound, with nothing drawn, for when
+                       the sounds changed and the pictures didn't (docs/launch-media.md)
   --profile            With --polish, also time each view's parts (terrain, shadows, units,
                        water, wakes, smoke, domes) and costly features by the clock, on any graphics
                        card, and print one table at the end (docs/frame-budget.md); draws
@@ -390,6 +392,9 @@ pub struct Options {
     /// The tick to take one picture of each set piece at, in place of its frames.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
     pub set_pieces_still: Option<u32>,
+    /// Save only the set pieces' sounds, and draw nothing.
+    #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
+    pub set_pieces_sound: bool,
     /// With `polish_dir`, also profile each view: what each part of the scene and each costly
     /// feature costs, by the clock, in one table at the end.
     #[cfg_attr(target_arch = "wasm32", allow(dead_code))]
@@ -608,6 +613,7 @@ fn parse_arguments(mut args: impl Iterator<Item = String>) -> Result<Options, St
             "--set-pieces-file" => options.set_pieces_file = Some(PathBuf::from(value("--set-pieces-file")?)),
             "--set-pieces-only" => options.set_pieces_only = Some(value("--set-pieces-only")?.split(',').map(str::to_string).collect()),
             "--set-pieces-still" => options.set_pieces_still = Some(number("--set-pieces-still", value("--set-pieces-still")?)? as u32),
+            "--set-pieces-sound" => options.set_pieces_sound = true,
             "--set-pieces-size" => {
                 options.set_pieces_size = Some(parse_size(&value("--set-pieces-size")?).ok_or("--set-pieces-size needs a size like 1920x1200")?);
             }

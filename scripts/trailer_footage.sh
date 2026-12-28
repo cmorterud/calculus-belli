@@ -3,6 +3,7 @@
 # docs/launch-media.md says how they become the trailer.
 #
 #     scripts/trailer_footage.sh film <program> <out dir> [piece...]   # films them here
+#     scripts/trailer_footage.sh sound <program> <out dir> [piece...]  # only their sounds, again
 #     scripts/trailer_footage.sh fetch <run id> <out dir>              # those a CI run filmed
 #
 # `film` writes <name>.mp4, near lossless, and <name>.wav; every piece if none is named. It needs a
@@ -11,6 +12,9 @@
 # `gh workflow run ci.yml -f run=trailer --ref <branch>`, then `fetch` with that run's id, which
 # needs `gh` signed in with leave to write to the repository, for a draft release is hidden from
 # everyone else.
+#
+# `sound` replaces the .wav files alone, for when the game's sounds changed and its looks didn't. It
+# draws nothing, so it takes minutes for them all; `trailer_cut.py --sound` then mixes them.
 #
 #   TRAILER_SIZE  the frames' size in pixels (2560x1440)
 #   TRAILER_FPS   frames a second (60)
@@ -40,6 +44,20 @@ film() {
   done
 }
 
+sound() {
+  local program="$1" out="$2" piece
+  shift 2
+  [ "$#" -gt 0 ] || set -- $(sed -n 's/^name = "\(.*\)"$/\1/p' "$trailer")
+  mkdir -p "$out"
+  for piece in "$@"; do
+    # The camera hears, so the shape must be the film's, and the frames a second as well.
+    windowed "$program" --quality low --set-pieces "$out/$piece.sound" --set-pieces-file "$trailer" --set-pieces-sound \
+      --set-pieces-only "$piece" --set-pieces-fps "$fps" --set-pieces-size "$size"
+    mv "$out/$piece.sound/$piece.wav" "$out/$piece.wav"
+    rm -rf "$out/$piece.sound"
+  done
+}
+
 fetch() {
   local run="$1" out="$2" repo=${GITHUB_REPOSITORY:-cmorterud/calculus-belli} release id name
   mkdir -p "$out"
@@ -63,6 +81,6 @@ windowed() {
 }
 
 case "${1:-}" in
-  film | fetch) "$@" ;;
-  *) echo "usage: scripts/trailer_footage.sh film <program> <out dir> [piece...] | fetch <run id> <out dir>" >&2; exit 2 ;;
+  film | sound | fetch) "$@" ;;
+  *) echo "usage: scripts/trailer_footage.sh film | sound <program> <out dir> [piece...] | fetch <run id> <out dir>" >&2; exit 2 ;;
 esac
