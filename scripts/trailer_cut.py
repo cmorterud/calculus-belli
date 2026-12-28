@@ -10,10 +10,12 @@ The score keeps 80 beats a minute: a bar is 3 seconds and half a bar 1.5, so sho
 of 1.5 seconds and every cut lands on the beat.
 
     --stills     only a sheet of one picture a cut, to check the joins before encoding
+    --sound      only the sound again, under the pictures of the films already in <out dir>
 """
 import argparse
 import math
 import pathlib
+import re
 import subprocess
 import tempfile
 import tomllib
@@ -145,9 +147,10 @@ def stills(shots, footage, folder, out):
     run("ffmpeg", "-loglevel", "error", "-y", "-framerate", 1, "-i", folder / "still%03d.jpg", "-vf", f"tile=6x{-(-len(pictures) // 6)}", "-frames:v", 1, "-q:v", 4, out)
 
 
-def cut(name, shots, curve, footage, folder, out):
+def cut(name, shots, curve, footage, folder, out, sound_only=False):
     """Joins the shots with their sounds; with a curve, over the score. A whole film, not a clip,
-    ends on the last card, and is louder and larger."""
+    ends on the last card, and is louder and larger. With sound_only, the picture is the one
+    already in the film's file."""
     whole = name in CUTS
     inputs, graph, films, sounds = [], [], "", ""
     for index, (piece, start, length, words) in enumerate(shots):
@@ -182,10 +185,21 @@ def cut(name, shots, curve, footage, folder, out):
         graph.append(f"[{following}:a]afade=out:st={total - end}:d={end}[score]")
         mix = "[fight][score]amix=inputs=2:normalize=0,"
     graph.append(f"{mix}loudnorm=I={-14 if whole else -16}:TP=-1:LRA=11,aresample=48000[sound]")
-    run("ffmpeg", "-loglevel", "error", "-y", *inputs, "-filter_complex", ";".join(graph), "-map", "[film]", "-map", "[sound]",
-        "-c:v", "libx264", "-preset", "medium", "-crf", 18 if whole else 24, "-profile:v", "high", "-bf", 2, "-g", FPS // 2,
-        "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709", "-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart", out / f"{name}.mp4")
-    print(out / f"{name}.mp4")
+    film = out / f"{name}.mp4"
+    colors = ["-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709"]
+    audio = ["-c:a", "aac", "-b:a", "320k", "-movflags", "+faststart"]
+    if sound_only:
+        # The mix alone: the steps that read or make a picture are left out, so none is decoded.
+        steps = [step for step in graph if step.endswith(("[fight]", "[score]", "[sound]")) or re.search(r"\[a\d+\]$", step)]
+        picture, mixed = inputs.count("-i"), out / f"{name}.sound.mp4"
+        run("ffmpeg", "-loglevel", "error", "-y", *inputs, "-i", film, "-filter_complex", ";".join(steps), "-map", f"{picture}:v", "-map", "[sound]",
+            "-c:v", "copy", *colors, *audio, mixed)
+        mixed.replace(film)
+    else:
+        run("ffmpeg", "-loglevel", "error", "-y", *inputs, "-filter_complex", ";".join(graph), "-map", "[film]", "-map", "[sound]",
+            "-c:v", "libx264", "-preset", "medium", "-crf", 18 if whole else 24, "-profile:v", "high", "-bf", 2, "-g", FPS // 2,
+            *colors, *audio, film)
+    print(film)
 
 
 def main():
@@ -194,6 +208,7 @@ def main():
     parser.add_argument("out", type=pathlib.Path)
     parser.add_argument("films", nargs="*", metavar="film")
     parser.add_argument("--stills", action="store_true")
+    parser.add_argument("--sound", action="store_true")
     options = parser.parse_args()
     options.out.mkdir(parents=True, exist_ok=True)
     films = {name: (shots, curve) for name, (shots, curve) in CUTS.items()} | {name: (shots, CLIP_SCORES.get(name)) for name, shots in CLIPS.items()}
@@ -203,7 +218,7 @@ def main():
             if options.stills:
                 stills(shots, options.footage, pathlib.Path(folder), options.out / f"{name}-cuts.jpg")
             else:
-                cut(name, shots, curve, options.footage, pathlib.Path(folder), options.out)
+                cut(name, shots, curve, options.footage, pathlib.Path(folder), options.out, options.sound)
 
 
 if __name__ == "__main__":

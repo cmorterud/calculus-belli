@@ -192,12 +192,18 @@ pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
                 let shown = hidden.as_ref().unwrap_or(&current);
                 let time = index as f64 / fps - planetfall::CAMERA_SECONDS;
                 let frame = FrameInputs { previous: shown, current: shown, alpha: 1.0, eye: camera.eye(), selected: &[], palette: &palette, shown, beams: None, beam_time: 0.0, wave_time: time, ground_cover: renderer.quality() == sim_engine::render::pipeline::Quality::High };
-                scene.build(&frame, &features, &mut instances);
+                if !options.set_pieces_sound {
+                    scene.build(&frame, &features, &mut instances);
+                }
+                // Its cues, heard below, come of building it.
                 opening.build(camera.eye(), &palette, &mut instances);
                 for cue in opening.take_cues() {
                     sound.synth.play(entrance_sound(cue));
                 }
                 sound.frame(&current, &world.blueprints, &camera, &map.heights, f64::from(map.water_level));
+                if options.set_pieces_sound {
+                    continue;
+                }
                 let drawn = FrameScene { camera: &camera, instances: &instances, selection_box: None, time: time as f32 };
                 let path = out.join(format!("frame_{saved:05}.bmp"));
                 if let Err(error) = capture(&mut renderer, &drawn, None, &path, false) {
@@ -224,7 +230,9 @@ pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
                     camera.update(TICKS_PER_SECOND.recip(), &map.heights);
                     instances.clear();
                     let frame = FrameInputs { previous: &previous, current: &current, alpha: 1.0, eye: camera.eye(), selected: &[], palette: &palette, shown: &current, beams: Some(links::work_beams(&previous, &current, 1.0)), beam_time: seconds(at), wave_time: seconds(at), ground_cover: renderer.quality() == sim_engine::render::pipeline::Quality::High };
-                    scene.build(&frame, &features, &mut instances);
+                    if !options.set_pieces_sound {
+                        scene.build(&frame, &features, &mut instances);
+                    }
                 }
             }
             let alpha = (time - f64::from(previous.tick)).clamp(0.0, 1.0);
@@ -235,13 +243,18 @@ pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
             camera.update(piece.speed / fps, &map.heights);
             instances.clear();
             let frame = FrameInputs { previous: &previous, current: &current, alpha, eye: camera.eye(), selected: &[], palette: &palette, shown: &current, beams: Some(links::work_beams(&previous, &current, alpha)), beam_time: seconds(time), wave_time: seconds(time), ground_cover: renderer.quality() == sim_engine::render::pipeline::Quality::High };
-            scene.build(&frame, &features, &mut instances);
+            if !options.set_pieces_sound {
+                scene.build(&frame, &features, &mut instances);
+            }
             if let Some(opening) = flight.as_mut() {
                 opening.advance(piece.speed / fps);
                 opening.build(camera.eye(), &palette, &mut instances);
             }
             sound.events(&previous, &current, &world.blueprints, &camera, &map.heights, f64::from(map.water_level));
             sound.frame(&current, &world.blueprints, &camera, &map.heights, f64::from(map.water_level));
+            if options.set_pieces_sound {
+                continue;
+            }
             let drawn = FrameScene { camera: &camera, instances: &instances, selection_box: None, time: seconds(time) as f32 };
             let icons = overlay.as_mut().map(|overlay| overlay.frame(&camera, &current, &world.blueprints, &palette));
             if let Some(icons) = &icons {
