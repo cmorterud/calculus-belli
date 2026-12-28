@@ -47,6 +47,89 @@ pub fn missile(mesh: &mut MeshBuilder) {
     mesh.block([-0.04, -0.5, -0.3], [0.04, -0.3, 0.3]);
 }
 
+/// A ring of light about x, touching the sides of its box.
+pub fn light_ring(mesh: &mut MeshBuilder) {
+    mesh.paint(Material::Glow);
+    torus(mesh, [0.0; 3], Vec3::X, 0.45, 0.05, [20, 10]);
+}
+
+/// A ring about `axis` at `center`, `radius` to the middle of its tube, `tube` thick, in
+/// `sides[0]` lengths of `sides[1]` faces.
+fn torus(mesh: &mut MeshBuilder, center: [f32; 3], axis: Vec3, radius: f32, tube: f32, sides: [usize; 2]) {
+    let across = axis.any_orthonormal_vector();
+    let up = axis.cross(across);
+    let middle = |index: usize| {
+        let (sin, cos) = (index as f32 / sides[0] as f32 * std::f32::consts::TAU).sin_cos();
+        (Vec3::from(center) + (across * cos + up * sin) * radius, across * cos + up * sin)
+    };
+    let at = |index: usize, side: usize| {
+        let (point, out) = middle(index);
+        let (sin, cos) = (side as f32 / sides[1] as f32 * std::f32::consts::TAU).sin_cos();
+        point + (out * cos + axis * sin) * tube
+    };
+    mesh.round = true;
+    for index in 0..sides[0] {
+        for side in 0..sides[1] {
+            let (next, over) = (index + 1, side + 1);
+            let inside = (middle(index).0 + middle(next).0) * 0.5;
+            mesh.face(&[at(index, side), at(next, side), at(next, over), at(index, over)], inside);
+        }
+    }
+    mesh.round = false;
+}
+
+/// A smooth pod along y, banded, its tail a ring held on four struts where a Garrison missile has fins.
+pub fn survey_missile(mesh: &mut MeshBuilder) {
+    mesh.paint(Material::Hull);
+    mesh.body(0.0, &[[-0.46, 0.09, 0.09, 0.0], [-0.3, 0.16, 0.16, 0.0], [0.1, 0.19, 0.19, 0.0], [0.34, 0.14, 0.14, 0.0], [0.46, 0.07, 0.07, 0.0], [0.5, 0.0, 0.0, 0.0]], 8);
+    mesh.paint(Material::Trim);
+    mesh.body(0.0, &[[0.06, 0.2, 0.2, 0.0], [0.16, 0.195, 0.195, 0.0]], 8);
+    mesh.paint(Material::Hull);
+    torus(mesh, [0.0, -0.4, 0.0], Vec3::Y, 0.42, 0.06, [14, 5]);
+    for [x, z] in [[1.0_f32, 0.0_f32], [0.0, 1.0]] {
+        mesh.beam([x * -0.42, -0.4, z * -0.42], [x * 0.42, -0.4, z * 0.42], 0.025, 0.05);
+    }
+}
+
+/// Two darts along y with a slot of light down the middle, braced across it at both ends.
+pub fn breakers_missile(mesh: &mut MeshBuilder) {
+    for side in [-1.0_f32, 1.0] {
+        let x = side * 0.27;
+        mesh.paint(Material::Hull);
+        mesh.beam([x, -0.5, 0.0], [x, 0.22, 0.0], 0.11, 0.13);
+        mesh.beam([x, 0.22, 0.0], [x * 0.86, 0.48, 0.0], 0.05, 0.06);
+        mesh.paint(Material::Trim);
+        mesh.block([x - 0.12, -0.12, -0.14], [x + 0.12, 0.02, 0.14]);
+        mesh.paint(Material::Hull);
+        mesh.block([side * 0.36 - 0.04, -0.5, -0.03], [side * 0.46 + 0.04, -0.22, 0.03]);
+    }
+    mesh.paint(Material::Metal);
+    mesh.block([-0.27, -0.4, -0.04], [0.27, -0.3, 0.04]);
+    mesh.block([-0.27, 0.08, -0.04], [0.27, 0.16, 0.04]);
+    mesh.paint(Material::Glow);
+    mesh.block([-0.05, -0.46, -0.05], [0.05, 0.12, 0.05]);
+}
+
+/// A pearl of light in a dark band, level.
+pub fn survey_round(mesh: &mut MeshBuilder) {
+    mesh.paint(Material::Glow);
+    mesh.ball([0.0; 3], 0.4, 8, 5);
+    mesh.paint(Material::Hull);
+    torus(mesh, [0.0; 3], Vec3::Z, 0.44, 0.06, [14, 5]);
+}
+
+/// Two dark slugs side by side along x, each stepping in to its nose, their bases aglow.
+pub fn breakers_round(mesh: &mut MeshBuilder) {
+    for side in [-1.0_f32, 1.0] {
+        let y = side * 0.3;
+        mesh.paint(Material::Metal);
+        mesh.beam([-0.38, y, 0.0], [0.24, y, 0.0], 0.17, 0.24);
+        mesh.beam([0.24, y, 0.0], [0.5, y * 0.85, 0.0], 0.08, 0.1);
+        mesh.paint(Material::Glow);
+        mesh.beam([-0.5, y, 0.0], [-0.38, y, 0.0], 0.14, 0.2);
+    }
+}
+
 /// A broken pile: a few tilted slabs.
 pub fn wreck(mesh: &mut MeshBuilder) {
     mesh.block([-0.5, -0.5, -0.5], [0.5, 0.5, -0.25]);

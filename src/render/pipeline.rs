@@ -1272,7 +1272,7 @@ impl Renderer {
             // boxes in place of hundreds of triangles that would each cover less than a pixel.
             // (Scars, fire, smoke, and domes are drawn their own ways, and never as dots.)
             // Farther than a few dozen pixels across, the shape's fine parts are left out.
-            let drawn_own_way = matches!(shape, Shape::Dome | Shape::Scar | Shape::Smoke | Shape::Flare | Shape::Fireball | Shape::MuzzleFlash);
+            let drawn_own_way = matches!(shape, Shape::Dome | Shape::Scar | Shape::Smoke | Shape::Flare | Shape::LightRing | Shape::Fireball | Shape::MuzzleFlash);
             let has_far = self.far_indices[shape as usize] != self.shape_indices[shape as usize] && !drawn_own_way;
             let has_mid = self.mid_indices[shape as usize] != self.shape_indices[shape as usize] && !drawn_own_way;
             let far = |part: &UnitInstanceRaw| has_far && is_small(part);
@@ -1423,7 +1423,7 @@ impl Renderer {
         }
         pass.set_pipeline(&pipelines.unit);
         for ((indices, instances), shape) in self.shape_indices.iter().zip(&self.shape_instances).zip(Shape::ALL) {
-            if !instances.is_empty() && !matches!(shape, Shape::Dome | Shape::Scar | Shape::Smoke | Shape::Flare | Shape::Fireball | Shape::MuzzleFlash) && !skip.has(Skip::NEAR) && skip.draws(shape) {
+            if !instances.is_empty() && !matches!(shape, Shape::Dome | Shape::Scar | Shape::Smoke | Shape::Flare | Shape::LightRing | Shape::Fireball | Shape::MuzzleFlash) && !skip.has(Skip::NEAR) && skip.draws(shape) {
                 pass.draw_indexed(indices.clone(), 0, instances.clone());
             }
         }
@@ -1466,10 +1466,12 @@ impl Renderer {
             pass.draw_indexed(self.shape_indices[Shape::Smoke as usize].clone(), 0, smoke.clone());
         }
         // Light from fire, shots and sparks, added over everything, smoke too.
-        let flares = &self.shape_instances[Shape::Flare as usize];
-        if !flares.is_empty() && !skip.has(Skip::SMOKE) {
-            pass.set_pipeline(&pipelines.flare);
-            pass.draw_indexed(self.shape_indices[Shape::Flare as usize].clone(), 0, flares.clone());
+        for shape in [Shape::Flare, Shape::LightRing] {
+            let light = &self.shape_instances[shape as usize];
+            if !light.is_empty() && !skip.has(Skip::SMOKE) {
+                pass.set_pipeline(&pipelines.flare);
+                pass.draw_indexed(self.shape_indices[shape as usize].clone(), 0, light.clone());
+            }
         }
         let domes = &self.shape_instances[Shape::Dome as usize];
         if !domes.is_empty() && !skip.has(Skip::DOMES) {

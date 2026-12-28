@@ -1,10 +1,12 @@
 //! Draws each weapon's shot in flight and its blast at a few moments after it lands, a row a
-//! weapon, into one picture, to judge the effects side by side: they are hard to catch in a game,
-//! where a battleship, a torpedo, or a nuke seldom fires where the camera is.
+//! weapon and four tiles a faction, into one picture, to judge the effects side by side: they are
+//! hard to catch in a game, where a battleship, a torpedo, or a nuke seldom fires where the camera
+//! is. What each faction's should look like is in docs/faction-design.md.
 //!
 //! `cargo run --release --example effect_sheet [-- --out <sheet.png>]`
 //!
-//! The rows are printed, in order, as they are drawn. Nothing here is the simulation's: each shot
+//! From left to right: the Garrison Corps, the Survey Directorate, the Breakers' Union. The rows are
+//! printed, in order, as they are drawn. Nothing here is the simulation's: each shot
 //! is a snapshot made up by hand, given to the renderer's effects as a game would give it, with
 //! the unit that fired it in sight, so that it looks as that unit's weapon does. Like the
 //! portrait sheet, it opens a window while it draws.
@@ -12,9 +14,9 @@ use std::sync::Arc;
 
 use sim_engine::render::camera::{Camera, HeightField};
 use sim_engine::render::effects::Effects;
-use sim_engine::render::instances::{build_projectile_instances, unit_looks, InstanceBatches};
+use sim_engine::render::instances::{build_projectile_instances, unit_looks, InstanceBatches, BREAKERS, DIRECTORATE};
 use sim_engine::render::pipeline::{FrameScene, Renderer};
-use sim_engine::sim::blueprints::BlueprintDb;
+use sim_engine::sim::blueprints::{BlueprintDb, FactionId};
 use sim_engine::sim::components::{SimId, Team};
 use sim_engine::sim::terrain::HEIGHT_FRAC_BITS;
 use sim_engine::sim::world::{ProjectileKind, ProjectileView, SimSnapshot, UnitView};
@@ -28,6 +30,11 @@ const CELL: f64 = 20.0;
 /// middle third, from north to south.
 const LAND: f64 = 20.0;
 const SEA_FLOOR: f64 = -40.0;
+/// The shot's id, from which its blast varies: one that splits a Breakers' blast across the picture
+/// rather than along the way the camera looks.
+const SHOT: u32 = 52;
+/// How much nearer than its row's stand-off the camera stands, so that each fire's shape shows.
+const CLOSER: f64 = 0.55;
 /// A tile of the sheet, in pixels.
 const TILE: usize = 240;
 
@@ -66,6 +73,8 @@ fn main() {
         Row { key: "t2_flak", kind: ProjectileKind::Shell, at_sea: false, burst_height: 120.0, stand_off: 320.0, moments: soon },
         Row { key: "t1_bomber", kind: ProjectileKind::Shell, at_sea: false, burst_height: 0.0, stand_off: 200.0, moments: soon },
         Row { key: "t1_torpedo_launcher", kind: ProjectileKind::Shell, at_sea: true, burst_height: 0.0, stand_off: 110.0, moments: soon },
+        Row { key: "t3_sam", kind: ProjectileKind::Shell, at_sea: false, burst_height: 120.0, stand_off: 200.0, moments: soon },
+        Row { key: "t3_battlecruiser", kind: ProjectileKind::Beam, at_sea: false, burst_height: 0.0, stand_off: 110.0, moments: [0.12, 0.2, 0.3] },
         Row { key: "tactical_missile_launcher", kind: ProjectileKind::TacticalMissile, at_sea: false, burst_height: 0.0, stand_off: 150.0, moments: soon },
         Row { key: "strategic_missile_launcher", kind: ProjectileKind::StrategicMissile, at_sea: false, burst_height: 0.0, stand_off: 2_000.0, moments: [0.5, 3.0, 8.0] },
     ];
@@ -84,7 +93,7 @@ fn main() {
     let water = Some(0.0);
 
     let mut tiles: Vec<Vec<u8>> = Vec::new();
-    for row in &rows {
+    for (row, faction) in rows.iter().flat_map(|row| [FactionId::GARRISON, DIRECTORATE, BREAKERS].map(|faction| (row, faction))) {
         let blueprint = db.get(db.id(row.key));
         let splash = blueprint.weapon.map_or(0, |weapon| weapon.splash_radius.to_bits());
         let (x, y) = (if row.at_sea { MAP * 0.5 } else { MAP * 0.15 }, MAP * 0.5);
@@ -97,7 +106,7 @@ fn main() {
             z: raw(LAND),
             radius: raw(8.0),
             blueprint: blueprint.id.0,
-            faction: Default::default(),
+            faction,
             health_permille: 1000,
             built_permille: 1000,
             is_structure: blueprint.is_structure(),
@@ -120,11 +129,12 @@ fn main() {
             z: raw(floor + row.burst_height + height),
             kind: row.kind,
             source: SimId(1),
-            from: None,
+            from: (row.kind == ProjectileKind::Beam).then(|| [raw(x - 60.0), raw(y), raw(floor + 12.0)]),
             splash,
+            faction,
         };
         let snapshot = |tick: u32, projectiles: Vec<ProjectileView>, landed: Vec<ProjectileView>| SimSnapshot { tick, units: vec![shooter], projectiles, landed, ..SimSnapshot::default() };
-        let (first, second) = (snapshot(1, vec![shot(5, 60.0, 20.0)], Vec::new()), snapshot(2, vec![shot(5, 30.0, 10.0)], Vec::new()));
+        let (first, second) = (snapshot(1, vec![shot(SHOT, 60.0, 20.0)], Vec::new()), snapshot(2, vec![shot(SHOT, 30.0, 10.0)], Vec::new()));
         let mut flying = Effects::new();
         flying.note_events(&snapshot(0, Vec::new(), Vec::new()), &first, 0.1, &ground, water, &looks);
         flying.note_events(&first, &second, 0.2, &ground, water, &looks);
@@ -156,21 +166,23 @@ fn main() {
             shrink(&pixels, width as usize, height as usize)
         };
         let flight_at = [x - 30.0, y, floor + row.burst_height + 10.0];
-        let flight_view = if row.kind == ProjectileKind::StrategicMissile { 160.0 } else { 70.0 };
+        let flight_view = if row.kind == ProjectileKind::StrategicMissile { 110.0 } else { 38.0 };
         tiles.push(draw(&mut renderer, &mut flying, flight_at, flight_view, 0.2, true));
         // Then it lands, at tick 3, 0.3 s in, and its blast is drawn as it goes.
         let mut landing = Effects::new();
-        let third = snapshot(3, Vec::new(), vec![shot(5, 0.0, 0.0)]);
+        let third = snapshot(3, Vec::new(), vec![shot(SHOT, 0.0, 0.0)]);
         landing.note_events(&snapshot(0, Vec::new(), Vec::new()), &second, 0.1, &ground, water, &looks);
         landing.note_events(&second, &third, 0.3, &ground, water, &looks);
         let blast_at = [x, y, floor + row.burst_height + if nuclear { 700.0 } else { 0.0 }];
         for moment in row.moments {
-            tiles.push(draw(&mut renderer, &mut landing, blast_at, row.stand_off, 0.3 + moment, false));
+            tiles.push(draw(&mut renderer, &mut landing, blast_at, if nuclear { row.stand_off } else { row.stand_off * CLOSER }, 0.3 + moment, false));
         }
-        println!("{}{}: in flight, then {:?} s after it lands", row.key, if row.at_sea { " (at sea)" } else { "" }, row.moments);
+        if faction == FactionId::GARRISON {
+            println!("{}{}: in flight, then {:?} s after it lands", row.key, if row.at_sea { " (at sea)" } else { "" }, row.moments);
+        }
     }
 
-    let columns = 4;
+    let columns = 12;
     let (width, height) = (columns * TILE, rows.len() * TILE);
     let mut sheet = vec![0u8; width * height * 4];
     for (index, tile) in tiles.iter().enumerate() {

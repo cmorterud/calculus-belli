@@ -732,7 +732,7 @@ fn a_sound_played_once_comes_from_its_side_of_the_screen() {
 }
 
 fn shell(id: u32, source: u32, x: i32, from: Option<[i32; 3]>, kind: ProjectileKind) -> ProjectileView {
-    ProjectileView { id: SimId(id), team: Team::Red, x, y: 0, z: 0, kind, source: SimId(source), from, splash: 0 }
+    ProjectileView { id: SimId(id), team: Team::Red, x, y: 0, z: 0, kind, source: SimId(source), from, splash: 0, faction: Default::default() }
 }
 
 /// Hears the events between two snapshots, with what is on screen and how far zoomed out.

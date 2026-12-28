@@ -598,6 +598,10 @@ pub struct ProjectileView {
     /// How far its blast reaches when it lands, as raw `Fp` bits: zero for a direct hit. For
     /// drawing an explosion of the right size.
     pub splash: i32,
+    /// The faction whose gun fired it, seen or not, so that a shell from a gun out of sight still
+    /// looks its faction's. Drawing only: filled in as the snapshot is made (`SimWorld::shot_faction`).
+    #[serde(default)]
+    pub faction: FactionId,
 }
 
 /// A projectile stopped at a shield's surface, for effects. Positions are raw Fp bits.
@@ -1016,6 +1020,7 @@ impl Interceptor {
             source: self.source,
             from: (tick == self.launched + 1).then(|| bits(self.from)),
             splash: fp_int(INTERCEPTOR_BURST_UNITS).to_bits(),
+            faction: FactionId::GARRISON,
         }
     }
 }
@@ -1273,7 +1278,7 @@ fn projectile_view(id: SimId, position: &Position, projectile: &Projectile, disc
     let splash = discharged.map_or(projectile.splash_radius, |discharged| discharged.def.splash_radius);
     // A beam is drawn from its muzzle whenever it is seen, not only on the tick it was fired.
     let from = beam.map(|beam| [beam.from.x.to_bits(), beam.from.y.to_bits(), beam.from.z.to_bits()]);
-    ProjectileView { id, team: projectile.source_team, x, y, z, kind, source: projectile.source, from, splash: splash.to_bits() }
+    ProjectileView { id, team: projectile.source_team, x, y, z, kind, source: projectile.source, from, splash: splash.to_bits(), faction: FactionId::GARRISON }
 }
 
 impl SimWorld {
@@ -1446,6 +1451,13 @@ impl SimWorld {
     /// A player's faction.
     pub fn faction_of(&self, player: PlayerId) -> FactionId {
         self.factions.get(player.index()).copied().unwrap_or_default()
+    }
+
+    /// The faction of whoever fired a shot from `source`: its owner's, or once that is gone, its
+    /// team's first player's.
+    fn shot_faction(&self, source: SimId, team: Team) -> FactionId {
+        let owner = self.find_unit(source).and_then(|(_, entity)| self.ecs.get::<&UnitStats>(entity).ok().map(|stats| stats.owner));
+        self.faction_of(owner.unwrap_or_else(|| self.first_player(team)))
     }
 
     /// Where a player started: their own start in a team match, or their team's in a 1v1.
@@ -5089,6 +5101,9 @@ impl SimWorld {
             projectiles.extend(self.interceptors.iter().map(|interceptor| interceptor.view(self.current_tick)).filter(|view| seen(view.team, view.x, view.y)));
             projectiles.sort_by_key(|view| view.id);
         }
+        for view in &mut projectiles {
+            view.faction = self.shot_faction(view.source, view.team);
+        }
         let detonations = self
             .landed
             .iter()
@@ -5096,7 +5111,7 @@ impl SimWorld {
             .map(|view| Detonation { kind: DetonationKind::StrategicMissile, x: view.x, y: view.y })
             .chain(self.commander_blasts.iter().map(|&[x, y]| Detonation { kind: DetonationKind::Commander, x, y }))
             .collect();
-        let landed = self.landed.iter().filter(|view| seen(view.team, view.x, view.y)).copied().collect();
+        let landed = self.landed.iter().filter(|view| seen(view.team, view.x, view.y)).map(|view| ProjectileView { faction: self.shot_faction(view.source, view.team), ..*view }).collect();
         let shield_impacts = self.shield_impacts.iter().filter(|view| seen(view.team, view.point[0], view.point[1])).copied().collect();
         let blasts = self.blasts.iter().filter(|view| seen(view.team, view.x, view.y)).copied().collect();
         let wrecks = self

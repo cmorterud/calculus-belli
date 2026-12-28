@@ -178,7 +178,7 @@ mod tests {
         let ground = HeightField::new(3, vec![0; 9], 100.0, 1.0 / 16.0);
         let mut scene = WorldScene::new(Vec::new(), &ground);
         let map = MapFeatures { wall_cells: Vec::new(), deposits: Vec::new(), vents: Vec::new(), water: None, water_level: -1.0e6, cell: 20.0, flora: Flora::Temperate };
-        let shell = ProjectileView { id: SimId(9), team: crate::sim::components::Team::Blue, source: SimId(1), kind: ProjectileKind::Shell, x: 0, y: 0, z: 1 << 12, splash: 20 << 12, from: Some([0, 0, 1 << 12]) };
+        let shell = ProjectileView { id: SimId(9), team: crate::sim::components::Team::Blue, source: SimId(1), kind: ProjectileKind::Shell, x: 0, y: 0, z: 1 << 12, splash: 20 << 12, from: Some([0, 0, 1 << 12]), faction: Default::default() };
         let at = |tick: u32, projectiles: Vec<ProjectileView>| SimSnapshot { tick, projectiles, ..SimSnapshot::default() };
         let draw = |scene: &mut WorldScene, previous: &SimSnapshot, current: &SimSnapshot| {
             let palette = Palette::default();

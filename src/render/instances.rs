@@ -85,10 +85,31 @@ pub(super) const BREAKERS_TRACER_GLOW: [f32; 3] = [1.00, 0.36, 0.68];
 /// How much longer than another faction's a rail gun's streak is drawn, and how much thinner.
 const NEEDLE_LONG: f32 = 1.7;
 const NEEDLE_THIN: f32 = 0.7;
+/// How far apart a Breakers' pair of needles flies, either side of their path, as a share of a
+/// streak's width and at the least in units, so that they are seen as two; and how far apart
+/// its missiles' two motors are, as a share of the missile's width.
+const PAIR_APART: f32 = 1.0;
+const PAIR_APART_LEAST: f32 = 1.1;
+const PAIR_MOTORS: f32 = 0.27;
+/// A Directorate gun's round: a pearl this many times as wide as a streak's core and this many
+/// times as long as it is wide, in a ring this many times as wide as a streak.
+const PEARL_WIDTH: f32 = 1.1;
+const PEARL_LENGTH: f32 = 2.2;
+const PEARL_RING: f32 = 5.5;
+/// The way every ring of light faces, straight up: level, as the halos over the Directorate's units
+/// are, so that it is seen as a ring from the camera overhead. One facing the way its shot flew was a
+/// line from there.
+pub(super) const LEVEL: [f32; 3] = [0.0, 0.0, 1.0];
+/// How much wider than another faction's heavy round a Directorate one is, as it is as wide as
+/// it is long, and how wide its ring is, in its own widths.
+const PEARL_ROUND: f32 = 1.5;
+const ROUND_RING: f32 = 2.4;
 /// An artillery round at T2, in units: this long and this thick, and more or less by tier.
 const ROUND_LENGTH: f32 = 6.0;
 const ROUND_WIDTH: f32 = 2.0;
-const DISCHARGE_SHELL: [f32; 3] = [0.75, 0.95, 1.00];
+/// A commander's discharge: the Garrison Corps' white-hot, and the others' their own colors. The
+/// Garrison's was blue-white until 2026-12-28, which is the Directorate's color.
+const DISCHARGE_SHELL: [f32; 3] = [1.00, 0.84, 0.46];
 const DISCHARGE_SIZE: f32 = 2.4;
 const MISSILE: [f32; 3] = [0.92, 0.92, 0.88];
 /// A strategic interceptor: pale blue-white, apart from a nuclear missile and a tactical one.
@@ -1393,18 +1414,19 @@ impl ShotLook {
     }
 }
 
-/// Whose guns a shot comes from, which decides what it burns like, how its gun flashes, and how
-/// it strikes.
+/// Whose guns a shot comes from, which decides what it burns like, how its gun flashes, what it
+/// is in flight, and how it strikes: each faction's design language (docs/faction-design.md) in its
+/// fire. Told apart by shape as well as by color: a single hard blow, a ring, and a pair.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub enum Gunnery {
-    /// Powder: orange fire and smoke.
+    /// The Garrison Corps' powder: one dark, hard shot at a time, orange fire, and thick smoke.
     #[default]
     Powder,
-    /// The Survey Directorate's fields: rounds that burn blue-white, clean flashes with little
-    /// smoke, and a blue-white pop where they strike.
+    /// The Survey Directorate's fields: pearls of blue-white light in a ring, rings in the wake
+    /// of its missiles and opening out of its blasts, and little smoke.
     Field,
-    /// The Breakers' Union's rails: long thin needles in a pink glow, a flash that arcs off the
-    /// ends of the rails, and a spray of sparks where they strike.
+    /// The Breakers' Union's rails: everything in pairs, pink: twin needles, twin slugs, twin
+    /// exhausts, and blasts that split two ways in a spray of sparks.
     Rail,
 }
 
@@ -1416,6 +1438,33 @@ impl Gunnery {
             Self::Rail
         } else {
             Self::Powder
+        }
+    }
+
+    /// The missile it fires, and its body's color, or `None` for one all its kind's color.
+    fn own_missile(self) -> (Shape, Option<[f32; 3]>) {
+        match self {
+            Self::Powder => (Shape::Missile, None),
+            Self::Field => (Shape::SurveyMissile, Some(SURVEY_CERAMIC)),
+            Self::Rail => (Shape::BreakersMissile, Some(BREAKERS_TITANIUM)),
+        }
+    }
+
+    /// Its heavy round, bomb or flak shell.
+    fn own_round(self) -> Shape {
+        match self {
+            Self::Powder => Shape::Round,
+            Self::Field => Shape::SurveyRound,
+            Self::Rail => Shape::BreakersRound,
+        }
+    }
+
+    /// The colors of its missiles' motors: at the nozzle, and behind it.
+    fn exhaust(self) -> [[f32; 3]; 2] {
+        match self {
+            Self::Powder => [EXHAUST_HOT, EXHAUST],
+            Self::Field => [SURVEY_CORE, SURVEY_TRACER_GLOW],
+            Self::Rail => [BREAKERS_CORE, BREAKERS_TRACER_GLOW],
         }
     }
 }
@@ -1455,12 +1504,7 @@ impl ShotStyle {
             ShotLook::Artillery | ShotLook::Bomb => shooter.map_or(1.0, |shooter| shooter.shot_scale),
             _ => 1.0,
         };
-        Self { look, scale, gunnery: Gunnery::Powder }
-    }
-
-    /// This look as `faction` fires it.
-    pub fn of_faction(self, faction: FactionId) -> Self {
-        Self { gunnery: Gunnery::of(faction), ..self }
+        Self { look, scale, gunnery: Gunnery::of(projectile.faction) }
     }
 
     /// A shell's look from its blast alone, for one whose gun is not in sight.
@@ -1474,7 +1518,7 @@ impl ShotStyle {
         } else {
             ShotLook::Cannon
         };
-        Self { look, scale: 1.0, gunnery: Gunnery::Powder }
+        Self { look, scale: 1.0, gunnery: Gunnery::of(projectile.faction) }
     }
 }
 
@@ -3041,6 +3085,25 @@ fn tracer_instance(center: [f64; 3], direction: [f32; 3], length: f32, width: f3
     tracer
 }
 
+/// A ring of light (`Shape::LightRing`) `width` across, facing `direction`, usually `LEVEL`, `strength` bright from
+/// 0 to 1.
+pub(super) fn light_ring_instance(center: [f64; 3], direction: [f32; 3], width: f32, color: [f32; 3], strength: f32, eye: [f64; 3]) -> UnitInstanceRaw {
+    let mut ring = tracer_instance(center, direction, width, width, color, NO_ICON, eye);
+    ring.hull[3] = byte(strength);
+    ring
+}
+
+/// The way to one side of something flying along `direction`, level: how the Breakers' pairs lie.
+pub(super) fn abreast(direction: [f32; 3]) -> glam::Vec3 {
+    glam::Vec3::from(direction).cross(glam::Vec3::Z).try_normalize().unwrap_or(glam::Vec3::X)
+}
+
+/// `at`, and `apart` to either side of it, across `direction`.
+pub(super) fn pair(at: [f64; 3], direction: [f32; 3], apart: f32) -> [[f64; 3]; 2] {
+    let side = abreast(direction);
+    [-apart, apart].map(|apart| std::array::from_fn(|axis| at[axis] + f64::from(side[axis] * apart)))
+}
+
 /// A glowing streak (`Shape::Flare`), `length` along `direction` and `width` across.
 pub(super) fn streak_instance(center: [f64; 3], direction: [f32; 3], length: f32, width: f32, color: [f32; 3], eye: [f64; 3]) -> UnitInstanceRaw {
     tracer_instance(center, direction, length, width, color, NO_ICON, eye)
@@ -3114,82 +3177,148 @@ pub fn build_projectile_instances(
             let delta: [f64; 3] = std::array::from_fn(|axis| f64::from(now[axis] - from[axis]) * RAW_TO_WORLD);
             (delta[0] * delta[0] + delta[1] * delta[1] + delta[2] * delta[2]).sqrt() as f32
         };
+        let lights = std::cell::RefCell::new(Vec::<(Shape, UnitInstanceRaw)>::with_capacity(4));
         // Light about a shot, added over what is behind it (`Shape::Flare`): a soft streak along
         // its flight, or a glow at a round's base or a missile's exhaust.
-        let mut glow = |at: [f64; 3], direction: [f32; 3], length: f32, width: f32, color: [f32; 3], strength: f32| {
+        let glow = |at: [f64; 3], direction: [f32; 3], length: f32, width: f32, color: [f32; 3], strength: f32| {
             let mut flare = tracer_instance(at, direction, length, width, color, NO_ICON, eye);
-            flare.hull[3] = (strength * 255.0).round().clamp(0.0, 255.0) as u8;
-            out.push(Shape::Flare, flare);
+            flare.hull[3] = byte(strength);
+            lights.borrow_mut().push((Shape::Flare, flare));
         };
         let behind = |at: [f64; 3], direction: [f32; 3], distance: f32| -> [f64; 3] { std::array::from_fn(|axis| at[axis] - f64::from(direction[axis] * distance)) };
-        let mut solid: Vec<(Shape, UnitInstanceRaw)> = Vec::with_capacity(1);
+        let mut solid: Vec<(Shape, UnitInstanceRaw)> = Vec::with_capacity(2);
+        let ring = std::cell::Cell::new(None);
+        let shot = shot(projectile);
+        let gunnery = shot.gunnery;
+        // A missile's motor: a white-hot glow at its tail, and a longer, fainter one trailing
+        // behind it; a Breakers' missile has two, side by side.
+        let motor = |way: [f32; 3], length: f32, width: f32, [hot, hot_long]: [f32; 2], [tail, tail_long]: [f32; 2], strength: f32| {
+            let [nozzle, plume] = gunnery.exhaust();
+            let (at, thin) = match gunnery {
+                Gunnery::Rail => (pair(center, way, width * PAIR_MOTORS).to_vec(), 0.55),
+                _ => (vec![center], 1.0),
+            };
+            for at in at {
+                glow(behind(at, way, length * 0.6), way, width * hot_long, width * hot * thin, nozzle, 1.0);
+                glow(behind(at, way, length * tail), way, length * tail_long, width * 1.6 * thin, plume, strength);
+            }
+        };
+        let missile = |way: [f32; 3], length: f32, width: f32, color: [f32; 3], icon: f32| {
+            let (shape, body) = gunnery.own_missile();
+            let mut part = missile_instance(center, way, length, width, color, icon, eye);
+            if let Some(body) = body {
+                part.hull = bytes(body);
+                part.glow = bytes(gunnery.exhaust()[1]);
+            }
+            (shape, part)
+        };
         match projectile.kind {
             ProjectileKind::Shell => {
-                let shot = shot(projectile);
                 let direction = flight(from, now);
                 // A Directorate round burns blue-white, a Breakers' one pink, a Garrison one orange.
-                let (core, base_glow) = match shot.gunnery {
+                let (core, base_glow) = match gunnery {
                     Gunnery::Powder => (TRACER, ROUND_GLOW),
                     Gunnery::Field => (SURVEY_CORE, SURVEY_ROUND_GLOW),
                     Gunnery::Rail => (BREAKERS_CORE, BREAKERS_TRACER_GLOW),
                 };
-                let rail = shot.gunnery == Gunnery::Rail;
-                let streak_glow = |powder: [f32; 3]| match shot.gunnery {
-                    Gunnery::Powder => powder,
-                    Gunnery::Field => SURVEY_TRACER_GLOW,
-                    Gunnery::Rail => BREAKERS_TRACER_GLOW,
-                };
-                let round = |length: f32, width: f32| tracer_instance(center, direction, length, width, base_glow, TRACER_ICON_PX, eye);
-                // A gun's round is a white-hot streak in a glow of its color, smeared along its
-                // flight as the eye smears it, the faster the longer.
-                let mut streak = |width: f32, color: [f32; 3], solid: &mut Vec<(Shape, UnitInstanceRaw)>| {
-                    let (long, thin) = if rail { (NEEDLE_LONG, NEEDLE_THIN) } else { (1.0, 1.0) };
-                    let (length, width) = ((width * TRACER_LENGTH_SHARE).max(step * STREAK_SMEAR) * long, width * thin);
-                    solid.push((Shape::Shell, tracer_instance(center, direction, length, width * STREAK_CORE, core, TRACER_ICON_PX, eye)));
-                    glow(center, direction, length * 1.3, width * STREAK_HALO, color, 0.6);
-                };
-                match shot.look {
-                    ShotLook::Tracer => streak(TRACER_WIDTH * 0.75, streak_glow(TRACER_GLOW), &mut solid),
-                    ShotLook::Cannon => {
-                        let splash = (f64::from(projectile.splash) * RAW_TO_WORLD) as f32;
-                        streak((TRACER_WIDTH + splash * 0.03).min(TRACER_MAX_WIDTH), streak_glow(SHELL), &mut solid);
+                // A heavy round, bomb or flak shell, `length` by `width`: one dark slug, a pearl in
+                // a ring of light, or two slugs side by side.
+                let round = |length: f32, width: f32, solid: &mut Vec<(Shape, UnitInstanceRaw)>| {
+                    let (length, width) = match gunnery {
+                        Gunnery::Powder => (length, width),
+                        Gunnery::Field => (width * PEARL_ROUND, width * PEARL_ROUND),
+                        Gunnery::Rail => (length, width * 1.7),
+                    };
+                    let mut part = tracer_instance(center, direction, length, width, base_glow, TRACER_ICON_PX, eye);
+                    if gunnery == Gunnery::Field {
+                        part.hull = bytes(FACTION_HULL);
+                        ring.set(Some(light_ring_instance(center, LEVEL, width * ROUND_RING, base_glow, 0.8, eye)));
                     }
-                    // A dark round with a glowing base, the bigger the gun the bigger the round.
-                    ShotLook::Artillery | ShotLook::HeavyGun => {
-                        let (length, width) = (ROUND_LENGTH * shot.scale, ROUND_WIDTH * shot.scale);
-                        solid.push((Shape::Round, round(length, width)));
-                        glow(behind(center, direction, length * 0.55), direction, width * 2.6, width * 2.2, base_glow, 0.7);
-                        if rail {
-                            // A heavy slug off the rails draws a long wake of light behind it.
-                            let wake = (length * 2.5).max(step * STREAK_SMEAR * NEEDLE_LONG);
-                            glow(behind(center, direction, length * 0.5 + wake * 0.5), direction, wake, width * 1.2, base_glow, 0.55);
+                    solid.push((gunnery.own_round(), part));
+                };
+                // A gun's round is a white-hot streak in a glow of its color, smeared along its
+                // flight as the eye smears it, the faster the longer: one from a Garrison gun, two
+                // needles from a Breakers' pair of rails, and a pearl in a ring from a Directorate gun.
+                let streak = |width: f32, powder: [f32; 3], solid: &mut Vec<(Shape, UnitInstanceRaw)>| {
+                    let smeared = (width * TRACER_LENGTH_SHARE).max(step * STREAK_SMEAR);
+                    let mut bolt = |at: [f64; 3], length: f32, core_width: f32, halo: [f32; 2], color: [f32; 3]| {
+                        solid.push((Shape::Shell, tracer_instance(at, direction, length, core_width, core, TRACER_ICON_PX, eye)));
+                        glow(at, direction, halo[0], halo[1], color, 0.6);
+                    };
+                    match gunnery {
+                        Gunnery::Powder => bolt(center, smeared, width * STREAK_CORE, [smeared * 1.3, width * STREAK_HALO], powder),
+                        Gunnery::Field => {
+                            let pearl = width * PEARL_WIDTH;
+                            bolt(center, pearl * PEARL_LENGTH, pearl, [(pearl * PEARL_LENGTH * 2.0).max(smeared), width * STREAK_HALO], SURVEY_TRACER_GLOW);
+                            ring.set(Some(light_ring_instance(center, LEVEL, width * PEARL_RING, SURVEY_TRACER_GLOW, 1.0, eye)));
+                        }
+                        Gunnery::Rail => {
+                            let (length, width) = (smeared * NEEDLE_LONG, width * NEEDLE_THIN);
+                            for at in pair(center, direction, (width * PAIR_APART).max(PAIR_APART_LEAST)) {
+                                bolt(at, length, width * STREAK_CORE, [length * 1.3, width * STREAK_HALO * 0.7], BREAKERS_TRACER_GLOW);
+                            }
                         }
                     }
-                    ShotLook::Bomb => solid.push((Shape::Round, round(ROUND_LENGTH * 0.9 * shot.scale, ROUND_WIDTH * 1.6 * shot.scale))),
+                };
+                match shot.look {
+                    ShotLook::Tracer => streak(TRACER_WIDTH * 0.75, TRACER_GLOW, &mut solid),
+                    ShotLook::Cannon => {
+                        let splash = (f64::from(projectile.splash) * RAW_TO_WORLD) as f32;
+                        streak((TRACER_WIDTH + splash * 0.03).min(TRACER_MAX_WIDTH), SHELL, &mut solid);
+                    }
+                    // The bigger the gun the bigger the round.
+                    ShotLook::Artillery | ShotLook::HeavyGun => {
+                        let (length, width) = (ROUND_LENGTH * shot.scale, ROUND_WIDTH * shot.scale);
+                        round(length, width, &mut solid);
+                        match gunnery {
+                            Gunnery::Powder => glow(behind(center, direction, length * 0.55), direction, width * 2.6, width * 2.2, base_glow, 0.7),
+                            Gunnery::Field => glow(center, direction, width * 5.0, width * 5.0, base_glow, 0.6),
+                            // Heavy slugs off the rails draw a long wake of light behind each.
+                            Gunnery::Rail => {
+                                let wake = (length * 2.5).max(step * STREAK_SMEAR * NEEDLE_LONG);
+                                for at in pair(center, direction, width * 0.5) {
+                                    glow(behind(at, direction, length * 0.3 + wake * 0.25), direction, wake, width * 1.1, base_glow, 0.8);
+                                }
+                            }
+                        }
+                    }
+                    ShotLook::Bomb => round(ROUND_LENGTH * 0.9 * shot.scale, ROUND_WIDTH * 1.6 * shot.scale, &mut solid),
                     ShotLook::Flak => {
-                        solid.push((Shape::Round, round(ROUND_LENGTH * 0.5, ROUND_WIDTH * 0.6)));
+                        round(ROUND_LENGTH * 0.5, ROUND_WIDTH * 0.6, &mut solid);
                         glow(center, direction, ROUND_WIDTH * 2.0, ROUND_WIDTH * 1.5, base_glow, 0.5);
                     }
-                    // Under water a torpedo shows only by the bubbles over it (effects.rs).
                     // Smaller than a cruise missile, and three times as fast: its flame is longer
                     // for its size.
                     ShotLook::AirMissile => {
-                        let (length, width) = (AIR_MISSILE_LENGTH, AIR_MISSILE_WIDTH);
-                        solid.push((Shape::Missile, missile_instance(center, direction, length, width, MISSILE, TRACER_ICON_PX, eye)));
-                        glow(behind(center, direction, length * 0.6), direction, width * 1.8, width * 1.5, EXHAUST_HOT, 1.0);
-                        glow(behind(center, direction, length * 1.3), direction, length * 1.8, width * 1.6, EXHAUST, 0.6);
+                        solid.push(missile(direction, AIR_MISSILE_LENGTH, AIR_MISSILE_WIDTH, MISSILE, TRACER_ICON_PX));
+                        motor(direction, AIR_MISSILE_LENGTH, AIR_MISSILE_WIDTH, [1.5, 1.8], [1.3, 1.8], 0.6);
                     }
+                    // Under water a torpedo shows only by the bubbles over it (effects.rs).
                     ShotLook::Torpedo => {
                         if water.is_none_or(|water| center[2] >= water) {
-                            solid.push((Shape::Round, round(ROUND_LENGTH * 0.8, ROUND_WIDTH * 0.7)));
+                            round(ROUND_LENGTH * 0.8, ROUND_WIDTH * 0.7, &mut solid);
                         }
                     }
                 }
             }
             ProjectileKind::Discharge => {
                 let direction = flight(from, now);
-                solid.push((Shape::Shell, tracer_instance(center, direction, DISCHARGE_SIZE * 3.0, DISCHARGE_SIZE, DISCHARGE_SHELL, UNIT_ICON_PX, eye)));
-                glow(center, direction, DISCHARGE_SIZE * 6.0, DISCHARGE_SIZE * 3.5, DISCHARGE_SHELL, 0.9);
+                let color = match gunnery {
+                    Gunnery::Powder => DISCHARGE_SHELL,
+                    Gunnery::Field => SURVEY_ROUND_GLOW,
+                    Gunnery::Rail => BREAKERS_TRACER_GLOW,
+                };
+                let (at, thin) = match gunnery {
+                    Gunnery::Rail => (pair(center, direction, DISCHARGE_SIZE * 0.8).to_vec(), 0.6),
+                    _ => (vec![center], 1.0),
+                };
+                for at in at {
+                    solid.push((Shape::Shell, tracer_instance(at, direction, DISCHARGE_SIZE * 3.0, DISCHARGE_SIZE * thin, color, UNIT_ICON_PX, eye)));
+                    glow(at, direction, DISCHARGE_SIZE * 6.0, DISCHARGE_SIZE * 3.5 * thin, color, 0.9);
+                }
+                if gunnery == Gunnery::Field {
+                    ring.set(Some(light_ring_instance(center, LEVEL, DISCHARGE_SIZE * PEARL_RING, color, 1.0, eye)));
+                }
             }
             ProjectileKind::TacticalMissile | ProjectileKind::StrategicMissile | ProjectileKind::Interceptor => {
                 let (length, width, color, icon) = match projectile.kind {
@@ -3198,17 +3327,15 @@ pub fn build_projectile_instances(
                     _ => (14.0, 5.0, INTERCEPTOR, UNIT_ICON_PX * 1.4),
                 };
                 let way = missile_way(from, now, heading);
-                solid.push((Shape::Missile, missile_instance(center, way, length, width, color, icon, eye)));
-                // Its motor's flame: a white-hot glow at its tail, flickering, and a longer,
-                // fainter one trailing behind it.
+                solid.push(missile(way, length, width, color, icon));
+                // Its flame flickers.
                 let flicker = 0.85 + 0.15 * ((projectile.id.0.wrapping_mul(2_654_435_761) ^ (now[0] as u32)) % 100) as f32 / 100.0;
-                glow(behind(center, way, length * 0.6), way, width * 1.6 * flicker, width * 1.3 * flicker, EXHAUST_HOT, 1.0);
-                glow(behind(center, way, length * 1.1), way, length * 1.2, width * 1.6, EXHAUST, 0.55);
+                motor(way, length, width, [1.3 * flicker, 1.6 * flicker], [1.1, 1.2], 0.55);
             }
             // A beam is over within its tick: the effects draw it, from its muzzle to its mark.
             ProjectileKind::Beam => {}
         }
-        for (shape, part) in solid {
+        for (shape, part) in lights.into_inner().into_iter().chain(solid).chain(ring.get().map(|ring| (Shape::LightRing, ring))) {
             out.push(shape, part);
         }
     };
@@ -4231,7 +4358,7 @@ mod tests {
     }
 
     fn shell(id: u32, source: u32) -> ProjectileView {
-        ProjectileView { id: SimId(id), team: Team::Blue, x: 0, y: 0, z: 0, kind: ProjectileKind::Shell, source: SimId(source), from: None, splash: 0 }
+        ProjectileView { id: SimId(id), team: Team::Blue, x: 0, y: 0, z: 0, kind: ProjectileKind::Shell, source: SimId(source), from: None, splash: 0, faction: FactionId::GARRISON }
     }
 
     /// A unit kicks back as a new shell of its own appears, and settles again after.
@@ -4991,7 +5118,7 @@ mod tests {
         assert!((muzzle[0] - lens[0]).abs() < 0.01 && (muzzle[1] + 31.0).abs() < 0.01, "the lens is out from the aft mount towards the target: {muzzle:?}");
         assert!((muzzle[2] - (f64::from(-0.2 * look.size) + lens[1])).abs() < 0.01 && muzzle[2] < 0.0, "at the turret's height on the quarterdeck: {muzzle:?}");
 
-        let beam = ProjectileView { id: SimId(9), team: Team::Blue, x: raw(to[0]), y: raw(to[1]), z: 0, kind: ProjectileKind::Beam, source: SimId(1), from: Some(from.map(raw)), splash: 0 };
+        let beam = ProjectileView { id: SimId(9), team: Team::Blue, x: raw(to[0]), y: raw(to[1]), z: 0, kind: ProjectileKind::Beam, source: SimId(1), from: Some(from.map(raw)), splash: 0, faction: FactionId::GARRISON };
         let mut motion = Motion::new();
         motion.time = 1.0;
         motion.note_beams(&[beam], &[ship], &looks);
@@ -5023,7 +5150,7 @@ mod tests {
             ship.aim = [4096, 0];
             ship.extra_aims = [[4096, 0]; 3];
             let to = [400.0, 0.0, 0.0];
-            let beam = ProjectileView { id: SimId(9), team: Team::Blue, x: raw(to[0]), y: raw(to[1]), z: raw(to[2]), kind: ProjectileKind::Beam, source: SimId(1), from: Some([0, 0, raw(40.0)]), splash: 0 };
+            let beam = ProjectileView { id: SimId(9), team: Team::Blue, x: raw(to[0]), y: raw(to[1]), z: raw(to[2]), kind: ProjectileKind::Beam, source: SimId(1), from: Some([0, 0, raw(40.0)]), splash: 0, faction: FactionId::GARRISON };
             let fired = |units: Vec<UnitView>| {
                 let before = SimSnapshot { tick: 1, units: units.clone(), ..SimSnapshot::default() };
                 let after = SimSnapshot { tick: 2, units, landed: vec![beam], ..SimSnapshot::default() };

@@ -392,3 +392,14 @@ frames = 30
 every = 1
 look_at = [3030, 2530, 900]
 orbit = [320, 42]
+
+# The same fight, the Survey Directorate against the Breakers' Union: each side's rounds and blasts
+# in its own design language (docs/faction-design.md), rings against pairs.
+[[view]]
+name = "faction_fire"
+scenario = "t3_combined_arms"
+factions = ["directorate", "breakers"]
+tick = 284
+frames = 4
+every = 3
+look_at = [1780, 2560, 190]
