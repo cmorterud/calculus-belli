@@ -159,7 +159,8 @@ impl Game {
             chat_cue = news.cue;
         }
         let cancelled = self.session.current.orders_cancelled;
-        if cancelled > self.cancelled_seen {
+        // Not in an autotest, where the orders are the AI's.
+        if cancelled > self.cancelled_seen && self.autotest.is_none() {
             self.hands.feedback.show_rejected(None, "Can't reach there: order cancelled");
         }
         // A new match starts counting again.
