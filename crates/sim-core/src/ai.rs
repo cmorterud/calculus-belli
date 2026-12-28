@@ -3174,14 +3174,22 @@ mod tests {
     fn the_ai_does_not_see_a_cloaked_commander_until_it_is_close() {
         let mut world = SimWorld::new(SimConfig { map_units: 5_120, terrain: TerrainStyle::Flat, fog_of_war: true, ..SimConfig::default() }, 1);
         // Cloaks have left the roster, but the engine keeps them for data that has them.
-        let data = format!("{}\n{}", include_str!("../../../data/units.toml"), include_str!("../../../tests/fixtures/retired_enhancements.toml"));
+        let cloak = r#"
+[[enhancement]]
+id = "test_cloak"
+name = "Test cloak"
+units = ["command_rig"]
+slot = "systems"
+mass = 1
+energy = 1
+build_time = 1
+cloak = { upkeep = 1 }
+"#;
+        let data = format!("{}\n{cloak}", include_str!("../../../data/units.toml"));
         world.blueprints = std::sync::Arc::new(crate::sim::blueprints::BlueprintDb::parse(&data).expect("valid data"));
-        for economy in &mut world.economies {
-            (economy.base_energy_capacity, economy.energy_capacity, economy.energy) = (Res::from_num(1_000_000), Res::from_num(1_000_000), Res::from_num(500_000));
-        }
         let at = |x: i32| Vec2Fp::new(fp_int(x), fp_int(1_000));
         let commander = world.spawn_mobile(world.blueprints.id("command_rig"), Team::Blue, at(1_000));
-        world.install_enhancement(commander, world.blueprints.enhancement_id("thermal_camouflage"));
+        world.install_enhancement(commander, world.blueprints.enhancement_id("test_cloak"));
         world.ecs.get::<&mut Combat>(world.unit_entity(commander).unwrap()).unwrap().range = Fp::ZERO;
         let bot = world.spawn_mobile(world.blueprints.id("t1_light_walker"), Team::Red, at(1_300));
         run(&mut world);
