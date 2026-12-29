@@ -359,8 +359,8 @@ start = 10
 end = 95
 speed = 0.5
 camera = [
-    { tick = 10, look_at = [630, 364, 420], follow = { side = "blue", units = ["ecliptic"] }, yaw = 60, pitch = 25 },
-    { tick = 40, look_at = [725, 63, 420], follow = { side = "blue", units = ["ecliptic"] }, yaw = 85, pitch = 25 },
+    { tick = 10, look_at = [780, 450, 420], follow = { side = "blue", units = ["ecliptic"] }, yaw = 60, pitch = 26 },
+    { tick = 40, look_at = [900, 20, 420], follow = { side = "blue", units = ["ecliptic"] }, yaw = 85, pitch = 26 },
     { tick = 41, look_at = [12880, 4760, 290], yaw = 295, pitch = 22, cut = true },
     { tick = 95, look_at = [12880, 4760, 330], yaw = 318, pitch = 24 },
 ]
