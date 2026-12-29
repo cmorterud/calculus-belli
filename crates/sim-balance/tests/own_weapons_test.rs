@@ -4,9 +4,9 @@
 
 use std::sync::Arc;
 
-use sim_balance::balance::TARGETS;
-use sim_balance::own_weapons::{armed, cruisers_against_aircraft, derive_flak_cruiser, derive_quick_battleship, derive_stick_bomber};
-use sim_core::sim::blueprints::BlueprintDb;
+use sim_balance::balance::{target_number, TARGETS};
+use sim_balance::own_weapons::{armed, cruisers_against_aircraft, derive_flak_cruiser, derive_laser_tanks, derive_quick_battleship, derive_stick_bomber, laser_tanks, laser_tanks_against_guns};
+use sim_core::sim::blueprints::{BlueprintDb, WeaponDef, WeaponKind};
 
 fn same(derived: &BlueprintDb, key: &str) {
     let data = BlueprintDb::standard();
@@ -64,5 +64,23 @@ fn the_breakers_cruiser_is_better_against_massed_aircraft_and_less_so_against_t3
             assert!((number(&share[0])..=number(&share[1])).contains(&times), "{key}: {times:.2} times the missiles'");
             assert!(*flak > 1.0, "{key}: still worth more than it costs: {flak:.2}");
         }
+    }
+}
+
+/// "Change one factions tank projectile to a laser beam, but will need a DPS nerf for never missing"
+/// (the design owner, 2026-12-29).
+#[test]
+#[cfg_attr(debug_assertions, ignore = "release only")]
+fn the_directorates_tanks_fire_lasers_for_less_damage_and_come_out_even() {
+    let db = Arc::new(BlueprintDb::standard());
+    let derived = derive_laser_tanks(&db);
+    for (key, tier) in laser_tanks() {
+        same(&derived, &key);
+        let (gun, laser) = (db.get(db.id(&key)).weapon.unwrap(), db.get(db.id(&key)).armed_for("directorate").weapon.unwrap());
+        assert_eq!(laser.kind, WeaponKind::Laser);
+        let dps = |weapon: &WeaponDef| weapon.damage.to_num::<f64>() / f64::from(weapon.reload_ticks);
+        assert!(dps(&laser) < dps(&gun), "{key}: less damage a second for never missing");
+        let score = laser_tanks_against_guns(&db, &key, tier);
+        assert!(score.abs() <= target_number("counters", "even_margin"), "{key} against the other factions': {score:+.3}");
     }
 }

@@ -656,6 +656,14 @@ impl Motion {
             let Some(from) = beam.from else { continue };
             let Ok(index) = units.binary_search_by_key(&beam.source, |unit| unit.id) else { continue };
             let unit = &units[index];
+            // A laser that is its unit's own gun flares as any gun does as its unit fires.
+            if looks.get(usize::from(unit.blueprint)).is_some_and(|look| look.armed_for(unit.faction).has_laser_gun()) {
+                let shot = self.shots.entry(unit.id).or_insert(Shot { shell: beam.id, at: time });
+                if beam.id > shot.shell {
+                    *shot = Shot { shell: beam.id, at: time };
+                }
+                continue;
+            }
             let from = [f64::from(from[0]) * RAW_TO_WORLD, f64::from(from[1]) * RAW_TO_WORLD, f64::from(from[2]) * RAW_TO_WORLD];
             let to = [f64::from(beam.x) * RAW_TO_WORLD, f64::from(beam.y) * RAW_TO_WORLD];
             let Some((TurretMount { weapon, .. }, _)) = looks.get(usize::from(unit.blueprint)).and_then(|look| laser_turret(look, unit, beam.id, from, to)) else { continue };
@@ -1324,6 +1332,10 @@ impl UnitLook {
                     look.shots[0] = entry;
                 }
             }
+            // The Directorate's Medium Tank fires a laser from the turret whose hovercraft fires a gun.
+            if own.weapon == 0 && own.gun.kind == ProjectileKind::Beam && look.shape == Shape::Tank {
+                look.shape = Shape::SurveyLaserTank;
+            }
             for mount in look.turrets.iter_mut().flatten().filter(|mount| mount.weapon == own.weapon) {
                 if mount.shape == Shape::ShipSam && own.shot == Some(ShotLook::Flak) {
                     mount.shape = Shape::ShipAntiAir;
@@ -1331,6 +1343,12 @@ impl UnitLook {
             }
         }
         look
+    }
+
+    /// Whether its main gun is a laser on its own shape, as a tank's, rather than on a turret
+    /// mounted on it, as a ship's.
+    fn has_laser_gun(&self) -> bool {
+        self.guns[0].is_some_and(|gun| gun.kind == ProjectileKind::Beam) && !self.turrets.iter().flatten().any(|mount| mount.weapon == 0)
     }
 }
 
@@ -2320,9 +2338,20 @@ pub(super) enum DrawnLaser {
     Dot([f64; 3]),
 }
 
+/// How wide a tank's beam is and how wide it bursts, as a share of a ship's laser turret's.
+const LASER_GUN_SHARE: f32 = 0.75;
+
+/// How wide a unit's beam is drawn, as a share of a ship's laser turret's.
+pub(super) fn laser_width(look: &UnitLook) -> f32 {
+    if look.has_laser_gun() { LASER_GUN_SHARE } else { 1.0 }
+}
+
 /// Which of a unit's weapons fired a beam, for drawing it from that one's turret for as long as it
 /// shows, wherever that has gone by then.
 pub(super) fn laser_fired(look: &UnitLook, unit: &UnitView, beam: SimId, from: [f64; 3], to: [f64; 3]) -> Option<u8> {
+    if look.has_laser_gun() {
+        return Some(0);
+    }
     laser_turret(look, unit, beam, from, [to[0], to[1]]).map(|(mount, _)| mount.weapon)
 }
 
@@ -2332,6 +2361,13 @@ pub(super) fn laser_fired(look: &UnitLook, unit: &UnitView, beam: SimId, from: [
 /// beam drawn from there would hang in the air beside the gun. `from` itself if the unit has no
 /// laser turret drawn.
 pub(super) fn laser_muzzle(look: &UnitLook, unit: &UnitView, beam: SimId, from: [f64; 3], to: [f64; 3], water: Option<f64>) -> [f64; 3] {
+    if look.has_laser_gun() {
+        // Half its length ahead of its middle, where its barrel ends.
+        let center = [unit.x, unit.y, unit.z].map(|axis| f64::from(axis) * RAW_TO_WORLD);
+        let (dx, dy) = (to[0] - center[0], to[1] - center[1]);
+        let reach = f64::from(look.size) * 0.5 / dx.hypot(dy).max(1e-6);
+        return [center[0] + dx * reach, center[1] + dy * reach, center[2]];
+    }
     let Some((mount, foot)) = laser_turret(look, unit, beam, from, [to[0], to[1]]) else { return from };
     let (dx, dy) = (to[0] - foot[0], to[1] - foot[1]);
     let length = dx.hypot(dy).max(1e-6);
@@ -2857,7 +2893,12 @@ pub fn build_unit_instances(
                             }
                         });
                         // Isobath's guns are all on turrets that stand on its body, which keeps over its legs.
-                        let upper = if look.is_some_and(|look| look.base.is_some() && look.stoop == 0.0) {
+                        let upper = if look.is_some_and(UnitLook::has_laser_gun) {
+                            // A laser points right along its beam, which would show it lagging its aim.
+                            let aim = turned(unit.aim, before.map(|before| before.aim), alpha).unwrap_or(rest);
+                            motion.headings.insert(unit.id, aim);
+                            aim
+                        } else if look.is_some_and(|look| look.base.is_some() && look.stoop == 0.0) {
                             update_heading(
                                 &mut motion.headings,
                                 unit,
@@ -2956,6 +2997,9 @@ pub fn build_unit_instances(
                     for mount in look.iter().flat_map(|look| look.turrets.iter().flatten()).filter(|mount| mount.shape.is_laser_turret()) {
                         motion.lasers.insert((unit.id, mount.weapon), DrawnLaser::Dot(center));
                     }
+                    if look.is_some_and(UnitLook::has_laser_gun) {
+                        motion.lasers.insert((unit.id, 0), DrawnLaser::Dot(center));
+                    }
                     out.push(Shape::Cube, top);
                 } else {
                     // A Directorate unit carries its halo above it, a ring of survey-white with a
@@ -2998,6 +3042,9 @@ pub fn build_unit_instances(
                     if let Some(look) = look {
                         let mut muzzles = Vec::new();
                         gun_muzzles(motion, unit, look, shape, &mut top, None, eye, &mut muzzles);
+                        if let Some(&(_, lens, _)) = muzzles.iter().find(|muzzle| look.has_laser_gun() && muzzle.0 == 0) {
+                            motion.lasers.insert((unit.id, 0), DrawnLaser::Lens(lens, upper));
+                        }
                         out.push(shape, top);
                         // A gun that the simulation turns to aim faces its aim; one it does not, its
                         // latest shot.
@@ -5240,16 +5287,20 @@ mod tests {
         let looks = unit_looks(&db);
         let raw = |value: f64| (value * 4096.0) as i32;
         let mut checked = 0;
-        for blueprint in db.iter().filter(|blueprint| looks[usize::from(blueprint.id.0)].turrets.iter().flatten().any(|mount| mount.shape.is_laser_turret())) {
+        let turrets = db.iter().filter(|blueprint| looks[usize::from(blueprint.id.0)].turrets.iter().flatten().any(|mount| mount.shape.is_laser_turret())).map(|blueprint| (blueprint, FactionId::GARRISON));
+        let tanks = ["t1_medium_tank", "t2_heavy_tank"].map(|key| (db.get(db.id(key)), DIRECTORATE));
+        assert!(tanks.iter().all(|(tank, faction)| looks[usize::from(tank.id.0)].armed_for(*faction).has_laser_gun() && !looks[usize::from(tank.id.0)].has_laser_gun()), "the Directorate's tanks alone fire lasers");
+        for (blueprint, faction) in turrets.chain(tanks) {
             checked += 1;
             let mut ship = unit(1, 0);
             ship.blueprint = blueprint.id.0;
             ship.radius = blueprint.radius.to_bits();
             ship.facing = [0, 4096];
+            ship.faction = faction;
             ship.aim = [4096, 0];
             ship.extra_aims = [[4096, 0]; 3];
             let to = [400.0, 0.0, 0.0];
-            let beam = ProjectileView { id: SimId(9), team: Team::Blue, x: raw(to[0]), y: raw(to[1]), z: raw(to[2]), kind: ProjectileKind::Beam, source: SimId(1), from: Some([0, 0, raw(40.0)]), splash: 0, faction: FactionId::GARRISON };
+            let beam = ProjectileView { id: SimId(9), team: Team::Blue, x: raw(to[0]), y: raw(to[1]), z: raw(to[2]), kind: ProjectileKind::Beam, source: SimId(1), from: Some([0, 0, raw(40.0)]), splash: 0, faction };
             let fired = |units: Vec<UnitView>| {
                 let before = SimSnapshot { tick: 1, units: units.clone(), ..SimSnapshot::default() };
                 let after = SimSnapshot { tick: 2, units, landed: vec![beam], ..SimSnapshot::default() };
@@ -5303,7 +5354,7 @@ mod tests {
             let mut unseen = fired(vec![]);
             assert!(draw(&mut unseen, &[], shown + 0.1).0.is_some(), "{key}: a beam from out of sight still shows");
         }
-        assert!(checked >= 4, "the Battlecruiser and three T4 units: {checked}");
+        assert!(checked >= 6, "the Battlecruiser, three T4 units and two tanks: {checked}");
     }
 
     /// Each of a battleship's turrets turns to its own gun's aim, where it stands on the hull,

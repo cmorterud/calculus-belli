@@ -118,6 +118,10 @@ turn_radius = 37
 radius = 11
 vision = 480
 weapon = { range = 438, reload_ticks = 12, projectile_speed = 80, damage = "102.9", turn_rate = 695 }
+# The Survey Directorate's fires a laser, which never misses, for a little less damage
+# ([own_weapons.laser_tanks], 2026-12-29).
+[unit.own.directorate]
+weapon = { kind = "laser", range = 438, reload_ticks = 12, damage = "92.6", turn_rate = 695 }
 
 [[unit]]
 id = "land_factory_t1"
@@ -2246,6 +2250,10 @@ turn_radius = 30
 radius = 9
 vision = 385
 weapon = { range = 350, reload_ticks = 10, projectile_speed = 64, damage = 30, turn_rate = 826 }
+# The Survey Directorate's fires a laser, which never misses, for a little less damage
+# ([own_weapons.laser_tanks], 2026-12-29).
+[unit.own.directorate]
+weapon = { kind = "laser", range = 350, reload_ticks = 16, damage = "44.6", turn_rate = 826 }
 
 [[unit]]
 id = "t2_grenadier_walker"

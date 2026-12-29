@@ -8,6 +8,7 @@ use std::sync::Arc;
 
 use sim_core::math::fp::Fp;
 use sim_core::sim::blueprints::{BlueprintDb, SalvoDef, WeaponDef, WeaponKind};
+use sim_core::sim::combat::BEAM_SPEED;
 use sim_core::sim::grounds::Ground;
 
 use crate::balance::{bought_at, break_even_forces, force_materiel, mirrored_on, nearest_strength, one, target_number, Field, Side, TARGETS};
@@ -39,7 +40,11 @@ pub fn armed(db: &BlueprintDb, key: &str) -> BlueprintDb {
 
 /// The data with a change to the weapons the faction's copy of a unit carries, the main one first.
 fn with_own(db: &BlueprintDb, key: &str, change: impl FnOnce(&mut [&mut WeaponDef])) -> BlueprintDb {
-    let faction = faction();
+    with_own_of(db, key, &faction(), change)
+}
+
+/// `with_own`, for whichever faction's copy.
+fn with_own_of(db: &BlueprintDb, key: &str, faction: &str, change: impl FnOnce(&mut [&mut WeaponDef])) -> BlueprintDb {
     db.with_unit(db.id(key), |unit| {
         let own = unit.own.iter_mut().find(|own| own.faction == faction).unwrap_or_else(|| panic!("{key} has weapons of {faction}'s own"));
         change(&mut own.weapon.iter_mut().chain(&mut own.extra_weapons).collect::<Vec<_>>());
@@ -167,9 +172,55 @@ pub fn derive_stick_bomber(base: &BlueprintDb) -> (BlueprintDb, f64) {
     (db, over)
 }
 
+/// The tanks of `[own_weapons.laser_tanks]`, and the tier each fights at.
+pub fn laser_tanks() -> Vec<(String, u8)> {
+    table("laser_tanks")["units"].as_table().expect("[own_weapons.laser_tanks] units").iter().map(|(key, of)| (key.clone(), number(&of["tier"]) as u8)).collect()
+}
+
+/// The Survey Directorate's laser tanks by their rule: the gun's reach and turret, at the table's
+/// reload and share of its damage a second, the damage a shot to a tenth.
+pub fn derive_laser_tanks(base: &BlueprintDb) -> BlueprintDb {
+    let table = table("laser_tanks");
+    table["units"].as_table().expect("[own_weapons.laser_tanks] units").iter().fold(base.clone(), |db, (key, of)| {
+        let gun = base.get(base.id(key)).weapon.expect("the tank's gun");
+        let reload_ticks = number(&of["reload_ticks"]) as u32;
+        let damage = format!("{:.1}", gun.damage.to_num::<f64>() / f64::from(gun.reload_ticks) * f64::from(reload_ticks) * number(&of["dps_over_gun"]));
+        with_own_of(&db, key, text(&table["faction"]), |weapons| {
+            *weapons[0] = WeaponDef { kind: WeaponKind::Laser, projectile_speed: BEAM_SPEED, reload_ticks, damage: damage.parse().expect("a number"), ..gun };
+        })
+    })
+}
+
+/// How the faction's tank, with its laser and its tempo, scores against as many of each other faction's,
+/// the mean over the numbers of tanks `[own_weapons.laser_tanks]` names.
+pub fn laser_tanks_against_guns(db: &Arc<BlueprintDb>, key: &str, tier: u8) -> f64 {
+    let table = table("laser_tanks");
+    let id = db.id(key);
+    let owner = db.find_faction(text(&table["faction"])).expect("its faction");
+    let sizes = table["tanks"].as_array().expect("[own_weapons.laser_tanks] tanks");
+    let scores: Vec<f64> = std::thread::scope(|scope| {
+        let mut fights = Vec::new();
+        for other in db.factions().iter().filter(|other| other.id != owner) {
+            for count in sizes {
+                fights.push(scope.spawn(move || {
+                    let side = |faction| Side { unit: db.variant(id, faction), count: number(count) as u32, ..one(db, key) };
+                    mirrored_on(db, Field::new(Ground::Land, tier), &[side(owner)], &[side(other.id)], 1.0).score
+                }));
+            }
+        }
+        fights.into_iter().map(|fight| fight.join().expect("the fight ends")).collect()
+    });
+    scores.iter().sum::<f64>() / scores.len() as f64
+}
+
 /// The `--balance-derive own-weapons` report.
 pub fn derive_own_weapons_report() {
     let base = BlueprintDb::standard();
+    let lasers = Arc::new(derive_laser_tanks(&base));
+    for (key, tier) in laser_tanks() {
+        let laser = lasers.get(lasers.id(&key)).armed_for("directorate").weapon.expect("a laser");
+        println!("{key}: laser damage = {}; scores {:+.3} against as many of the other factions'", laser.damage, laser_tanks_against_guns(&lasers, &key, tier));
+    }
     let faction = faction();
     let own = |db: &BlueprintDb, key: &str| db.get(db.id(key)).armed_for(&faction);
     let (cruiser, over) = derive_flak_cruiser(&base);

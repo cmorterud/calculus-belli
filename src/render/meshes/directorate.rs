@@ -112,6 +112,24 @@ impl MeshBuilder {
         self.flash([x, tip - 0.03, z], radius * 1.8);
     }
 
+    /// A Survey Directorate laser from `at` forward to its lens at `tip` along Y: a sealed emitter
+    /// that never kicks, ringed with lit coils at `coils` along Y, to a lens that glows and flares
+    /// as it fires.
+    pub(super) fn survey_laser(&mut self, at: [f32; 3], tip: f32, radius: f32, coils: &[f32]) {
+        let [x, y, z] = at;
+        self.paint(Material::Metal);
+        self.body(x, &[[y, radius * 1.35, radius * 1.35, z], [tip - 0.05, radius, radius, z]], 8);
+        self.paint(Material::Glow);
+        for &along in coils {
+            self.body(x, &[[along, radius * 1.65, radius * 1.65, z], [along + 0.018, radius * 1.65, radius * 1.65, z]], 8);
+        }
+        self.paint(Material::Hull);
+        self.body(x, &[[tip - 0.07, radius * 1.6, radius * 1.6, z], [tip - 0.015, radius * 1.75, radius * 1.75, z]], 8);
+        self.paint(Material::Glow);
+        self.body(x, &[[tip - 0.02, radius * 1.3, radius * 1.3, z], [tip, radius * 0.7, radius * 0.7, z]], 8);
+        self.flash([x, tip, z], radius * 1.8);
+    }
+
     /// A Survey Directorate walker's legs, `hip` either side: straight ceramic pillars `thick`
     /// through, a gunmetal knee shield on each, and flat gunmetal feet `foot` across, swinging
     /// as it walks. `lean` sets how far forward the knee and ankle stand.

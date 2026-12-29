@@ -650,6 +650,8 @@ struct LaserBeam {
     born: f64,
     color: [f32; 3],
     gunnery: Gunnery,
+    /// How wide it is, as a share of a ship's laser turret's.
+    share: f32,
 }
 
 /// How long a laser's beam shows, in seconds, how wide it starts, in units, and how far its
@@ -1655,13 +1657,15 @@ impl Effects {
             // From the lens of the turret that fired it, if its unit is in sight.
             let fired_from = raw_point(from[0], from[1], from[2]);
             let shooter = current.units.binary_search_by_key(&struck.source, |unit| unit.id).ok().map(|index| &current.units[index]);
-            let from = shooter.and_then(|unit| looks.get(usize::from(unit.blueprint)).map(|look| super::instances::laser_muzzle(look, unit, struck.id, fired_from, to, water))).unwrap_or(fired_from);
+            let armed = shooter.and_then(|unit| looks.get(usize::from(unit.blueprint)).map(|look| (unit, look.armed_for(unit.faction))));
+            let from = armed.as_ref().map_or(fired_from, |(unit, look)| super::instances::laser_muzzle(look, unit, struck.id, fired_from, to, water));
+            let share = armed.as_ref().map_or(1.0, |(_, look)| super::instances::laser_width(look));
             let gunnery = Gunnery::of(struck.faction);
             // Beams fired in the same tick flash one after another within it, as shells burst.
             let born = arrival + strike_offset(struck.id);
-            let gun = shooter.and_then(|unit| looks.get(usize::from(unit.blueprint)).and_then(|look| super::instances::laser_fired(look, unit, struck.id, fired_from, to)).map(|weapon| (unit.id, weapon)));
-            self.beams.push_back(LaserBeam { gun, from, to, born, color: team.map(|channel| channel + (1.0 - channel) * LASER_WHITEN), gunnery });
-            self.explode(to, 3.0, gunnery, born + LASER_REACH_SECONDS, u64::from(struck.id.0));
+            let gun = armed.as_ref().and_then(|(unit, look)| super::instances::laser_fired(look, unit, struck.id, fired_from, to).map(|weapon| (unit.id, weapon)));
+            self.beams.push_back(LaserBeam { gun, from, to, born, color: team.map(|channel| channel + (1.0 - channel) * LASER_WHITEN), gunnery, share });
+            self.explode(to, 3.0 * share, gunnery, born + LASER_REACH_SECONDS, u64::from(struck.id.0));
         }
         // A unit that dies leaves a wreck where it stood. One that only goes out of sight does not,
         // nor a remembered structure found gone: it died out of sight, long since.
@@ -2464,7 +2468,7 @@ impl Effects {
             if time < beam.born {
                 continue;
             }
-            let width = LASER_WIDTH * (1.0 - age * age);
+            let width = LASER_WIDTH * beam.share * (1.0 - age * age);
             let reached = ((time - beam.born) / LASER_REACH_SECONDS).min(1.0);
             let tip = std::array::from_fn(|axis| beam.from[axis] + (beam.to[axis] - beam.from[axis]) * reached);
             let along = flown_to(beam.from, tip);
@@ -2489,7 +2493,7 @@ impl Effects {
                 for index in 0..rings as usize {
                     let share = (index as f64 + 0.5) / rings;
                     let at = std::array::from_fn(|axis| beam.from[axis] + (tip[axis] - beam.from[axis]) * share);
-                    out.push(Shape::LightRing, light_ring_instance(at, LEVEL, LASER_WIDTH * (3.6 + 2.4 * age), beam.color, 1.0 - age * age, eye));
+                    out.push(Shape::LightRing, light_ring_instance(at, LEVEL, LASER_WIDTH * beam.share * (3.6 + 2.4 * age), beam.color, 1.0 - age * age, eye));
                 }
             }
         }

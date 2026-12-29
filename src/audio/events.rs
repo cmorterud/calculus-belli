@@ -20,6 +20,8 @@ const NUKE_OFF_SCREEN: f32 = 0.4;
 /// fire, not a barrage. The nearest and heaviest are kept, a little louder for the rest.
 const MOST_GUNS: usize = 4;
 const MOST_LASERS: usize = 2;
+/// How loud a T1 or T2 unit's laser is, next to a T3 or T4 one's.
+const SMALL_LASER_GAIN: f32 = 0.6;
 const MOST_MISSILES: usize = 2;
 const MOST_IMPACTS: usize = 3;
 const MOST_DESTROYED: usize = 3;
@@ -149,7 +151,10 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
             ProjectileKind::Beam => {
                 let [x, y, z] = struck.from.unwrap_or([struck.x, struck.y, struck.z]);
                 if let Some(across) = in_view(x, y, Some(z)) {
-                    lasers.push(SoundEvent { sound: OneShot::Laser(Gunnery::of(struck.faction)), gain: near, pan: across });
+                    // A tank's is softer than a ship's or a T4 unit's.
+                    let small = find(&current.units, struck.source).is_some_and(|unit| unit.blueprint != u16::MAX && blueprints.get(BlueprintId(unit.blueprint)).tier <= 2);
+                    let gain = if small { near * SMALL_LASER_GAIN } else { near };
+                    lasers.push(SoundEvent { sound: OneShot::Laser(Gunnery::of(struck.faction)), gain, pan: across });
                 }
             }
             // A strategic missile is heard everywhere, below, and what a shield stops rings it.
