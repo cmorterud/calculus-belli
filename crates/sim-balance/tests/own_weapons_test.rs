@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use sim_balance::balance::{target_number, TARGETS};
-use sim_balance::own_weapons::{derive_close_gunship, armed, cruisers_against_aircraft, derive_flak_cruiser, derive_laser_tanks, derive_quick_battleship, derive_stick_bomber, laser_tanks, laser_tanks_against_guns};
+use sim_balance::own_weapons::{derive_close_gunship, armed, cruisers_against_aircraft, derive_flak_cruiser, derive_laser_tanks, derive_quick_battleship, derive_ship, derive_stick_bomber, laser_tanks, laser_tanks_against_guns, ships_against_shared, SHIPS};
 use sim_core::sim::blueprints::{BlueprintDb, WeaponDef, WeaponKind};
 
 fn same(derived: &BlueprintDb, key: &str) {
@@ -89,4 +89,21 @@ fn the_directorates_tanks_fire_lasers_for_less_damage_and_come_out_even() {
 #[test]
 fn the_breakers_gunships_gun_is_what_its_rule_gives() {
     same(&derive_close_gunship(&BlueprintDb::standard()), "t2_gunship");
+}
+
+/// The Breakers' Frigate, "two quick guns, shorter reach, more damage", and the Survey Directorate's
+/// Attack Submarine, "one heavy torpedo at a time, longer reach" (the design owner's pick, 2026-12-29).
+#[test]
+#[cfg_attr(debug_assertions, ignore = "release only")]
+fn the_t1_ships_weapons_are_what_their_rules_give_and_come_out_even() {
+    let db = Arc::new(BlueprintDb::standard());
+    for (name, key) in SHIPS.into_iter().zip(["t1_frigate", "t1_attack_sub"]) {
+        same(&derive_ship(&db, name), key);
+        let score = ships_against_shared(&db, name);
+        assert!(score.abs() <= target_number("counters", "even_margin"), "{key} against the other factions': {score:+.3}");
+    }
+    let (gun, own) = (db.get(db.id("t1_frigate")).weapon.unwrap(), db.get(db.id("t1_frigate")).armed_for("breakers").weapon.unwrap());
+    assert!(own.range < gun.range && own.reload_ticks < gun.reload_ticks);
+    let (torpedo, own) = (db.get(db.id("t1_attack_sub")).weapon.unwrap(), db.get(db.id("t1_attack_sub")).armed_for("directorate").weapon.unwrap());
+    assert!(own.range > torpedo.range && own.damage > torpedo.damage);
 }
