@@ -201,6 +201,10 @@ fn exits_after(heading: (i32, i32), center: Vec2Fp, toward: Vec2Fp) -> Vec<(i32,
     exits
 }
 
+/// How long a builder a few steps from its post round a structure may take over them, before it
+/// works from where it stands.
+const POST_PATIENCE_TICKS: u32 = 60;
+
 /// The most rings of builders round a structure; any more wait their turn.
 const POST_RINGS: u32 = 12;
 
@@ -1630,9 +1634,36 @@ impl SimWorld {
                     return;
                 }
                 // Round a structure, to a post of its own in the ring of those helping it.
-                let current = self.ecs.get::<&Builder>(entity).expect("builder list only holds builders").tasks.first().copied();
-                let post = current.and_then(post_target).and_then(|target| self.claim_post(id, entity, target, here));
+                let (current, held) = {
+                    let builder = self.ecs.get::<&Builder>(entity).expect("builder list only holds builders");
+                    (builder.tasks.first().copied(), builder.post)
+                };
+                let target = current.and_then(post_target);
                 let idle = self.ecs.get::<&Order>(entity).expect("units have orders").kind == OrderKind::Idle;
+                // Its walk there ended short of the post: something stands on it or in the way. It
+                // works from where it is if it reaches, or goes closer. Sent to the same post again,
+                // engineers stood beside what they were to build, walking on the spot, for the rest
+                // of a match (2026-12-29).
+                if let Some((_, post)) = held.filter(|&(held, _)| idle && Some(held) == target) {
+                    let stats = *self.ecs.get::<&UnitStats>(entity).expect("units have stats");
+                    let target_radius = target.and_then(|target| self.find_unit(target)).map_or(Fp::ZERO, |(_, target)| self.ecs.get::<&UnitStats>(target).expect("units have stats").radius);
+                    if self.within(here, goal, range + target_radius) || self.within(here, post, stats.radius * 6) {
+                        self.ecs.get::<&mut Builder>(entity).expect("builder list only holds builders").post = target.map(|target| (target, here));
+                    } else {
+                        self.assign_route(&[id], OrderKind::Move, goal, None);
+                    }
+                    return;
+                }
+                let post = target.and_then(|target| self.claim_post(id, entity, target, here));
+                // Its time for the walk is for all of it, minutes from across the map: with a few
+                // steps left, it has only as long as those take.
+                if let Some(post) = post.filter(|_| !idle) {
+                    let near = self.ecs.get::<&UnitStats>(entity).expect("units have stats").radius * 6;
+                    if self.within(here, post, near) {
+                        let mut order = self.ecs.get::<&mut Order>(entity).expect("units have orders");
+                        order.slot_ticks = order.slot_ticks.min(POST_PATIENCE_TICKS);
+                    }
+                }
                 if idle {
                     match post {
                         Some(post) => self.send_to_post(id, entity, post),
@@ -1685,7 +1716,9 @@ impl SimWorld {
                 continue;
             }
             let Ok(other) = self.ecs.get::<&Builder>(other_entity) else { continue };
-            if other.tasks.first().copied().and_then(post_target) != Some(target) {
+            // Its first builder among them, which has no post, and stands where it began.
+            let begins = matches!(other.tasks.first(), Some(BuildTask::Build { site: Some(site), .. }) if *site == target);
+            if !begins && other.tasks.first().copied().and_then(post_target) != Some(target) {
                 continue;
             }
             let other_radius = self.ecs.get::<&UnitStats>(other_entity).map_or(Fp::ZERO, |stats| stats.radius);

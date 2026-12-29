@@ -20,6 +20,7 @@ name: CI
 #   what a pull request runs, sized as for one; the Set pieces job starts it on the pull requests
 #   it opens, which get no checks otherwise), `soak` (sized by the inputs below), `fuzz` (the
 #   order fuzzer alone, sized by `fuzz_matches`), `strategy-soak`,
+#   `roster-trial` (the factions against each other, sized by `trial_seeds`),
 #   `coverage`, `autotest`, `set-pieces`, `trailer` (films the trailer's shots), `pages` (publish main again), `audit` (the dependency
 #   audit), `crashes` (new crash reports from browsers), `tidy-matches` (old online matches), `speed` (the simulation's cost against
 #   main's), or `alert` (sends a test report, to check that reports arrive).
@@ -45,7 +46,7 @@ on:
         description: What to run
         type: choice
         default: checks
-        options: [checks, soak, fuzz, strategy-soak, coverage, autotest, set-pieces, trailer, pages, audit, crashes, tidy-matches, speed, alert]
+        options: [checks, soak, fuzz, strategy-soak, roster-trial, coverage, autotest, set-pieces, trailer, pages, audit, crashes, tidy-matches, speed, alert]
       skirmish_matches:
         description: "soak: matches on the generated skirmish map"
         default: "200"
@@ -78,6 +79,12 @@ on:
         default: "balanced,rush,tech,air,naval"
       shots:
         description: "trailer: only these shots of data/trailer.toml, comma-separated (empty films them all)"
+        default: ""
+      trial_seeds:
+        description: "roster-trial: the seeds to play, each once for every pair of factions on every map (or on `maps`)"
+        default: "1-8"
+      trial_options:
+        description: "roster-trial: more options for examples/roster_trial.rs, such as --difficulties hard,hard"
         default: ""
 
 # Nightly runs and runs by hand name themselves, so that they stand apart in the Actions list.
@@ -1713,6 +1720,57 @@ jobs:
 
       - name: Count instructions, this branch and main
         run: scripts/tick_cost.sh origin/main | tee -a "$GITHUB_STEP_SUMMARY"
+
+  # The AI for each faction against the AI for the others, on every map, for whether one faction wins
+  # too often and what each of its units pays for (crates/sim-balance/examples/roster_trial.rs).
+  # By hand: `gh workflow run ci.yml -f run=roster-trial -f trial_seeds=1-16`, with
+  # `-f trial_options="--difficulties hard,hard"` for Hard, and `-f maps=highland,caldera` for only
+  # those. Each runner plays its share of the seeds and prints every match, so that the logs can be
+  # added up elsewhere (scripts/roster_trial.py reads them as they are).
+  roster-trial:
+    name: Roster trial (${{ matrix.shard }})
+    if: ${{ inputs.run == 'roster-trial' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3, 4, 5, 6, 7]
+    env:
+      SEEDS: ${{ inputs.trial_seeds }}
+      OPTIONS: ${{ inputs.trial_options }}
+      MAPS: ${{ inputs.maps }}
+      SHARD: ${{ matrix.shard }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal
+          rustup default "$RUST_VERSION"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-${{ env.RUST_VERSION }}-trial-${{ hashFiles('Cargo.lock') }}
+
+      - name: Build
+        run: cargo build --locked --release -p sim-balance --example roster_trial
+
+      - name: Play
+        run: |
+          set -o pipefail
+          first=${SEEDS%-*} last=${SEEDS#*-}
+          count=$((last - first + 1))
+          from=$((first + count * SHARD / 8)) to=$((first + count * (SHARD + 1) / 8 - 1))
+          if [ "$from" -gt "$to" ]; then echo "No seeds left for this runner."; exit 0; fi
+          # The options are several words.
+          # shellcheck disable=SC2086
+          target/release/examples/roster_trial --seeds "$from-$to" ${MAPS:+--maps "$MAPS"} $OPTIONS | tee trial.tsv
+          python3 scripts/roster_trial.py trial.tsv --units | tee -a "$GITHUB_STEP_SUMMARY"
 
   # Every AI strategy against every other (GAME_SPECIFICATION.md §17.1, data/ai_strategies.toml),
   # on every map, to check [strategy]'s balance rule in data/balance_targets.toml: a single matchup

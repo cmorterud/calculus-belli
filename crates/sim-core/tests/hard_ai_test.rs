@@ -169,3 +169,30 @@ fn hard_sends_a_siege_unit_with_an_escort_to_where_it_can_just_reach() {
     let off = goal.distance_squared(&target);
     assert!(off < wide_mul(reach, reach) && off > wide_mul(reach / fp_int(2), reach / fp_int(2)), "it stops within reach, not on top of its target");
 }
+
+/// Two Hard AIs for the first ten minutes on Saddleback. Their builders finish what they help with
+/// and are then free: helping never ends at a factory or a silo, and late in a match all of them
+/// stood at one. And they go on making every T1 land unit once enemy aircraft are about.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "release only")]
+fn hard_frees_its_builders_and_makes_every_t1_unit() {
+    let mut world = MapSource::Map(Arc::new(saddleback())).scenario(1).world;
+    let mut brains = [0, 1].map(|player| brain(&world, PlayerId(player), 1, Difficulty::Hard));
+    let (anti_air, artillery) = (world.blueprints.id("t1_mobile_aa"), world.blueprints.id("t1_light_artillery"));
+    let (mut finish, mut assist, mut air_seen, mut artillery_after) = (0, 0, false, 0);
+    for _ in 0..6_000 {
+        for command in advance_ai_vs_ai(&mut world, &mut brains) {
+            match command {
+                SimCommand::Finish { .. } => finish += 1,
+                SimCommand::Assist { .. } => assist += 1,
+                SimCommand::QueueUnit { blueprint, .. } => {
+                    air_seen |= blueprint == anti_air;
+                    artillery_after += usize::from(air_seen && blueprint == artillery);
+                }
+                _ => {}
+            }
+        }
+    }
+    assert!(finish > 0 && assist == 0, "{finish} orders to finish something, {assist} to help for good");
+    assert!(artillery_after > 1, "only {artillery_after} Light Artillery once anti-air was wanted");
+}
