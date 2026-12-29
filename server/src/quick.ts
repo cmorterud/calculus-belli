@@ -307,6 +307,7 @@ function nameOf(name: unknown): string {
   return [...clean].slice(0, 32).join("") || "Commander";
 }
 
+/** A whole number under `below`, for a map, a seed or a side: nothing secret. */
 function random(below: number): number {
-  return crypto.getRandomValues(new Uint32Array(1))[0] % below;
+  return Math.floor(Math.random() * below);
 }
