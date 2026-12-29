@@ -705,4 +705,30 @@ impl MeshBuilder {
             });
         });
     }
+
+    /// The Breakers' tactical missile defense mount, placed and sized as the Garrison's
+    /// (`missile_defense_mount`): two raked blades on a column, leaning in on a lit core, with the
+    /// gun's two rails running out between them.
+    pub(super) fn breakers_missile_defense(&mut self, foot: [f32; 3], width: f32) {
+        let [x, y, z] = foot;
+        let at = |across: f32, along: f32, height: f32| Vec3::new(x + across * width, y + along * width, z + height * width);
+        self.paint(Material::Metal);
+        self.frustum([x, y], [z, z + 0.25 * width], [0.4 * width, 0.3 * width], 8);
+        self.frustum([x, y], [z + 0.25 * width, z + 0.75 * width], [0.17 * width, 0.2 * width], 8);
+        self.halves(|mesh, side| {
+            // A blade: long at its foot, raked forward and drawn in to its head.
+            let slice = |inner: f32, outer: f32, back: f32, front: f32, height: f32| [at(inner * side, back, height), at(outer * side, back, height), at(outer * side, front, height), at(inner * side, front, height)];
+            mesh.paint(Material::Hull);
+            mesh.cuboid(slice(0.2, 0.42, -0.34, 0.28, 0.6), slice(0.17, 0.36, -0.22, 0.34, 1.2));
+            mesh.cuboid(slice(0.17, 0.36, -0.22, 0.34, 1.2), slice(0.13, 0.24, 0.0, 0.34, 1.53));
+            mesh.paint(Material::Trim);
+            mesh.cuboid(slice(0.4, 0.45, -0.24, 0.2, 0.72), slice(0.34, 0.4, -0.12, 0.24, 1.16));
+            mesh.cuboid(slice(0.12, 0.25, 0.02, 0.35, 1.51), slice(0.12, 0.22, 0.06, 0.33, 1.61));
+            mesh.paint(Material::Metal);
+            mesh.beam(at(0.1 * side, 0.1, 1.05).to_array(), at(0.1 * side, 0.9, 1.05).to_array(), 0.04 * width, 0.07 * width);
+        });
+        self.paint(Material::Glow);
+        self.ball(at(0.0, -0.02, 1.05).to_array(), 0.17 * width, 10, 5);
+        self.beam(at(0.0, 0.1, 1.05).to_array(), at(0.0, 0.78, 1.05).to_array(), 0.035 * width, 0.035 * width);
+    }
 }

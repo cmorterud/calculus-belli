@@ -528,14 +528,22 @@ pub fn geothermal_plant(mesh: &mut MeshBuilder) {
 }
 
 pub fn fabricator(mesh: &mut MeshBuilder) {
-    mesh.block([-0.32, -0.32, -0.5], [0.32, 0.32, 0.35]);
+    // A press: heavy square plates stacked with a line of light between each and the next, between
+    // four buttresses.
     mesh.paint(Material::Glow);
-    for z in [-0.3_f32, 0.0, 0.3] {
-        mesh.frustum([0.0, 0.0], [z, z + 0.08], [0.48, 0.48], 12);
+    mesh.block([-0.4, -0.4, -0.36], [0.4, 0.4, 0.27]);
+    mesh.paint(Material::Hull);
+    mesh.bevel([-0.48, -0.48, -0.5], [0.48, 0.48, -0.32], 0.05);
+    for z in [-0.23_f32, -0.02, 0.19] {
+        mesh.bevel([-0.42, -0.42, z], [0.42, 0.42, z + 0.12], 0.02);
+    }
+    mesh.paint(Material::Metal);
+    for (x, y) in [(-0.37_f32, -0.37_f32), (0.37, -0.37), (-0.37, 0.37), (0.37, 0.37)] {
+        mesh.bevel([x - 0.08, y - 0.08, -0.34], [x + 0.08, y + 0.08, 0.38], 0.04);
     }
     // A team-colored cap over the core.
     mesh.paint(Material::Trim);
-    mesh.frustum([0.0, 0.0], [0.38, 0.47], [0.3, 0.22], 12);
+    mesh.bevel([-0.27, -0.27, 0.32], [0.27, 0.27, 0.46], 0.07);
 }
 
 /// An open fork supports the elevated flak barrel. Both cheeks turn with it.
@@ -1264,15 +1272,17 @@ pub fn fabricator_t3(mesh: &mut MeshBuilder) {
     for (x, y) in [(-1.0_f32, -1.0_f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
         mesh.beam([x * 0.16, y * 0.16, -0.12], [x * 0.42, y * 0.42, -0.12], 0.03, 0.28);
     }
-    // The core in team colors, ringed with light, under a team-colored dome.
-    mesh.paint(Material::Trim);
-    mesh.frustum([0.0, 0.0], [-0.4, 0.3], [0.26, 0.24], 12);
+    // The core, armored in square plates with a line of light between each and the next, under
+    // a team-colored cap in two steps.
     mesh.paint(Material::Glow);
-    for z in [-0.26_f32, 0.0, 0.24] {
-        mesh.frustum([0.0, 0.0], [z, z + 0.06], [0.3, 0.3], 12);
+    mesh.block([-0.28, -0.28, -0.4], [0.28, 0.28, 0.25]);
+    mesh.paint(Material::Hull);
+    for z in [-0.4_f32, -0.17, 0.06] {
+        mesh.bevel([-0.3, -0.3, z], [0.3, 0.3, z + 0.13], 0.02);
     }
     mesh.paint(Material::Trim);
-    mesh.frustum([0.0, 0.0], [0.3, 0.45], [0.24, 0.1], 12);
+    mesh.bevel([-0.29, -0.29, 0.27], [0.29, 0.29, 0.36], 0.05);
+    mesh.bevel([-0.17, -0.17, 0.36], [0.17, 0.17, 0.46], 0.05);
 }
 
 /// Four eight-sided pads, ringed in the team's color with a cross to land on, about a control

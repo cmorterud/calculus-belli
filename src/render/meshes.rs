@@ -93,7 +93,7 @@ pub enum Shape {
     Frigate,
     /// A long, lean hull with a long raked bow and a gun at each end.
     Destroyer,
-    /// A hull widest amidships, with radar domes out past its sides on sponsons, so that from
+    /// A hull widest amidships, with radar houses out past its sides on sponsons, so that from
     /// above it is a cross, and missile cells fore and aft.
     Cruiser,
     /// A broad hull with a blunt, round bow and three twin-gun turrets around a stepped tower.
@@ -182,8 +182,8 @@ pub enum Shape {
     HeavyTankHull,
     /// A heavy tank's big turret, with a long gun, a cupola, and a bustle rack.
     HeavyTank,
-    /// A hovercraft's hull: a rounded oval on a rubber skirt, with two big team-colored fan
-    /// ducts at the stern. The only vehicle without corners.
+    /// A hovercraft's hull: a slab with its corners cut off, on a rubber skirt, with two big
+    /// team-colored fan ducts at the stern.
     HoverHull,
     /// A long, light six-wheeled truck, with a cab in front and a pedestal on its bed.
     WheeledHull,

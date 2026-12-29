@@ -43,18 +43,17 @@ pub fn cruiser(mesh: &mut MeshBuilder) {
     // Its cruise missile cells, a flush field of dark hatches in gold foil down the spine.
     for (y0, y1, z) in [(0.12_f32, 0.3_f32, -0.16_f32)] {
         mesh.paint(Material::Panel);
-        mesh.bevel([-0.07, y0, z], [0.07, y1, z + 0.012], 0.006);
+        mesh.prism(&ellipse([0.0, (y0 + y1) * 0.5], [0.08, (y1 - y0) * 0.55], 20), [z, z + 0.012], [1.0, 0.96]);
         mesh.paint(Material::Metal);
         for x in [-0.035_f32, 0.0, 0.035] {
-            mesh.block([x - 0.012, y0 + 0.02, z + 0.012], [x + 0.012, y1 - 0.02, z + 0.016]);
+            let long = if x == 0.0 { 0.075 } else { 0.055 };
+            mesh.prism(&ellipse([x, (y0 + y1) * 0.5], [0.014, long], 10), [z + 0.012, z + 0.016], [1.0, 1.0]);
             mesh.launcher_mouth([x, (y0 + y1) * 0.5, z + 0.016], 0.03);
         }
     }
-    mesh.sealed(|mesh| {
-        for foot in missile_defense_mounts(Shape::SurveyCruiser) {
-            mesh.missile_defense_mount(*foot, MISSILE_DEFENSE_WIDTH / 40.0);
-        }
-    });
+    for foot in missile_defense_mounts(Shape::SurveyCruiser) {
+        mesh.survey_missile_defense(*foot, MISSILE_DEFENSE_WIDTH / 40.0);
+    }
     mesh.survey_teardrop(0.05, [-0.08, 0.08], 0.16);
     for x in [-domes, domes] {
         mesh.paint(Material::Glass);
@@ -87,11 +86,9 @@ pub fn zenith(mesh: &mut MeshBuilder) {
     mesh.lens([0.0, 0.27], -0.2, [0.055, 0.055], 0.05);
     mesh.survey_teardrop(0.075, [-0.3, -0.07], 0.0);
     mesh.survey_mast(-0.19, 0.0, 0.3, 0.06);
-    mesh.sealed(|mesh| {
-        for foot in missile_defense_mounts(Shape::SurveyZenith) {
-            mesh.missile_defense_mount(*foot, MISSILE_DEFENSE_WIDTH / 84.0);
-        }
-    });
+    for foot in missile_defense_mounts(Shape::SurveyZenith) {
+        mesh.survey_missile_defense(*foot, MISSILE_DEFENSE_WIDTH / 84.0);
+    }
 }
 
 pub fn battleship(mesh: &mut MeshBuilder) {
@@ -100,11 +97,9 @@ pub fn battleship(mesh: &mut MeshBuilder) {
     // One great sealed citadel amidships, stepped once, clear of the turrets.
     mesh.survey_teardrop(0.12, [-0.25, 0.06], -0.02);
     mesh.survey_teardrop(0.08, [-0.2, 0.03], 0.1);
-    mesh.sealed(|mesh| {
-        for foot in missile_defense_mounts(Shape::SurveyBattleship) {
-            mesh.missile_defense_mount(*foot, MISSILE_DEFENSE_WIDTH / 92.0);
-        }
-    });
+    for foot in missile_defense_mounts(Shape::SurveyBattleship) {
+        mesh.survey_missile_defense(*foot, MISSILE_DEFENSE_WIDTH / 92.0);
+    }
     mesh.survey_mast(-0.06, 0.07, 0.46, 0.06);
     // The middle turret's barbette, a lens it stands on to fire over the front one.
     mesh.paint(Material::Hull);
@@ -118,11 +113,9 @@ pub fn battlecruiser(mesh: &mut MeshBuilder) {
     mesh.survey_teardrop(0.082, [-0.27, 0.1], -0.04);
     mesh.survey_teardrop(0.06, [-0.19, 0.08], 0.09);
     mesh.survey_mast(-0.03, 0.08, 0.44, 0.045);
-    mesh.sealed(|mesh| {
-        for foot in missile_defense_mounts(Shape::SurveyBattlecruiser) {
-            mesh.missile_defense_mount(*foot, MISSILE_DEFENSE_WIDTH / 86.0);
-        }
-    });
+    for foot in missile_defense_mounts(Shape::SurveyBattlecruiser) {
+        mesh.survey_missile_defense(*foot, MISSILE_DEFENSE_WIDTH / 86.0);
+    }
     // Its torpedo tubes, either side amidships.
     mesh.paint(Material::Metal);
     let tubes = 0.07;

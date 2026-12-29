@@ -499,10 +499,10 @@ pub fn missile_launcher(mesh: &mut MeshBuilder) {
     mesh.launcher_mouth(at(0.0, 0.95, 0.02), 0.1);
 }
 
-/// The mount every faction's missile defense is, on a split ring.
+/// The fleet's mount, large, on a split ring.
 pub fn missile_defense(mesh: &mut MeshBuilder) {
     mesh.breakers_ring([0.3, 0.48], -0.3);
-    mesh.missile_defense_mount([0.0, 0.0, -0.25], 0.46);
+    mesh.breakers_missile_defense([0.0, 0.0, -0.25], 0.46);
 }
 
 /// The strategic silo: two halves of one block, whose doors part over the shaft.
