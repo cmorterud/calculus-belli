@@ -133,30 +133,40 @@ pub fn torpedo_bomber(mesh: &mut MeshBuilder) {
 }
 
 pub fn strategic_bomber(mesh: &mut MeshBuilder) {
-    // Two whole fuselages under one great straight wing, the bomb bay hung between.
+    // Two jets flying as one: a whole fuselage either side, each with its own cockpit, needle nose
+    // and burning tail, joined by the root of one great wing swept forward, the core lit in the
+    // gap behind it and a pair of engines under each wing.
     mesh.halves(|mesh, side| {
-        mesh.breakers_boom(side, [0.1, 0.2], [-0.5, 0.5], [-0.06, 0.06]);
-        for (x, y) in [(0.29_f32, 0.06_f32), (0.4, 0.05)] {
+        mesh.breakers_boom(side, [0.075, 0.185], [-0.5, 0.5], [-0.05, 0.05]);
+        mesh.paint(Material::Glass);
+        mesh.half(side, &[[0.085, 0.235], [0.108, 0.215], [0.108, 0.3], [0.09, 0.39], [0.085, 0.39]], [0.036, 0.06], [1.0, 0.72]);
+        // An intake on each fuselage's outer flank.
+        mesh.paint(Material::Metal);
+        mesh.half(side, &[[0.13, -0.12], [0.2, -0.12], [0.195, 0.13], [0.135, 0.17]], [-0.05, 0.012], [0.9, 1.0]);
+        for x in [0.285_f32, 0.345] {
+            let y = 0.02 + (x - 0.285) * 0.5;
             mesh.paint(Material::Metal);
-            mesh.beam([x * side, y - 0.13, -0.035], [x * side, y + 0.14, -0.035], 0.026, 0.024);
+            mesh.beam([x * side, y - 0.15, -0.04], [x * side, y + 0.17, -0.04], 0.025, 0.025);
             mesh.paint(Material::Glow);
-            mesh.beam([x * side, y - 0.165, -0.035], [x * side, y - 0.125, -0.035], 0.018, 0.016);
+            mesh.beam([x * side, y - 0.175, -0.04], [x * side, y - 0.145, -0.04], 0.017, 0.016);
         }
     });
-    mesh.breakers_core([0.0, 0.01], [-0.3, 0.2], 0.05, 6);
-    mesh.paint(Material::Panel);
-    mesh.block([-0.055, -0.2, -0.085], [0.055, 0.16, -0.045]);
-    mesh.launcher_mouth([0.0, -0.02, -0.095], 0.04);
-    mesh.paint(Material::Metal);
-    for y in [-0.24_f32, -0.02, 0.16] {
-        mesh.beam([-0.13, y, -0.02], [0.13, y, -0.02], 0.018, 0.022);
-    }
+    mesh.breakers_core([0.0, 0.0], [-0.42, 0.12], 0.036, 6);
+    // The wing's root between the two, over the core, and the bomb bay under it.
     mesh.paint(Material::Hull);
-    mesh.main_wing(Shape::BreakersStrategicBomber, Some((Material::Trim, 0.3)));
-    mesh.breakers_fins(0.15, [-0.46, -0.32], 0.03, 0.17);
+    mesh.wings(0.0, 0.09, [-0.2, 0.02], [-0.22, 0.04], [0.045, 0.036], 0.0);
+    mesh.paint(Material::Panel);
+    mesh.block([-0.05, -0.19, -0.075], [0.05, 0.02, -0.04]);
+    mesh.launcher_mouth([0.0, -0.08, -0.085], 0.04);
+    mesh.paint(Material::Metal);
+    mesh.beam([-0.1, 0.1, -0.01], [0.1, 0.1, -0.01], 0.014, 0.02);
+    mesh.paint(Material::Hull);
+    mesh.main_wing(Shape::BreakersStrategicBomber, Some((Material::Trim, 0.35)));
+    mesh.breakers_fins(0.13, [-0.46, -0.28], 0.03, 0.18);
     // A tailplane joins the two, with its guns against aircraft on it, facing aft.
-    mesh.wings(0.0, 0.15, [-0.44, -0.36], [-0.46, -0.38], [0.012, 0.01], 0.03);
-    mesh.dorsal_turret([0.0, -0.4, 0.04], 0.03, true, Material::Trim);
+    mesh.paint(Material::Hull);
+    mesh.wings(0.0, 0.12, [-0.45, -0.37], [-0.46, -0.36], [0.02, 0.014], 0.03);
+    mesh.dorsal_turret([0.0, -0.41, 0.048], 0.03, true, Material::Trim);
 }
 
 pub fn spy_plane(mesh: &mut MeshBuilder) {

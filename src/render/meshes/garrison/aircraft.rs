@@ -311,39 +311,54 @@ pub fn heavy_gunship(mesh: &mut MeshBuilder) {
     }
 }
 
-/// The largest aircraft with wings: a long body, a long, straight team-colored wing
-/// with four engines slung under it, and a tailplane with twin fins. Where the bomber's
-/// body is team-colored and its wing armor, this is the other way round.
+/// The largest aircraft with wings, a heavy jet: one long, slab-sided body of plate, long wings
+/// swept back from its shoulders with their outer halves in the team's color, four square engine
+/// pods slung ahead of them, two engines to a pod, and one tall, raked fin.
 pub fn strategic_bomber(mesh: &mut MeshBuilder) {
-    mesh.main_wing(Shape::StrategicBomber, None);
     mesh.paint(Material::Hull);
-    mesh.body(0.0, &[[-0.5, 0.03, 0.03, 0.04], [-0.3, 0.065, 0.065, 0.02], [0.0, 0.08, 0.08, 0.0], [0.3, 0.07, 0.065, -0.01], [0.45, 0.04, 0.035, -0.02], [0.5, 0.01, 0.01, -0.025]], 6);
-    mesh.wings(0.03, 0.21, [-0.5, -0.37], [-0.49, -0.43], [0.012, 0.004], 0.04);
-    for x in [-0.19_f32, 0.19] {
-        mesh.fin(x, [-0.5, -0.4], 0.045, [-0.5, -0.45], 0.2, 0.01);
+    // The body, flat-sided, its shoulders cut back to a narrower spine.
+    let station = |y: f32, half: f32, z: [f32; 2]| [Vec3::new(-half, y, z[0]), Vec3::new(half, y, z[0]), Vec3::new(half, y, z[1]), Vec3::new(-half, y, z[1])];
+    let body = [(-0.5_f32, 0.022_f32, [0.0_f32, 0.03_f32], 0.05_f32), (-0.3, 0.05, [-0.045, 0.03], 0.062), (0.26, 0.06, [-0.07, 0.03], 0.068), (0.42, 0.045, [-0.06, 0.008], 0.03), (0.5, 0.018, [-0.04, -0.018], -0.01)];
+    for pair in body.windows(2) {
+        let [(from, wide, low, crown), (to, narrow, high, brow)] = [pair[0], pair[1]];
+        mesh.cuboid(station(from, wide, low), station(to, narrow, high));
+        let shoulder = |y: f32, half: f32, z: f32, top: f32| [Vec3::new(-half, y, z), Vec3::new(half, y, z), Vec3::new(half * 0.55, y, top), Vec3::new(-half * 0.55, y, top)];
+        mesh.cuboid(shoulder(from, wide, low[1], crown), shoulder(to, narrow, high[1], brow));
     }
-    for x in [-0.34_f32, -0.18, 0.18, 0.34] {
-        mesh.paint(Material::Metal);
-        mesh.body(x, &[[-0.08, 0.034, 0.03, -0.035], [0.1, 0.04, 0.036, -0.035], [0.22, 0.028, 0.026, -0.035]], 6);
-        mesh.paint(Material::Glow);
-        mesh.body(x, &[[-0.12, 0.026, 0.024, -0.035], [-0.08, 0.034, 0.03, -0.035]], 6);
+    mesh.main_wing(Shape::StrategicBomber, Some((Material::Trim, 0.5)));
+    // Its engines, in pairs, each pod hung on a pylon ahead of the wing: a dark intake at its
+    // face and two square exhausts behind.
+    for (x, y) in [(0.19_f32, 0.1_f32), (0.335, 0.01)] {
+        for x in [-x, x] {
+            mesh.paint(Material::Hull);
+            mesh.block([x - 0.01, y - 0.09, -0.04], [x + 0.01, y + 0.05, 0.012]);
+            mesh.paint(Material::Metal);
+            mesh.bevel([x - 0.038, y - 0.1, -0.078], [x + 0.038, y + 0.11, -0.03], 0.01);
+            mesh.paint(Material::Glass);
+            mesh.block([x - 0.03, y + 0.108, -0.07], [x + 0.03, y + 0.114, -0.042]);
+            mesh.paint(Material::Glow);
+            for engine in [-0.018_f32, 0.018] {
+                mesh.block([x + engine - 0.012, y - 0.112, -0.068], [x + engine + 0.012, y - 0.098, -0.044]);
+            }
+        }
     }
+    // The tail: one fin, and a swept tailplane low on the body.
+    mesh.paint(Material::Hull);
+    mesh.wings(0.03, 0.2, [-0.44, -0.31], [-0.5, -0.44], [0.012, 0.005], 0.015);
+    mesh.paint(Material::Trim);
+    mesh.fin(0.0, [-0.37, -0.19], 0.055, [-0.47, -0.38], 0.25, 0.011);
+    // Its cockpit: a flat windshield across the brow, and a pane down either side.
     mesh.paint(Material::Glass);
-    mesh.body(
-        0.0,
-        &[
-            [0.32, 0.03, 0.015, 0.05],
-            [0.39, 0.04, 0.025, 0.045],
-            [0.45, 0.02, 0.01, 0.025],
-        ],
-        6,
+    mesh.cuboid(
+        [Vec3::new(-0.034, 0.33, 0.045), Vec3::new(0.034, 0.33, 0.045), Vec3::new(0.026, 0.425, 0.02), Vec3::new(-0.026, 0.425, 0.02)],
+        [Vec3::new(-0.026, 0.335, 0.072), Vec3::new(0.026, 0.335, 0.072), Vec3::new(0.02, 0.395, 0.055), Vec3::new(-0.02, 0.395, 0.055)],
     );
     // Its bomb: the bay's doors, along its belly, which it drops from.
     mesh.paint(Material::Panel);
-    mesh.block([-0.04, -0.2, -0.092], [0.04, 0.16, -0.075]);
+    mesh.block([-0.04, -0.2, -0.082], [0.04, 0.16, -0.06]);
     mesh.launcher_mouth([0.0, -0.02, -0.095], 0.04);
-    // Its guns against aircraft on its tail: a turret on its back, facing aft.
-    mesh.dorsal_turret([0.0, -0.4, 0.075], 0.03, true, Material::Trim);
+    // Its guns against aircraft on its tail, behind the fin's foot, facing aft.
+    mesh.dorsal_turret([0.0, -0.41, 0.045], 0.03, true, Material::Hull);
 }
 
 pub fn transport_t2(mesh: &mut MeshBuilder) {

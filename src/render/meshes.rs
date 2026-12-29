@@ -78,7 +78,7 @@ pub enum Shape {
     Airfield,
     /// A gunship: a thick body under a rotor disc, with a tail boom, pointing along +Y.
     Gunship,
-    /// A wide flying wing, pointing along +Y.
+    /// A heavy jet with long, swept wings, pointing along +Y.
     StrategicBomber,
     /// A turret with one short, fat barrel raised to the sky, which swivels to aim.
     FlakGun,
@@ -505,7 +505,7 @@ pub enum Shape {
     SurveyFighterBomber,
     /// The Directorate's torpedo bomber: a blended wing over a slung torpedo.
     SurveyTorpedoBomber,
-    /// The Directorate's strategic bomber: a great sealed flying wing.
+    /// The Directorate's strategic bomber: a round-bodied jet with a halo for a tailplane.
     SurveyStrategicBomber,
     /// The Directorate's spy plane: a black-glass blended wing.
     SurveySpyPlane,
@@ -676,8 +676,8 @@ pub enum Shape {
     SurveyIsobathLegs,
     /// Its laser, on its pad.
     SurveyIsobathLaser,
-    /// The Directorate's T4 bomber, Ecliptic: a great ring of a wing round a long body, its
-    /// engines on the ring, laying a stick of bombs from a bay along its keel.
+    /// The Directorate's T4 bomber, Ecliptic: a great jet whose crescent wings sweep out of a
+    /// halo about its body, laying a stick of bombs from a bay along its keel.
     SurveyEcliptic,
     /// The plain concrete footing under a structure's foundation on a slope, down to the ground
     /// on the low side: as tall as it needs, with nothing on it to stretch.
@@ -810,7 +810,7 @@ pub enum Shape {
     BreakersAdze,
     /// The torpedo bomber, its torpedo hung between two booms set wide.
     BreakersTorpedoBomber,
-    /// The strategic bomber, two fuselages under one straight wing.
+    /// The strategic bomber, two fuselages joined by one wing swept forward.
     BreakersStrategicBomber,
     /// The spy plane, a tuning fork.
     BreakersSpyPlane,
@@ -1362,7 +1362,8 @@ impl Shape {
     pub const COUNT: usize = Self::ALL.len();
 
     /// A fixed-wing aircraft's main wing. From above, sweep tells the role: fighters' wings
-    /// sweep well back, bombers' are nearly straight, and the fighter-bomber's are between.
+    /// sweep well back, bombers' are nearly straight, and the fighter-bomber's are between. The
+    /// strategic bomber, a heavy jet, sweeps back too, on wings far longer than a fighter's.
     pub fn main_wing(self) -> Option<Wing> {
         let wing = |root_x, tip_x, root_chord, tip_chord, half_thickness, z| Some(Wing { root_x, tip_x, root_chord, tip_chord, half_thickness, z });
         match self {
@@ -1371,7 +1372,7 @@ impl Shape {
             Self::FighterBomber => wing(0.08, 0.47, [-0.3, 0.14], [-0.2, -0.07], [0.022, 0.006], -0.01),
             Self::Bomber => wing(0.12, 0.5, [-0.06, 0.2], [0.0, 0.14], [0.03, 0.008], 0.02),
             Self::TorpedoBomber => wing(0.05, 0.5, [-0.06, 0.12], [-0.03, 0.07], [0.025, 0.008], 0.03),
-            Self::StrategicBomber => wing(0.08, 0.5, [-0.12, 0.13], [-0.04, 0.07], [0.03, 0.008], 0.0),
+            Self::StrategicBomber => wing(0.05, 0.5, [-0.05, 0.22], [-0.17, -0.07], [0.026, 0.008], 0.022),
             // The Breakers' sweep forward as far as the others' sweep back.
             Self::BreakersAircraft => wing(0.09, 0.5, [-0.4, -0.12], [0.14, 0.26], [0.02, 0.006], -0.005),
             Self::BreakersAirSuperiority => wing(0.11, 0.42, [-0.42, -0.08], [0.07, 0.2], [0.02, 0.006], 0.0),
@@ -1379,7 +1380,7 @@ impl Shape {
             Self::BreakersAdze => wing(0.17, 0.5, [-0.4, 0.04], [0.06, 0.23], [0.03, 0.008], 0.0),
             Self::BreakersBomber => wing(0.16, 0.5, [-0.08, 0.18], [-0.02, 0.14], [0.028, 0.008], 0.02),
             Self::BreakersTorpedoBomber => wing(0.17, 0.5, [-0.06, 0.12], [-0.03, 0.09], [0.022, 0.008], 0.01),
-            Self::BreakersStrategicBomber => wing(0.17, 0.5, [-0.12, 0.13], [-0.03, 0.09], [0.028, 0.008], 0.0),
+            Self::BreakersStrategicBomber => wing(0.14, 0.5, [-0.22, 0.03], [0.1, 0.21], [0.028, 0.008], 0.0),
             _ => None,
         }
     }
