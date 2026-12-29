@@ -2114,7 +2114,7 @@ impl Effects {
                     lay(self, SimId(unit.id.0 ^ id), tip, radius * 0.05, Trail::Solid(vapour));
                 }
             }
-            if look.shape == Shape::StrategicBomber && speed > CONTRAIL_SPEED {
+            if matches!(look.shape, Shape::StrategicBomber | Shape::SurveyStrategicBomber | Shape::BreakersStrategicBomber) && speed > CONTRAIL_SPEED {
                 for (side, id) in [-1.0, 1.0].into_iter().zip(CONTRAIL_IDS) {
                     let engine = [center[0] - forward[0] * radius * 0.6 + right[0] * radius * 0.35 * side, center[1] - forward[1] * radius * 0.6 + right[1] * radius * 0.35 * side, center[2]];
                     let contrail = Puff { shape: Shape::Smoke, at: engine, rise: 0.0, born: time, life: 4.0, size: (radius * 0.14) as f32, growth: 2.5, height_share: 1.0, color: VAPOUR, fade_to: TRAIL_OLD, dense: false };

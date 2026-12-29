@@ -284,6 +284,88 @@ impl MeshBuilder {
         self.block([-tail[1] * 0.8, tail[0], tail[3] - tail[2] * 0.5], [tail[1] * 0.8, tail[0] + 0.02, tail[3] + tail[2] * 0.5]);
     }
 
+    /// A Survey Directorate jet's wings: thin, and curving back through `stations`, each
+    /// `[x, trailing edge, leading edge, half thickness]` from the root out, about the height `z`,
+    /// with one band of the team's color along the trailing edge and round tips.
+    pub(super) fn survey_swept_wing(&mut self, stations: &[[f32; 4]], z: f32) {
+        for pair in stations.windows(2) {
+            let ([root, root_back, root_front, root_thick], [tip, tip_back, tip_front, tip_thick]) = (pair[0], pair[1]);
+            self.paint(Material::Hull);
+            self.wings(root, tip, [root_back, root_front], [tip_back, tip_front], [root_thick, tip_thick], z);
+            let band = |back: f32, front: f32| [back + (front - back) * 0.08, back + (front - back) * 0.08 + SURVEY_BAND.min((front - back) * 0.4)];
+            self.paint(Material::Trim);
+            self.wings(root, tip, band(root_back, root_front), band(tip_back, tip_front), [root_thick + 0.004, tip_thick + 0.003], z);
+        }
+        let [x, back, front, thick] = stations[stations.len() - 1];
+        let (middle, half) = ((back + front) * 0.5, (front - back) * 0.5);
+        self.paint(Material::Hull);
+        for side in [-1.0_f32, 1.0] {
+            self.prism(&ellipse([x * side, middle], [(0.5 - x).min(half), half], 12), [z - thick, z + thick], [1.0, 1.0]);
+        }
+    }
+
+    /// A Survey Directorate jet engine about `[x, y, z]`, `radius` round and `long`: a smooth
+    /// ceramic pod with a gold ring for a lip, black glass within it, and a lit exhaust.
+    pub(super) fn survey_engine(&mut self, [x, y, z]: [f32; 3], radius: f32, long: f32) {
+        const SIDES: usize = 10;
+        let (back, front) = (y - long * 0.5, y + long * 0.5);
+        self.paint(Material::Hull);
+        self.body(x, &[[back, radius * 0.6, radius * 0.6, z], [back + long * 0.35, radius, radius, z], [front, radius * 0.95, radius * 0.95, z]], SIDES);
+        self.paint(Material::Panel);
+        self.body(x, &[[front - long * 0.1, radius * 1.1, radius * 1.1, z], [front, radius * 1.05, radius * 1.05, z]], SIDES);
+        // Its two ends are flat discs, just clear of the pod's.
+        for (material, y, reach) in [(Material::Glass, front + 0.003, radius * 0.8), (Material::Glow, back - 0.003, radius * 0.52)] {
+            self.paint(material);
+            let disc: [Vec3; SIDES] = std::array::from_fn(|index| {
+                let (sin, cos) = (index as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
+                Vec3::new(x + cos * reach, y, z + sin * reach)
+            });
+            self.face(&disc, Vec3::new(x, (back + front) * 0.5, z));
+        }
+    }
+
+    /// A level halo of a wing about `center`, from `reach[0]` out to `reach[1]`: light round its
+    /// inner lip, then ceramic, then the team's color round its rim.
+    pub(super) fn survey_halo_wing(&mut self, center: [f32; 2], [inner, outer]: [f32; 2]) {
+        const SEGMENTS: usize = 16;
+        let wide = outer - inner;
+        let at = |index: usize, reach: f32, height: f32| {
+            let angle = index as f32 / SEGMENTS as f32 * std::f32::consts::TAU;
+            Vec3::new(center[0] + angle.cos() * reach, center[1] + angle.sin() * reach, height)
+        };
+        for (material, from, to, low, high) in [(Material::Glow, inner, inner + wide * 0.12, -0.01, 0.014), (Material::Hull, inner + wide * 0.12, inner + wide * 0.6, -0.02, 0.03), (Material::Trim, inner + wide * 0.6, outer, -0.016, 0.024)] {
+            self.paint(material);
+            for index in 0..SEGMENTS {
+                let next = (index + 1) % SEGMENTS;
+                let ring = |height: f32| [at(index, from, height), at(next, from, height), at(next, to, height), at(index, to, height)];
+                let (under, over) = (ring(low), ring(high));
+                let middle = under.iter().chain(&over).copied().sum::<Vec3>() / 8.0;
+                self.face(&under, middle);
+                self.face(&over, middle);
+                // Only the walls that show: the inner lip's, the rim's, and the step up between.
+                if material != Material::Trim {
+                    self.face(&[under[0], under[1], over[1], over[0]], middle);
+                }
+                if material != Material::Glow {
+                    self.face(&[under[3], under[2], over[2], over[3]], middle);
+                }
+            }
+        }
+    }
+
+    /// A pair of thin ceramic fins leaning out from `x` either side, from `y` at their feet at
+    /// height `z` up by `rise`, raked back.
+    pub(super) fn survey_fins(&mut self, x: f32, [back, front]: [f32; 2], z: f32, rise: f32) {
+        self.paint(Material::Hull);
+        for side in [-1.0_f32, 1.0] {
+            let fin = |thick: f32| {
+                let (foot, tip) = (x * side + thick, (x + rise * 0.6) * side + thick);
+                [Vec3::new(foot, back, z), Vec3::new(foot, front, z), Vec3::new(tip, back + (front - back) * 0.3, z + rise), Vec3::new(tip, (back - (front - back) * 0.2).max(-0.5), z + rise)]
+            };
+            self.cuboid(fin(-0.005), fin(0.005));
+        }
+    }
+
     /// A Survey Directorate transport's body: a flattened ceramic pod `half` either side, from
     /// `y[0]` to `y[1]` along and `z[0]` to `z[1]` high, rounded at both ends, one band of the
     /// team's color round its waist and another over its back, a gold visor, and a lit slot aft.

@@ -3978,7 +3978,8 @@ mod tests {
     }
 
     /// From above, a fixed-wing aircraft's role shows in its wing: fighters' sweep back 40
-    /// degrees or more, bombers' 15 or less, and the fighter-bomber's and the Adze's in between. Every aircraft
+    /// degrees or more, bombers' 15 or less, and the fighter-bomber's and the Adze's in between. The
+    /// strategic bomber, a heavy jet, sweeps 25 to 38, told from the rest by its size. Every aircraft
     /// with a main wing has its role here, so that a new one is placed too.
     #[test]
     fn fighters_sweep_their_wings_back_and_bombers_keep_them_straight() {
@@ -3991,7 +3992,7 @@ mod tests {
             ("t3_adze", -35.0..=-20.0),
             ("t1_bomber", 0.0..=15.0),
             ("t2_torpedo_bomber", 0.0..=15.0),
-            ("t3_strategic_bomber", 0.0..=15.0),
+            ("t3_strategic_bomber", 25.0..=38.0),
         ];
         for unit in db.iter().filter(|unit| unit.is_air()) {
             let Some(wing) = unit_look(&unit.key).shape.main_wing() else { continue };
@@ -4002,7 +4003,8 @@ mod tests {
     }
 
     /// The Breakers' wings say the same as everyone's by their angle, but forward: a fighter's
-    /// sweep forward as far as the others' sweep back, and bombers' stay straight.
+    /// sweep forward as far as the others' sweep back, the strategic bomber's between, and other
+    /// bombers' stay straight.
     #[test]
     fn breakers_fighters_sweep_their_wings_forward() {
         for (key, forward) in [
@@ -4012,7 +4014,7 @@ mod tests {
             ("t3_adze", 20.0..=35.0),
             ("t1_bomber", 0.0..=15.0),
             ("t2_torpedo_bomber", 0.0..=15.0),
-            ("t3_strategic_bomber", 0.0..=15.0),
+            ("t3_strategic_bomber", 25.0..=38.0),
         ] {
             let wing = unit_look(key).shape.breakers_shape().main_wing().unwrap_or_else(|| panic!("the Breakers' {key} has a main wing"));
             let sweep = wing.sweep_degrees();
