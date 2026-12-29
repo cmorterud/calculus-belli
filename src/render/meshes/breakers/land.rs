@@ -29,6 +29,36 @@ pub fn heavy_tank(mesh: &mut MeshBuilder) {
     mesh.breakers_rails([0.0, 0.0, -0.04], [0.0, 0.5, -0.04], 0.062, 0.026);
 }
 
+pub fn maul_hull(mesh: &mut MeshBuilder) {
+    // Two broad prongs, low and wide apart, that stop well short of the gun over them, with a
+    // second plate raked back along each and a drive block hung out behind.
+    mesh.halves(|mesh, side| {
+        mesh.breakers_prong(side, [0.17, 0.46], [-0.44, 0.32], -0.26, true);
+        mesh.paint(Material::Hull);
+        mesh.half(side, &[[0.27, -0.4], [0.41, -0.5], [0.49, -0.38], [0.45, 0.02], [0.33, 0.16], [0.27, 0.06]], [-0.27, -0.16], [1.0, 0.86]);
+        mesh.paint(Material::Trim);
+        mesh.half(side, &[[0.31, -0.33], [0.4, -0.4], [0.44, -0.32], [0.41, -0.02], [0.34, 0.06]], [-0.165, -0.145], [1.0, 0.94]);
+        mesh.paint(Material::Glow);
+        mesh.block([0.36 * side - 0.05, -0.47, -0.25], [0.36 * side + 0.05, -0.43, -0.18]);
+    });
+    mesh.breakers_truss(0.2, [-0.38, -0.2], -0.31, 0.026);
+    for y in [-0.16_f32, 0.1] {
+        mesh.beam([-0.2, y, -0.31], [0.2, y, -0.31], 0.028, 0.036);
+    }
+}
+
+pub fn maul(mesh: &mut MeshBuilder) {
+    // Less a turret than a gun on a ring: rails as long as the box, their breech out behind, a lit
+    // coil under them and a small cheek either side, where the Heavy Tank's are most of it.
+    mesh.paint(Material::Metal);
+    mesh.frustum([0.0, -0.08], [-0.32, -0.2], [0.2, 0.17], 10);
+    mesh.breakers_core([0.0, -0.12], [-0.3, 0.12], 0.075, 5);
+    mesh.breakers_cheeks(0.15, 0.27, [-0.34, 0.1], [-0.21, -0.03]);
+    mesh.paint(Material::Trim);
+    mesh.block([-0.14, -0.48, -0.09], [0.14, -0.34, 0.06]);
+    mesh.breakers_rails([0.0, -0.36, -0.01], [0.0, 0.5, -0.01], 0.095, 0.05);
+}
+
 pub fn tank_hull(mesh: &mut MeshBuilder) {
     // Slimmer prongs than the heavy tank's, closer together.
     mesh.halves(|mesh, side| mesh.breakers_prong(side, [0.12, 0.36], [-0.48, 0.44], -0.19, true));

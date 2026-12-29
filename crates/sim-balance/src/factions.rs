@@ -126,7 +126,24 @@ pub fn fight_between(db: &Arc<BlueprintDb>, fight: &FightSpec, first: FactionId,
     let a = squadrons(db, &squadron, one * f64::from(fight.squadrons), fight.tier, Tactics::AttackMove);
     let b = squadrons(db, &faction_force(db, &fight.force, second), force_materiel(db, &a, fight.tier), fight.tier, Tactics::AttackMove);
     let result = mirrored_on(db, field, &a, &b, 1.0);
-    FactionFight { fight: fight.clone(), first, second, score: result.score, seconds: result.seconds }
+    let (mut score, mut seconds) = (result.score, result.seconds);
+    // Duels give no energy, so shields are down in them. That is even where both sides have them,
+    // but where one side's line has a shield of its own and the other's stand-in is priced against
+    // it (`Target::EvenAcrossShield`), the fight is as that is: midway between down and up.
+    let shielded = |side: &[Side]| side.iter().map(|side| side.unit).filter(|&unit| db.get(unit).shield.is_some() && db.get(unit).weapon.is_some()).collect::<Vec<_>>();
+    let (ours, theirs) = (shielded(&a), shielded(&b));
+    if ours.is_empty() != theirs.is_empty() {
+        let up = ours.into_iter().chain(theirs).fold((**db).clone(), |up, id| {
+            up.with_unit(id, |unit| {
+                let shield = unit.shield.take().expect("a shield of its own");
+                unit.health += shield.health;
+            })
+        });
+        let up = mirrored_on(&Arc::new(up), field, &a, &b, 1.0);
+        score = (score + up.score) / 2.0;
+        seconds = (seconds + up.seconds) / 2.0;
+    }
+    FactionFight { fight: fight.clone(), first, second, score, seconds }
 }
 
 /// Every pair of factions, each once: the faster first.

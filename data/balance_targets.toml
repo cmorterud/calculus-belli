@@ -972,6 +972,20 @@ line = "t2_destroyer"
 line_ships = [3, 6, 9]
 no_quicker_than = "t1_land_scout"
 
+[missile_cruiser]
+# The Survey Directorate's Zenith (the design owner, 2026-12-28): the Cruiser's missiles a tier up,
+# in balance::derive_missile_cruiser. Its reach and time to kill are the Cruiser's by the model's
+# step from T2 to T3 ([model] time_to_kill_tier and closing_share_land), its radar past its reach as
+# the Cruiser's is, and its speed the Cruiser's. It costs the middle, by ratio, of the Cruiser and
+# the capital ship below, in that ship's materiel, energy and build time, and its strength is what
+# the ability price list sells for that. Its volley is twice the Cruiser's, over the same time, and
+# its anti-air gun and nothing else is the Battleship's.
+ship = "t3_zenith"
+cruiser = "t2_cruiser"
+capital = "t3_battlecruiser"
+anti_air_from = "t3_battleship"
+salvo_over_cruiser = 2
+
 [strategy]
 # AI strategy variants (T2 rush, T1 spam, air-heavy, naval-heavy) each win within their timing
 # windows and lose outside them, and none wins more than this share over all.
@@ -1187,9 +1201,11 @@ cap_spreads = [100, 150, 200, 250]
 # What a faction fields in a force in place of a unit it does without, as its AI does
 # (crates/sim-core/src/ai.rs, Roster::new): the Survey Directorate hunts submarines with the Fathom,
 # and has no Escort Corvette, so a cruiser carries the anti-air (the design owner, 2026-12-12). The
-# Breakers' Union has no Escort Corvette either (the design owner, 2026-12-22).
+# Breakers' Union has no Escort Corvette either (the design owner, 2026-12-22), and fields the Maul
+# for the Heavy Walker (2026-12-28): it has no shield where the Walker has one, so a fight between
+# them is scored midway between the Walker's shield down and up (factions::fight_between).
 directorate = { t2_torpedo_boat = "t2_fathom", t2_escort_corvette = "t2_cruiser" }
-breakers = { t2_escort_corvette = "t2_cruiser" }
+breakers = { t2_escort_corvette = "t2_cruiser", t3_heavy_walker = "t3_maul" }
 
 [factions.forces]
 # The fleets of [domains.forces] without the Escort Corvette, which only the Garrison Corps has
@@ -1551,6 +1567,7 @@ t2_assault_hovercraft = "the land solver's targets ([roles])"
 t3_heavy_walker = "the land solver's targets ([roles])"
 t3_siege_walker = "the land solver's targets ([roles])"
 t3_shear = "the land solver's targets ([roles])"
+t3_maul = "the land solver's targets ([roles])"
 t1_mobile_aa = "its health per mass is the anchor's ([air] anti_air_health_over_bomb)"
 t2_mobile_flak = "ground anti-air: the list's price times what the Mobile Anti-Air pays over it, which its health per mass sets (1.44)"
 t3_mobile_artillery = "the T3 line's micro cell: the most it can cost and still hold (the design owner's pick, 2026-12-03; the middle until then)"
@@ -1635,7 +1652,7 @@ strategic_missile_speed = 25
 tactical_cruise_height = { structure = 60, ship = 400, submarine = 60, vehicle = 40 }
 strategic_cruise_height = 2000
 tactical_defense_mount = { range = 620, reload_ticks = 18 }
-tactical_defense_mounts = { tactical_missile_defense = 1, t2_cruiser = 2, t3_battleship = 2, t3_battlecruiser = 1 }
+tactical_defense_mounts = { tactical_missile_defense = 1, t2_cruiser = 2, t3_battleship = 2, t3_battlecruiser = 1, t3_zenith = 1 }
 strategic_defense_range = 1800
 # A fighter's gun: the T1 Interceptor's, the T3 fighter's, and the Fighter-Bomber's anti-air.
 fighter_gun_speed = 180

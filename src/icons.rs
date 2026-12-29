@@ -304,7 +304,7 @@ impl Icon {
             "field_rig" => Self::FieldRig,
             "t1_engineer" | "t2_engineer" | "t3_engineer" => Self::Engineer,
             "t2_combat_engineer" => Self::CombatEngineer,
-            "t1_medium_tank" | "t2_heavy_tank" => Self::Tank,
+            "t1_medium_tank" | "t2_heavy_tank" | "t3_maul" => Self::Tank,
             "t2_assault_hovercraft" => Self::AssaultHovercraft,
             "t1_light_artillery" | "t3_mobile_artillery" => Self::Artillery,
             "t2_mobile_missile_launcher" | "t3_azimuth" => Self::MobileMissile,
@@ -325,7 +325,7 @@ impl Icon {
             "t1_frigate" | "t2_destroyer" | "t3_battlecruiser" => Self::Warship,
             // It fires from 3,000 away, over the horizon.
             "t3_battleship" => Self::Battleship,
-            "t2_cruiser" => Self::Cruiser,
+            "t2_cruiser" | "t3_zenith" => Self::Cruiser,
             "t2_torpedo_boat" => Self::TorpedoBoat,
             "t2_cutter" => Self::RaiderShip,
             "t2_escort_corvette" => Self::EscortCorvette,

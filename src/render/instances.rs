@@ -1842,6 +1842,12 @@ pub fn unit_look(key: &str) -> UnitLook {
             base: Some(Shape::BreakersShearLegs),
             ..look(Shape::BreakersShear, Some([0.70, 0.66, 0.60]), 1.0)
         },
+        // The widest hull on tracks its faction has, under one great pair of rails.
+        "t3_maul" => UnitLook {
+            base: Some(Shape::BreakersMaulHull),
+            length: 31.0,
+            ..look(Shape::BreakersMaul, Some([0.70, 0.66, 0.60]), 1.0)
+        },
         "t3_azimuth" => UnitLook {
             base: Some(Shape::SurveyAzimuthHull),
             length: 30.0,
@@ -1884,6 +1890,16 @@ pub fn unit_look(key: &str) -> UnitLook {
                 ship_mount(Shape::ShipSam, 2, [0.0, -0.36, -0.2], 40.0),
             ]),
             ..look(Shape::Cruiser, Some([1.00, 1.00, 1.00]), 0.5)
+        },
+        // Its missiles leave the ring in its deck; its anti-air guns, all one weapon, stand either
+        // side of the deckhouse.
+        "t3_zenith" => UnitLook {
+            length: 84.0,
+            turrets: mounts([
+                ship_mount(Shape::ShipAntiAir, 1, [-0.09, -0.16, -0.2], 84.0),
+                ship_mount(Shape::ShipAntiAir, 1, [0.09, -0.16, -0.2], 84.0),
+            ]),
+            ..look(Shape::SurveyZenith, Some([0.96, 0.97, 1.00]), 0.55)
         },
         // Two turrets forward, the second firing over the first, and one aft, and four anti-air
         // guns, two each side of the tower, all one weapon.
@@ -5120,7 +5136,7 @@ mod tests {
     }
 
     /// A ship is drawn with as many tactical missile defense mounts as its blueprint gives it:
-    /// the cruiser and the battleship two, the battlecruiser one, and a ship without the defense
+    /// the cruiser and the battleship two, the battlecruiser and the Zenith one, and a ship without the defense
     /// none.
     #[test]
     fn every_ship_shows_each_of_its_missile_defense_mounts() {
@@ -5132,7 +5148,7 @@ mod tests {
             assert_eq!(drawn, carried, "{} is drawn with {drawn} missile defense mounts and carries {carried}", unit.key);
             checked += usize::from(carried > 0);
         }
-        assert_eq!(checked, 3, "the cruiser, the battleship, and the battlecruiser");
+        assert_eq!(checked, 4, "the cruiser, the battleship, the battlecruiser, and the Zenith");
     }
 
     /// A T4 unit's lasers all fire from its middle in the simulation. Beams it fires together at

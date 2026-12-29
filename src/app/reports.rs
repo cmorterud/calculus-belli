@@ -80,6 +80,7 @@ fn derive_report(which: &str) {
         "t1-air" => balance::derive_t1_air_report(),
         "air-bases" => balance::derive_air_bases_report(),
         "counters" => balance::derive_counters_report(),
+        "missile-cruiser" => balance::derive_missile_cruiser_report(),
         "factions" => factions::derive_factions_report(),
         "own-weapons" => own_weapons::derive_own_weapons_report(),
         "quality" => factions::derive_quality_report(),
@@ -94,7 +95,7 @@ fn derive_report(which: &str) {
         other if other.starts_with("family ") => stat_sources::sources_report(&BlueprintDb::standard(), Some(&other["family ".len()..])),
         other if other.starts_with("experimental ") => experimentals::report(&other["experimental ".len()..]),
         other if other.starts_with("unit ") => price_list::unit_report(&BlueprintDb::standard(), &other["unit ".len()..]),
-        other => println!("--balance-derive takes t1, t2, t3, t1-air, air-bases, counters, factions, own-weapons, quality, structures, battle-line, domains, list, enhancements, factories, sources, stat-sources, family <name>, unit <key>, or experimental <key>, not {other}"),
+        other => println!("--balance-derive takes t1, t2, t3, t1-air, air-bases, counters, missile-cruiser, factions, own-weapons, quality, structures, battle-line, domains, list, enhancements, factories, sources, stat-sources, family <name>, unit <key>, or experimental <key>, not {other}"),
     }
 }
 

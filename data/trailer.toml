@@ -94,7 +94,7 @@ map = "saltreach"
 blue_faction = "breakers"
 red_faction = "directorate"
 blue = [
-    { unit = "t3_heavy_walker", count = 12, at = [9300, 8200], columns = 12 },
+    { unit = "t3_maul", count = 12, at = [9300, 8200], columns = 12 },
     { unit = "t3_shear", count = 10, at = [9250, 8200], columns = 10 },
     { unit = "t2_heavy_tank", count = 48, at = [9150, 8200], columns = 16 },
     { unit = "t1_medium_tank", count = 60, at = [9000, 8200], columns = 20 },
@@ -118,7 +118,7 @@ map = "caldera"
 blue_faction = "breakers"
 red_faction = "directorate"
 blue = [
-    { unit = "t3_heavy_walker", count = 10, at = [4650, 6200], columns = 10 },
+    { unit = "t3_maul", count = 10, at = [4650, 6200], columns = 10 },
     { unit = "t3_shear", count = 8, at = [4600, 6200], columns = 8 },
     { unit = "t2_heavy_tank", count = 36, at = [4550, 6200], columns = 12 },
     { unit = "t1_medium_tank", count = 45, at = [4420, 6200], columns = 15 },

@@ -918,14 +918,14 @@ title = "T4 up close: the Breakers' Union's Courser and Dreadnought"
 theme = "coast"
 ground = "shore"
 blue_faction = "breakers"
-shows = "The Breakers' Union's two T4 units, to look at: the Courser ashore, beside Shears and Heavy Walkers, and the Union's own Dreadnought off the coast, beside its Battleship. Nothing attacks you. A column of tanks holds in the far corner, for something to shoot at."
+shows = "The Breakers' Union's two T4 units, to look at: the Courser ashore, beside Shears and Mauls, and the Union's own Dreadnought off the coast, beside its Battleship. Nothing attacks you. A column of tanks holds in the far corner, for something to shoot at."
 try = "Zoom in and fly the camera round them. Drive the Courser off the beach and across the water: it is a hovercraft. When you have looked enough, attack-move everything at the tanks in the north-east."
 blue = [
     { unit = "courser", count = 1, at = [2_480, 700] },
     { unit = "dreadnought", count = 1, at = [2_100, 700] },
     { unit = "t3_battleship", count = 1, at = [2_100, 980] },
     { unit = "t3_shear", count = 3, at = [2_480, 860], columns = 3 },
-    { unit = "t3_heavy_walker", count = 3, at = [2_480, 960], columns = 3 },
+    { unit = "t3_maul", count = 3, at = [2_480, 960], columns = 3 },
 ]
 red = [{ unit = "t1_medium_tank", count = 40, at = [4_700, 4_500], columns = 10 }]
 

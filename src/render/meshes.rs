@@ -452,6 +452,9 @@ pub enum Shape {
     /// The Azimuth's launcher: two sealed ceramic pods of two missiles each, one volley, on a
     /// low lens turret.
     SurveyAzimuthRack,
+    /// The Directorate's Zenith, its missile cruiser: a broad round hull with one volley's eight
+    /// cells in a gold ring amidships.
+    SurveyZenith,
     /// The Garrison's Bulwark, its T3 mobile shield: a long, heavy tracked hull of hard-edged
     /// plates, its sides skirted in armor.
     BulwarkHull,
@@ -729,6 +732,10 @@ pub enum Shape {
     /// The Shear: two long blades held out like an open pair of shears, with its gun's rails
     /// down the inside of them.
     BreakersShear,
+    /// The Maul's hull, the widest and lowest thing on tracks they have.
+    BreakersMaulHull,
+    /// Its turret, set well back, with rails as long as the hull.
+    BreakersMaul,
     /// The Command Rig, its chest split over its core.
     BreakersCommander,
     /// Its legs.
@@ -892,7 +899,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 433] = [
+    pub const ALL: [Self; 436] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -1094,6 +1101,7 @@ impl Shape {
         Self::SurveyFathom,
         Self::SurveyAzimuthHull,
         Self::SurveyAzimuthRack,
+        Self::SurveyZenith,
         Self::BulwarkHull,
         Self::BulwarkEmitter,
         Self::SurveyCommander,
@@ -1228,6 +1236,8 @@ impl Shape {
         Self::BreakersHeavyWalker,
         Self::BreakersShearLegs,
         Self::BreakersShear,
+        Self::BreakersMaulHull,
+        Self::BreakersMaul,
         Self::BreakersCommander,
         Self::BreakersCommanderLegs,
         Self::BreakersFieldRig,
@@ -1595,7 +1605,7 @@ impl Shape {
         matches!(
             self,
             Self::Frigate | Self::Destroyer | Self::Cruiser | Self::Battleship | Self::Battlecruiser | Self::Submarine | Self::MissileSubmarine | Self::EscortCorvette | Self::TorpedoBoat
-                | Self::SurveyFrigate | Self::SurveyDestroyer | Self::SurveyCruiser | Self::SurveyBattleship | Self::SurveyBattlecruiser | Self::SurveySubmarine | Self::SurveyMissileSubmarine | Self::SurveyEscortCorvette | Self::SurveyTorpedoBoat | Self::SurveyFathom
+                | Self::SurveyFrigate | Self::SurveyDestroyer | Self::SurveyCruiser | Self::SurveyBattleship | Self::SurveyBattlecruiser | Self::SurveySubmarine | Self::SurveyMissileSubmarine | Self::SurveyEscortCorvette | Self::SurveyTorpedoBoat | Self::SurveyFathom | Self::SurveyZenith
                 | Self::Dreadnought | Self::SurveyMeridian
                 | Self::BreakersFrigate | Self::BreakersDestroyer | Self::BreakersCruiser | Self::BreakersBattleship | Self::BreakersBattlecruiser | Self::BreakersSubmarine | Self::BreakersMissileSubmarine | Self::BreakersEscortCorvette | Self::BreakersTorpedoBoat | Self::BreakersCutter | Self::BreakersDreadnought
         )
@@ -1604,7 +1614,7 @@ impl Shape {
     /// Whether the shape runs on tracks, and leaves their marks on the ground behind it.
     pub const fn leaves_tracks(self) -> bool {
         matches!(self, Self::TankHull | Self::HeavyTankHull | Self::BulwarkHull | Self::RampartHull | Self::SurveyAzimuthHull | Self::SurveyHeavyTankHull | Self::SurveyTankHull | Self::SurveyArtilleryHull | Self::SurveyEngineerHull | Self::SurveyCasemateHull | Self::SurveyCombatEngineerHull | Self::SurveyFlakHull | Self::ArtilleryHull | Self::EngineerHull | Self::CasemateHull | Self::CombatEngineerHull | Self::FlakHull
-            | Self::BreakersHeavyTankHull | Self::BreakersTankHull | Self::BreakersArtilleryHull | Self::BreakersCasemateHull | Self::BreakersFlakHull | Self::BreakersShieldCarrier | Self::BreakersEngineerHull | Self::BreakersCombatEngineerHull)
+            | Self::BreakersHeavyTankHull | Self::BreakersMaulHull | Self::BreakersTankHull | Self::BreakersArtilleryHull | Self::BreakersCasemateHull | Self::BreakersFlakHull | Self::BreakersShieldCarrier | Self::BreakersEngineerHull | Self::BreakersCombatEngineerHull)
     }
 
     /// Whether the shape is a pair of legs, which swing as the unit walks.
@@ -2208,6 +2218,8 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::BreakersHeavyWalker => breakers::land::heavy_walker(mesh),
         Shape::BreakersShearLegs => breakers::land::shear_legs(mesh),
         Shape::BreakersShear => breakers::land::shear(mesh),
+        Shape::BreakersMaulHull => breakers::land::maul_hull(mesh),
+        Shape::BreakersMaul => breakers::land::maul(mesh),
         Shape::BreakersCommander => breakers::land::commander(mesh),
         Shape::BreakersCommanderLegs => breakers::land::commander_legs(mesh),
         Shape::BreakersFieldRig => breakers::land::field_rig(mesh),
@@ -2480,6 +2492,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::SurveyFathom => directorate::ships::fathom(mesh),
         Shape::SurveyAzimuthHull => directorate::land::azimuth_hull(mesh),
         Shape::SurveyAzimuthRack => directorate::land::azimuth_rack(mesh),
+        Shape::SurveyZenith => directorate::ships::zenith(mesh),
         Shape::SurveyMissileSubmarine => directorate::ships::missile_submarine(mesh),
         Shape::SurveyEscortCorvette => directorate::ships::escort_corvette(mesh),
         Shape::SurveyCommander => directorate::land::commander(mesh),
@@ -3038,6 +3051,7 @@ pub(super) const fn missile_defense_mounts(shape: Shape) -> &'static [[f32; 3]] 
         Shape::Cruiser | Shape::SurveyCruiser | Shape::BreakersCruiser => &[[-0.05, -0.165, 0.0], [0.05, -0.165, 0.0]],
         Shape::Battleship | Shape::SurveyBattleship | Shape::BreakersBattleship => &[[-0.05, -0.135, 0.08], [0.05, -0.135, 0.08]],
         Shape::Battlecruiser | Shape::SurveyBattlecruiser | Shape::BreakersBattlecruiser => &[[0.0, -0.11, 0.03]],
+        Shape::SurveyZenith => &[[0.0, -0.36, -0.2]],
         _ => &[],
     }
 }
