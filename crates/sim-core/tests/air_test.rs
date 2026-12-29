@@ -755,6 +755,41 @@ fn a_unit_can_be_told_to_attack_what_only_its_extra_weapons_can_hit() {
     assert!(world.unit_health(scout).is_none());
 }
 
+/// The Directorate's dive bomber flies to its target at its own height, comes down to its dive's
+/// foot to let its bomb go, and climbs away. Its bomb destroys the tank it is sent at and spares
+/// the one beside it, and it keeps coming back: a bomb a pass, and none let go higher.
+#[test]
+fn a_dive_bomber_comes_down_to_drop_one_bomb_on_one_target() {
+    let mut world = world();
+    let plane = spawn(&mut world, "t2_plumb", Team::Blue, point(1_000, 2_500));
+    let first = spawn(&mut world, "t2_heavy_tank", Team::Red, point(3_000, 2_500));
+    let beside = spawn(&mut world, "t2_heavy_tank", Team::Red, point(3_000, 2_560));
+    for tank in [first, beside] {
+        let entity = world.unit_entity(tank).unwrap();
+        world.ecs.get::<&mut sim_core::sim::components::Combat>(entity).unwrap().enabled = false;
+    }
+    world.advance_tick(&[SimCommand::Attack { units: vec![plane], target: first }]);
+    let (mut seen, mut bombs, mut highest) = (Vec::new(), 0, Fp::ZERO);
+    for _ in 0..600 {
+        world.advance_tick(&[]);
+        let flight = flight(&world, plane);
+        highest = highest.max(flight.altitude);
+        let shots = new_shots(&world, plane, &mut seen);
+        assert!(shots == 0 || flight.altitude == flight.dive, "it lets go at {}", flight.altitude);
+        bombs += shots;
+        if world.unit_position(first).is_none() {
+            break;
+        }
+    }
+    assert_eq!(bombs, 1, "one bomb destroys a Heavy Tank");
+    assert!(world.unit_position(first).is_none());
+    let full = world.blueprints.get(world.blueprints.id("t2_heavy_tank")).health;
+    assert_eq!(world.unit_health(beside), Some(full), "the tank beside it is unhurt");
+    assert_eq!(highest, flight(&world, plane).elevation, "it flies there at its own height");
+    run(&mut world, 40);
+    assert!(flight(&world, plane).altitude > flight(&world, plane).dive, "it climbs away");
+}
+
 #[test]
 fn a_fighter_bomber_carpets_the_ground_and_fights_aircraft() {
     let mut world = world();
@@ -1141,7 +1176,8 @@ fn new_shots(world: &SimWorld, source: SimId, seen: &mut Vec<SimId>) -> usize {
 
 /// No aircraft fires any weapon on the ground, with no exceptions (the design owner,
 /// 2026-11-27): each armed aircraft, landed beside what it can hit, takes off and climbs to its
-/// height before its first shot, and every shot after leaves it at that height.
+/// height before its first shot, and every shot after leaves it at that height, or, from a dive
+/// bomber, at the foot of its dive.
 #[test]
 fn no_aircraft_fires_on_the_ground() {
     let armed: Vec<String> = {
@@ -1167,7 +1203,7 @@ fn no_aircraft_fires_on_the_ground() {
             let Some(entity) = world.unit_entity(plane) else { break };
             let shots = new_shots(&world, plane, &mut seen);
             let flight = *world.ecs.get::<&sim_core::sim::components::Flight>(entity).unwrap();
-            assert!(shots == 0 || flight.altitude >= flight.cruising_height(), "{key} fired {shots} at altitude {} of {}", flight.altitude, flight.cruising_height());
+            assert!(shots == 0 || flight.at_firing_height(), "{key} fired {shots} at altitude {} of {}", flight.altitude, flight.cruising_height());
             fired += shots;
         }
         let _ = fired;

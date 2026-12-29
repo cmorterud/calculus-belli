@@ -109,3 +109,4 @@ t3_zenith
 t2_mallet
 t3_sextant
 t3_adze
+t2_plumb

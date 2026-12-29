@@ -2631,10 +2631,36 @@ pub fn derive_adze(base: &BlueprintDb) -> BlueprintDb {
     at(whole(nearest_strength(target, true, |strength| buy(&at(whole(strength)), name("force")))))
 }
 
-/// The `--balance-derive swaps` report: the units of `[exact_anti_air]` and `[strafer]`.
+/// The Survey Directorate's dive bomber (`[dive_bomber]`, 2026-12-29).
+pub fn derive_plumb(base: &BlueprintDb) -> BlueprintDb {
+    let targets: toml::Table = TARGETS.parse().expect("data/balance_targets.toml is valid");
+    let table = &targets["dive_bomber"];
+    let id = |key: &str| base.id(table[key].as_str().unwrap_or_else(|| panic!("[dive_bomber] {key}")));
+    let (plumb, its, target) = (id("unit"), base.get(id("fighter_bomber")).clone(), id("one_bomb"));
+    let (interceptor, escort) = (base.get(id("interceptor")).clone(), Res::from_num(as_number(&table["interceptors"])));
+    let owner = base.factions().iter().find(|faction| base.get(plumb).fielded_by(faction.id)).expect("its faction").id;
+    // What the bomb must do before the tempo, for the Directorate's copy to destroy the toughest.
+    let toughest = base.factions().iter().map(|faction| base.get(base.variant(target, faction.id)).health.to_num::<f64>()).fold(0.0, f64::max);
+    let its_bomb = |db: &BlueprintDb| db.get(db.variant(plumb, owner)).weapon.expect("its bomb").damage.to_num::<f64>();
+    let share = its_bomb(base) / base.get(plumb).weapon.expect("its bomb").damage.to_num::<f64>();
+    base.with_unit(plumb, |unit| {
+        (unit.mass, unit.energy, unit.build_time) = (its.mass - interceptor.mass * escort, its.energy - interceptor.energy * escort, its.build_time - interceptor.build_time * escort);
+        (unit.health, unit.speed) = (its.health, its.speed);
+        (unit.vision, unit.radar) = (its.vision, its.radar);
+        let mut flight = its.flight.expect("it flies");
+        flight.dive = Fp::from_num(as_number(&table["dive"]));
+        unit.flight = Some(flight);
+        let mut bomb = its.weapon.expect("its bomb");
+        bomb.damage = Fp::from_num((toughest / share).ceil());
+        bomb.splash_radius = Fp::from_num(as_number(&table["blast"]));
+        unit.weapon = Some(bomb);
+    })
+}
+
+/// The `--balance-derive swaps` report: the units of `[exact_anti_air]`, `[strafer]` and `[dive_bomber]`.
 pub fn derive_swaps_report() {
     let base = BlueprintDb::standard();
-    for (key, db) in [("t3_sextant", derive_sextant(&base)), ("t3_adze", derive_adze(&base))] {
+    for (key, db) in [("t2_plumb", derive_plumb(&base)), ("t3_sextant", derive_sextant(&base)), ("t3_adze", derive_adze(&base))] {
         let unit = db.get(db.id(key));
         let gun = unit.weapon.expect("a gun");
         println!("{key}: mass = {}, energy = {}, build_time = {}, health = {}, speed = {}, range = {}, reload_ticks = {}, damage = {}", unit.mass, unit.energy, unit.build_time, unit.health, unit.speed, gun.range, gun.reload_ticks, gun.damage);

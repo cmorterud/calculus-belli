@@ -1989,6 +1989,7 @@ pub fn unit_look(key: &str) -> UnitLook {
         // The largest aircraft with wings, longer and wider than the heavy gunship. Transports,
         // drawn to hold their loads, are bigger.
         "t3_strategic_bomber" => UnitLook { length: 44.0, ..look(Shape::StrategicBomber, Some([0.50, 0.52, 0.38]), 0.5) },
+        "t2_plumb" => look(Shape::SurveyPlumb, Some([0.85, 0.70, 0.55]), 0.55),
         "t2_fighter_bomber" => look(Shape::FighterBomber, Some([0.85, 0.70, 0.55]), 0.55),
         "t2_flak" => UnitLook { base: Some(Shape::FlakPit), ..look(Shape::FlakGun, Some([0.35, 0.75, 0.95]), 1.0) },
         "t2_mobile_flak" => UnitLook { base: Some(Shape::FlakHull), length: 23.0, ..look(Shape::FlakTurret, Some([0.22, 0.70, 0.98]), 1.0) },
