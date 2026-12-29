@@ -34,6 +34,15 @@ fn main() {
     std::fs::write(dist.join("units-hash.txt"), &units).expect("units-hash.txt saves");
     std::fs::write(&landing, filled).expect("index.html saves");
 
+    // Quick Match's switch: without the file the server has none, and then the page's script goes too.
+    if site.quick_match.on {
+        std::fs::write(dist.join("quick-match.json"), site.quick_match.json(db.content_hash())).expect("quick-match.json saves");
+    } else {
+        for file in ["quick-match.json", "quick-match.js"] {
+            let _ = std::fs::remove_file(dist.join(file));
+        }
+    }
+
     let pages = [
         ("units", sim_engine::unit_database::page(&db)),
         ("scenarios", sim_engine::scenario_page::page(&sim_engine::sim::playtest_scenarios::all(), &db)),

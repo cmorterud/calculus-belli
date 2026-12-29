@@ -31,6 +31,41 @@ pub struct Site {
     pub genre: Vec<String>,
     /// The GoatCounter address published pages report a page view to.
     pub counter: String,
+    pub quick_match: QuickMatch,
+}
+
+/// Finding a player an online opponent (server/src/quick.ts): whether the site has it, and its maps.
+#[derive(Debug, Clone, Deserialize)]
+pub struct QuickMatch {
+    pub on: bool,
+    pub maps: Vec<String>,
+}
+
+impl QuickMatch {
+    /// What the server needs to make a match (`quick-match.json`): which version of the game the
+    /// site has, since every player loads that one for the match, and the maps. Without the file
+    /// there is no Quick Match.
+    pub fn json(&self, units_hash: u64) -> String {
+        let maps: Vec<crate::replay::MapRef> = self.maps.iter().map(|name| if name == "skirmish" { crate::replay::MapRef::Skirmish } else { crate::replay::MapRef::Bundled { name: name.clone() } }).collect();
+        serde_json::json!({ "version": crate::net::protocol::build_version(units_hash), "maps": maps }).to_string()
+    }
+
+    /// A page with what it has between `<!--quick-match-->` and `<!--/quick-match-->` kept, or taken
+    /// out while Quick Match is off.
+    fn fill(&self, html: &str) -> String {
+        const OPEN: &str = "<!--quick-match-->";
+        const CLOSE: &str = "<!--/quick-match-->";
+        let mut parts = html.split(OPEN);
+        let mut out = parts.next().unwrap_or_default().to_string();
+        for part in parts {
+            let (about, rest) = part.split_once(CLOSE).expect("each <!--quick-match--> has its <!--/quick-match-->");
+            if self.on {
+                out.push_str(about);
+            }
+            out.push_str(rest);
+        }
+        out
+    }
 }
 
 /// The site's settings, read once from `data/site.toml` as built into the game.
@@ -149,7 +184,7 @@ impl Site {
         let title = format!("{}: {}", self.name, self.tagline);
         let mut head = self.common_tags(&title, &self.description, &self.url, "website");
         let _ = write!(head, "<script type=\"application/ld+json\">{}</script>", self.game_json_ld().replace("</", "<\\/"));
-        html.replace("<!--__SITE_HEAD__-->", &head)
+        self.quick_match.fill(html).replace("<!--__SITE_HEAD__-->", &head)
             .replace("__SITE_TITLE__", &escape(&title))
             .replace("__SITE_DESCRIPTION__", &escape(&self.description))
             .replace("__SITE_NAME__", &escape(&self.name))
@@ -160,7 +195,7 @@ impl Site {
 
     /// The privacy page (assets/web/privacy.html), for `privacy/`.
     pub fn privacy_page(&self) -> String {
-        let text = include_str!("../assets/web/privacy.html").replace("__SITE_NAME__", &escape(&self.name)).replace("__SITE_AUTHOR__", &escape(&self.author));
+        let text = self.quick_match.fill(include_str!("../assets/web/privacy.html")).replace("__SITE_NAME__", &escape(&self.name)).replace("__SITE_AUTHOR__", &escape(&self.author));
         let head = self.head(&PageMeta { path: "privacy/", title: "Privacy", description: &format!("What {}'s website counts and keeps, for how long, and how to turn it off. No accounts, no ads and no cookies.", self.name) });
         into_folder(&self.text_page(&head, &text))
     }
@@ -331,6 +366,37 @@ mod tests {
         assert!(!rest.contains("__SITE_"), "a __SITE_ placeholder is left in index.html");
         assert_eq!(filled.matches("rel=\"canonical\"").count(), 1);
         assert_eq!(filled.matches("data-goatcounter").count(), 1, "the landing page counts visits once");
+    }
+
+    /// Its switch (data/site.toml) takes it out of every page, or puts it all in at once, the
+    /// privacy page's part too.
+    #[test]
+    fn quick_match_is_on_every_page_or_on_none() {
+        let with = |on| {
+            let mut site = site().clone();
+            site.quick_match.on = on;
+            [site.fill_landing(include_str!("../index.html")), site.privacy_page()]
+        };
+        for page in with(false) {
+            let page = page.to_lowercase();
+            assert!(!page.contains("quick match") && !page.contains("quick-match") && !page.contains("#quick"), "Quick Match is off, and still on a page");
+        }
+        let [landing, privacy] = with(true);
+        assert!(landing.contains("href=\"#quick\"") && landing.contains("data-view=\"quick\"") && landing.contains("src=\"quick-match.js\""));
+        assert!(privacy.contains("<strong>Quick Match.</strong>"));
+        assert!(!landing.contains("<!--quick-match-->") && !privacy.contains("quick-match-->"));
+    }
+
+    #[test]
+    fn quick_match_plays_maps_the_game_has() {
+        let quick = &site().quick_match;
+        let json: serde_json::Value = serde_json::from_str(&quick.json(7)).unwrap();
+        assert_eq!(json["version"], crate::net::protocol::build_version(7));
+        let maps: Vec<crate::replay::MapRef> = serde_json::from_value(json["maps"].clone()).unwrap();
+        assert!(!maps.is_empty());
+        for map in maps {
+            map.resolve(1).unwrap_or_else(|error| panic!("{error}"));
+        }
     }
 
     #[test]

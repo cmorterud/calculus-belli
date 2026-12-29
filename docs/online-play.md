@@ -93,6 +93,33 @@ it joins.
 A player who leaves the waiting room gives up their seat at once; one whose connection drops keeps
 it for 30 s (`WAITING_SEAT_MS`), while the game reconnects. New players take the lowest free seat, so the host is always Blue.
 
+## Quick Match
+
+One button finds an opponent: a 1v1 against whoever else is looking, on a map picked at random.
+**It is off until `on = true` under `[quick_match]` in `data/site.toml`**, the only switch. While it is
+off, `examples/site.rs` leaves everything between `<!--quick-match-->` and `<!--/quick-match-->` out of
+the landing page and the privacy page, and publishes neither `quick-match.js` nor `quick-match.json`,
+without which the server answers that there is no Quick Match.
+
+1. The page (`assets/web/quick-match.js`) opens a WebSocket to `/api/quick` and searches. One Durable
+   Object (`server/src/quick.ts`) pairs whoever has waited longest with someone in the same part of the
+   world, or failing that anyone.
+2. Both are offered the match and have 30 s to accept: someone may have walked off while they waited.
+   Whoever declines or misses it stops searching, and the other goes on, first in line.
+3. Once both accept, the server makes the match with both seats taken, near one of them, and gives each
+   page its seat's token. The page opens the game, which takes that seat, ready, and the match starts
+   when both are in. If one is not there within 90 s (`ARRIVE_MS`), or leaves, the match ends and the
+   other's page searches again.
+
+The search goes on during a match against the AI opened from it (`&quick=1` in the address), so nobody
+has to sit and wait. The match's version is the published site's own (`quick-match.json`), not the
+page's: both players load the game afresh, so both get that one. It is for the website only; the
+desktop game has no Quick Match. A match counts towards the 2 a minute and 10 an hour that one address
+may open. Nobody's rating is kept, so a beginner can meet a veteran.
+
+To try it locally: set `on = true`, `trunk build --release --public-url /`, `cargo run --release --example
+site -- dist`, then `npx wrangler dev` in `server/`, and open http://127.0.0.1:8787 in two windows.
+
 ## Chat and pings
 
 Enter opens a chat box under the minimap, and H pings the spot under the pointer, on the ground or

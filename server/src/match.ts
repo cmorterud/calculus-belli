@@ -42,6 +42,9 @@ export interface Env {
   WORLD: DurableObjectNamespace<import("./world").WorldTally>;
   CRASHES: DurableObjectNamespace<import("./crashes").CrashLog>;
   COUNTS: DurableObjectNamespace<import("./counts").PlayerCounts>;
+  QUICK: DurableObjectNamespace<import("./quick").QuickMatch>;
+  /** The website's files. */
+  ASSETS?: Fetcher;
   /** The secret that reads the crash list (src/crashes.ts). Without it nobody can. */
   CRASH_LIST_KEY?: string;
   /** Overrides RECONNECT_WAIT_MS, in milliseconds; for tests (`wrangler dev --var`). */
@@ -54,6 +57,12 @@ export interface Env {
   OPENED_PER_MINUTE?: string;
   /** The same for an hour. */
   OPENED_PER_HOUR?: string;
+  /** Stands in for the site's quick-match.json (src/quick.ts), which is what turns Quick Match on; for tests. */
+  QUICK_MATCH?: string;
+  /** Overrides OFFER_MS (src/quick.ts), in milliseconds; for tests. */
+  OFFER_MS?: string;
+  /** Overrides ARRIVE_MS, in milliseconds; for tests. */
+  ARRIVE_MS?: string;
 }
 
 type Phase = "new" | "waiting" | "running" | "ended";
@@ -102,12 +111,18 @@ interface Meta {
   endedAt?: number;
   /** The rematch's id, once someone has asked for one, and who has. */
   rematch?: { id: string; asked: number[] };
+  /** Made by Quick Match (src/quick.ts), for two strangers: it ends if either fails to arrive. */
+  quick?: boolean;
 }
 
 /** How many turns the clock may run back to back to catch up after a stall. */
 const MAX_CATCH_UP = 10;
 /** A match nobody is connected to ends after this long. */
 const ABANDON_MS = 5 * 60 * 1000;
+/** Quick Match's players have this long to load the game and get into their match. */
+const ARRIVE_MS = 90 * 1000;
+/** Why a Quick Match ends before it starts. */
+const NO_SHOW = "the other player did not arrive";
 /** A match is deleted, names and orders and all, this long after it ended. The privacy page
  *  (assets/web/privacy.html) says so. */
 const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
@@ -191,14 +206,14 @@ export class Match extends DurableObject<Env> {
   }
 
   /** Sets the match up, once, for whoever created it; a rematch comes with its seats taken. */
-  private async init(body: { id: string; name: string; settings: MatchSettings; seats?: Seat[] }): Promise<Response> {
+  private async init(body: { id: string; name: string; settings: MatchSettings; seats?: Seat[]; quick?: boolean }): Promise<Response> {
     if (this.meta) return json({ error: "match exists" }, 409);
     const seats = (body.seats ?? []).map((s) => ({ slot: s.slot, name: s.name, token: s.token, left: false, ready: false })).sort((a, b) => a.slot - b.slot);
     this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS turns (turn INTEGER PRIMARY KEY, commands TEXT NOT NULL)");
-    this.meta = { id: body.id, name: body.name, settings: body.settings, phase: "waiting", seats, nextTurn: 0, createdAt: Date.now() };
+    this.meta = { id: body.id, name: body.name, settings: body.settings, phase: "waiting", seats, nextTurn: 0, createdAt: Date.now(), ...(body.quick ? { quick: true } : {}) };
     await this.save();
-    // For a match that nobody ever joins.
-    await this.ctx.storage.setAlarm(this.deleteAt(this.meta));
+    // For a match that nobody ever joins, or that one of a Quick Match's two does not.
+    await this.ctx.storage.setAlarm(body.quick ? Date.now() + (Number(this.env.ARRIVE_MS) || ARRIVE_MS) : this.deleteAt(this.meta));
     return json(this.summary());
   }
 
@@ -416,6 +431,8 @@ export class Match extends DurableObject<Env> {
   private async start() {
     this.meta!.phase = "running";
     await this.save();
+    // Quick Match's, for whoever does not arrive, is no longer wanted.
+    if (this.meta!.quick) await this.ctx.storage.setAlarm(Date.now() + this.kept());
     this.broadcast(this.startMessage());
     await this.tellLobby();
     this.runClock();
@@ -523,6 +540,11 @@ export class Match extends DurableObject<Env> {
     const meta = this.meta!;
     const seat = meta.seats.find((s) => s.slot === slot);
     this.absent.delete(slot);
+    if (seat && meta.phase === "waiting" && meta.quick) {
+      socket.close(1000, "left");
+      this.disconnect(socket);
+      return this.end(NO_SHOW);
+    }
     if (seat && meta.phase === "waiting") {
       // Leaving the waiting room frees the seat for someone else.
       meta.seats = meta.seats.filter((s) => s !== seat);
@@ -562,13 +584,16 @@ export class Match extends DurableObject<Env> {
     if (this.sockets.size === 0) {
       this.stopClock();
       if (this.meta) void this.save();
-      if (this.meta && this.meta.phase !== "ended") void this.ctx.storage.setAlarm(Date.now() + ABANDON_MS);
+      // A Quick Match yet to start has its alarm set already, for whoever does not arrive.
+      if (this.meta && this.meta.phase !== "ended" && !(this.meta.quick && this.meta.phase === "waiting")) void this.ctx.storage.setAlarm(Date.now() + ABANDON_MS);
     }
   }
 
   private async freeSeatIfGone(slot: number) {
     const meta = this.meta;
     if (!meta || meta.phase !== "waiting" || [...this.sockets.values()].includes(slot)) return;
+    // Nobody else can take a seat in a Quick Match.
+    if (meta.quick) return this.end(NO_SHOW);
     const before = meta.seats.length;
     meta.seats = meta.seats.filter((s) => s.slot !== slot);
     if (meta.seats.length === before) return;
@@ -581,7 +606,8 @@ export class Match extends DurableObject<Env> {
     const meta = this.meta;
     if (!meta) return;
     if (meta.phase !== "ended") {
-      if (this.sockets.size === 0) await this.end("abandoned");
+      if (meta.quick && meta.phase === "waiting") await this.end(NO_SHOW);
+      else if (this.sockets.size === 0) await this.end("abandoned");
       else await this.ctx.storage.setAlarm(Date.now() + this.kept());
     } else if (Date.now() < this.deleteAt(meta)) {
       await this.ctx.storage.setAlarm(this.deleteAt(meta));
