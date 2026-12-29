@@ -176,6 +176,7 @@ const HALO_MOST: f32 = 12.0;
 const HALO_THICKNESS: f32 = 0.08;
 const HALO_LIFT: f32 = 0.9;
 const HALO_LIFT_LENGTH: f32 = 0.3;
+const HALO_LIFT_LAUNCHER: f32 = 0.6;
 /// How much faster a halo turns as its unit goes: turns a second more for each of its own drawn
 /// lengths it goes a second, at most `HALO_FASTEST_TURNS`, smoothed over this many seconds.
 const HALO_TURNS_PER_LENGTH: f64 = 0.35;
@@ -3008,7 +3009,10 @@ pub fn build_unit_instances(
                     // commander and field rig have a ring of their own instead.
                     if style(unit.faction) == STYLE_SURVEY && look.is_some_and(|look| !look.base.is_some_and(Shape::rings)) {
                         let width = (size.min(drawn) * HALO_WIDTH).min(HALO_MOST);
-                        let at = [center[0], center[1], center[2] + f64::from((width * HALO_LIFT).max(drawn * HALO_LIFT_LENGTH))];
+                        // Over a Grenadier Walker's launcher, which stands higher than any other's body
+                        // and would hide the ring.
+                        let share = if look.is_some_and(|look| look.shape == Shape::SurveyGrenadierWalker) { HALO_LIFT_LAUNCHER } else { HALO_LIFT_LENGTH };
+                        let at = [center[0], center[1], center[2] + f64::from((width * HALO_LIFT).max(drawn * share))];
                         // It flares as its unit fires, rides with its hull, and turns faster as it goes.
                         let flare = motion.recoil(unit.id) * HALO_FLARE;
                         let light = SURVEY_WHITE.map(|channel| channel + (1.0 - channel) * flare);

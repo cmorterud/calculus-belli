@@ -70,7 +70,7 @@ pub fn cruiser(mesh: &mut MeshBuilder) {
         mesh.cuboid(panel(0.012, 0.0), panel(0.02, 0.0));
     });
     for foot in missile_defense_mounts(Shape::BreakersCruiser) {
-        mesh.missile_defense_mount(*foot, MISSILE_DEFENSE_WIDTH / 40.0);
+        mesh.breakers_missile_defense(*foot, MISSILE_DEFENSE_WIDTH / 40.0);
     }
     mesh.breakers_mast(0.05, [0.02, 0.0], 0.44, 0.01);
 }
@@ -88,7 +88,7 @@ pub fn battleship(mesh: &mut MeshBuilder) {
     mesh.frustum([0.0, 0.109], [-0.2, -0.11], [0.088, 0.083], 10);
     mesh.frustum([0.0, -0.337], [-0.21, -0.196], [0.088, 0.085], 10);
     for foot in missile_defense_mounts(Shape::BreakersBattleship) {
-        mesh.missile_defense_mount(*foot, MISSILE_DEFENSE_WIDTH / 92.0);
+        mesh.breakers_missile_defense(*foot, MISSILE_DEFENSE_WIDTH / 92.0);
     }
     mesh.breakers_mast(0.055, [0.0, 0.08], 0.46, 0.009);
 }
@@ -119,7 +119,7 @@ pub fn battlecruiser(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Metal);
     mesh.block([-0.034, -0.15, -0.0], [0.034, -0.07, 0.03]);
     for foot in missile_defense_mounts(Shape::BreakersBattlecruiser) {
-        mesh.missile_defense_mount(*foot, MISSILE_DEFENSE_WIDTH / 86.0);
+        mesh.breakers_missile_defense(*foot, MISSILE_DEFENSE_WIDTH / 86.0);
     }
     mesh.breakers_mast(0.035, [-0.02, 0.18], 0.45, 0.007);
     mesh.frustum([0.0, 27.0 / 86.0], [-0.2, -0.158], [0.08, 0.075], 8);

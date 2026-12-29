@@ -331,6 +331,28 @@ impl MeshBuilder {
         self.cuboid(ring(from), ring(to));
     }
 
+    /// A round bar from one point to another, `radius` thick: `beam`'s round twin.
+    pub(super) fn tube(&mut self, from: [f32; 3], to: [f32; 3], radius: f32) {
+        const SIDES: usize = 8;
+        let (from, to) = (Vec3::from(from), Vec3::from(to));
+        let side = (to - from).cross(Vec3::Z).normalize_or(Vec3::X);
+        let up = side.cross(to - from).normalize_or_zero();
+        let ring = |at: Vec3| -> [Vec3; SIDES] {
+            std::array::from_fn(|index| {
+                let (sin, cos) = ((index as f32 + 0.5) / SIDES as f32 * std::f32::consts::TAU).sin_cos();
+                at + (side * cos + up * sin) * radius
+            })
+        };
+        let (start, end) = (ring(from), ring(to));
+        let middle = (from + to) * 0.5;
+        for index in 0..SIDES {
+            let next = (index + 1) % SIDES;
+            self.face(&[start[index], start[next], end[next], end[index]], middle);
+        }
+        self.face(&start, middle);
+        self.face(&end, middle);
+    }
+
     /// A solid from a flat, convex outline, from one height to another. Each end is the outline
     /// scaled about its middle, so that a hull can be narrower at the keel than at the deck.
     pub(super) fn prism(&mut self, outline: &[[f32; 2]], z: [f32; 2], scale: [f32; 2]) {
@@ -913,25 +935,27 @@ impl MeshBuilder {
         }
     }
 
-    /// The tactical missile defense's mount, standing on `foot`, its dome `width` across: a collar,
-    /// a column, and a white dome over a team-colored band, with a short gun out of its face. The
-    /// same on everything that carries one, the land structure and each ship, so that it is known
-    /// wherever it is seen: callers on hulls drawn at different sizes pass a `width` that comes
-    /// to the same size in the world (`MISSILE_DEFENSE_WIDTH`).
+    /// The Garrison's tactical missile defense mount, standing on `foot`, its head `width` across: a
+    /// collar, a column, and one armored block over a team-colored band, with a short square gun out
+    /// of its face. Every faction's is a head on a column with a short gun, and the same on
+    /// everything of that faction's that carries one, the land structure and each ship, so that it
+    /// is known wherever it is seen; the head is the faction's own (`survey_missile_defense`,
+    /// `breakers_missile_defense`). Callers on hulls drawn at different sizes pass a `width` that
+    /// comes to the same size in the world (`MISSILE_DEFENSE_WIDTH`).
     pub(super) fn missile_defense_mount(&mut self, foot: [f32; 3], width: f32) {
         let [x, y, z] = foot;
-        let at = |height: f32| z + height * width;
+        let at = |across: f32, along: f32, height: f32| [x + across * width, y + along * width, z + height * width];
         self.paint(Material::Hull);
-        self.frustum([x, y], [z, at(0.25)], [0.42 * width, 0.34 * width], 6);
+        self.bevel(at(-0.36, -0.36, 0.0), at(0.36, 0.36, 0.25), 0.08 * width);
         self.paint(Material::Metal);
-        self.frustum([x, y], [at(0.25), at(0.7)], [0.22 * width, 0.2 * width], 6);
+        self.block(at(-0.2, -0.2, 0.25), at(0.2, 0.2, 0.7));
         self.paint(Material::Trim);
-        self.frustum([x, y], [at(0.7), at(0.85)], [0.5 * width, 0.5 * width], 8);
+        self.block(at(-0.42, -0.42, 0.7), at(0.42, 0.42, 0.85));
         self.paint(Material::Hull);
-        self.frustum([x, y], [at(0.85), at(1.3)], [0.5 * width, 0.42 * width], 8);
-        self.frustum([x, y], [at(1.3), at(1.55)], [0.42 * width, 0.16 * width], 8);
+        self.bevel(at(-0.4, -0.4, 0.85), at(0.4, 0.4, 1.5), 0.16 * width);
         self.paint(Material::Metal);
-        self.beam([x, y + 0.3 * width, at(1.05)], [x, y + 0.85 * width, at(1.05)], 0.07 * width, 0.07 * width);
+        self.bevel(at(-0.17, 0.36, 0.92), at(0.17, 0.48, 1.26), 0.03 * width);
+        self.beam(at(0.0, 0.4, 1.08), at(0.0, 0.88, 1.08), 0.08 * width, 0.08 * width);
     }
 
     /// The T1 anti-air gun, standing with the middle of its foot at `foot`, drawn at `scale` of

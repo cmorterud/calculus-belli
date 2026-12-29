@@ -508,12 +508,12 @@ pub fn missile_launcher(mesh: &mut MeshBuilder) {
     mesh.launcher_mouth([0.0, 0.4, height(0.4)], 0.1);
 }
 
-/// The mount every faction's missile defense is, on a floating disc.
+/// The fleet's mount, large, on a floating disc.
 pub fn missile_defense(mesh: &mut MeshBuilder) {
     mesh.survey_disc(0.46, -0.32);
     mesh.paint(Material::Panel);
     mesh.frustum([0.0, 0.0], [-0.32, -0.25], [0.3, 0.26], 16);
-    mesh.missile_defense_mount([0.0, 0.0, -0.25], 0.46);
+    mesh.survey_missile_defense([0.0, 0.0, -0.25], 0.46);
 }
 
 /// The strategic silo: a sealed drum, whose round lid parts down the middle over the shaft.

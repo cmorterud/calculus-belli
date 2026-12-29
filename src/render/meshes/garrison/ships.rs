@@ -193,7 +193,7 @@ pub fn cruiser(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Trim);
     mesh.block([-0.052, 0.035, 0.15], [0.052, 0.042, 0.22]);
     // The sponsons, just under the deck so that it covers them inside the hull, and a big
-    // team-colored radar dome on each: the fleet's anti-air at a glance, and from above a
+    // team-colored radar house on each: the fleet's anti-air at a glance, and from above a
     // cross.
     mesh.paint(Material::Hull);
     mesh.block([-0.2, -0.06, -0.26], [0.2, 0.06, -0.21]);
@@ -201,7 +201,7 @@ pub fn cruiser(mesh: &mut MeshBuilder) {
         mesh.paint(Material::Metal);
         mesh.frustum([x, 0.0], [-0.21, -0.1], [0.03, 0.025], 6);
         mesh.paint(Material::Trim);
-        mesh.ball([x, 0.0, -0.04], 0.08, 7, 4);
+        mesh.bevel([x - 0.07, -0.07, -0.12], [x + 0.07, 0.07, 0.03], 0.04);
     }
     mesh.paint(Material::Metal);
     mesh.frustum([0.0, -0.12], [0.0, 0.4], [0.016, 0.011], 6);
