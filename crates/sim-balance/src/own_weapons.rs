@@ -183,6 +183,36 @@ pub fn derive_close_gunship(base: &BlueprintDb) -> BlueprintDb {
     })
 }
 
+/// The ships of `[own_weapons.frigate]` and `[own_weapons.submarine]`, by their tables' names.
+pub const SHIPS: [&str; 2] = ["frigate", "submarine"];
+
+/// The faction whose copy a table of `[own_weapons]` arms.
+fn owner(table: &toml::Table) -> String {
+    table.get("faction").map_or_else(faction, |faction| text(faction).to_string())
+}
+
+/// The Breakers' Frigate's gun and the Survey Directorate's Attack Submarine's torpedo by their
+/// rules: the table's reach, reload and scatter, at its share of the gun's damage a second, the damage a
+/// shot to a tenth.
+pub fn derive_ship(base: &BlueprintDb, name: &str) -> BlueprintDb {
+    let table = table(name);
+    let key = text(&table["unit"]);
+    let gun = base.get(base.id(key)).weapon.expect("its gun");
+    let reload_ticks = number(&table["reload_ticks"]) as u32;
+    let damage = format!("{:.1}", gun.damage.to_num::<f64>() / f64::from(gun.reload_ticks) * f64::from(reload_ticks) * number(&table["dps_over_gun"]));
+    with_own_of(base, key, &owner(&table), |weapons| {
+        let spread = table.get("spread").map_or(gun.spread, |spread| Fp::from_num(number(spread)));
+        *weapons[0] = WeaponDef { range: Fp::from_num(number(&table["reach"])), reload_ticks, damage: damage.parse().expect("a number"), spread, ..gun };
+    })
+}
+
+/// How the faction's ship, with its own weapon and its tempo, scores against as many of each other
+/// faction's, the mean over the numbers of ships its table names.
+pub fn ships_against_shared(db: &Arc<BlueprintDb>, name: &str) -> f64 {
+    let table = table(name);
+    against_shared(db, text(&table["unit"]), &owner(&table), Field::new(Ground::Water, number(&table["tier"]) as u8), &table["ships"])
+}
+
 /// The tanks of `[own_weapons.laser_tanks]`, and the tier each fights at.
 pub fn laser_tanks() -> Vec<(String, u8)> {
     table("laser_tanks")["units"].as_table().expect("[own_weapons.laser_tanks] units").iter().map(|(key, of)| (key.clone(), number(&of["tier"]) as u8)).collect()
@@ -206,16 +236,21 @@ pub fn derive_laser_tanks(base: &BlueprintDb) -> BlueprintDb {
 /// the mean over the numbers of tanks `[own_weapons.laser_tanks]` names.
 pub fn laser_tanks_against_guns(db: &Arc<BlueprintDb>, key: &str, tier: u8) -> f64 {
     let table = table("laser_tanks");
+    against_shared(db, key, text(&table["faction"]), Field::new(Ground::Land, tier), &table["tanks"])
+}
+
+/// How a faction's copy of a unit scores against as many of each other faction's, the mean over `sizes`.
+fn against_shared(db: &Arc<BlueprintDb>, key: &str, faction: &str, field: Field, sizes: &toml::Value) -> f64 {
     let id = db.id(key);
-    let owner = db.find_faction(text(&table["faction"])).expect("its faction");
-    let sizes = table["tanks"].as_array().expect("[own_weapons.laser_tanks] tanks");
+    let owner = db.find_faction(faction).expect("its faction");
+    let sizes = sizes.as_array().expect("how many a side");
     let scores: Vec<f64> = std::thread::scope(|scope| {
         let mut fights = Vec::new();
         for other in db.factions().iter().filter(|other| other.id != owner) {
             for count in sizes {
                 fights.push(scope.spawn(move || {
                     let side = |faction| Side { unit: db.variant(id, faction), count: number(count) as u32, ..one(db, key) };
-                    mirrored_on(db, Field::new(Ground::Land, tier), &[side(owner)], &[side(other.id)], 1.0).score
+                    mirrored_on(db, field, &[side(owner)], &[side(other.id)], 1.0).score
                 }));
             }
         }
@@ -230,6 +265,13 @@ pub fn derive_own_weapons_report() {
     let gunship = derive_close_gunship(&base);
     let gun = gunship.get(gunship.id("t2_gunship")).armed_for(&faction()).weapon.expect("its gun");
     println!("t2_gunship: range = {}, damage = {}", gun.range, gun.damage);
+    for name in SHIPS {
+        let ships = Arc::new(derive_ship(&base, name));
+        let table = table(name);
+        let key = text(&table["unit"]);
+        let gun = ships.get(ships.id(key)).armed_for(&owner(&table)).weapon.expect("its gun");
+        println!("{key}: range = {}, reload_ticks = {}, damage = {}, spread = {}; scores {:+.3} against as many of the other factions'", gun.range, gun.reload_ticks, gun.damage, gun.spread, ships_against_shared(&ships, name));
+    }
     let lasers = Arc::new(derive_laser_tanks(&base));
     for (key, tier) in laser_tanks() {
         let laser = lasers.get(lasers.id(&key)).armed_for("directorate").weapon.expect("a laser");

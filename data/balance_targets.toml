@@ -1281,7 +1281,7 @@ t3_combined_arms = { t3_heavy_walker = 2, t3_mobile_artillery = 1, t3_siege_walk
 
 [own_weapons]
 # What a faction's copies of shared units carry in place of the unit's own weapons. The Survey
-# Directorate's are in [own_weapons.laser_tanks]; the rest are the Breakers' Union's.
+# Directorate's are in [own_weapons.laser_tanks] and [own_weapons.submarine]; the rest are the Breakers' Union's.
 # What the Breakers' Union's copies of shared units carry in place of the unit's own weapons (`own` in
 # data/units.toml; the design owner's pick, 2026-12-28): many small hits from closer in, where the
 # Garrison Corps lands one heavy blow. Each costs what the shared unit does and is as good a buy on
@@ -1333,6 +1333,34 @@ targets = [["t1_medium_tank", 15], ["t1_medium_tank", 30], ["t1_medium_tank", 60
 unit = "t2_gunship"
 reach = 330
 damage_over_gun = 1.3333
+
+[own_weapons.frigate]
+# A twin gun that fires about twice as fast, for a fifth more damage a second, from closer in and
+# with more scatter ("two quick guns, shorter reach, more damage", the design owner's pick,
+# 2026-12-29): most shells miss a ship at the edge of its reach, and it does best in a crowd. The
+# scatter pays for the damage: in open water ships close to their reach anyway, so a shorter reach
+# costs a fleet nothing (at three quarters of the gun's, no more damage and no more scatter, a T1
+# fleet of them won by 0.3). Even within [counters] even_margin against as many of the other
+# factions', over these numbers of them together.
+unit = "t1_frigate"
+tier = 1
+reach = 540
+reload_ticks = 9
+dps_over_gun = 1.2
+spread = 22
+ships = [4, 8, 16]
+
+[own_weapons.submarine]
+# One heavy torpedo for one and a half of the shared unit's, at the same damage a second, from
+# further off (the design owner's pick, 2026-12-29): better at the first strike, and wasteful on
+# what a lighter one would sink. Even, as the Frigate above is.
+faction = "directorate"
+unit = "t1_attack_sub"
+tier = 1
+reach = 500
+reload_ticks = 60
+dps_over_gun = 1.0
+ships = [4, 8, 16]
 
 [own_weapons.laser_tanks]
 # The Survey Directorate's tanks fire laser beams in place of shells ("change one factions tank
