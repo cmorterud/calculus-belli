@@ -749,6 +749,11 @@ pub struct AiBrain {
     roster: Option<Roster>,
     rally_set_on: Vec<SimId>,
     unit_counter: u32,
+    /// How far down its strategy's list of land units Hard is. Counted with the anti-air and the
+    /// ships in `unit_counter`, the first of the four T1 units, the Light Artillery, always fell on
+    /// the anti-air's turn, and none was made once an enemy aircraft had been seen (2026-12-29).
+    #[serde(default)]
+    mix_counter: u32,
     air_counter: u32,
     air_wave_size: usize,
     /// When it last saw an enemy aircraft.
@@ -827,6 +832,7 @@ impl AiBrain {
             roster: None,
             rally_set_on: Vec::new(),
             unit_counter: 0,
+            mix_counter: 0,
             air_counter: 0,
             air_wave_size: skill.first_air_wave,
             enemy_air_seen: None,
@@ -1253,6 +1259,17 @@ impl AiBrain {
             .fold(Res::ZERO, |total, unit| total + unit.upkeep + unit.shield.map_or(Res::ZERO, |shield| shield.upkeep))
     }
 
+    /// The order to help with something. Hard's builders finish the one thing and are then free;
+    /// helping goes on for good at a factory or a silo, and late in a match every engineer it had
+    /// stood at its missile launcher while its energy ran out (2026-12-29).
+    fn help(&self, id: SimId, target: SimId) -> SimCommand {
+        if self.skill.finer {
+            SimCommand::Finish { units: vec![id], target }
+        } else {
+            SimCommand::Assist { units: vec![id], target }
+        }
+    }
+
     fn command_builders(&mut self, world: &SimWorld, forces: &Forces, commands: &mut Vec<SimCommand>) {
         let mut planned = forces.planned.clone();
         let mut new_blueprints = forces.planned_blueprints.clone();
@@ -1266,7 +1283,7 @@ impl AiBrain {
                 continue;
             }
             if let Some(lead) = crisis_lead {
-                commands.push(SimCommand::Assist { units: vec![id], target: lead });
+                commands.push(self.help(id, lead));
                 continue;
             }
             // With no land factory finished, one left unfinished comes before anything new: an
@@ -1275,7 +1292,7 @@ impl AiBrain {
             if !forces.energy_crisis && !forces.factories.iter().any(|factory| factory.finished) {
                 let unfinished = forces.factories.iter().filter_map(|factory| world.unit_entity(factory.id).and_then(|entity| world.ecs.get::<&Position>(entity).ok().map(|at| (factory.id, at.0.xy()))));
                 if let Some((site, _)) = unfinished.min_by_key(|(site, at)| (at.distance_squared(&position), *site)) {
-                    commands.push(SimCommand::Assist { units: vec![id], target: site });
+                    commands.push(self.help(id, site));
                     continue;
                 }
             }
@@ -1330,13 +1347,13 @@ impl AiBrain {
             let nearest = |sites: &[(SimId, Vec2Fp)]| sites.iter().min_by_key(|(site, at)| (at.distance_squared(&position), *site)).copied();
             let site = nearest(&forces.big_sites).or_else(|| nearest(&forces.small_sites));
             if let Some((site, _)) = site {
-                commands.push(SimCommand::Assist { units: vec![id], target: site });
+                commands.push(self.help(id, site));
             } else if let Some(wreck) = nearest_visible_wreck(world, self.team, position, self.home, self.enemy_home) {
                 commands.push(SimCommand::Reclaim { units: vec![id], target: wreck });
             } else if let Some(extractor) = upgrade {
-                commands.push(SimCommand::Assist { units: vec![id], target: extractor.id });
+                commands.push(self.help(id, extractor.id));
             } else if let Some(factory) = forces.factories.iter().find(|factory| factory.finished && !factory.queue_is_empty) {
-                commands.push(SimCommand::Assist { units: vec![id], target: factory.id });
+                commands.push(self.help(id, factory.id));
             }
         }
     }
@@ -1920,7 +1937,7 @@ impl AiBrain {
                 army += 1;
                 self.unit_counter += 1;
                 let air_threat = self.air_threat(world);
-                let roster = self.roster();
+                let roster = self.roster.as_ref().expect("roster is set before use");
                 // Against aircraft, every fourth unit is anti-air.
                 if for_drop {
                     drop_squad -= 1;
@@ -1934,7 +1951,9 @@ impl AiBrain {
                 } else {
                 // Its strategy's list for the tier, in turn. Mobile shields in it are kept to two.
                 let mix = &roster.land_mix[usize::from(tier.clamp(1, 3)) - 1];
-                mix[self.unit_counter as usize % mix.len()]
+                self.mix_counter += 1;
+                let turn = if self.skill.finer { self.mix_counter } else { self.unit_counter };
+                mix[turn as usize % mix.len()]
                 }
             };
             let item = if is_dome(item) {
@@ -2500,7 +2519,7 @@ impl AiBrain {
         // Only when it has nothing else to do: starting one drops what it was building, and a
         // naval factory dropped that way never went up.
         let idle = forces.idle_builders.iter().any(|builder| builder.id == commander);
-        let given_work = commands.iter().any(|command| matches!(command, SimCommand::Build { units, .. } | SimCommand::Assist { units, .. } | SimCommand::Reclaim { units, .. } if units.contains(&commander)));
+        let given_work = commands.iter().any(|command| matches!(command, SimCommand::Build { units, .. } | SimCommand::Finish { units, .. } | SimCommand::Assist { units, .. } | SimCommand::Reclaim { units, .. } if units.contains(&commander)));
         if !idle || given_work {
             return;
         }

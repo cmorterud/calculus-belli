@@ -4,6 +4,11 @@ use super::*;
 
 /// It starts a T4 unit once its income would pay for one in this many seconds.
 const GIANT_SECONDS: i64 = 40;
+/// And once its generators would power it in this many. The Ecliptic, an aircraft, takes twelve
+/// times the energy of any other: started on materiel alone, every engineer the Survey Directorate
+/// had waited on it for four minutes with the energy gone, and it won a third of its matches
+/// (2026-12-29).
+const GIANT_ENERGY_SECONDS: i64 = 60;
 /// Its commander goes for the enemy's only from here, late in a match nothing else has ended.
 pub(super) const LAST_RESORT_TICKS: u32 = 42_000;
 /// From here its commander builds only near its start.
@@ -93,7 +98,8 @@ impl AiBrain {
     }
 
     /// A T4 unit, once the income would pay for it in `GIANT_SECONDS`, or the store holds half of
-    /// it: one at a time, whichever it has fewest of, the cheapest first.
+    /// it, and its energy in `GIANT_ENERGY_SECONDS`: one at a time, whichever it has fewest of, the
+    /// cheapest first.
     pub(super) fn giant_choice(&self, world: &SimWorld, forces: &Forces, builder: hecs::Entity, planned: &[(u32, u32)], planned_blueprints: &[BlueprintId]) -> Option<(BlueprintId, (u32, u32))> {
         let roster = self.roster();
         if forces.giants_building > 0 || planned_blueprints.iter().any(|item| roster.giants.contains(item)) {
@@ -101,12 +107,14 @@ impl AiBrain {
         }
         let economy = &world.economies[self.player.index()];
         let income = self.planned_income((economy.mass_income * 10).to_num::<i64>());
+        let energy_income = self.planned_income((economy.energy_income * 10).to_num::<i64>());
         let mut giants: Vec<(usize, i64, BlueprintId)> = roster
             .giants
             .iter()
             .filter(|&&giant| world.can_build(builder, giant))
             .map(|&giant| (forces.giants.get(&giant).copied().unwrap_or(0), world.blueprints.get(giant).mass.to_num::<i64>(), giant))
             .filter(|&(_, mass, _)| income * GIANT_SECONDS >= mass || economy.mass.to_num::<i64>() * 2 >= mass)
+            .filter(|&(_, _, giant)| energy_income * GIANT_ENERGY_SECONDS >= world.blueprints.get(giant).energy.to_num::<i64>())
             .collect();
         giants.sort_unstable();
         giants.into_iter().find_map(|(_, _, giant)| {
@@ -418,5 +426,24 @@ mod tests {
             assert!(roster.land_mix.iter().flatten().all(|&made| world.blueprints.get(made).fielded_by(faction)), "nothing its faction does without");
         }
         assert!(found >= 6, "only {found} units to check");
+    }
+
+    /// The materiel for an Ecliptic is not enough: it waits for the generators.
+    #[test]
+    fn a_t4_unit_waits_for_the_energy_it_takes() {
+        let directorate = scenario::skirmish(1).world.blueprints.find_faction("directorate").expect("a faction");
+        let mut world = scenario::skirmish(1).with_team_factions([directorate; 2]).world;
+        let home = world.start_of(PlayerId(0));
+        let engineer = world.spawn_mobile_for(world.blueprints.id("t3_engineer"), PlayerId(0), home);
+        let engineer = world.unit_entity(engineer).expect("the engineer");
+        let mut brain = AiBrain::for_player(&world, PlayerId(0), 1, Difficulty::Hard, Strategy::balanced());
+        brain.think(&world);
+        let mut choice = |energy_income: i32| {
+            world.economies[0].mass_income = Res::from_num(12);
+            world.economies[0].energy_income = Res::from_num(energy_income);
+            brain.giant_choice(&world, &Forces::default(), engineer, &[], &[]).map(|(giant, _)| world.blueprints.get(giant).key.clone())
+        };
+        assert_eq!(choice(260), None, "with T2 generators");
+        assert_eq!(choice(900).as_deref(), Some("ecliptic"), "with T3 ones");
     }
 }

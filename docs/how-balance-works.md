@@ -97,6 +97,8 @@ A few of a faction's copies also carry weapons of their own (`own` in [`data/uni
 
 The flak's and the bombs' damage are solved so that the unit is as good a buy on the whole as with the shared weapons, over the targets the section names (`--balance-derive own-weapons`).
 
+To see whether the factions are even in whole matches, `crates/sim-balance/examples/roster_trial.rs` plays the AI for one against the AI for another on every map, and `scripts/roster_trial.py` adds up who won and what each kind of unit paid for (`gh workflow run ci.yml -f run=roster-trial` on GitHub). Seeds change little on one map, so go by how many maps a faction leads on, not by the number of matches.
+
 ## Where it stands
 
 Every unit's cost comes from the price list today, land, sea and air, structures included. The other stats are being derived family by family (health, damage, range, speed, turning, timing and so on): [`data/stat_sources.toml`](../data/stat_sources.toml) records what sets each one, a rule, a target or a named anchor, and says why when a number is not derived yet. About half are so far. [`PROVENANCE.md`](../PROVENANCE.md) records which numbers are still starting values. The goal is that every stat of every unit, including new T4 units, comes from the model alone.
