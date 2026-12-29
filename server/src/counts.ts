@@ -35,6 +35,8 @@ const EVENTS: Record<string, RegExp> = {
   shared: /^$/,
   invite: /^$/,
   invite_filled: /^$/,
+  // Quick Match: someone started to search, was offered a match, and got into one.
+  quick: /^(search|offer|found)$/,
 };
 const MODES = ["", "guided", "ai", "campaign", "online", "tutorial", "scenario", "watch"];
 

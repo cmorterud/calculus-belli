@@ -29,3 +29,13 @@ genre = ["Real-time strategy", "Strategy"]
 # Visitor counts: the GoatCounter site every published page reports a page view to (no cookies,
 # no personal data). Shared replay pages (server/src/replays.ts) carry the same address.
 counter = "https://calculusbelli.goatcounter.com/count"
+
+# Quick Match: finds a player an online opponent (server/src/quick.ts, assets/web/quick-match.js).
+# `on` is its only switch. While it is false the published site has no trace of it: no button, no
+# script, nothing about it on the privacy page, and the server answers that there is none.
+[quick_match]
+on = false
+# The maps it plays 1v1, one picked at random for each match: "skirmish", or a map of the game's by
+# name. These are the ones up to 15 km across where armies can meet on land, so that a match with a
+# stranger gets going, and needs no fleet.
+maps = ["skirmish", "highland", "saddleback", "stillwater", "caldera", "sunken_road", "whetstone", "dovetail"]

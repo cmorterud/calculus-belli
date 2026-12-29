@@ -56,6 +56,10 @@ class_name = "CrashLog"
 name = "COUNTS"
 class_name = "PlayerCounts"
 
+[[durable_objects.bindings]]
+name = "QUICK"
+class_name = "QuickMatch"
+
 # SQLite-backed Durable Objects, which the free Workers plan includes. Never rename or delete a
 # class here: add a new migration instead.
 [[migrations]]
@@ -77,6 +81,10 @@ new_sqlite_classes = ["CrashLog"]
 [[migrations]]
 tag = "v5"
 new_sqlite_classes = ["PlayerCounts"]
+
+[[migrations]]
+tag = "v6"
+new_sqlite_classes = ["QuickMatch"]
 
 # The pictures' lettering, bundled with the code.
 [[rules]]

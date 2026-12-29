@@ -68,6 +68,7 @@ export class Relay {
     const inbox = [];
     const waiters = [];
     socket.addEventListener("message", (event) => {
+      if (event.data === "pong") return;
       const message = JSON.parse(event.data);
       inbox.push(message);
       for (const waiter of [...waiters]) waiter();
