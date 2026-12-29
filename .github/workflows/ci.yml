@@ -76,6 +76,9 @@ on:
       strategies:
         description: "strategy-soak: the strategies to play, by id"
         default: "balanced,rush,tech,air,naval"
+      shots:
+        description: "trailer: only these shots of data/trailer.toml, comma-separated (empty films them all)"
+        default: ""
 
 # Nightly runs and runs by hand name themselves, so that they stand apart in the Actions list.
 # Anything else keeps GitHub's usual name (an empty run-name falls back to it).
@@ -90,15 +93,15 @@ permissions:
   actions: read
 
 # A new push to a pull request cancels the run still going for the old one, whose result no one
-# needs. The nightly soak and coverage, the set pieces, and their runs by hand each keep one run
-# at a time, a newer one waiting in place of any already waiting. Everything else, main's pushes
-# included, gets a group of its own and is never cancelled.
+# needs. The nightly soak and coverage, and their runs by hand, each keep one run at a time, a newer
+# one waiting in place of any already waiting; so do the set pieces, for each branch. Everything
+# else, main's pushes included, gets a group of its own and is never cancelled.
 concurrency:
   group: >-
     ci-${{ github.event_name == 'pull_request' && format('pr-{0}', github.event.pull_request.number)
     || (github.event.schedule == '11 5 * * *' || inputs.run == 'coverage') && 'coverage'
     || (github.event_name == 'schedule' || inputs.run == 'soak') && 'soak'
-    || (inputs.run == 'set-pieces' || startsWith(github.ref, 'refs/tags/v')) && 'set-pieces'
+    || (inputs.run == 'set-pieces' || startsWith(github.ref, 'refs/tags/v')) && format('set-pieces-{0}', github.ref_name)
     || github.run_id }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
@@ -2107,7 +2110,12 @@ jobs:
         id: pieces
         env:
           FILE: ${{ inputs.run == 'trailer' && 'data/trailer.toml' || 'data/set_pieces.toml' }}
-        run: echo "pieces=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$FILE" | jq -Rnc '[inputs]')" | tee -a "$GITHUB_OUTPUT"
+          ONLY: ${{ inputs.run == 'trailer' && inputs.shots || '' }}
+        run: |
+          pieces=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$FILE" | jq -Rnc --arg only "$ONLY" \
+            '($only | split(",") | map(gsub(" "; ""))) as $only | [inputs | select($only == [] or IN($only[]))]')
+          [ "$pieces" != "[]" ] || { echo "no shot is named $ONLY" >&2; exit 1; }
+          echo "pieces=$pieces" | tee -a "$GITHUB_OUTPUT"
 
       - name: Install audio headers
         run: |

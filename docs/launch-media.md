@@ -26,6 +26,8 @@ tick where the base or the front looks good.
    scripts/trailer_footage.sh fetch <run id> footage
    ```
 
+   After a change to a few units, film only the shots that show them: `-f shots=caldera_clash,zoom_out`.
+
    They wait in a draft release, which only those who can write to the repository see. Delete it
    when the cut is done.
 
