@@ -488,6 +488,16 @@ turning = "anchor: the design owner's handling, today's ([constants.aircraft] ha
 timing = "anchor: the design owner's handling, today's ([constants.aircraft] handling, 2026-12-04): its 35-degree arc; its reloads the design owner's ([inherited] reloads), its railguns' shell speed [constants] fighter_gun_speed"
 sensors = "anchor: the design owner's reaches, today's ([constants.sensors] unit_reaches, 2026-12-04): its vision and radar"
 
+[units.t2_plumb]
+health = "rule: the Fighter-Bomber's ([dive_bomber], balance::derive_plumb)"
+body = "rule: its tier's line unit's radius in its domain, [radii] land, navy and air (D2, the design owner's pick, 2026-12-02)"
+damage = "rule: one bomb destroys any faction's Heavy Tank ([dive_bomber] one_bomb, balance::derive_plumb)"
+range = "rule: the Fighter-Bomber's bomb's (balance::derive_plumb)"
+speed = "rule: the Fighter-Bomber's (balance::derive_plumb)"
+turning = "anchor: the Fighter-Bomber's turn, break-off and fuel, [constants.aircraft] handling; the foot of its dive [dive_bomber] dive (2026-12-29); its height is [air.heights] t2_plumb of the Spy Plane's, which is held"
+timing = "anchor: the Fighter-Bomber's reload; its blast [splash] tank_sized (2026-12-29)"
+sensors = "rule: the Fighter-Bomber's vision and radar (balance::derive_plumb)"
+
 [units.naval_factory]
 health = "rule: the middle of what a Medium Tank destroys in [kills] t1_medium_tank.naval_factory"
 body = "rule: one footprint a job, [footprints] size (D3, the design owner's pick, 2026-12-02)"

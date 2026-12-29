@@ -63,22 +63,29 @@ pub fn faction_force(db: &BlueprintDb, name: &str, faction: FactionId) -> Vec<(B
         Some(force) => force.iter().map(|(key, count)| (db.id(key), count.as_integer().expect("a count") as u32)).collect(),
         None => crate::balance::domain_force(db, name),
     };
-    let mut squadron: Vec<(BlueprintId, u32)> = squadron.into_iter().map(|(unit, count)| (db.variant(stand_in(db, &own, unit, faction), faction), count)).collect();
-    squadron.sort_by_key(|&(unit, _)| db.base(unit).0);
-    squadron
+    // What stands in may be in the force already, as an Interceptor beside the Plumb is.
+    let mut whole = std::collections::BTreeMap::new();
+    for (unit, count) in squadron {
+        for instead in stand_ins(db, &own, unit, faction) {
+            *whole.entry(instead.0).or_insert(0) += count;
+        }
+    }
+    whole.into_iter().map(|(unit, count)| (db.variant(BlueprintId(unit), faction), count)).collect()
 }
 
-/// The unit a faction fields in a force where it does without `unit` (`[factions.stand_ins]`),
-/// or the unit itself.
-fn stand_in(db: &BlueprintDb, own: &toml::Table, unit: BlueprintId, faction: FactionId) -> BlueprintId {
+/// What a faction fields in a force where it does without `unit` (`[factions.stand_ins]`), one unit
+/// or several together, or the unit itself.
+fn stand_ins(db: &BlueprintDb, own: &toml::Table, unit: BlueprintId, faction: FactionId) -> Vec<BlueprintId> {
     if db.get(unit).fielded_by(faction) {
-        return unit;
+        return vec![unit];
     }
     let key = &db.get(unit).key;
     let faction_key = &db.faction(faction).key;
-    let instead = own.get("stand_ins").and_then(|ins| ins.get(faction_key)).and_then(|ins| ins.get(key)).and_then(toml::Value::as_str);
-    let instead = instead.unwrap_or_else(|| panic!("[factions.stand_ins] {faction_key}: nothing in {key}'s place"));
-    db.id(instead)
+    let instead = own.get("stand_ins").and_then(|ins| ins.get(faction_key)).and_then(|ins| ins.get(key)).unwrap_or_else(|| panic!("[factions.stand_ins] {faction_key}: nothing in {key}'s place"));
+    match instead {
+        toml::Value::Array(several) => several.iter().map(|key| db.id(key.as_str().expect("a unit"))).collect(),
+        one => vec![db.id(one.as_str().expect("a unit"))],
+    }
 }
 
 /// `first`, `squadrons_of_it` squadrons of it, against an equal cost of `second`, each a force by

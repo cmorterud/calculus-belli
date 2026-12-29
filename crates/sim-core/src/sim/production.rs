@@ -572,6 +572,7 @@ impl SimWorld {
                 hovers: flight.hovers,
                 hovering_since: u32::MAX,
                 min_speed: flight.min_speed,
+                dive: flight.dive,
                 break_off: flight.break_off,
                 breaking_off: false,
                 breaking_off_ticks: 0,
@@ -3176,6 +3177,7 @@ impl SimWorld {
                 hasher.write(&value.to_le_bytes());
             }
             hasher.write(&flight.break_off.to_bits().to_le_bytes());
+            hasher.write(&flight.dive.to_bits().to_le_bytes());
             hasher.write(&flight.breaking_off_ticks.to_le_bytes());
             if let Some(spot) = flight.spot {
                 hasher.write(&[26]);

@@ -3,8 +3,8 @@
 use std::fs;
 use std::path::PathBuf;
 
-use sim_core::math::fp::{Fp, Vec2Fp};
-use sim_core::sim::components::{Combat, Health, Order, OrderKind, OrderQueue, DischargeOrder, Paused, Position, SimId, Turning, Turret, Velocity, Veterancy};
+use sim_core::math::fp::{fp_int, Fp, Vec2Fp};
+use sim_core::sim::components::{Combat, Flight, Health, Order, OrderKind, OrderQueue, DischargeOrder, Paused, Position, SimId, Team, Turning, Turret, Velocity, Veterancy};
 use sim_core::sim::blueprints::Res;
 use sim_core::sim::config::{SimConfig, TerrainStyle};
 use sim_core::sim::scenario::{self, Scenario};
@@ -268,6 +268,18 @@ fn every_enhancement_field_changes_the_checksum() {
         edit(&mut world, true);
         assert_eq!(world.compute_checksum(), baseline, "undoing {name} did not restore the checksum");
     }
+}
+
+/// A dive bomber's height of release, which later ticks fly it down to.
+#[test]
+fn a_dive_bombers_height_changes_the_checksum() {
+    let (_, mut world) = run(scenario::battle(SEED, 100, small_config()), 60, 60);
+    let plumb = world.blueprints.id("t2_plumb");
+    let id = world.spawn_mobile(plumb, Team::Blue, Vec2Fp::new(fp_int(600), fp_int(600)));
+    let entity = world.unit_entity(id).unwrap();
+    let baseline = world.compute_checksum();
+    world.ecs.get::<&mut Flight>(entity).unwrap().dive += Fp::from_bits(1);
+    assert_ne!(world.compute_checksum(), baseline, "the dive is not covered by the checksum");
 }
 
 /// A capture under way is hashed only while there is one.

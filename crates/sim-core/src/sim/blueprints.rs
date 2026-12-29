@@ -324,6 +324,9 @@ pub struct FlightDef {
     /// The slowest it eases off to, to turn tighter onto what it heads for. Its top speed
     /// turns only at full speed; half its top speed when the data gives none.
     pub min_speed: Fp,
+    /// How high over its target a dive bomber lets its bomb go, having come down from `elevation`.
+    /// Zero for what bombs from the height it flies at.
+    pub dive: Fp,
 }
 
 /// An aircraft that carries land units (GAME_SPECIFICATION.md §10).
@@ -843,6 +846,7 @@ struct RawFlight {
     #[serde(default)]
     hovers: bool,
     min_speed: Option<Number>,
+    dive: Option<Number>,
 }
 
 #[derive(Deserialize)]
@@ -1536,6 +1540,7 @@ impl BlueprintDb {
                             Some(value) => value.fp().map_err(context)?,
                             None => whole(&unit.speed)? / 2,
                         },
+                        dive: whole(&flight.dive)?,
                     }),
                 },
                 requires_deposit: unit.requires_deposit,

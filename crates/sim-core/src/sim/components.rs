@@ -375,6 +375,9 @@ pub struct Flight {
     pub hovering_since: u32,
     /// The slowest it eases off to, to turn tighter (`FlightDef::min_speed`).
     pub min_speed: Fp,
+    /// How high over its target a dive bomber lets its bomb go (`FlightDef::dive`), or zero.
+    #[serde(default)]
+    pub dive: Fp,
     /// Having flown over its target, how far it flies on before it turns back for another pass.
     pub break_off: Fp,
     /// Flying on, away from its target, and for how many ticks.
@@ -409,6 +412,17 @@ impl Flight {
     /// The height it flies at above the ground: its elevation, or half that out of fuel.
     pub fn cruising_height(&self) -> Fp {
         if self.out_of_fuel() { self.elevation / 2 } else { self.elevation }
+    }
+
+    /// The height it lets its bombs go from: a dive bomber's, or the one it flies at.
+    pub fn bombing_height(&self) -> Fp {
+        if self.dive > Fp::ZERO { self.dive.min(self.cruising_height()) } else { self.elevation }
+    }
+
+    /// Whether it is at the height it fires from: the one it flies at, and not on its way up or
+    /// down from it, or the foot of its dive.
+    pub fn at_firing_height(&self) -> bool {
+        if self.dive > Fp::ZERO { self.altitude == self.bombing_height() } else { self.altitude >= self.cruising_height() }
     }
 }
 

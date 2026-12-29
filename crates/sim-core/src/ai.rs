@@ -283,7 +283,7 @@ impl Roster {
             interceptor: id("t1_interceptor"),
             air_superiority: id("t3_air_superiority"),
             strike_aircraft: [id("t1_bomber"), id("t2_gunship"), first(&["t3_heavy_gunship", "t3_adze"])],
-            fighter_bomber: id("t2_fighter_bomber"),
+            fighter_bomber: first(&["t2_fighter_bomber", "t2_plumb"]),
             mobile_anti_air: [id("t1_mobile_aa"), id("t2_mobile_flak"), first(&["t3_sextant", "t2_mobile_flak"])],
             anti_air: [id("t1_aa_turret"), id("t2_flak"), id("t3_sam")],
             airfield: id("airfield"),

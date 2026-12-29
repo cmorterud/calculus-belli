@@ -332,6 +332,8 @@ struct BombRun {
     velocity: Vec3Fp,
     facing: Vec2Fp,
     speed: Fp,
+    /// A dive bomber's (`Flight::dive`).
+    dives: bool,
 }
 
 /// What a unit's weapons add to as they fire.
@@ -470,7 +472,7 @@ impl SimWorld {
                 me,
                 muzzle: me.z.saturating_add(me.radius),
                 front: turning.map(|turning| turning.facing),
-                aloft: flight.is_none_or(|flight| flight.altitude >= flight.cruising_height()),
+                aloft: flight.is_none_or(Flight::at_firing_height),
                 patrolling: field.patrols.binary_search_by_key(&id, |patrol| patrol.0).is_ok(),
                 searches: stats.phase.wrapping_add(tick).is_multiple_of(TARGET_SEARCH_INTERVAL),
             };
@@ -506,7 +508,7 @@ impl SimWorld {
             let bomb_run = bomb_bay.and(turning).map(|turning| {
                 let speed = flight.map_or(stats.max_speed, |flight| flight.speed);
                 let step = turning.facing.scaled(speed);
-                BombRun { velocity: Vec3Fp::new(step.x, step.y, Fp::ZERO), facing: turning.facing, speed }
+                BombRun { velocity: Vec3Fp::new(step.x, step.y, Fp::ZERO), facing: turning.facing, speed, dives: flight.is_some_and(|flight| flight.dive > Fp::ZERO) }
             });
             Gunner {
                 shooter,
@@ -886,6 +888,11 @@ impl Gunner<'_, '_, '_, '_> {
     fn bomb_lands(&self, run: BombRun, to: Vec3Fp, radius: i32, velocity: [i32; 2]) -> bool {
         let Shooter { me, muzzle, aloft, .. } = self.shooter;
         let reach = (self.main.splash + Fp::from_bits(radius)) / 2;
+        // A dive bomber's small blast leaves a window shorter than the two close in a tick, which it
+        // could step over pass after pass: it lets go wherever the blast still touches the target, or
+        // within half a tick of the best moment.
+        let closing = run.speed + Fp::from_bits(velocity[0].abs().saturating_add(velocity[1].abs()));
+        let reach = if run.dives { (reach * 2).max(closing / 2 + Fp::ONE) } else { reach };
         aloft && bomb_lands_on(raw_point(me.x, me.y, muzzle), run.facing, run.speed, to, velocity, reach)
     }
 
