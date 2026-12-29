@@ -173,7 +173,7 @@ pub fn tank_hull(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Glass);
     mesh.block([-0.2, 0.36, -0.3], [0.2, 0.385, -0.16]);
     mesh.paint(Material::Panel);
-    mesh.block([-0.18, -0.44, -0.095], [0.18, -0.3, -0.08]);
+    mesh.prism(&ellipse([0.0, -0.36], [0.17, 0.07], 16), [-0.095, -0.08], [1.0, 1.0]);
 }
 
 pub fn tank(mesh: &mut MeshBuilder) {
@@ -207,7 +207,7 @@ pub fn bot(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Hull);
     mesh.pod([0.0, 0.0], [-0.04, 0.4], [0.22, 0.19]);
     mesh.paint(Material::Trim);
-    mesh.prism(&ellipse([0.0, 0.0], [0.22, 0.19], 20), [0.12, 0.18], [1.004, 1.004]);
+    mesh.prism(&ellipse([0.0, 0.0], [0.22, 0.19], 20), [0.1, 0.19], [1.004, 1.004]);
     mesh.paint(Material::Glass);
     mesh.block([-0.12, 0.16, 0.2], [0.08, 0.19, 0.3]);
     mesh.paint(Material::Hull);
@@ -254,13 +254,13 @@ pub fn artillery(mesh: &mut MeshBuilder) {
     mesh.block([0.04, 0.02, -0.15], [0.1, 0.045, -0.06]);
     mesh.paint(Material::Metal);
     mesh.moving(motion::RECOIL, [0.0, -0.2, -0.06], |mesh| {
-        mesh.beam([0.0, -0.2, -0.06], [0.0, 0.47, 0.14], 0.03, 0.03);
+        mesh.tube([0.0, -0.2, -0.06], [0.0, 0.47, 0.14], 0.032);
         for along in [0.3_f32, 0.48, 0.66] {
             let at = |t: f32| [0.0, -0.2 + 0.67 * t, -0.06 + 0.2 * t];
-            mesh.beam(at(along), at(along + 0.04), 0.045, 0.045);
+            mesh.tube(at(along), at(along + 0.04), 0.05);
         }
         mesh.paint(Material::Hull);
-        mesh.beam([0.0, 0.41, 0.122], [0.0, 0.47, 0.14], 0.042, 0.042);
+        mesh.tube([0.0, 0.41, 0.122], [0.0, 0.47, 0.14], 0.046);
     });
     mesh.flash([0.0, 0.47, 0.14], 0.06);
 }
@@ -276,17 +276,14 @@ pub fn truck_anti_air(mesh: &mut MeshBuilder) {
     // A black-glass tracking array leaning back on a ceramic lens, a thin rail gun either side.
     mesh.paint(Material::Hull);
     mesh.lens([0.0, -0.07], -0.16, [0.13, 0.14], 0.14);
-    mesh.paint(Material::Glass);
-    mesh.cuboid(
-        [Vec3::new(-0.07, -0.02, -0.04), Vec3::new(0.07, -0.02, -0.04), Vec3::new(0.07, 0.01, -0.04), Vec3::new(-0.07, 0.01, -0.04)],
-        [Vec3::new(-0.07, 0.04, 0.14), Vec3::new(0.07, 0.04, 0.14), Vec3::new(0.07, 0.07, 0.14), Vec3::new(-0.07, 0.07, 0.14)],
-    );
+    mesh.survey_array(0.11, [-0.01, -0.03], [0.05, 0.17]);
     mesh.paint(Material::Metal);
     for x in [-0.12_f32, 0.12] {
         mesh.moving(motion::RECOIL, [x, -0.02, 0.0], |mesh| {
-            mesh.beam([x, -0.02, 0.0], [x, 0.3, 0.22], 0.022, 0.03);
+            mesh.tube([x, -0.02, 0.0], [x, 0.3, 0.22], 0.024);
+            mesh.tube([x, 0.12, 0.096], [x, 0.15, 0.117], 0.036);
             mesh.paint(Material::Hull);
-            mesh.beam([x, 0.26, 0.192], [x, 0.3, 0.22], 0.03, 0.036);
+            mesh.tube([x, 0.26, 0.192], [x, 0.3, 0.22], 0.036);
             mesh.paint(Material::Metal);
         });
         mesh.flash([x, 0.3, 0.22], 0.04);
@@ -308,19 +305,15 @@ pub fn flak_turret(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Metal);
     for x in [-0.075_f32, -0.025, 0.025, 0.075] {
         mesh.moving(motion::RECOIL, [x, 0.04, 0.1], |mesh| {
-            mesh.beam([x, 0.04, 0.1], [x, 0.36, 0.26], 0.014, 0.014);
+            mesh.tube([x, 0.04, 0.1], [x, 0.36, 0.26], 0.016);
             mesh.paint(Material::Hull);
-            mesh.beam([x, 0.32, 0.24], [x, 0.36, 0.26], 0.02, 0.02);
+            mesh.tube([x, 0.32, 0.24], [x, 0.36, 0.26], 0.023);
             mesh.paint(Material::Metal);
         });
     }
     mesh.flash([0.0, 0.36, 0.26], 0.07);
     // A black-glass array leaning back behind the guns.
-    mesh.paint(Material::Glass);
-    mesh.cuboid(
-        [Vec3::new(-0.14, -0.2, 0.06), Vec3::new(0.14, -0.2, 0.06), Vec3::new(0.14, -0.16, 0.06), Vec3::new(-0.14, -0.16, 0.06)],
-        [Vec3::new(-0.14, -0.24, 0.28), Vec3::new(0.14, -0.24, 0.28), Vec3::new(0.14, -0.2, 0.28), Vec3::new(-0.14, -0.2, 0.28)],
-    );
+    mesh.survey_array(0.16, [-0.18, 0.05], [-0.24, 0.32]);
 }
 
 pub fn missile_truck(mesh: &mut MeshBuilder) {
@@ -333,24 +326,29 @@ pub fn missile_truck(mesh: &mut MeshBuilder) {
 }
 
 pub fn missile_rack(mesh: &mut MeshBuilder) {
+    // One sealed round drum, raised on a pivot, hooped in gold, its six tubes' mouths in a ring in
+    // its face.
     mesh.paint(Material::Metal);
-    mesh.frustum([0.0, -0.1], [-0.27, -0.22], [0.07, 0.06], 8);
-    let (back, front) = ([0.0, -0.4, -0.18], [0.0, 0.2, -0.08]);
+    mesh.frustum([0.0, -0.1], [-0.27, -0.2], [0.08, 0.06], 10);
+    let height = |y: f32| -0.145 + (y + 0.1) * 0.17;
+    let drum = |mesh: &mut MeshBuilder, stations: &[[f32; 2]]| {
+        let stations: Vec<[f32; 4]> = stations.iter().map(|&[y, radius]| [y, radius, radius, height(y)]).collect();
+        mesh.body(0.0, &stations, 16);
+    };
     mesh.paint(Material::Hull);
-    mesh.beam(back, front, 0.1, 0.075);
-    let along = (Vec3::from(front) - Vec3::from(back)).normalize();
-    let up = Vec3::X.cross(along).normalize();
-    // A black-glass lid along its top, and the tubes' mouths dark in its ceramic face.
-    mesh.paint(Material::Glass);
-    let lid = |at: Vec3| at + up * 0.076;
-    mesh.beam(lid(Vec3::from(back) + along * 0.05).to_array(), lid(Vec3::from(front) - along * 0.03).to_array(), 0.07, 0.006);
+    drum(mesh, &[[-0.45, 0.04], [-0.42, 0.085], [-0.36, 0.11], [0.16, 0.11], [0.2, 0.095]]);
+    mesh.paint(Material::Trim);
+    drum(mesh, &[[-0.2, 0.114], [-0.02, 0.114]]);
+    mesh.paint(Material::Panel);
+    for y in [-0.33_f32, 0.12] {
+        drum(mesh, &[[y, 0.117], [y + 0.022, 0.117]]);
+    }
     mesh.paint(Material::Metal);
-    for x in [-0.05_f32, 0.0, 0.05] {
-        for lift in [-0.035_f32, 0.035] {
-            let cap = Vec3::from(front) + Vec3::X * x + up * lift;
-            mesh.beam(cap.to_array(), (cap + along * 0.02).to_array(), 0.018, 0.022);
-            mesh.launcher_mouth((cap + along * 0.02).to_array(), 0.025);
-        }
+    for step in 0..6 {
+        let (sin, cos) = ((step as f32 + 0.5) / 6.0 * std::f32::consts::TAU).sin_cos();
+        let mouth = |y: f32| [cos * 0.06, y, height(0.2) + sin * 0.06];
+        mesh.tube(mouth(0.195), mouth(0.215), 0.022);
+        mesh.launcher_mouth(mouth(0.215), 0.025);
     }
 }
 
@@ -395,13 +393,13 @@ pub fn heavy_artillery(mesh: &mut MeshBuilder) {
     mesh.block([0.06, 0.06, -0.1], [0.13, 0.085, 0.0]);
     mesh.paint(Material::Metal);
     mesh.moving(motion::RECOIL, [0.0, 0.0, -0.02], |mesh| {
-        mesh.beam([0.0, 0.0, -0.02], [0.0, 0.48, 0.16], 0.04, 0.04);
+        mesh.tube([0.0, 0.0, -0.02], [0.0, 0.48, 0.16], 0.044);
         for along in [0.25_f32, 0.42, 0.59, 0.76] {
             let at = |t: f32| [0.0, 0.48 * t, -0.02 + 0.18 * t];
-            mesh.beam(at(along), at(along + 0.04), 0.06, 0.06);
+            mesh.tube(at(along), at(along + 0.04), 0.066);
         }
         mesh.paint(Material::Hull);
-        mesh.beam([0.0, 0.43, 0.141], [0.0, 0.48, 0.16], 0.056, 0.056);
+        mesh.tube([0.0, 0.43, 0.141], [0.0, 0.48, 0.16], 0.058);
     });
     mesh.flash([0.0, 0.48, 0.16], 0.07);
 }
@@ -453,7 +451,7 @@ pub fn siege_walker(mesh: &mut MeshBuilder) {
 pub fn engineer_hull(mesh: &mut MeshBuilder) {
     mesh.survey_skirted_slab(0.47, [-0.46, 0.44], 0.16, [-0.46, -0.18]);
     mesh.paint(Material::Panel);
-    mesh.block([-0.2, -0.42, -0.185], [0.2, -0.16, -0.17]);
+    mesh.prism(&ellipse([0.0, -0.3], [0.2, 0.12], 16), [-0.185, -0.17], [1.0, 1.0]);
 }
 
 pub fn combat_engineer_hull(mesh: &mut MeshBuilder) {
@@ -478,13 +476,7 @@ pub fn land_scout(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Metal);
     mesh.frustum([0.0, -0.3], [-0.24, 0.18], [0.02, 0.016], 6);
     mesh.moving(motion::SPIN, [0.0, -0.3, 0.0], |mesh| {
-        mesh.paint(Material::Glass);
-        mesh.cuboid(
-            [Vec3::new(-0.2, -0.32, 0.16), Vec3::new(0.2, -0.32, 0.16), Vec3::new(0.2, -0.29, 0.16), Vec3::new(-0.2, -0.29, 0.16)],
-            [Vec3::new(-0.2, -0.28, 0.32), Vec3::new(0.2, -0.28, 0.32), Vec3::new(0.2, -0.25, 0.32), Vec3::new(-0.2, -0.25, 0.32)],
-        );
-        mesh.paint(Material::Panel);
-        mesh.block([-0.21, -0.335, 0.15], [0.21, -0.245, 0.165]);
+        mesh.survey_array(0.2, [-0.33, 0.12], [-0.25, 0.4]);
     });
 }
 
@@ -507,7 +499,7 @@ pub fn hover_hull(mesh: &mut MeshBuilder) {
         mesh.block([x - 0.08, -0.44, -0.2], [x + 0.08, -0.3, -0.105]);
     }
     mesh.paint(Material::Panel);
-    mesh.block([-0.2, 0.1, -0.11], [0.2, 0.3, -0.095]);
+    mesh.prism(&ellipse([0.0, 0.25], [0.19, 0.1], 16), [-0.11, -0.095], [1.0, 1.0]);
 }
 
 pub fn sextant_hull(mesh: &mut MeshBuilder) {

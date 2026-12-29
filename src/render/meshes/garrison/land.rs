@@ -292,16 +292,9 @@ pub fn mallet(mesh: &mut MeshBuilder) {
 }
 
 pub fn hover_hull(mesh: &mut MeshBuilder) {
-    // A rounded oval: a rectangle with deep round corners, the only vehicle without
-    // corners.
-    let (half_width, corner) = (0.346_f32, 0.2_f32);
-    let mut outline = Vec::new();
-    for (cx, cy, from) in [(half_width - corner, 0.5 - corner, 0.0_f32), (corner - half_width, 0.5 - corner, 90.0), (corner - half_width, corner - 0.5, 180.0), (half_width - corner, corner - 0.5, 270.0)] {
-        for step in 0..=4 {
-            let angle = (from + step as f32 * 22.5).to_radians();
-            outline.push([cx + angle.cos() * corner, cy + angle.sin() * corner]);
-        }
-    }
+    // A plated skirt, its corners cut off square: a rectangle with eight sides.
+    let (half, cut) = (0.346_f32, 0.15_f32);
+    let outline = [[cut - half, -0.5], [half - cut, -0.5], [half, cut - 0.5], [half, 0.5 - cut], [half - cut, 0.5], [cut - half, 0.5], [-half, 0.5 - cut], [-half, cut - 0.5]];
     mesh.paint(Material::Metal);
     mesh.prism(&outline, [-0.5, -0.36], [0.92, 1.0]);
     mesh.paint(Material::Hull);

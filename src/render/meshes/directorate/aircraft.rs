@@ -167,16 +167,54 @@ pub fn spy_plane(mesh: &mut MeshBuilder) {
     mesh.wings(0.05, 0.3, [-0.3, 0.05], [-0.38, -0.22], [0.016, 0.006], 0.0);
 }
 
+/// The gunship: a sealed egg hung in the middle of one great ring, in which its rotor turns, on
+/// four ceramic struts, with no tail and no wing.
 pub fn gunship(mesh: &mut MeshBuilder) {
-    mesh.sealed(|mesh| build_shape(Shape::Gunship, mesh));
-    mesh.duct_ring([0.0, 0.0], [0.11, 0.17], 0.49);
+    gunship_body(mesh, [0.15, 0.36], 0.03);
+    mesh.paint(Material::Hull);
+    for (x, y) in [(-1.0_f32, -1.0_f32), (1.0, -1.0), (-1.0, 1.0), (1.0, 1.0)] {
+        mesh.tube([x * 0.09, y * 0.14, -0.09], [x * 0.3, y * 0.3 + 0.03, 0.12], 0.018);
+    }
+    mesh.duct_ring([0.0, 0.03], [0.1, 0.16], 0.465);
+    gunship_rotor(mesh, 0.03, 0.4, 0.125);
 }
 
+/// The heavy gunship: a longer egg under two rings in line, its guns on its back between them.
 pub fn heavy_gunship(mesh: &mut MeshBuilder) {
-    mesh.sealed(|mesh| build_shape(Shape::HeavyGunship, mesh));
-    for y in [-0.26_f32, 0.24] {
-        mesh.duct_ring([0.0, y], [0.1, 0.16], 0.235);
+    gunship_body(mesh, [0.16, 0.47], 0.0);
+    for y in [-0.26_f32, 0.26] {
+        mesh.paint(Material::Hull);
+        for x in [-1.0_f32, 1.0] {
+            mesh.tube([x * 0.09, y, -0.09], [x * 0.215, y, 0.1], 0.02);
+        }
+        mesh.duct_ring([0.0, y], [0.08, 0.14], 0.235);
+        gunship_rotor(mesh, y, 0.2, 0.105);
     }
+}
+
+/// A gunship's body: a flattened egg about `y`, `half` either side of its middle, the team's band
+/// round its waist, a gold visor over its nose, black glass down its back and light at its tail.
+fn gunship_body(mesh: &mut MeshBuilder, half: [f32; 2], y: f32) {
+    mesh.paint(Material::Hull);
+    mesh.pod([0.0, y], [-0.27, 0.02], half);
+    mesh.paint(Material::Trim);
+    mesh.prism(&ellipse([0.0, y], half, 20), [-0.15, -0.09], [1.004, 0.99]);
+    mesh.paint(Material::Panel);
+    mesh.lens_of([0.0, y + half[1] * 0.62], -0.1, [half[0] * 0.55, half[1] * 0.24], 0.09, 12);
+    mesh.paint(Material::Glow);
+    mesh.body(0.0, &[[y - half[1] * 1.03, half[0] * 0.25, 0.02, -0.13], [y - half[1] * 0.9, half[0] * 0.4, 0.035, -0.13]], 10);
+}
+
+/// A gunship's rotor, `blade` long, turning in its ring at `z` on a mast.
+fn gunship_rotor(mesh: &mut MeshBuilder, y: f32, blade: f32, z: f32) {
+    mesh.moving(motion::SPIN, [0.0, y, 0.0], |mesh| {
+        mesh.paint(Material::Metal);
+        mesh.frustum([0.0, y], [-0.03, z + 0.025], [0.04, 0.032], 10);
+        for index in 0..3 {
+            let (sin, cos) = (0.3 + index as f32 / 3.0 * std::f32::consts::TAU).sin_cos();
+            mesh.beam([cos * 0.03, y + sin * 0.03, z], [cos * blade, y + sin * blade, z], 0.02, 0.006);
+        }
+    });
 }
 
 /// Transports: one long sealed pod with a gold visor, slung between duct rings on a ceramic wing.

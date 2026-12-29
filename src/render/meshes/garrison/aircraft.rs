@@ -115,26 +115,32 @@ pub fn fighter_bomber(mesh: &mut MeshBuilder) {
 pub fn torpedo_bomber(mesh: &mut MeshBuilder) {
     // Its torpedo, slung under its belly, drops from there.
     mesh.launcher_mouth([0.0, 0.0, -0.1], 0.04);
+    // One deep, slab-sided body from nose to tail: two booms are the Breakers' own.
+    let station = |y: f32, half: f32, z: [f32; 2]| [Vec3::new(-half, y, z[0]), Vec3::new(half, y, z[0]), Vec3::new(half, y, z[1]), Vec3::new(-half, y, z[1])];
     mesh.paint(Material::Hull);
-    mesh.body(0.0, &[[-0.14, 0.03, 0.03, 0.02], [0.0, 0.075, 0.07, 0.02], [0.3, 0.075, 0.07, 0.01], [0.44, 0.04, 0.035, 0.0], [0.5, 0.012, 0.012, -0.005]], 6);
-    for x in [-0.17_f32, 0.17] {
-        mesh.paint(Material::Hull);
-        mesh.body(x, &[[-0.5, 0.02, 0.022, 0.03], [-0.1, 0.035, 0.035, 0.03], [0.16, 0.05, 0.05, 0.03], [0.24, 0.03, 0.03, 0.03]], 6);
-        mesh.paint(Material::Glow);
-        mesh.body(x, &[[0.24, 0.03, 0.03, 0.03], [0.27, 0.02, 0.02, 0.03]], 6);
-        mesh.paint(Material::Trim);
-        mesh.fin(x, [-0.5, -0.4], 0.04, [-0.5, -0.44], 0.17, 0.01);
+    for pair in [(-0.5_f32, 0.022_f32, [0.02_f32, 0.06_f32]), (-0.2, 0.06, [-0.045, 0.08]), (0.28, 0.07, [-0.055, 0.085]), (0.44, 0.05, [-0.04, 0.05]), (0.5, 0.025, [-0.02, 0.02])].windows(2) {
+        let [(from, wide, low), (to, narrow, high)] = [pair[0], pair[1]];
+        mesh.cuboid(station(from, wide, low), station(to, narrow, high));
     }
+    // An engine in a square nacelle under each wing.
+    for x in [-0.2_f32, 0.2] {
+        mesh.paint(Material::Metal);
+        mesh.block([x - 0.036, -0.1, -0.02], [x + 0.036, 0.2, 0.05]);
+        mesh.paint(Material::Glow);
+        mesh.block([x - 0.024, -0.115, -0.008], [x + 0.024, -0.098, 0.036]);
+    }
+    // A tall fin, and the tailplane across the top of it.
+    mesh.paint(Material::Trim);
+    mesh.fin(0.0, [-0.5, -0.34], 0.06, [-0.5, -0.4], 0.2, 0.012);
+    mesh.wings(0.0, 0.2, [-0.5, -0.4], [-0.5, -0.42], [0.012, 0.008], 0.2);
     mesh.paint(Material::Hull);
     mesh.main_wing(Shape::TorpedoBomber, None);
     mesh.paint(Material::Trim);
     mesh.wing_tips(0.05, 0.5, [-0.06, 0.12], [-0.03, 0.07], [0.025, 0.008], 0.03, 0.3);
-    mesh.block([-0.19, -0.5, 0.025], [0.19, -0.42, 0.04]);
     mesh.paint(Material::Glass);
     mesh.body(0.0, &[[0.3, 0.045, 0.03, 0.07], [0.4, 0.05, 0.035, 0.06], [0.46, 0.02, 0.016, 0.03]], 6);
     mesh.paint(Material::Metal);
-    // The torpedo, long, slung under the pod and reaching back between the booms, with
-    // a team-colored warhead and fins.
+    // The torpedo, long, slung under the body, with a team-colored warhead and fins.
     mesh.body(0.0, &[[-0.42, 0.006, 0.006, -0.1], [-0.36, 0.038, 0.038, -0.1], [0.16, 0.038, 0.038, -0.1], [0.2, 0.034, 0.034, -0.1]], 6);
     mesh.paint(Material::Trim);
     mesh.body(0.0, &[[0.2, 0.034, 0.034, -0.1], [0.28, 0.008, 0.008, -0.1]], 6);

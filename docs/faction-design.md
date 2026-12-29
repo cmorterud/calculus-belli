@@ -19,10 +19,12 @@ tell the colors apart. Everything here is drawing and sound only: no unit's numb
 | Part | Garrison Corps | Survey Directorate | Breakers' Union |
 | --- | --- | --- | --- |
 | Vehicles | A slab on tracks | A pebble over hidden tracks, gliding, one band of team color round its waist | Two raked prongs joined by an open truss |
-| Turrets and guns | Plated gun house, one tube | Dome, one ringed tube | Open cradle, two rails with the charge lit between |
+| Turrets and guns | Plated gun house, one square tube | Dome, one round tube ringed with collars | Open cradle, two rails with the charge lit between |
+| Missile defense | An armored block on a column | An egg on a column, held in a level ring | Two blades on a column, leaning in on a lit core |
+| Radar and arrays | A flat panel | An oval of black glass in a ring | A panel split in two |
 | Commander and field rig | Two legs: a keep, a crane | Three legs, under a flat ring or an upright hoop | Four legs: a crab, stilts |
-| Ships | Sharp bow, square decks | Round bow and stern, outriggers | One hull with its bow split |
-| Aircraft | Straight or swept wings, plated body | Smooth delta or flying disc | Twin booms, wings swept forward |
+| Ships | Sharp bow, square decks | One sealed hull, round at bow and stern (outriggers on the T4 alone) | One hull with its bow split |
+| Aircraft | Straight or swept wings, one plated body, never two booms | Smooth delta, or an egg in a ring | Twin booms, wings swept forward |
 | Structures | Square, buttressed, bolted down | Round, in tiers, under rings and domes | Two halves leaning in on a lit core |
 | Going up | Scaffolding | Rises whole through a ring of light | Scaffolding |
 
@@ -89,6 +91,8 @@ A new unit, or a new kind of weapon, needs an answer in each column it can appea
 Garrison one "is it one solid thing?", of a Directorate one "where is its ring?" and of a Breakers' one
 "what are its two halves?". If two factions' would look the same in one color, it is not done.
 
+- No model of one faction is another's repainted: a part all three carry, such as a missile defense, says what
+  it does by where it stands and how large it is, and whose it is by its shape.
 - Rings lie level (`LEVEL` in `src/render/instances.rs`), as halos do. From the camera overhead a ring
   facing the way its shot flies is only a line.
 - What a shot is in flight is in `build_projectile_instances` (`src/render/instances.rs`), by

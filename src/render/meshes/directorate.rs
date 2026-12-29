@@ -137,13 +137,15 @@ impl MeshBuilder {
         // Three legs, where the Garrison's walkers have two: one either side forward, and one
         // behind on the middle, which strides with the left. A round gunmetal hub joins them.
         self.paint(Material::Metal);
-        self.lens([0.0, -0.03], -0.1, [hip * 0.8, 0.14], 0.08);
+        self.lens_of([0.0, -0.03], -0.1, [hip * 0.8, 0.14], 0.08, 12);
         for [x, y] in [[-hip, 0.07], [hip, 0.07], [0.0, -0.17]] {
             let (top, knee, ankle) = ([x, y, -0.05], [x * 1.08, y + lean[0], -0.26], [x * 1.12, y + lean[1], -0.44]);
             self.moving(motion::SWING, top, |mesh| {
                 mesh.paint(Material::Hull);
-                mesh.beam(top, knee, thick, thick);
-                mesh.beam(knee, ankle, thick * 0.8, thick * 0.8);
+                // Round at the hip, drawn in to the knee and again to the ankle.
+                mesh.ball(top, thick * 1.25, 8, 4);
+                mesh.tube(top, knee, thick * 1.1);
+                mesh.tube(knee, ankle, thick * 0.88);
                 mesh.paint(Material::Metal);
                 mesh.frustum([knee[0], knee[1]], [-0.29, -0.23], [thick * 1.15, thick * 1.15], 10);
                 mesh.frustum([ankle[0], ankle[1]], [-0.5, -0.44], [foot, foot * 0.8], 12);
@@ -519,26 +521,43 @@ impl MeshBuilder {
         let at = |share: f32| (start + (end - start) * share).to_array();
         self.moving(motion::RECOIL, from, |mesh| {
             mesh.paint(Material::Metal);
-            mesh.beam(from, to, radius, radius);
+            mesh.tube(from, to, radius);
             for &along in collars {
-                mesh.beam(at(along), at(along + 0.05), radius * 1.55, radius * 1.55);
+                mesh.tube(at(along), at(along + 0.05), radius * 1.55);
             }
             mesh.paint(Material::Hull);
-            mesh.beam(at(0.9), to, radius * 1.4, radius * 1.4);
+            mesh.tube(at(0.9), to, radius * 1.4);
         });
         self.flash(to, radius * 1.8);
     }
 
-    /// A Survey Directorate array: a panel of black glass `half` either side leaning back from
-    /// `foot` (y and z) to `head`, edged along its top in the team's color.
+    /// A Survey Directorate array: an oval of black glass `half` either side leaning back from
+    /// `foot` (y and z) to `head`, in a ring of the team's color.
     pub(super) fn survey_array(&mut self, half: f32, foot: [f32; 2], head: [f32; 2]) {
-        let bar = |[y, z]: [f32; 2], half: f32, thick: f32| [Vec3::new(-half, y - thick, z), Vec3::new(half, y - thick, z), Vec3::new(half, y + thick, z), Vec3::new(-half, y + thick, z)];
-        self.paint(Material::Glass);
-        self.cuboid(bar(foot, half, 0.014), bar(head, half, 0.014));
-        self.paint(Material::Trim);
-        self.cuboid(bar(head, half * 1.03, 0.022), bar([head[0], head[1] + 0.035], half * 1.03, 0.022));
+        const SIDES: usize = 20;
+        let middle = Vec3::new(0.0, (foot[0] + head[0]) * 0.5, (foot[1] + head[1]) * 0.5);
+        let up = Vec3::new(0.0, head[0] - foot[0], head[1] - foot[1]) * 0.5;
+        let out = up.cross(Vec3::X).normalize_or_zero();
+        // The rim, and the glass let into it, standing a little proud of both its faces.
+        for (material, share, thick) in [(Material::Trim, 1.0_f32, 0.012_f32), (Material::Glass, 0.84, 0.018)] {
+            self.paint(material);
+            let ring = |side: f32| -> [Vec3; SIDES] {
+                std::array::from_fn(|index| {
+                    let (sin, cos) = (index as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
+                    middle + Vec3::X * (cos * half * share) + up * (sin * share) + out * (side * thick)
+                })
+            };
+            let (back, front) = (ring(-1.0), ring(1.0));
+            self.face(&back, middle);
+            self.face(&front, middle);
+            for index in 0..SIDES {
+                let next = (index + 1) % SIDES;
+                self.face(&[back[index], back[next], front[next], front[index]], middle);
+            }
+        }
+        // The gold foot it stands on.
         self.paint(Material::Panel);
-        self.cuboid(bar([foot[0], foot[1] - 0.02], half * 1.03, 0.02), bar(foot, half * 1.03, 0.02));
+        self.ball([0.0, foot[0], foot[1]], half * 0.14, 8, 4);
     }
 
     /// A Survey Directorate capsule standing at `center` from `z[0]` to `z[1]`, `radius` across: a
@@ -615,14 +634,37 @@ impl MeshBuilder {
     }
 
     /// A Survey Directorate engineer's turntable: a ceramic lens under a gold collar, carrying
-    /// `arms` of the arms every engineer has (`engineer_tools`).
+    /// `arms` round arms, each in gold foil with a ceramic ring at its elbow and one about the
+    /// light at its tip. They fold and reach as every engineer's do (`engineer_tools`).
     pub(super) fn survey_engineer_arms(&mut self, arms: usize) {
         let wide = 0.24 + (arms as f32 - 1.0) * ENGINEER_ARM_SPACING * 0.2;
         self.paint(Material::Hull);
         self.lens([0.0, -0.12], -0.19, [wide, wide], 0.23);
         self.paint(Material::Trim);
         self.frustum([0.0, -0.12], [-0.09, -0.045], [wide * 1.005, wide], 18);
-        self.engineer_tools(arms);
+        let spacing = ENGINEER_ARM_SPACING;
+        let half = (arms as f32 - 1.0) * 0.5 * spacing;
+        let [shoulder_y, shoulder_z] = ENGINEER_SHOULDER;
+        let [elbow_y, elbow_z] = ENGINEER_ELBOW;
+        let [tip_y, tip_z] = ENGINEER_TOOL_TIP;
+        self.paint(Material::Metal);
+        self.tube([-half - 0.07, shoulder_y, shoulder_z], [half + 0.07, shoulder_y, shoulder_z], 0.05);
+        for x in (0..arms).map(|index| index as f32 * spacing - half) {
+            let elbow = [x, elbow_y, elbow_z];
+            self.moving(motion::ARM, [x, shoulder_y, shoulder_z], |mesh| {
+                mesh.paint(Material::Panel);
+                mesh.tube([x, shoulder_y, shoulder_z], elbow, 0.042);
+            });
+            self.moving(motion::FOREARM, elbow, |mesh| {
+                mesh.paint(Material::Hull);
+                mesh.tube([x - 0.045, elbow_y, elbow_z], [x + 0.045, elbow_y, elbow_z], 0.056);
+                mesh.paint(Material::Panel);
+                mesh.tube(elbow, [x, tip_y - 0.03, 0.31], 0.034);
+                mesh.survey_ring([x, tip_y], [0.29, 0.325], 0.036, 0.057, 10, false);
+            });
+            self.paint(Material::Glow);
+            self.moving(motion::PULSE | motion::FOREARM, elbow, |mesh| mesh.frustum([x, tip_y], [tip_z, 0.3], [0.018, 0.04], 8));
+        }
     }
 
     /// A Survey Directorate extractor of `tier` (0 to 2): a low collar floating over a ring of
@@ -718,5 +760,31 @@ impl MeshBuilder {
                 mesh.block([x - 0.025, y - 0.025, z - 0.01], [x + 0.025, y + 0.025, z + 0.04]);
             });
         }
+    }
+
+    /// The Survey Directorate's tactical missile defense mount, placed and sized as the Garrison's
+    /// (`missile_defense_mount`): a round column to a sealed egg with a black-glass eye, held in a
+    /// level ring of the team's color, with one short ringed gun.
+    pub(super) fn survey_missile_defense(&mut self, foot: [f32; 3], width: f32) {
+        let [x, y, z] = foot;
+        let at = |height: f32| z + height * width;
+        self.paint(Material::Hull);
+        self.frustum([x, y], [z, at(0.2)], [0.42 * width, 0.3 * width], 10);
+        self.paint(Material::Metal);
+        self.frustum([x, y], [at(0.2), at(0.75)], [0.15 * width, 0.13 * width], 8);
+        self.paint(Material::Hull);
+        self.frustum([x, y], [at(0.68), at(0.95)], [0.16 * width, 0.32 * width], 10);
+        self.lens_of([x, y], at(0.95), [0.32 * width, 0.32 * width], 0.5 * width, 10);
+        self.paint(Material::Glass);
+        self.lens_of([x, y + 0.13 * width], at(1.24), [0.12 * width, 0.12 * width], 0.17 * width, 6);
+        let ring = |mesh: &mut Self, material: Material, reach: [f32; 2], z: [f32; 2]| {
+            mesh.circled(12, material, |cos, sin| [[reach[0], z[0]], [reach[1], z[0]], [reach[1], z[1]], [reach[0], z[1]]].map(|[out, up]| Vec3::new(x + cos * out * width, y + sin * out * width, at(up))));
+        };
+        ring(self, Material::Trim, [0.36, 0.46], [0.86, 1.0]);
+        self.paint(Material::Metal);
+        self.tube([x, y + 0.2 * width, at(1.1)], [x, y + 0.85 * width, at(1.1)], 0.06 * width);
+        self.tube([x, y + 0.55 * width, at(1.1)], [x, y + 0.62 * width, at(1.1)], 0.1 * width);
+        self.paint(Material::Hull);
+        self.tube([x, y + 0.78 * width, at(1.1)], [x, y + 0.88 * width, at(1.1)], 0.09 * width);
     }
 }
