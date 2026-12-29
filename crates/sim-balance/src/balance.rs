@@ -2652,7 +2652,7 @@ pub fn derive_plumb(base: &BlueprintDb) -> BlueprintDb {
         unit.flight = Some(flight);
         let mut bomb = its.weapon.expect("its bomb");
         bomb.damage = Fp::from_num((toughest / share).ceil());
-        bomb.splash_radius = Fp::from_num(as_number(&table["blast"]));
+        bomb.splash_radius = Fp::from_num(splash_size("t2_plumb"));
         unit.weapon = Some(bomb);
     })
 }

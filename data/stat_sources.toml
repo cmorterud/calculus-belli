@@ -495,7 +495,7 @@ damage = "rule: one bomb destroys any faction's Heavy Tank ([dive_bomber] one_bo
 range = "rule: the Fighter-Bomber's bomb's (balance::derive_plumb)"
 speed = "rule: the Fighter-Bomber's (balance::derive_plumb)"
 turning = "anchor: the Fighter-Bomber's turn, break-off and fuel, [constants.aircraft] handling; the foot of its dive [dive_bomber] dive (2026-12-29); its height is [air.heights] t2_plumb of the Spy Plane's, which is held"
-timing = "anchor: the Fighter-Bomber's reload; its blast [dive_bomber] blast (2026-12-29)"
+timing = "anchor: the Fighter-Bomber's reload; its blast [splash] tank_sized (2026-12-29)"
 sensors = "rule: the Fighter-Bomber's vision and radar (balance::derive_plumb)"
 
 [units.naval_factory]

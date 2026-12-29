@@ -2937,4 +2937,4 @@ radius = 12
 vision = 640
 radar = 1280
 flight = { elevation = 352, turn_rate = 270, break_off = 400, fuel = 500, dive = 120 }
-weapon = { kind = "bomb", range = 1200, reload_ticks = 100, projectile_speed = 30, damage = 1520, splash_radius = 10 }
+weapon = { kind = "bomb", range = 1200, reload_ticks = 100, projectile_speed = 30, damage = 1520, splash_radius = 11 }
