@@ -455,6 +455,14 @@ pub enum Shape {
     /// The Directorate's Zenith, its missile cruiser: a broad round hull with one volley's eight
     /// cells in a gold ring amidships.
     SurveyZenith,
+    /// The Directorate's Sextant, its T3 mobile anti-air: a round hull.
+    SurveySextantHull,
+    /// One long gun, raised, through a gold ring round its middle.
+    SurveySextant,
+    /// The Garrison's Mallet, its assault gun: a short, square-cornered hull, plated all round.
+    MalletHull,
+    /// A square gun house and one short, very wide barrel.
+    Mallet,
     /// The Garrison's Bulwark, its T3 mobile shield: a long, heavy tracked hull of hard-edged
     /// plates, its sides skirted in armor.
     BulwarkHull,
@@ -793,6 +801,8 @@ pub enum Shape {
     BreakersAirSuperiority,
     /// The fighter-bomber.
     BreakersFighterBomber,
+    /// The Adze: two booms swept forward either side of the rails it strafes with.
+    BreakersAdze,
     /// The torpedo bomber, its torpedo hung between two booms set wide.
     BreakersTorpedoBomber,
     /// The strategic bomber, two fuselages under one straight wing.
@@ -899,7 +909,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 436] = [
+    pub const ALL: [Self; 441] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -1102,6 +1112,10 @@ impl Shape {
         Self::SurveyAzimuthHull,
         Self::SurveyAzimuthRack,
         Self::SurveyZenith,
+        Self::SurveySextantHull,
+        Self::SurveySextant,
+        Self::MalletHull,
+        Self::Mallet,
         Self::BulwarkHull,
         Self::BulwarkEmitter,
         Self::SurveyCommander,
@@ -1266,6 +1280,7 @@ impl Shape {
         Self::BreakersBomber,
         Self::BreakersAirSuperiority,
         Self::BreakersFighterBomber,
+        Self::BreakersAdze,
         Self::BreakersTorpedoBomber,
         Self::BreakersStrategicBomber,
         Self::BreakersSpyPlane,
@@ -1354,6 +1369,7 @@ impl Shape {
             Self::BreakersAircraft => wing(0.09, 0.5, [-0.4, -0.12], [0.14, 0.26], [0.02, 0.006], -0.005),
             Self::BreakersAirSuperiority => wing(0.11, 0.42, [-0.42, -0.08], [0.07, 0.2], [0.02, 0.006], 0.0),
             Self::BreakersFighterBomber => wing(0.12, 0.48, [-0.3, 0.03], [0.02, 0.19], [0.022, 0.006], -0.01),
+            Self::BreakersAdze => wing(0.17, 0.5, [-0.4, 0.04], [0.06, 0.23], [0.03, 0.008], 0.0),
             Self::BreakersBomber => wing(0.16, 0.5, [-0.08, 0.18], [-0.02, 0.14], [0.028, 0.008], 0.02),
             Self::BreakersTorpedoBomber => wing(0.17, 0.5, [-0.06, 0.12], [-0.03, 0.09], [0.022, 0.008], 0.01),
             Self::BreakersStrategicBomber => wing(0.17, 0.5, [-0.12, 0.13], [-0.03, 0.09], [0.028, 0.008], 0.0),
@@ -1487,6 +1503,7 @@ impl Shape {
             | Self::BreakersBomber
             | Self::BreakersAirSuperiority
             | Self::BreakersFighterBomber
+            | Self::BreakersAdze
             | Self::BreakersTorpedoBomber
             | Self::BreakersStrategicBomber
             | Self::BreakersSpyPlane
@@ -1613,7 +1630,7 @@ impl Shape {
 
     /// Whether the shape runs on tracks, and leaves their marks on the ground behind it.
     pub const fn leaves_tracks(self) -> bool {
-        matches!(self, Self::TankHull | Self::HeavyTankHull | Self::BulwarkHull | Self::RampartHull | Self::SurveyAzimuthHull | Self::SurveyHeavyTankHull | Self::SurveyTankHull | Self::SurveyArtilleryHull | Self::SurveyEngineerHull | Self::SurveyCasemateHull | Self::SurveyCombatEngineerHull | Self::SurveyFlakHull | Self::ArtilleryHull | Self::EngineerHull | Self::CasemateHull | Self::CombatEngineerHull | Self::FlakHull
+        matches!(self, Self::TankHull | Self::HeavyTankHull | Self::MalletHull | Self::BulwarkHull | Self::RampartHull | Self::SurveyAzimuthHull | Self::SurveySextantHull | Self::SurveyHeavyTankHull | Self::SurveyTankHull | Self::SurveyArtilleryHull | Self::SurveyEngineerHull | Self::SurveyCasemateHull | Self::SurveyCombatEngineerHull | Self::SurveyFlakHull | Self::ArtilleryHull | Self::EngineerHull | Self::CasemateHull | Self::CombatEngineerHull | Self::FlakHull
             | Self::BreakersHeavyTankHull | Self::BreakersMaulHull | Self::BreakersTankHull | Self::BreakersArtilleryHull | Self::BreakersCasemateHull | Self::BreakersFlakHull | Self::BreakersShieldCarrier | Self::BreakersEngineerHull | Self::BreakersCombatEngineerHull)
     }
 
@@ -2248,6 +2265,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::BreakersBomber => breakers::aircraft::bomber(mesh),
         Shape::BreakersAirSuperiority => breakers::aircraft::air_superiority(mesh),
         Shape::BreakersFighterBomber => breakers::aircraft::fighter_bomber(mesh),
+        Shape::BreakersAdze => breakers::aircraft::adze(mesh),
         Shape::BreakersTorpedoBomber => breakers::aircraft::torpedo_bomber(mesh),
         Shape::BreakersStrategicBomber => breakers::aircraft::strategic_bomber(mesh),
         Shape::BreakersSpyPlane => breakers::aircraft::spy_plane(mesh),
@@ -2493,6 +2511,10 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::SurveyAzimuthHull => directorate::land::azimuth_hull(mesh),
         Shape::SurveyAzimuthRack => directorate::land::azimuth_rack(mesh),
         Shape::SurveyZenith => directorate::ships::zenith(mesh),
+        Shape::SurveySextantHull => directorate::land::sextant_hull(mesh),
+        Shape::SurveySextant => directorate::land::sextant(mesh),
+        Shape::MalletHull => garrison::land::mallet_hull(mesh),
+        Shape::Mallet => garrison::land::mallet(mesh),
         Shape::SurveyMissileSubmarine => directorate::ships::missile_submarine(mesh),
         Shape::SurveyEscortCorvette => directorate::ships::escort_corvette(mesh),
         Shape::SurveyCommander => directorate::land::commander(mesh),
@@ -2675,6 +2697,7 @@ const fn occlusion_ground(shape: Shape) -> Option<bool> {
         | Shape::BreakersBomber
         | Shape::BreakersAirSuperiority
         | Shape::BreakersFighterBomber
+        | Shape::BreakersAdze
         | Shape::BreakersTorpedoBomber
         | Shape::BreakersStrategicBomber
         | Shape::BreakersSpyPlane
@@ -2727,6 +2750,8 @@ const fn sloped_armor(shape: Shape) -> bool {
             | Shape::LandScout
             | Shape::ShieldEmitter
             | Shape::ShieldCarrier
+            | Shape::Mallet
+            | Shape::MalletHull
             | Shape::BulwarkHull
             | Shape::BulwarkEmitter
             | Shape::CombatEngineerHull

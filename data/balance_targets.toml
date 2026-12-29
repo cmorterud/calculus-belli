@@ -898,6 +898,7 @@ t2_fighter_bomber = 0.8
 t3_strategic_bomber = 0.8
 t2_gunship = 0.45
 t3_heavy_gunship = 0.45
+t3_adze = 0.45
 t1_light_transport = 0.45
 t2_transport = 0.45
 t3_heavy_transport = 0.45
@@ -985,6 +986,33 @@ cruiser = "t2_cruiser"
 capital = "t3_battlecruiser"
 anti_air_from = "t3_battleship"
 salvo_over_cruiser = 2
+
+[exact_anti_air]
+# The Survey Directorate's Sextant (the design owner, 2026-12-28), T3's mobile anti-air, in
+# balance::derive_sextant: one exact shell at a time where the Mobile Flak's burst. It costs the
+# Flak by the step of the land line's cost from T2 to T3, with the Flak's health for its cost, and
+# reaches mobile anti-air's share of the T3 line's ([model] mobile_anti_air_over_line). Its shell is
+# what makes it as good a buy as the Flak against the gunship below, at equal cost, over fights of
+# these sizes in materiel. So it is the better buy against what is bigger, and the worse against
+# swarms, whose every aircraft takes a whole shell.
+unit = "t3_sextant"
+flak = "t2_mobile_flak"
+even_against = "t3_heavy_gunship"
+materiel = [2_000, 4_000, 8_000]
+reload_seconds = 2.5
+
+[strafer]
+# The Breakers' Union's Adze (the design owner, 2026-12-28), in the Heavy Gunship's place, in
+# balance::derive_adze: its cost, reach and anti-air gun, but it strafes in passes and never
+# hovers. Its speed is midway between the gunship's and the bomber's below, its health this
+# share of the gunship's, since flak mostly misses what is over it for a moment, and its rails do
+# what makes it as good a buy as the gunship against the T3 army in the battle line
+# ([battle_line] t3_air).
+unit = "t3_adze"
+gunship = "t3_heavy_gunship"
+bomber = "t3_strategic_bomber"
+force = "t3_strafers"
+health_share = 0.25
 
 [strategy]
 # AI strategy variants (T2 rush, T1 spam, air-heavy, naval-heavy) each win within their timing
@@ -1095,6 +1123,8 @@ t2_strike_aircraft = { t2_gunship = 4, t2_fighter_bomber = 2 }
 t3_land_army = { t3_heavy_walker = 2, t3_mobile_artillery = 1, t3_siege_walker = 1, t2_heavy_tank = 1, t2_mobile_shield = 1, t2_mobile_flak = 4 }
 # The T3 air force's strike aircraft.
 t3_strike_aircraft = { t3_heavy_gunship = 1 }
+# The Breakers' Union's, in their place.
+t3_strafers = { t3_adze = 1 }
 
 [domains.cells]
 # Each a fight at equal cost unless it says otherwise, scored as [counters] scores it: the first
@@ -1203,9 +1233,10 @@ cap_spreads = [100, 150, 200, 250]
 # and has no Escort Corvette, so a cruiser carries the anti-air (the design owner, 2026-12-12). The
 # Breakers' Union has no Escort Corvette either (the design owner, 2026-12-22), and fields the Maul
 # for the Heavy Walker (2026-12-28): it has no shield where the Walker has one, so a fight between
-# them is scored midway between the Walker's shield down and up (factions::fight_between).
+# them is scored midway between the Walker's shield down and up (factions::fight_between). The
+# Breakers' Union also flies the Adze for the Heavy Gunship (2026-12-28).
 directorate = { t2_torpedo_boat = "t2_fathom", t2_escort_corvette = "t2_cruiser" }
-breakers = { t2_escort_corvette = "t2_cruiser", t3_heavy_walker = "t3_maul" }
+breakers = { t2_escort_corvette = "t2_cruiser", t3_heavy_walker = "t3_maul", t3_heavy_gunship = "t3_adze" }
 
 [factions.forces]
 # The fleets of [domains.forces] without the Escort Corvette, which only the Garrison Corps has
@@ -1568,6 +1599,9 @@ t3_heavy_walker = "the land solver's targets ([roles])"
 t3_siege_walker = "the land solver's targets ([roles])"
 t3_shear = "the land solver's targets ([roles])"
 t3_maul = "the land solver's targets ([roles])"
+t2_mallet = "the land solver's targets ([roles])"
+t3_sextant = "the Mobile Flak's by the land line's step from T2 to T3 ([exact_anti_air])"
+t3_adze = "the Heavy Gunship's ([strafer]); its strength the battle line's"
 t1_mobile_aa = "its health per mass is the anchor's ([air] anti_air_health_over_bomb)"
 t2_mobile_flak = "ground anti-air: the list's price times what the Mobile Anti-Air pays over it, which its health per mass sets (1.44)"
 t3_mobile_artillery = "the T3 line's micro cell: the most it can cost and still hold (the design owner's pick, 2026-12-03; the middle until then)"
@@ -1691,7 +1725,7 @@ hull_arc_anchor = "t1_medium_tank"
 # guns' spread, at today's numbers in data/units.toml, as identity knobs; the plan's rules (a
 # break-off of one turn circle, the bomb's throw for its reach, fuel by map crossings) moved
 # bomber passes by 40-80%. Heights stay shares of the Spy Plane's ([air.heights]).
-handling = ["t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fighter_bomber", "t2_torpedo_bomber", "t3_spy_plane", "t3_air_superiority", "t3_strategic_bomber", "t3_heavy_gunship", "t1_light_transport", "t2_transport", "t3_heavy_transport"]
+handling = ["t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fighter_bomber", "t2_torpedo_bomber", "t3_spy_plane", "t3_air_superiority", "t3_strategic_bomber", "t3_heavy_gunship", "t1_light_transport", "t2_transport", "t3_heavy_transport", "t3_adze"]
 
 [constants.domes]
 # The design owner's (2026-12-04, "Own today's sizes and upkeep"): each dome's reach and energy

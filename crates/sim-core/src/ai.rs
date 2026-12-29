@@ -206,11 +206,12 @@ struct Roster {
     air_support_factories: [BlueprintId; 2],
     interceptor: BlueprintId,
     air_superiority: BlueprintId,
-    /// Strike aircraft by tier: the bomber, the gunship, and the heavy gunship.
+    /// Strike aircraft by tier: the bomber, the gunship, and the heavy gunship or what flies in its place.
     strike_aircraft: [BlueprintId; 3],
     fighter_bomber: BlueprintId,
-    /// Mobile anti-air: T1 and T2.
-    mobile_anti_air: [BlueprintId; 2],
+    /// Mobile anti-air: T1 and T2, and what a T3 factory makes in turn with T2's, the faction's own
+    /// where it has one.
+    mobile_anti_air: [BlueprintId; 3],
     /// Anti-air structures by tier.
     anti_air: [BlueprintId; 3],
     airfield: BlueprintId,
@@ -281,9 +282,9 @@ impl Roster {
             air_support_factories: [id("air_factory_t2_support"), id("air_factory_t3_support")],
             interceptor: id("t1_interceptor"),
             air_superiority: id("t3_air_superiority"),
-            strike_aircraft: [id("t1_bomber"), id("t2_gunship"), id("t3_heavy_gunship")],
+            strike_aircraft: [id("t1_bomber"), id("t2_gunship"), first(&["t3_heavy_gunship", "t3_adze"])],
             fighter_bomber: id("t2_fighter_bomber"),
-            mobile_anti_air: [id("t1_mobile_aa"), id("t2_mobile_flak")],
+            mobile_anti_air: [id("t1_mobile_aa"), id("t2_mobile_flak"), first(&["t3_sextant", "t2_mobile_flak"])],
             anti_air: [id("t1_aa_turret"), id("t2_flak"), id("t3_sam")],
             airfield: id("airfield"),
             naval_factory: id("naval_factory"),
@@ -1926,7 +1927,8 @@ impl AiBrain {
                     roster.bot
                 } else if air_threat && self.unit_counter.is_multiple_of(4) && (self.land_route || landbound < HOME_GUARD) {
                     landbound += 1;
-                    roster.mobile_anti_air[usize::from(tier >= 2)]
+                    let step = if tier >= 3 && self.unit_counter.is_multiple_of(8) { 2 } else { usize::from(tier >= 2) };
+                    roster.mobile_anti_air[step]
                 } else if crossing {
                     roster.hovercraft
                 } else {

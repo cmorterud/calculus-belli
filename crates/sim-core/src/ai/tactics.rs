@@ -38,13 +38,14 @@ pub(super) fn launch_heard(world: &SimWorld, team: Team) -> bool {
 
 /// Adds to each tier's list the land units that only some factions field and the list leaves
 /// out, so that a faction's own units are built as they are added to the data, with none named here.
+/// Not its own anti-air, which is made only against aircraft.
 pub(super) fn add_own_units(world: &SimWorld, faction: FactionId, land_mix: &mut [Vec<BlueprintId>; 3]) {
     let Some(factory) = world.blueprints.iter().filter(|unit| unit.factory_kind == Some(FactoryKind::Land)).max_by_key(|unit| (unit.tier, unit.builds.len())) else {
         return;
     };
     for made in world.blueprints.builds_for(factory.id, faction) {
         let unit = world.blueprints.get(made);
-        let fights = matches!(unit.class, UnitClass::Bot | UnitClass::Artillery | UnitClass::Tank);
+        let fights = matches!(unit.class, UnitClass::Bot | UnitClass::Artillery | UnitClass::Tank) && unit.weapon.is_none_or(|weapon| weapon.targets != Targets::Air);
         if fights && !unit.roster.is_empty() && (1..=3).contains(&unit.tier) {
             let mix = &mut land_mix[usize::from(unit.tier) - 1];
             if !mix.contains(&made) {
@@ -407,7 +408,7 @@ mod tests {
             let faction = world.blueprints.find_faction(faction).expect("a faction");
             let roster = Roster::new(&world, Strategy::balanced(), faction, true);
             for unit in world.blueprints.iter().filter(own).filter(|unit| unit.fielded_by(faction)) {
-                assert!(roster.land_mix.iter().flatten().any(|&made| made == unit.id), "{} is never built", unit.key);
+                assert!(roster.land_mix.iter().flatten().chain(&roster.mobile_anti_air).any(|&made| made == unit.id), "{} is never built", unit.key);
                 found += 1;
             }
             for unit in world.blueprints.iter().filter(|unit| unit.tier == 4 && unit.fielded_by(faction)) {

@@ -854,3 +854,33 @@ turning = "anchor: the design owner's handling, today's ([constants.aircraft] ha
 timing = "anchor: its reloads the design owner's ([inherited] reloads); its gun's shell is balance::shell_speed, its anti-air's the [shells] anti_air_speed anchor"
 sensors = "rule: it sees a little past its longest gun, as the land line does (balance::gun_sight)"
 special = "anchor: its cargo room is the design owner's ([inherited] transport_room); no shield (the design owner's, 2026-12-19)"
+
+[units.t2_mallet]
+health = "rule: its role's time to kill in balance::t2_land_roles, splitting the strength its duel target solves"
+body = "rule: its role's radius in balance::t2_land_roles"
+damage = "rule: its role's time to kill in balance::t2_land_roles, splitting the strength its duel target solves"
+range = "rule: its role's reach in balance::t2_land_roles, a multiple of [anchor] range"
+speed = "rule: its role's speed in balance::t2_land_roles, a multiple of [anchor] speed"
+turning = "rule: its tier's line unit's circle ([constants] hull_turning)"
+timing = "rule: its reload, shell flight, blast and spread are its role's in balance::t2_land_roles, and its turret's swivel is balance::turret_swivel"
+sensors = "rule: its role's sight over its reach in balance::t2_land_roles"
+
+[units.t3_sextant]
+health = "rule: the Mobile Flak's health for its cost ([exact_anti_air], balance::derive_sextant)"
+body = "rule: its tier's line unit's radius in its domain, [radii] land, navy and air (D2, the design owner's pick, 2026-12-02)"
+damage = "rule: as good a buy as the Mobile Flak against [exact_anti_air] even_against, over its sizes of fight (balance::derive_sextant)"
+range = "rule: [model] mobile_anti_air_over_line"
+speed = "rule: the T3 line's speed in balance::t3_land_roles, a multiple of [anchor] speed"
+turning = "rule: its turn rate is its tier's line unit's circle ([constants] hull_turning)"
+timing = "anchor: [exact_anti_air] reload_seconds, one exact shell at a time (2026-12-28); its shell is the [shells] flak_speed anchor (balance::shell_speed), its turret's swivel the [turrets] anti_air_degrees_a_second anchor (balance::turret_swivel)"
+sensors = "rule: its tier's line unit's vision, of the land line ([price_list] line) (balance::tier_sight)"
+
+[units.t3_adze]
+health = "rule: [strafer] health_share of the Heavy Gunship's (balance::derive_adze)"
+body = "rule: its tier's line unit's radius in its domain, [radii] land, navy and air (D2, the design owner's pick, 2026-12-02)"
+damage = "rule: its rails as good a buy as the Heavy Gunship against the T3 army in the battle line ([strafer], balance::derive_adze); its anti-air gun the Heavy Gunship's"
+range = "rule: the Heavy Gunship's (balance::derive_adze)"
+speed = "rule: midway between the Heavy Gunship's and the Strategic Bomber's ([strafer], balance::derive_adze)"
+turning = "anchor: its turn, break-off, fuel and least speed [constants.aircraft] handling (2026-12-28); its height is [air.heights] t3_adze of the Spy Plane's, which is held"
+timing = "anchor: its reload, spread and firing arc [constants.aircraft] handling (2026-12-28); its rails' shell balance::shell_speed, its anti-air gun the Heavy Gunship's"
+sensors = "rule: it sees a little past its longest gun, as the land line does (balance::gun_sight)"

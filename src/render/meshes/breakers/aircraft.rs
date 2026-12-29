@@ -97,6 +97,22 @@ pub fn fighter_bomber(mesh: &mut MeshBuilder) {
     mesh.halves(|mesh, side| mesh.breakers_rails([0.12 * side, 0.12, 0.0], [0.12 * side, 0.4, 0.0], 0.014, 0.006));
 }
 
+pub fn adze(mesh: &mut MeshBuilder) {
+    // A gun with wings: rails from its core out past its nose, between two short, deep booms set
+    // wide apart, with broad wings swept forward off them.
+    mesh.halves(|mesh, side| {
+        mesh.breakers_boom(side, [0.1, 0.23], [-0.5, 0.3], [-0.08, 0.07]);
+        mesh.paint(Material::Metal);
+        mesh.beam([0.11 * side, 0.08, -0.02], [0.05 * side, 0.12, -0.03], 0.02, 0.03);
+        mesh.beam([0.11 * side, -0.2, -0.02], [0.05 * side, -0.2, -0.03], 0.02, 0.03);
+    });
+    mesh.breakers_core([0.0, -0.01], [-0.4, -0.06], 0.07, 4);
+    mesh.paint(Material::Hull);
+    mesh.main_wing(Shape::BreakersAdze, Some((Material::Trim, 0.35)));
+    mesh.breakers_fins(0.17, [-0.48, -0.28], 0.05, 0.16);
+    mesh.breakers_rails([0.0, -0.08, -0.03], [0.0, 0.5, -0.03], 0.06, 0.026);
+}
+
 pub fn torpedo_bomber(mesh: &mut MeshBuilder) {
     // Its torpedo hangs whole in the open between two booms set wide apart.
     mesh.halves(|mesh, side| {

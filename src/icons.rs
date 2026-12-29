@@ -78,6 +78,8 @@ pub enum Icon {
     Tank,
     AssaultHovercraft,
     Artillery,
+    /// A gun with one heavy shell at a time (the Mallet).
+    AssaultGun,
     MobileMissile,
     MobileAntiAir,
     MobileShield,
@@ -89,6 +91,8 @@ pub enum Icon {
     Raider,
     Scout,
     Fighter,
+    /// A plane that strafes with its guns (the Adze).
+    AttackPlane,
     Bomber,
     FighterBomber,
     TorpedoBomber,
@@ -217,6 +221,8 @@ pub enum Extra {
     AlsoAntiAir,
     /// A small chevron under the mark: it is built to run (the Shear and the Cutter).
     Swift,
+    /// A bar over the mark: it lands one heavy blow at a time (the Mallet).
+    Heavy,
 }
 
 /// The groups a builder's bar is laid out in, in order, with a divider between each.
@@ -234,7 +240,7 @@ pub enum BarGroup {
 }
 
 impl Icon {
-    pub const ALL: [Self; 61] = [
+    pub const ALL: [Self; 63] = [
         Self::Commander,
         Self::FieldRig,
         Self::Engineer,
@@ -242,6 +248,7 @@ impl Icon {
         Self::Tank,
         Self::AssaultHovercraft,
         Self::Artillery,
+        Self::AssaultGun,
         Self::MobileMissile,
         Self::MobileAntiAir,
         Self::MobileShield,
@@ -251,6 +258,7 @@ impl Icon {
         Self::Raider,
         Self::Scout,
         Self::Fighter,
+        Self::AttackPlane,
         Self::Bomber,
         Self::FighterBomber,
         Self::TorpedoBomber,
@@ -305,10 +313,12 @@ impl Icon {
             "t1_engineer" | "t2_engineer" | "t3_engineer" => Self::Engineer,
             "t2_combat_engineer" => Self::CombatEngineer,
             "t1_medium_tank" | "t2_heavy_tank" | "t3_maul" => Self::Tank,
+            "t2_mallet" => Self::AssaultGun,
+            "t3_adze" => Self::AttackPlane,
             "t2_assault_hovercraft" => Self::AssaultHovercraft,
             "t1_light_artillery" | "t3_mobile_artillery" => Self::Artillery,
             "t2_mobile_missile_launcher" | "t3_azimuth" => Self::MobileMissile,
-            "t1_mobile_aa" | "t2_mobile_flak" => Self::MobileAntiAir,
+            "t1_mobile_aa" | "t2_mobile_flak" | "t3_sextant" => Self::MobileAntiAir,
             "t2_mobile_shield" | "t3_bulwark" => Self::MobileShield,
             "t1_land_scout" => Self::LandScout,
             // The grenadier lobs its grenades, but plays as the walkers' gun at T2.
@@ -381,8 +391,8 @@ impl Icon {
         match self {
             Self::Commander | Self::FieldRig => Frame::Commander,
             Self::Walker | Self::HeavyWalker | Self::Raider => Frame::Bot,
-            Self::Engineer | Self::CombatEngineer | Self::Tank | Self::AssaultHovercraft | Self::Artillery | Self::MobileMissile | Self::MobileAntiAir | Self::MobileShield | Self::LandScout | Self::Unknown => Frame::Vehicle,
-            Self::Scout | Self::Fighter => Frame::Fighter,
+            Self::Engineer | Self::CombatEngineer | Self::Tank | Self::AssaultHovercraft | Self::Artillery | Self::AssaultGun | Self::MobileMissile | Self::MobileAntiAir | Self::MobileShield | Self::LandScout | Self::Unknown => Frame::Vehicle,
+            Self::Scout | Self::Fighter | Self::AttackPlane => Frame::Fighter,
             Self::Bomber | Self::FighterBomber | Self::TorpedoBomber => Frame::Bomber,
             Self::Gunship | Self::Transport => Frame::Gunship,
             Self::Warship | Self::Battleship | Self::Cruiser | Self::TorpedoBoat | Self::RaiderShip | Self::EscortCorvette => Frame::Ship,
@@ -399,7 +409,7 @@ impl Icon {
             Self::Commander => Mark::Star,
             Self::FieldRig | Self::RigYard => Mark::HollowStar,
             Self::Engineer | Self::CombatEngineer => Mark::Build,
-            Self::Tank | Self::AssaultHovercraft | Self::Walker | Self::HeavyWalker | Self::Raider | Self::Gunship | Self::Warship | Self::RaiderShip | Self::GunSubmarine | Self::PointDefense => Mark::Gun,
+            Self::Tank | Self::AssaultHovercraft | Self::AssaultGun | Self::Walker | Self::HeavyWalker | Self::Raider | Self::AttackPlane | Self::Gunship | Self::Warship | Self::RaiderShip | Self::GunSubmarine | Self::PointDefense => Mark::Gun,
             Self::Artillery | Self::Battleship | Self::ArtilleryInstallation => Mark::Artillery,
             Self::MobileAntiAir | Self::Fighter | Self::AntiAirTurret => Mark::AntiAir,
             Self::TorpedoBomber | Self::TorpedoBoat | Self::Submarine | Self::TorpedoLauncher => Mark::Torpedo,
@@ -432,6 +442,7 @@ impl Icon {
         let extra = match self {
             Self::HeavyWalker => Some(Extra::Dome),
             Self::Raider | Self::RaiderShip => Some(Extra::Swift),
+            Self::AssaultGun => Some(Extra::Heavy),
             Self::AssaultHovercraft => Some(Extra::Wave),
             Self::CombatEngineer => Some(Extra::Armed),
             Self::FighterBomber => Some(Extra::AlsoAntiAir),
@@ -1334,6 +1345,7 @@ fn draw_mark(out: &mut Vec<Shape>, center: Pos2, size: f32, mark: Mark, extra: O
         Some(Extra::Wave) => out.push(wave(0.98)),
         Some(Extra::Armed) => out.push(dot(0.86, 0.72, 0.3)),
         Some(Extra::AlsoAntiAir) => out.push(thin(&[(-0.55, -0.8), (0.0, -1.25), (0.55, -0.8)])),
+        Some(Extra::Heavy) => out.push(thin(&[(-0.6, -0.95), (0.6, -0.95)])),
         Some(Extra::Swift) => out.push(thin(&[(-0.6, 1.1), (0.0, 0.7), (0.6, 1.1)])),
         None => {}
     }

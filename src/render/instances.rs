@@ -1848,6 +1848,17 @@ pub fn unit_look(key: &str) -> UnitLook {
             length: 31.0,
             ..look(Shape::BreakersMaul, Some([0.70, 0.66, 0.60]), 1.0)
         },
+        // One shell worth stopping for: a barrel half as wide as the gun house it stands in.
+        "t2_mallet" => UnitLook {
+            base: Some(Shape::MalletHull),
+            length: 25.0,
+            ..look(Shape::Mallet, Some([0.62, 0.52, 0.48]), 1.0)
+        },
+        "t3_sextant" => UnitLook {
+            base: Some(Shape::SurveySextantHull),
+            length: 31.5,
+            ..look(Shape::SurveySextant, Some([0.22, 0.70, 0.98]), 1.0)
+        },
         "t3_azimuth" => UnitLook {
             base: Some(Shape::SurveyAzimuthHull),
             length: 30.0,
@@ -1948,6 +1959,12 @@ pub fn unit_look(key: &str) -> UnitLook {
                 mount(Shape::DorsalTurret, 1, [0.0, -0.02, 0.02], false, 0.225),
             ]),
             ..look(Shape::HeavyGunship, Some([0.20, 0.20, 0.25]), 0.6)
+        },
+        // Its rails are fixed along its nose; its anti-air gun turns on its back.
+        "t3_adze" => UnitLook {
+            length: 34.0,
+            turrets: mounts([mount(Shape::DorsalTurret, 1, [0.0, -0.2, 0.05], false, 0.2)]),
+            ..look(Shape::BreakersAdze, Some([0.20, 0.20, 0.25]), 0.55)
         },
         "t3_spy_plane" => look(Shape::SpyPlane, Some([0.30, 0.30, 0.35]), 0.5),
         "t3_air_superiority" => UnitLook { length: 28.0, ..look(Shape::AirSuperiority, Some([0.95, 0.95, 1.00]), 0.5) },
@@ -3909,7 +3926,7 @@ mod tests {
     }
 
     /// From above, a fixed-wing aircraft's role shows in its wing: fighters' sweep back 40
-    /// degrees or more, bombers' 15 or less, and the fighter-bomber's in between. Every aircraft
+    /// degrees or more, bombers' 15 or less, and the fighter-bomber's and the Adze's in between. Every aircraft
     /// with a main wing has its role here, so that a new one is placed too.
     #[test]
     fn fighters_sweep_their_wings_back_and_bombers_keep_them_straight() {
@@ -3918,6 +3935,8 @@ mod tests {
             ("t1_interceptor", 40.0..=90.0),
             ("t3_air_superiority", 40.0..=90.0),
             ("t2_fighter_bomber", 20.0..=35.0),
+            // The Breakers' alone, so swept forward, as all of theirs are.
+            ("t3_adze", -35.0..=-20.0),
             ("t1_bomber", 0.0..=15.0),
             ("t2_torpedo_bomber", 0.0..=15.0),
             ("t3_strategic_bomber", 0.0..=15.0),
@@ -3938,6 +3957,7 @@ mod tests {
             ("t1_interceptor", 40.0..=90.0),
             ("t3_air_superiority", 40.0..=90.0),
             ("t2_fighter_bomber", 20.0..=35.0),
+            ("t3_adze", 20.0..=35.0),
             ("t1_bomber", 0.0..=15.0),
             ("t2_torpedo_bomber", 0.0..=15.0),
             ("t3_strategic_bomber", 0.0..=15.0),
