@@ -24,7 +24,7 @@ tell the colors apart. Everything here is drawing and sound only: no unit's numb
 | Radar and arrays | A flat panel | An oval of black glass in a ring | A panel split in two |
 | Commander and field rig | Two legs: a keep, a crane | Three legs, under a flat ring or an upright hoop | Four legs: a crab, stilts |
 | Ships | Sharp bow, square decks | One sealed hull, round at bow and stern (outriggers on the T4 alone) | One hull with its bow split |
-| Aircraft | Straight or swept wings, one plated body, never two booms | Smooth delta, or an egg in a ring | Twin booms, wings swept forward |
+| Aircraft | Straight or swept wings, one plated body, never two booms | Smooth delta, or an egg in a ring; the big bombers are round-bodied jets that carry a halo | Twin booms, wings swept forward |
 | Structures | Square, buttressed, bolted down | Round, in tiers, under rings and domes | Two halves leaning in on a lit core |
 | Going up | Scaffolding | Rises whole through a ring of light | Scaffolding |
 

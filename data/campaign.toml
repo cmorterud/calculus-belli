@@ -2743,7 +2743,7 @@ say = [
 [[level.beat]]
 id = "ecliptic_warning"
 when = { at = 540 }
-say = [{ who = "prefect", text = "That ring on his airfield is the Ecliptic. It'll fly in three minutes or so. Fighters and SAMs, Commander, and don't be shy with them." }]
+say = [{ who = "prefect", text = "That ringed jet on his airfield is the Ecliptic. It'll fly in three minutes or so. Fighters and SAMs, Commander, and don't be shy with them." }]
 
 [[level.beat]]
 id = "ecliptic_flies"

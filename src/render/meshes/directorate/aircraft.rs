@@ -77,66 +77,40 @@ pub fn torpedo_bomber(mesh: &mut MeshBuilder) {
     mesh.beam([0.0, 0.12, -0.06], [0.0, 0.12, -0.02], 0.01, 0.03);
 }
 
-/// The Directorate's T4 bomber, Ecliptic: no wing to either side but one great ring of a
-/// wing about it, a halo it flies in, ceramic with the team's band round its crown and
-/// light round its inner lip. A long sealed body runs through the ring on four struts,
-/// a gold visor forward and a gold sensor lens on its back; four engines ride the ring,
-/// and under the keel a black bay lit by five lamps, one for each bomb of its stick.
+/// The Directorate's T4 bomber, Ecliptic: a great jet with a hole of light in each shoulder. A
+/// long sealed body runs through a halo, which its wings sweep out of, long and curved like a
+/// crescent, with three round engines riding each of them, a swept tailplane and two leaning
+/// fins; a gold visor forward, a gold sensor lens on its back, and under the keel a black bay lit
+/// by five lamps, one for each bomb of its stick.
 pub fn ecliptic(mesh: &mut MeshBuilder) {
-    const SEGMENTS: usize = 16;
-    let center = [0.0_f32, -0.06];
-    let (inner, outer) = (0.3_f32, 0.44_f32);
-    let at = |index: usize, reach: f32, height: f32| {
-        let angle = index as f32 / SEGMENTS as f32 * std::f32::consts::TAU;
-        Vec3::new(center[0] + angle.cos() * reach, center[1] + angle.sin() * reach, height)
-    };
-    // The ring: an airfoil in section, thickest a third of the way in from its rim,
-    // its crown in the team's color, light round its inner lip.
-    let section: [(Material, f32, f32, f32, f32); 3] = [
-        (Material::Glow, inner, inner + 0.012, -0.008, 0.008),
-        (Material::Hull, inner + 0.012, inner + 0.075, -0.016, 0.026),
-        (Material::Trim, inner + 0.075, outer, -0.014, 0.02),
-    ];
-    for (material, from, to, low, high) in section {
-        mesh.paint(material);
-        for index in 0..SEGMENTS {
-            let next = (index + 1) % SEGMENTS;
-            let ring = |height: f32| [at(index, from, height), at(next, from, height), at(next, to, height), at(index, to, height)];
-            mesh.cuboid(ring(low), ring(high));
-        }
-    }
-    // The body, sealed and long, through the ring, its nose drawn out past it.
+    let wing = [[0.155_f32, -0.2, 0.155, 0.019], [0.34, -0.265, 0.03, 0.016], [0.44, -0.335, -0.11, 0.011], [0.488, -0.385, -0.235, 0.007]];
+    mesh.survey_swept_wing(&wing, 0.0);
+    mesh.survey_halo_wing([0.0, -0.02], [0.13, 0.235]);
+    // The body, sealed and long, through the halo, its nose drawn out far past it.
     mesh.paint(Material::Hull);
-    mesh.body(0.0, &[[-0.5, 0.012, 0.01, 0.0], [-0.42, 0.045, 0.035, 0.005], [-0.2, 0.07, 0.055, 0.012], [0.1, 0.07, 0.055, 0.012], [0.32, 0.05, 0.04, 0.005], [0.45, 0.022, 0.02, -0.004], [0.5, 0.004, 0.004, -0.008]], 8);
+    mesh.body(0.0, &[[-0.5, 0.012, 0.01, 0.012], [-0.42, 0.038, 0.032, 0.01], [-0.2, 0.058, 0.052, 0.01], [0.12, 0.062, 0.056, 0.01], [0.32, 0.048, 0.042, 0.004], [0.45, 0.022, 0.02, -0.006], [0.5, 0.004, 0.004, -0.01]], 8);
+    // It carries the halo on a spar across its back, forward and aft.
+    for y in [-0.085_f32, 0.05] {
+        mesh.paint(Material::Hull);
+        mesh.wings(0.04, 0.16, [y - 0.018, y + 0.018], [y - 0.014, y + 0.014], [0.012, 0.01], 0.004);
+        mesh.paint(Material::Panel);
+        mesh.wings(0.05, 0.14, [y - 0.004, y + 0.004], [y - 0.004, y + 0.004], [0.015, 0.013], 0.004);
+    }
     // Its visor and its sensor lens, in gold foil; a black-glass band before the lens.
     mesh.paint(Material::Panel);
-    mesh.body(0.0, &[[0.3, 0.03, 0.02, 0.045], [0.38, 0.035, 0.024, 0.038], [0.44, 0.016, 0.01, 0.022]], 6);
-    mesh.frustum([0.0, -0.08], [0.06, 0.09], [0.045, 0.02], 10);
+    mesh.body(0.0, &[[0.3, 0.03, 0.02, 0.045], [0.38, 0.034, 0.024, 0.036], [0.44, 0.016, 0.01, 0.018]], 6);
+    mesh.frustum([0.0, -0.02], [0.055, 0.082], [0.04, 0.018], 10);
     mesh.paint(Material::Glass);
-    mesh.block([-0.03, 0.04, 0.055], [0.03, 0.12, 0.068]);
-    // Four struts from the body out to the ring, swept, ceramic with a gold spine.
-    for angle in [0.62_f32, 2.52, -0.62, -2.52] {
-        let foot = Vec3::new(angle.cos().signum() * 0.06, center[1] + angle.sin() * 0.05, 0.008);
-        let tip = at(0, 0.0, 0.0) + Vec3::new(angle.cos() * (inner + 0.02), angle.sin() * (inner + 0.02), 0.004);
-        mesh.paint(Material::Hull);
-        mesh.beam(foot.into(), tip.into(), 0.024, 0.01);
-        mesh.paint(Material::Panel);
-        mesh.beam((foot + Vec3::new(0.0, 0.0, 0.011)).into(), (tip + Vec3::new(0.0, 0.0, 0.011)).into(), 0.006, 0.002);
+    mesh.block([-0.026, 0.1, 0.055], [0.026, 0.2, 0.066]);
+    // Its engines, over the wings, each further back than the last along the sweep.
+    for (x, y) in [(0.255_f32, 0.03_f32), (0.325, -0.03), (0.395, -0.105)] {
+        for x in [-x, x] {
+            mesh.survey_engine([x, y, 0.038], 0.027, 0.2);
+        }
     }
-    // Four engines on the ring, abreast and aft, nacelles along its course, each with a
-    // ring of light at its mouth and its exhaust glowing.
-    for (x, y) in [(-0.34_f32, 0.06_f32), (0.34, 0.06), (-0.24, -0.27), (0.24, -0.27)] {
-        let z = 0.05;
-        mesh.paint(Material::Hull);
-        mesh.body(x, &[[y - 0.1, 0.02, 0.018, z], [y - 0.07, 0.036, 0.03, z], [y + 0.05, 0.036, 0.03, z], [y + 0.09, 0.026, 0.022, z]], 6);
-        mesh.paint(Material::Glow);
-        mesh.body(x, &[[y - 0.106, 0.016, 0.014, z], [y - 0.1, 0.016, 0.014, z]], 6);
-        mesh.paint(Material::Panel);
-        mesh.body(x, &[[y + 0.07, 0.038, 0.032, z], [y + 0.085, 0.038, 0.032, z]], 6);
-        // Its pylon down onto the ring.
-        mesh.paint(Material::Hull);
-        mesh.block([x - 0.008, y - 0.05, 0.015], [x + 0.008, y + 0.04, z - 0.02]);
-    }
+    // The tail: a swept tailplane, and two fins leaning out from the body.
+    mesh.survey_swept_wing(&[[0.02, -0.44, -0.33, 0.012], [0.12, -0.475, -0.41, 0.007], [0.15, -0.49, -0.45, 0.005]], 0.012);
+    mesh.survey_fins(0.022, [-0.43, -0.32], 0.03, 0.1);
     // The bomb bay under the keel, black, lit by a lamp for each bomb of its stick.
     mesh.paint(Material::Glass);
     mesh.block([-0.035, -0.3, -0.05], [0.035, 0.2, -0.036]);
@@ -149,12 +123,24 @@ pub fn ecliptic(mesh: &mut MeshBuilder) {
     mesh.launcher_mouth([0.0, -0.04, -0.06], 0.03);
 }
 
+/// A smooth, round-bodied jet, where the Directorate's fighters are deltas: long, thin wings
+/// curving back to round tips, four round engines riding on them with gold lips, and for a
+/// tailplane a level halo, which its body runs into.
 pub fn strategic_bomber(mesh: &mut MeshBuilder) {
-    mesh.survey_wing_body(&[[-0.46, 0.12, 0.05, 0.02], [-0.2, 0.15, 0.08, 0.01], [0.1, 0.12, 0.08, 0.0], [0.35, 0.07, 0.05, -0.01], [0.5, 0.01, 0.01, -0.025]], [0.08, 0.5], [-0.46, 0.25], [-0.46, -0.34], [0.04, 0.008], 0.02, &[[0.32, 0.03, 0.015, 0.045], [0.39, 0.04, 0.022, 0.04], [0.45, 0.02, 0.01, 0.02]]);
-    mesh.paint(Material::Glow);
-    for x in [-0.3_f32, -0.16, 0.16, 0.3] {
-        mesh.block([x - 0.04, -0.44, 0.0], [x + 0.04, -0.42, 0.03]);
+    mesh.survey_swept_wing(&[[0.04, -0.09, 0.19, 0.03], [0.2, -0.115, 0.075, 0.02], [0.4, -0.19, -0.07, 0.011], [0.488, -0.245, -0.16, 0.007]], 0.0);
+    mesh.paint(Material::Hull);
+    mesh.body(0.0, &[[-0.47, 0.014, 0.014, 0.03], [-0.36, 0.04, 0.04, 0.02], [-0.12, 0.066, 0.064, 0.004], [0.22, 0.068, 0.066, 0.0], [0.38, 0.05, 0.046, -0.004], [0.47, 0.024, 0.022, -0.012], [0.5, 0.006, 0.006, -0.016]], 8);
+    mesh.paint(Material::Panel);
+    mesh.body(0.0, &[[0.3, 0.034, 0.02, 0.044], [0.38, 0.04, 0.026, 0.032], [0.45, 0.02, 0.012, 0.01]], 6);
+    for (x, y) in [(0.16_f32, 0.06_f32), (0.29, -0.01)] {
+        for x in [-x, x] {
+            mesh.survey_engine([x, y, 0.04], 0.036, 0.23);
+        }
     }
+    // The halo at its tail, carried on a spar.
+    mesh.survey_halo_wing([0.0, -0.365], [0.085, 0.133]);
+    mesh.paint(Material::Hull);
+    mesh.wings(0.02, 0.1, [-0.385, -0.345], [-0.385, -0.345], [0.012, 0.008], 0.004);
     mesh.paint(Material::Panel);
     mesh.block([-0.04, -0.2, -0.05], [0.04, 0.16, -0.035]);
     mesh.launcher_mouth([0.0, -0.02, -0.095], 0.04);
