@@ -1399,6 +1399,10 @@ weapon = { range = 607, reload_ticks = 17, projectile_speed = 60, damage = "122.
 # Its anti-air reaches 1.2 times its tier's static anti-air, the turret's 800 ([model]
 # ship_anti_air_over_static).
 extra_weapons = [{ range = 960, reload_ticks = 10, projectile_speed = 90, damage = "23.8", targets = "air", turn_rate = 180 }]
+# The Breakers' Union's has a quick twin gun, harder and wilder, from closer in ([own_weapons.frigate],
+# 2026-12-29).
+[unit.own.breakers]
+weapon = { range = 540, reload_ticks = 9, projectile_speed = 60, damage = "77.8", turn_rate = 760, spread = 22 }
 
 # T2 and T3 naval factories: headquarters by upgrade, and support factories for T2 and T3
 # builders, as for land and air.
@@ -1739,6 +1743,10 @@ movement = "submarine"
 weapon = { range = 404, reload_ticks = 40, projectile_speed = 30, damage = 214, targets = "naval" }
 # The inspiration's deck gun, 25 a second out to 640, which fires only on the surface.
 extra_weapons = [{ range = 404, reload_ticks = 10, projectile_speed = 60, damage = "22.7", turn_rate = 844 }]
+# The Survey Directorate's fires one heavy torpedo at a time, from further off
+# ([own_weapons.submarine], 2026-12-29).
+[unit.own.directorate]
+weapon = { range = 500, reload_ticks = 60, projectile_speed = 30, damage = 321, targets = "naval" }
 
 # Five torpedoes a run, every 10 seconds: the inspiration's unit database counts its 3 projectiles a fire once,
 # not three times, so 15 a run was three times too many. Cost, build time, health, and damage set
