@@ -76,6 +76,9 @@ on:
       strategies:
         description: "strategy-soak: the strategies to play, by id"
         default: "balanced,rush,tech,air,naval"
+      shots:
+        description: "trailer: only these shots of data/trailer.toml, comma-separated (empty films them all)"
+        default: ""
 
 # Nightly runs and runs by hand name themselves, so that they stand apart in the Actions list.
 # Anything else keeps GitHub's usual name (an empty run-name falls back to it).
@@ -2107,7 +2110,12 @@ jobs:
         id: pieces
         env:
           FILE: ${{ inputs.run == 'trailer' && 'data/trailer.toml' || 'data/set_pieces.toml' }}
-        run: echo "pieces=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$FILE" | jq -Rnc '[inputs]')" | tee -a "$GITHUB_OUTPUT"
+          ONLY: ${{ inputs.run == 'trailer' && inputs.shots || '' }}
+        run: |
+          pieces=$(sed -n 's/^name = "\(.*\)"$/\1/p' "$FILE" | jq -Rnc --arg only "$ONLY" \
+            '($only | split(",") | map(gsub(" "; ""))) as $only | [inputs | select($only == [] or IN($only[]))]')
+          [ "$pieces" != "[]" ] || { echo "no shot is named $ONLY" >&2; exit 1; }
+          echo "pieces=$pieces" | tee -a "$GITHUB_OUTPUT"
 
       - name: Install audio headers
         run: |
