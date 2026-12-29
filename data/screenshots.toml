@@ -33,7 +33,7 @@ tick = 100
 [[screenshot]]
 name = "06-sea-battle-hoarfrost-sound"
 piece = "sound_battle"
-tick = 51
+tick = 54
 
 [[screenshot]]
 name = "07-air-bombers-on-a-fleet"
