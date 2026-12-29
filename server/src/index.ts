@@ -8,6 +8,8 @@
 //   GET  /api/matches/:id/ws          the WebSocket a player plays through
 //   GET  /api/host?settings=&name=     create a match and join it as its first player, in one
 //                                     WebSocket, for clients with no HTTP client of their own
+//   GET  /api/quick                   is there a Quick Match; as a WebSocket, the search for an
+//                                     opponent (src/quick.ts)
 //   GET  /api/matches/:id/replay      the turn log so far, as a replay
 //   POST /api/matches/tidy            wakes stored matches by their objects' ids, with the crash list's
 //                                     key (scripts/tidy_matches.sh)
@@ -38,9 +40,10 @@ import { CrashLog, crashRoute, sameKey } from "./crashes";
 import { PlayerCounts, countsRoute } from "./counts";
 import { PROTOCOL, type MatchSettings } from "./protocol";
 import { ReplayPress } from "./press";
+import { QuickMatch } from "./quick";
 import { replayPage, shareRoute, type ReplayEnv } from "./replays";
 
-export { Match, Lobby, WorldTally, ReplayPress, CrashLog, PlayerCounts };
+export { Match, Lobby, WorldTally, ReplayPress, CrashLog, PlayerCounts, QuickMatch };
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -60,6 +63,7 @@ export default {
     if ((parts[1] === "crash" || parts[1] === "crashes") && parts.length === 2) return crashRoute(request, url, env, json);
     if (parts[1] === "counts" && parts.length === 2) return countsRoute(request, url, env, json);
     if (parts[1] === "host" && parts.length === 2) return host(request, url, env);
+    if (parts[1] === "quick" && parts.length === 2) return quick(request, env);
     if (parts[1] === "world" && parts.length === 2 && request.method === "GET") return world(url, env, ctx);
     if (parts[1] === "world" && parts[2] === "report" && parts.length === 3) return worldReport(request, env);
     if (parts[1] !== "matches") return json({ error: "not found" }, 404);
@@ -109,6 +113,11 @@ async function host(request: Request, url: URL, env: Env): Promise<Response> {
   const made = await makeMatch(env, request, url.searchParams.get("name") ?? undefined, settings);
   if (made instanceof Response) return made.status === 429 ? refused(request, made) : made;
   return made.match.fetch(new Request("https://match/ws", request));
+}
+
+async function quick(request: Request, env: Env): Promise<Response> {
+  const response = await env.QUICK.get(env.QUICK.idFromName("quick")).fetch(request);
+  return response.webSocket ? response : withCors(response);
 }
 
 /** A game that hosts sees only its WebSocket, so what is wrong is said on one. */

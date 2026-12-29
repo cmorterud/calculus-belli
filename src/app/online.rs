@@ -178,7 +178,8 @@ fn replace_page_address(href: &str) {
 
 /// Where this player's last online seat is kept, so that restarting the game (or reloading the
 /// page) during a match takes the same seat again: `online-seat.json` on the desktop, beside
-/// replays/, and the browser's storage on the web.
+/// replays/, and the browser's storage on the web. There it is kept for the tab as well, which looks
+/// there first, so that two windows of one browser can sit in the same match (Quick Match).
 #[cfg(not(target_arch = "wasm32"))]
 const SEAT_FILE: &str = "online-seat.json";
 
@@ -190,20 +191,27 @@ fn save_seat(seat: &sim_engine::net::Seat) {
     #[cfg(not(target_arch = "wasm32"))]
     let _ = std::fs::write(SEAT_FILE, text);
     #[cfg(target_arch = "wasm32")]
-    if let Some(storage) = web_sys::window().and_then(|window| window.local_storage().ok().flatten()) {
+    for storage in seat_storages() {
         let _ = storage.set_item(SEAT_KEY, &text);
     }
+}
+
+/// Where the page keeps a seat: the tab's own storage, then the browser's.
+#[cfg(target_arch = "wasm32")]
+fn seat_storages() -> Vec<web_sys::Storage> {
+    let Some(window) = web_sys::window() else { return Vec::new() };
+    [window.session_storage(), window.local_storage()].into_iter().filter_map(|storage| storage.ok().flatten()).collect()
 }
 
 /// The saved token for joining this match again, if the last seat saved was in it.
 fn saved_token(server: &str, join: &Join) -> Option<String> {
     let Join::Match(id) = join else { return None };
     #[cfg(not(target_arch = "wasm32"))]
-    let text = std::fs::read_to_string(SEAT_FILE).ok()?;
+    let texts = [std::fs::read_to_string(SEAT_FILE).ok()?];
     #[cfg(target_arch = "wasm32")]
-    let text = web_sys::window()?.local_storage().ok()??.get_item(SEAT_KEY).ok()??;
-    let seat: sim_engine::net::Seat = serde_json::from_str(&text).ok()?;
-    (seat.server.trim_end_matches('/') == server.trim_end_matches('/') && seat.match_id == id.trim().to_lowercase()).then_some(seat.token)
+    let texts: Vec<String> = seat_storages().iter().filter_map(|storage| storage.get_item(SEAT_KEY).ok()?).collect();
+    let mut seats = texts.iter().filter_map(|text| serde_json::from_str::<sim_engine::net::Seat>(text).ok());
+    seats.find(|seat| seat.server.trim_end_matches('/') == server.trim_end_matches('/') && seat.match_id == id.trim().to_lowercase()).map(|seat| seat.token)
 }
 
 /// Waits for the waiting room's next tick, which calls what this leaves in `waker`.

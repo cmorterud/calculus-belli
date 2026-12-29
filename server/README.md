@@ -6,8 +6,8 @@ relay's code. One address means the game in the browser reaches the relay with n
 trust, and a player's saved settings and replays stay with the one site.
 
 Online matches are deterministic lockstep: every player's machine runs the whole simulation, and
-this relay only passes orders between them. It is a Cloudflare Worker with two kinds of Durable
-Object:
+this relay only passes orders between them. It is a Cloudflare Worker with these Durable
+Objects:
 
 - **Match** (`src/match.ts`), one per match. It holds each player's WebSocket and closes a turn
   every 100 ms (one simulation tick), stamping each order with its sender's slot and sending the
@@ -16,6 +16,9 @@ Object:
   has everyone go back to where they agreed if they differ. It holds the clock for a player who
   drops out, and hands their units to the AI if they stay away (docs/online-play.md).
 - **Lobby** (`src/lobby.ts`), one in all, listing matches that are waiting for players.
+
+**QuickMatch** (`src/quick.ts`), one in all, pairs players who look for an opponent, while
+`data/site.toml` has Quick Match on (docs/online-play.md).
 
 Three more keep the world tally (`src/world.ts`), the crash reports (`src/crashes.ts`) and the
 player counts (`src/counts.ts`).

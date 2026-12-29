@@ -122,7 +122,8 @@
     bars('times', ['0-2', '3-5', '6-10', '11-20', '21-40', '41+'].map((name) => ({ name: `${name.replace('-', ' to ')} seconds`, n: times.get(name) ?? 0 })), { heads: ['Time', '', 'Pages', 'Share'] });
     bars('modes', largest(by('play', 'mode')).map(([each, n]) => ({ name: MODES[each] ?? each, n })), { heads: ['Kind', '', 'Opened', 'Share'] });
     const invites = total('invite');
-    bars('others', [{ name: 'Replays shared', n: total('shared'), note: '' }, { name: 'Invite links made', n: invites, note: '' }, { name: 'Invites filled', n: total('invite_filled'), note: percent(total('invite_filled'), invites) }], { heads: ['What', '', 'Times', 'Filled'] });
+    const searches = total('quick', { detail: 'search' });
+    bars('others', [{ name: 'Replays shared', n: total('shared'), note: '' }, { name: 'Invite links made', n: invites, note: '' }, { name: 'Invites filled', n: total('invite_filled'), note: percent(total('invite_filled'), invites) }, ...(searches ? [{ name: 'Quick Match searches', n: searches, note: '' }, { name: 'Quick Matches found', n: total('quick', { detail: 'found' }), note: percent(total('quick', { detail: 'found' }), searches) }] : [])], { heads: ['What', '', 'Times', 'Filled'] });
 
     const days = new Map();
     for (const { day, event, n } of data.daily) days.set(day, { ...days.get(day), [event]: n });

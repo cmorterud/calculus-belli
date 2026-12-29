@@ -41,6 +41,7 @@
     }
   </script>
   <link data-trunk rel="copy-file" href="assets/web/graphics-check.js" />
+  <!--quick-match--><link data-trunk rel="copy-file" href="assets/web/quick-match.js" /><!--/quick-match-->
   <!-- trunk builds the game for the browser and wires it in here. It loads while the player
        reads the landing page or sets up a match, and starts only when the address has options (see parse_options). -->
   <!-- What every page shares: the colors, the lettering and the bar along the top. -->
@@ -126,6 +127,9 @@
     .lobby .button.is-ready { background: var(--materiel); }
     /* The loading picture stays over the canvas until the game's first frame is on it. */
     html.drawn #loading, body:has(canvas) #landing, html.playing #landing { display: none; }
+
+    /* A choice for whoever has a mouse, which the game needs. */
+    @media (hover: none) and (pointer: coarse) { @media not all and (any-pointer: fine) { .needs-mouse { display: none !important; } } }
 
     #landing { position: fixed; inset: 0; overflow-y: auto; scroll-behavior: smooth; scroll-padding-top: 80px; }
     .wrap { max-width: 1240px; margin: 0 auto; padding: 0 24px; box-sizing: border-box; }
@@ -477,6 +481,7 @@
           <div class="actions">
             <a class="button primary big" id="hero-main" href="?map=skirmish&amp;teams=1v1&amp;ai=beginner&amp;guide=on">Play now</a>
             <a class="button ghost big" id="hero-second" href="?tutorial">Learn to play</a>
+            <!--quick-match--><a class="button ghost big needs-mouse" href="#quick">Quick Match</a><!--/quick-match-->
           </div>
           <p class="under" id="hero-under">Play now starts a match against the Beginner AI and shows you what to do, step by step. Or <a href="#play">set up your own</a>.</p>
         </div>
@@ -514,6 +519,10 @@
               <img src="art/campaign.jpg" alt="" loading="lazy">
               <span><strong>Campaign</strong><span class="about">Eight missions, from two causeways and a tank factory to a missile launcher with a clock on it.</span></span>
             </a>
+            <!--quick-match--><a class="start needs-mouse" href="#quick">
+              <img src="art/strike.jpg" alt="" loading="lazy">
+              <span><strong>Quick Match</strong><span class="about">One click finds you an opponent online. Play the AI until someone turns up.</span></span>
+            </a><!--/quick-match-->
             <a class="start wide" href="#play=online">
               <img src="art/online.jpg" alt="" loading="lazy">
               <span><strong>Play a friend</strong><span class="about">Send a link. They open it, and you both land in the same waiting room.</span></span>
@@ -1097,6 +1106,33 @@
       </div>
     </main>
 
+    <!--quick-match-->
+    <!-- Quick Match: searches for an opponent as it opens (assets/web/quick-match.js). -->
+    <main id="view-quick" data-view="quick" data-title="Quick Match | __SITE_NAME__" hidden>
+      <div class="wrap">
+        <div class="view-head">
+          <h1 tabindex="-1">Quick Match</h1>
+          <p>A 1v1 against whoever else is looking, on a map picked at random. You both get 30 seconds to accept.</p>
+        </div>
+        <section class="step sub quick-search" aria-labelledby="quick-heading">
+          <h2><span id="quick-heading">Quick Match</span> <span id="quick-time"></span></h2>
+          <div class="loading-bar" id="quick-bar" aria-hidden="true" hidden></div>
+          <p class="hint" id="quick-note" role="status"></p>
+          <div class="field">
+            <label for="quick-name">Your name</label>
+            <input class="text" id="quick-name" maxlength="32" autocomplete="nickname" placeholder="Commander">
+            <span class="hint">Your opponent sees it. It doesn't have to be your real one.</span>
+          </div>
+          <p class="actions">
+            <button class="button primary" type="button" id="quick-start">Find an opponent</button>
+            <a class="button primary needs-mouse" id="quick-ai" href="?map=skirmish">Play the AI while you wait</a>
+            <button class="button ghost" type="button" id="quick-stop" hidden>Stop looking</button>
+          </p>
+          <p class="hint needs-mouse">When few people are on, this can take a while. The search goes on while you play the AI or look at another tab, and a chime tells you when someone turns up. Know someone who plays? <a href="#play=online">Send them a link</a> instead.</p>
+        </section>
+      </div>
+    </main>
+    <!--/quick-match-->
     <!-- Watch: an AI match, the same one the soak test plays for a map and seed. -->
     <main id="view-watch" data-view="watch" data-title="Watch a match | __SITE_NAME__" hidden>
       <div class="wrap">
@@ -2359,6 +2395,27 @@
       if (!playing) offerSaved();
     });
   </script>
+  <!--quick-match-->
+  <style>
+    .start.wide { grid-column: auto; }
+    .quick-search { max-width: 640px; }
+    .quick-search h2 { display: flex; justify-content: space-between; }
+    #quick-time { color: var(--brass-strong); font-variant-numeric: tabular-nums; }
+    .quick-search #quick-note:empty { display: none; }
+    .quick-search #quick-note { margin: 0 0 18px; color: var(--text-strong); font-size: 16px; }
+    .quick-search .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0 16px; }
+    .quick-search [hidden], .quick-offer [hidden], .quick-corner [hidden], .lobby [hidden] { display: none; }
+    .quick-offer { position: fixed; z-index: 25; left: 50%; top: 18%; transform: translateX(-50%); box-sizing: border-box; width: min(420px, calc(100% - 32px)); padding: 24px 26px; text-align: center; color: var(--text); background: var(--panel); border: 1px solid var(--brass); border-radius: var(--radius); box-shadow: 0 30px 80px rgb(0 0 0 / 0.6); font: 16px/1.45 var(--font); }
+    .quick-offer h2 { margin: 0; color: var(--text-strong); font-size: 26px; }
+    .quick-offer p { margin: 6px 0 0; }
+    .quick-offer .map { color: var(--text-strong); font-size: 18px; }
+    .quick-offer .left { color: var(--muted); }
+    .quick-offer .actions { display: flex; justify-content: center; gap: 12px; margin-top: 18px; }
+    .quick-corner { position: fixed; z-index: 20; left: 50%; top: 84px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; box-sizing: border-box; max-width: calc(100% - 32px); padding: 8px 8px 8px 18px; color: var(--text-strong); background: var(--panel); border: 1px solid var(--rim); border-radius: 12px; font: 15px/1.3 var(--font); font-variant-numeric: tabular-nums; }
+    .quick-offer[hidden], .quick-corner[hidden] { display: none; }
+  </style>
+  <script src="quick-match.js"></script>
+  <!--/quick-match-->
   <script>
     // The set pieces are looping videos: each plays only while on screen (and the page is shown),
     // so a visitor downloads just what they look at, and none plays for anyone who asks for
