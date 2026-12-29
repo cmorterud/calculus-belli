@@ -500,6 +500,26 @@ pub fn hover_hull(mesh: &mut MeshBuilder) {
     mesh.block([-0.2, 0.1, -0.11], [0.2, 0.3, -0.095]);
 }
 
+pub fn sextant_hull(mesh: &mut MeshBuilder) {
+    // Anti-air's round plan a tier up, with a gold ring let into its deck.
+    mesh.survey_skirted(&ellipse([0.0, 0.0], [0.406, 0.47], 28), 0.37, [-0.47, 0.47], [-0.48, -0.24]);
+    mesh.survey_orbit([0.29, 0.34], [-0.25, -0.225], 24, Material::Panel);
+    mesh.paint(Material::Glass);
+    mesh.prism(&ellipse([0.0, 0.38], [0.12, 0.045], 12), [-0.27, -0.23], [1.0, 0.9]);
+}
+
+pub fn sextant(mesh: &mut MeshBuilder) {
+    // One gun as long as the hull, raised, held at its middle in a standing ring.
+    mesh.paint(Material::Hull);
+    mesh.lens([0.0, -0.08], -0.23, [0.24, 0.24], 0.16);
+    mesh.paint(Material::Trim);
+    mesh.prism(&ellipse([0.0, -0.08], [0.24, 0.24], 20), [-0.19, -0.13], [1.0, 0.99]);
+    mesh.survey_hoop([0.17, 0.215], 0.05, [-0.06, -0.01], 20, Material::Hull);
+    mesh.survey_hoop([0.155, 0.17], 0.05, [-0.055, -0.015], 20, Material::Glow);
+    mesh.survey_raised_gun([0.0, -0.3, -0.09], [0.0, 0.42, 0.31], 0.03, &[0.2, 0.52, 0.68]);
+    mesh.survey_array(0.13, [-0.24, -0.1], [-0.33, 0.1]);
+}
+
 pub fn azimuth_hull(mesh: &mut MeshBuilder) {
     // A broad, long oval: the missiles' plan a tier up, with gold foil down both flanks.
     mesh.survey_skirted(&ellipse([0.0, -0.01], [0.24, 0.49], 28), 0.24, [-0.5, 0.48], [-0.46, -0.27]);

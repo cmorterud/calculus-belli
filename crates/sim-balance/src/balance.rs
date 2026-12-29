@@ -879,6 +879,19 @@ pub fn t2_land_roles() -> Vec<Role> {
             target: Target::Score("t2_heavy_tank", 0.45),
             ..line.clone()
         },
+        // The Garrison Corps' assault gun (the design owner, 2026-12-28): the line unit's reach and
+        // the artillery's pace, with one heavy shell in five of the line unit's reloads. It beats
+        // the line unit as the skirmisher does, and wastes most of a shell on anything small.
+        Role {
+            unit: "t2_mallet",
+            role: "breaker",
+            cost: 180.0,
+            time_to_kill: 1.15,
+            speed: 0.8,
+            reload_seconds: 6.0,
+            target: Target::Score("t2_heavy_tank", 0.45),
+            ..line.clone()
+        },
         // Tough and amphibious, it holds the front and crosses water. It pays for crossing water
         // (`[premiums] hovercraft_over_heavy_tank_on_land`, 2026-11-25): about three-quarters as
         // strong per materiel as the line unit on land, by break-even, as the inspiration has it.
@@ -2549,6 +2562,83 @@ pub fn derive_missile_cruiser_report() {
     let unit = db.get(db.id("t3_zenith"));
     let weapon = unit.weapon.expect("missiles");
     println!("t3_zenith: mass = {}, energy = {}, build_time = {}, health = {}, speed = {}, radar = {}, range = {}, min_range = {}, damage = {}, salvo {:?}; list {price:.1}, cost {:.1}", unit.mass, unit.energy, unit.build_time, unit.health, unit.speed, unit.radar, weapon.range, weapon.min_range, weapon.damage, weapon.salvo, cost_at(unit, 3));
+}
+
+/// The Survey Directorate's T3 mobile anti-air (`[exact_anti_air]`, 2026-12-28).
+pub fn derive_sextant(base: &BlueprintDb) -> BlueprintDb {
+    let targets: toml::Table = TARGETS.parse().expect("data/balance_targets.toml is valid");
+    let table = &targets["exact_anti_air"];
+    let id = |key: &str| base.id(table[key].as_str().unwrap_or_else(|| panic!("[exact_anti_air] {key}")));
+    let (sextant, flak, against) = (id("unit"), id("flak"), id("even_against"));
+    let its = base.get(flak);
+    let (t2, t3) = (base.get(base.id("t2_heavy_tank")), base.get(base.id("t3_heavy_walker")));
+    let step = t3.mass.to_num::<f64>() / t2.mass.to_num::<f64>();
+    let by = |value: Res| Res::from_num((value.to_num::<f64>() * step).round());
+    let reach = as_number(&targets["model"]["mobile_anti_air_over_line"]) * t3.weapon.expect("a gun").range.to_num::<f64>();
+    let at = |damage: f64| {
+        base.with_unit(sextant, |unit| {
+            (unit.mass, unit.energy, unit.build_time) = (by(its.mass), by(its.energy), by(its.build_time));
+            unit.health = Fp::from_num((its.health.to_num::<f64>() * step).round());
+            unit.speed = t3.speed;
+            let weapon = unit.weapon.as_mut().expect("its gun");
+            // To the ten, as the Mobile Flak's is.
+            weapon.range = Fp::from_num((reach / 10.0).round() * 10.0);
+            weapon.reload_ticks = (as_number(&table["reload_seconds"]) * TICKS_PER_SECOND as f64).round() as u32;
+            weapon.damage = Fp::from_num(damage);
+        })
+    };
+    let sizes: Vec<f64> = table["materiel"].as_array().expect("[exact_anti_air] materiel").iter().map(as_number).collect();
+    let score = |db: BlueprintDb, anti_air: BlueprintId| {
+        let db = Arc::new(db);
+        let side = |unit: BlueprintId, materiel: f64| Side { unit, count: (materiel / cost_at(db.get(unit), 3)).round().max(1.0) as u32, tactics: Tactics::AttackMove };
+        sizes.iter().map(|&materiel| mirrored_on(&db, Field::new(Ground::Land, 3), &[side(anti_air, materiel)], &[side(against, materiel)], 1.0).score).sum::<f64>() / sizes.len() as f64
+    };
+    let target = score(base.clone(), flak);
+    let whole = |strength: f64| (1_000.0 * strength).round();
+    at(whole(nearest_strength(target, true, |strength| score(at(whole(strength)), sextant))))
+}
+
+/// The Breakers' Union's heavy attack plane (`[strafer]`, 2026-12-28).
+pub fn derive_adze(base: &BlueprintDb) -> BlueprintDb {
+    let targets: toml::Table = TARGETS.parse().expect("data/balance_targets.toml is valid");
+    let table = &targets["strafer"];
+    let name = |key: &str| table[key].as_str().unwrap_or_else(|| panic!("[strafer] {key}"));
+    let (gunship, bomber) = (base.get(base.id(name("gunship"))).clone(), base.get(base.id(name("bomber"))));
+    let speed = (gunship.speed + bomber.speed) / 2;
+    let at = |damage: f64| {
+        base.with_unit(base.id(name("unit")), |unit| {
+            (unit.mass, unit.energy, unit.build_time) = (gunship.mass, gunship.energy, gunship.build_time);
+            unit.speed = speed;
+            unit.health = Fp::from_num((gunship.health.to_num::<f64>() * as_number(&table["health_share"])).round());
+            let weapon = unit.weapon.as_mut().expect("its rails");
+            weapon.range = gunship.weapon.expect("its gun").range;
+            weapon.damage = Fp::from_num(damage);
+            unit.extra_weapons = gunship.extra_weapons.clone();
+        })
+    };
+    let (army, strike) = battle_line_pair("t3_air");
+    let sizes = battle_line_squadrons(&army);
+    // Each size on a thread of its own, as the Torpedo Bomber's are: a trial is half a minute of duels.
+    let buy = |db: &BlueprintDb, air: &str| {
+        let each: Vec<f64> = std::thread::scope(|scope| {
+            let runs: Vec<_> = sizes.clone().map(|size| scope.spawn({ let army = &army; move || air_against_battle_line(db, Ground::Land, 3, army, air, size..=size) })).collect();
+            runs.into_iter().map(|run| run.join().expect("a size's duels finish")).collect()
+        });
+        each.iter().sum::<f64>() / each.len() as f64
+    };
+    let target = buy(base, &strike);
+    let whole = |strength: f64| (1_000.0 * strength).round();
+    at(whole(nearest_strength(target, true, |strength| buy(&at(whole(strength)), name("force")))))
+}
+
+/// The `--balance-derive swaps` report: the units of `[exact_anti_air]` and `[strafer]`.
+pub fn derive_swaps_report() {
+    let base = BlueprintDb::standard();
+    for (key, db) in [("t3_sextant", derive_sextant(&base)), ("t3_adze", derive_adze(&base))] {
+        let unit = db.get(db.id(key));
+        let gun = unit.weapon.expect("a gun");
+        println!("{key}: mass = {}, energy = {}, build_time = {}, health = {}, speed = {}, range = {}, reload_ticks = {}, damage = {}", unit.mass, unit.energy, unit.build_time, unit.health, unit.speed, gun.range, gun.reload_ticks, gun.damage);
+    }
 }
 
 fn point_defense_target(key: &str) -> toml::Value {

@@ -249,6 +249,48 @@ pub fn heavy_tank(mesh: &mut MeshBuilder) {
     mesh.block([-0.2, -0.47, -0.02], [0.2, -0.41, 0.1]);
 }
 
+pub fn mallet_hull(mesh: &mut MeshBuilder) {
+    // A block: hardly longer than it is wide, on short, deep tracks behind flat plates, with a ram
+    // across its front.
+    for side in [-1.0_f32, 1.0] {
+        mesh.paint(Material::Metal);
+        mesh.moving(motion::TREAD, [0.0; 3], |mesh| mesh.bevel([side * 0.325 - 0.105, -0.5, -0.5], [side * 0.325 + 0.105, 0.44, -0.24], 0.06));
+        mesh.paint(Material::Hull);
+        mesh.bevel([side * 0.335 - 0.1, -0.46, -0.38], [side * 0.335 + 0.1, 0.38, -0.17], 0.03);
+        mesh.paint(Material::Trim);
+        mesh.block([side * 0.345 - 0.07, -0.42, -0.17], [side * 0.345 + 0.07, 0.34, -0.15]);
+    }
+    mesh.paint(Material::Hull);
+    mesh.bevel([-0.24, -0.49, -0.44], [0.24, 0.4, -0.14], 0.05);
+    mesh.bevel([-0.42, 0.38, -0.44], [0.42, 0.5, -0.24], 0.04);
+    mesh.paint(Material::Panel);
+    for y in [-0.41_f32, -0.35] {
+        mesh.block([-0.2, y - 0.018, -0.14], [0.2, y + 0.018, -0.125]);
+    }
+}
+
+pub fn mallet(mesh: &mut MeshBuilder) {
+    // A square house of flat plates, bolted together, and one short barrel half as wide as it.
+    mesh.paint(Material::Hull);
+    mesh.bevel([-0.27, -0.33, -0.13], [0.27, 0.14, 0.17], 0.05);
+    mesh.paint(Material::Trim);
+    for side in [-1.0_f32, 1.0] {
+        mesh.bevel([side * 0.285 - 0.03, -0.27, -0.1], [side * 0.285 + 0.03, 0.09, 0.12], 0.02);
+    }
+    mesh.block([-0.19, -0.27, 0.17], [0.19, -0.09, 0.185]);
+    mesh.paint(Material::Metal);
+    mesh.bevel([-0.16, 0.1, -0.09], [0.16, 0.2, 0.16], 0.03);
+    mesh.moving(motion::RECOIL, [0.0, 0.16, 0.035], |mesh| {
+        mesh.body(0.0, &[[0.16, 0.1, 0.1, 0.035], [0.38, 0.09, 0.09, 0.035]], 8);
+        mesh.body(0.0, &[[0.37, 0.125, 0.125, 0.035], [0.49, 0.125, 0.125, 0.035]], 8);
+        mesh.paint(Material::Panel);
+        mesh.body(0.0, &[[0.48, 0.085, 0.085, 0.035], [0.5, 0.085, 0.085, 0.035]], 8);
+    });
+    mesh.flash([0.0, 0.48, 0.035], 0.14);
+    mesh.paint(Material::Hull);
+    mesh.frustum([0.13, -0.01], [0.16, 0.22], [0.06, 0.05], 6);
+}
+
 pub fn hover_hull(mesh: &mut MeshBuilder) {
     // A rounded oval: a rectangle with deep round corners, the only vehicle without
     // corners.

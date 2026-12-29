@@ -151,7 +151,7 @@ health = 7975
 footprint = 4
 vision = 480
 build_power = 42
-builds = ["t1_engineer", "t2_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer"]
+builds = ["t1_engineer", "t2_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t2_mallet"]
 upgrades_to = "land_factory_t3"
 factory_kind = "land"
 
@@ -382,7 +382,7 @@ health = 16014
 footprint = 4
 vision = 580
 build_power = 90
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth", "t3_bulwark", "t3_shear", "t3_maul"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth", "t3_bulwark", "t3_shear", "t3_maul", "t2_mallet", "t3_sextant"]
 factory_kind = "land"
 
 [[unit]]
@@ -813,7 +813,7 @@ health = 16014
 footprint = 4
 vision = 580
 build_power = 120
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fighter_bomber", "t2_torpedo_bomber", "t3_spy_plane", "t3_air_superiority", "t3_strategic_bomber", "t3_heavy_gunship", "t1_light_transport", "t2_transport", "t3_heavy_transport"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fighter_bomber", "t2_torpedo_bomber", "t3_spy_plane", "t3_air_superiority", "t3_strategic_bomber", "t3_heavy_gunship", "t1_light_transport", "t2_transport", "t3_heavy_transport", "t3_adze"]
 
 # Hovers over what it attacks and fires down on it. Cost, build time, health, and damage set
 # against the Medium Tank as the inspiration has its gunship against its T1 tank (2026-11-24, [domains], reports/balance/2026-11-24-t2-air-navy.md).
@@ -928,6 +928,8 @@ id = "t3_heavy_gunship"
 name = "Heavy Gunship"
 class = "air"
 tier = 3
+# The Breakers' Union flies the Adze in its place (the design owner, 2026-12-28).
+factions = ["garrison", "directorate"]
 # Cost by the ability price list (2026-11-26): 1,491 to 756 (reports/plans/2026-11-26-ability-price-list.md).
 # At the T3 air base from the battle line ([battle_line] t3_air, 2026-11-27): 756 to 678.
 # With hovering gunships that drift back and forth (2026-11-27), at the bases re-derived from the battle line.
@@ -1035,7 +1037,7 @@ vision = 480
 build_power = 42
 factory_kind = "land"
 support = true
-builds = ["t1_engineer", "t2_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer"]
+builds = ["t1_engineer", "t2_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t2_mallet"]
 upgrades_to = "land_factory_t3_support"
 
 [[unit]]
@@ -1053,7 +1055,7 @@ vision = 580
 build_power = 90
 factory_kind = "land"
 support = true
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth", "t3_bulwark", "t3_shear", "t3_maul"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_light_walker", "t1_light_artillery", "t2_heavy_tank", "t1_mobile_aa", "t2_mobile_flak", "t2_assault_hovercraft", "t2_mobile_missile_launcher", "t3_mobile_artillery", "t1_land_scout", "t1_medium_tank", "t2_grenadier_walker", "t2_mobile_shield", "t2_combat_engineer", "t3_heavy_walker", "t3_siege_walker", "t3_azimuth", "t3_bulwark", "t3_shear", "t3_maul", "t2_mallet", "t3_sextant"]
 
 [[unit]]
 id = "air_factory_t2_support"
@@ -1090,7 +1092,7 @@ vision = 580
 build_power = 120
 factory_kind = "air"
 support = true
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fighter_bomber", "t2_torpedo_bomber", "t3_spy_plane", "t3_air_superiority", "t3_strategic_bomber", "t3_heavy_gunship", "t1_light_transport", "t2_transport", "t3_heavy_transport"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fighter_bomber", "t2_torpedo_bomber", "t3_spy_plane", "t3_air_superiority", "t3_strategic_bomber", "t3_heavy_gunship", "t1_light_transport", "t2_transport", "t3_heavy_transport", "t3_adze"]
 
 [[unit]]
 id = "power_generator_t2"
@@ -2843,3 +2845,62 @@ extra_weapons = [
     { range = 1440, reload_ticks = 17, projectile_speed = 90, damage = "96.5", targets = "air", turn_rate = 180 },
 ]
 missile_defense = { kind = "tactical", range = 620, reload_ticks = 18 }
+
+# The Garrison Corps' assault gun (the design owner, 2026-12-28): one heavy shell every six
+# seconds, for what is worth one, and wasted on what is not. A T2 land role
+# (balance::t2_land_roles).
+[[unit]]
+id = "t2_mallet"
+name = "Mallet"
+class = "tank"
+tier = 2
+factions = ["garrison"]
+mass = 180
+energy = 900
+build_time = 1080
+health = 2615
+speed = "5.8"
+turn_rate = 84
+turn_radius = 37
+radius = 11
+vision = 480
+weapon = { range = 438, reload_ticks = 60, projectile_speed = 80, damage = "974.6", turn_rate = 681 }
+
+# The Survey Directorate's T3 mobile anti-air (the design owner, 2026-12-28): one long, exact shot
+# at a time where the Mobile Flak fills the sky, so it is for big aircraft, and swarms get past it.
+# By rule from the Mobile Flak ([exact_anti_air], balance::derive_sextant).
+[[unit]]
+id = "t3_sextant"
+name = "Sextant"
+class = "tank"
+tier = 3
+factions = ["directorate"]
+mass = 423
+energy = 2124
+build_time = 2124
+health = 2934
+speed = "6.1"
+turn_rate = 120
+radius = 13
+vision = 580
+weapon = { range = 960, reload_ticks = 25, projectile_speed = 90, damage = 771, targets = "air", turn_rate = 180 }
+
+# The Breakers' Union's heavy attack plane, in the Heavy Gunship's place (the design owner,
+# 2026-12-28): its cost and reach, but it strafes with two fixed rails in quick passes and never
+# hovers, with a quarter of its health. By rule from the Heavy Gunship ([strafer], balance::derive_adze).
+[[unit]]
+id = "t3_adze"
+name = "Adze"
+class = "air"
+tier = 3
+factions = ["breakers"]
+mass = 699
+energy = 30260
+build_time = 3371
+health = 2400
+speed = 30
+radius = 12
+vision = 660
+flight = { elevation = 198, turn_rate = 120, break_off = 700, fuel = 800, min_speed = 20 }
+weapon = { range = 560, reload_ticks = 5, projectile_speed = 102, damage = 966, spread = 6, arc = 15 }
+extra_weapons = [{ range = 600, reload_ticks = 13, projectile_speed = 90, damage = "18.4", targets = "air" }]
