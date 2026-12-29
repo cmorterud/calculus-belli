@@ -44,10 +44,11 @@ tell the colors apart. Everything here is drawing and sound only: no unit's numb
 The Breakers' Union also fires more, smaller shots than the Garrison Corps does from the same unit: its
 Cruiser has flak guns where the others' has missiles, its Battleship fires four small shells for each
 great one, and its Attack Bomber drops a stick of four bombs for one (`own` in `data/units.toml`; the
-balance of it is in `docs/how-balance-works.md`).
+balance of it is in `docs/how-balance-works.md`). Its Gunship hovers closer in and fires faster.
 
 The Survey Directorate's Medium and Heavy Tanks fire lasers where the others' fire shells: thinner and
-softer than a ship's, from an emitter ringed with lit coils that never kicks.
+softer than a ship's, from an emitter ringed with lit coils that never kicks. Its Plumb, in the place of the
+others' Fighter-Bomber, dives to put one bomb on one target.
 
 ## Its sounds
 

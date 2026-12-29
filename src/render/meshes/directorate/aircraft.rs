@@ -49,6 +49,22 @@ pub fn fighter_bomber(mesh: &mut MeshBuilder) {
     }
 }
 
+/// The dive bomber, Plumb: a teardrop body, broad at the nose, on straight stub wings that each hold
+/// a ring, which brakes its dive, and one great bomb slung under it in a gold ring.
+pub fn plumb(mesh: &mut MeshBuilder) {
+    mesh.survey_wing_body(&[[-0.48, 0.03, 0.025, 0.03], [-0.2, 0.07, 0.055, 0.02], [0.12, 0.12, 0.09, 0.01], [0.34, 0.1, 0.08, 0.0], [0.45, 0.04, 0.035, -0.01]], [0.06, 0.2], [-0.1, 0.18], [-0.06, 0.12], [0.03, 0.022], 0.01, &[[0.26, 0.05, 0.025, 0.065], [0.35, 0.06, 0.035, 0.055], [0.43, 0.02, 0.015, 0.03]]);
+    for x in [-0.33_f32, 0.33] {
+        mesh.duct_ring([x, 0.03], [0.09, 0.13], 0.165);
+    }
+    mesh.paint(Material::Hull);
+    mesh.block([-0.13, -0.46, 0.03], [0.13, -0.38, 0.045]);
+    mesh.paint(Material::Metal);
+    mesh.body(0.0, &[[-0.2, 0.01, 0.01, -0.1], [-0.12, 0.05, 0.05, -0.1], [0.1, 0.055, 0.055, -0.1], [0.2, 0.02, 0.02, -0.1]], 10);
+    mesh.paint(Material::Panel);
+    mesh.body(0.0, &[[-0.02, 0.07, 0.07, -0.1], [0.02, 0.07, 0.07, -0.1]], 12);
+    mesh.launcher_mouth([0.0, 0.0, -0.12], 0.05);
+}
+
 pub fn torpedo_bomber(mesh: &mut MeshBuilder) {
     mesh.launcher_mouth([0.0, 0.0, -0.1], 0.04);
     mesh.survey_wing_body(&[[-0.3, 0.07, 0.04, 0.03], [0.0, 0.09, 0.06, 0.02], [0.3, 0.075, 0.06, 0.01], [0.44, 0.04, 0.03, 0.0], [0.5, 0.012, 0.012, -0.005]], [0.06, 0.5], [-0.2, 0.14], [-0.1, 0.06], [0.026, 0.008], 0.03, &[[0.3, 0.04, 0.025, 0.06], [0.4, 0.045, 0.03, 0.055], [0.46, 0.018, 0.014, 0.03]]);

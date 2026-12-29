@@ -95,6 +95,8 @@ pub enum Icon {
     AttackPlane,
     Bomber,
     FighterBomber,
+    /// Dives on one target with one heavy bomb (the Plumb).
+    DiveBomber,
     TorpedoBomber,
     Gunship,
     Transport,
@@ -240,7 +242,7 @@ pub enum BarGroup {
 }
 
 impl Icon {
-    pub const ALL: [Self; 63] = [
+    pub const ALL: [Self; 64] = [
         Self::Commander,
         Self::FieldRig,
         Self::Engineer,
@@ -261,6 +263,7 @@ impl Icon {
         Self::AttackPlane,
         Self::Bomber,
         Self::FighterBomber,
+        Self::DiveBomber,
         Self::TorpedoBomber,
         Self::Gunship,
         Self::Transport,
@@ -329,6 +332,7 @@ impl Icon {
             "t1_interceptor" | "t3_air_superiority" => Self::Fighter,
             "t1_bomber" | "t3_strategic_bomber" => Self::Bomber,
             "t2_fighter_bomber" => Self::FighterBomber,
+            "t2_plumb" => Self::DiveBomber,
             "t2_torpedo_bomber" => Self::TorpedoBomber,
             "t2_gunship" | "t3_heavy_gunship" => Self::Gunship,
             "t1_light_transport" | "t2_transport" | "t3_heavy_transport" => Self::Transport,
@@ -393,7 +397,7 @@ impl Icon {
             Self::Walker | Self::HeavyWalker | Self::Raider => Frame::Bot,
             Self::Engineer | Self::CombatEngineer | Self::Tank | Self::AssaultHovercraft | Self::Artillery | Self::AssaultGun | Self::MobileMissile | Self::MobileAntiAir | Self::MobileShield | Self::LandScout | Self::Unknown => Frame::Vehicle,
             Self::Scout | Self::Fighter | Self::AttackPlane => Frame::Fighter,
-            Self::Bomber | Self::FighterBomber | Self::TorpedoBomber => Frame::Bomber,
+            Self::Bomber | Self::FighterBomber | Self::DiveBomber | Self::TorpedoBomber => Frame::Bomber,
             Self::Gunship | Self::Transport => Frame::Gunship,
             Self::Warship | Self::Battleship | Self::Cruiser | Self::TorpedoBoat | Self::RaiderShip | Self::EscortCorvette => Frame::Ship,
             Self::Submarine | Self::MissileSubmarine | Self::GunSubmarine => Frame::Submarine,
@@ -414,7 +418,7 @@ impl Icon {
             Self::MobileAntiAir | Self::Fighter | Self::AntiAirTurret => Mark::AntiAir,
             Self::TorpedoBomber | Self::TorpedoBoat | Self::Submarine | Self::TorpedoLauncher => Mark::Torpedo,
             Self::MobileMissile | Self::Cruiser | Self::TacticalLauncher | Self::TacticalMissile => Mark::Missile,
-            Self::Bomber | Self::FighterBomber => Mark::Bomb,
+            Self::Bomber | Self::FighterBomber | Self::DiveBomber => Mark::Bomb,
             Self::MissileSubmarine | Self::StrategicLauncher | Self::StrategicMissile => Mark::Strategic,
             Self::MobileShield | Self::EscortCorvette | Self::ShieldGenerator => Mark::Shield,
             Self::TacticalDefense => Mark::MissileDefense,
@@ -442,7 +446,7 @@ impl Icon {
         let extra = match self {
             Self::HeavyWalker => Some(Extra::Dome),
             Self::Raider | Self::RaiderShip => Some(Extra::Swift),
-            Self::AssaultGun => Some(Extra::Heavy),
+            Self::AssaultGun | Self::DiveBomber => Some(Extra::Heavy),
             Self::AssaultHovercraft => Some(Extra::Wave),
             Self::CombatEngineer => Some(Extra::Armed),
             Self::FighterBomber => Some(Extra::AlsoAntiAir),

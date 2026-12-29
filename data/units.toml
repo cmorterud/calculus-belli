@@ -800,7 +800,7 @@ health = 7975
 footprint = 4
 vision = 480
 build_power = 49
-builds = ["t1_engineer", "t2_engineer", "t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fighter_bomber", "t2_torpedo_bomber", "t1_light_transport", "t2_transport"]
+builds = ["t1_engineer", "t2_engineer", "t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fighter_bomber", "t2_plumb", "t2_torpedo_bomber", "t1_light_transport", "t2_transport"]
 upgrades_to = "air_factory_t3"
 factory_kind = "air"
 
@@ -817,7 +817,7 @@ health = 16014
 footprint = 4
 vision = 580
 build_power = 120
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fighter_bomber", "t2_torpedo_bomber", "t3_spy_plane", "t3_air_superiority", "t3_strategic_bomber", "t3_heavy_gunship", "t1_light_transport", "t2_transport", "t3_heavy_transport", "t3_adze"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fighter_bomber", "t2_plumb", "t2_torpedo_bomber", "t3_spy_plane", "t3_air_superiority", "t3_strategic_bomber", "t3_heavy_gunship", "t1_light_transport", "t2_transport", "t3_heavy_transport", "t3_adze"]
 
 # Hovers over what it attacks and fires down on it. Cost, build time, health, and damage set
 # against the Medium Tank as the inspiration has its gunship against its T1 tank (2026-11-24, [domains], reports/balance/2026-11-24-t2-air-navy.md).
@@ -842,6 +842,9 @@ radius = 12
 vision = 495
 flight = { elevation = 198, turn_rate = 90, fuel = 400, hovers = true }
 weapon = { range = 448, reload_ticks = 3, projectile_speed = 82, damage = "22.5", spread = 4 }
+# The Breakers' Union's hits harder from closer in ([own_weapons.gunship], 2026-12-29).
+[unit.own.breakers]
+weapon = { range = 330, reload_ticks = 3, projectile_speed = 82, damage = 30, spread = 4 }
 
 [[unit]]
 id = "t3_spy_plane"
@@ -1078,7 +1081,7 @@ vision = 480
 build_power = 49
 factory_kind = "air"
 support = true
-builds = ["t1_engineer", "t2_engineer", "t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fighter_bomber", "t2_torpedo_bomber", "t1_light_transport", "t2_transport"]
+builds = ["t1_engineer", "t2_engineer", "t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fighter_bomber", "t2_plumb", "t2_torpedo_bomber", "t1_light_transport", "t2_transport"]
 upgrades_to = "air_factory_t3_support"
 
 [[unit]]
@@ -1096,7 +1099,7 @@ vision = 580
 build_power = 120
 factory_kind = "air"
 support = true
-builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fighter_bomber", "t2_torpedo_bomber", "t3_spy_plane", "t3_air_superiority", "t3_strategic_bomber", "t3_heavy_gunship", "t1_light_transport", "t2_transport", "t3_heavy_transport", "t3_adze"]
+builds = ["t1_engineer", "t2_engineer", "t3_engineer", "t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fighter_bomber", "t2_plumb", "t2_torpedo_bomber", "t3_spy_plane", "t3_air_superiority", "t3_strategic_bomber", "t3_heavy_gunship", "t1_light_transport", "t2_transport", "t3_heavy_transport", "t3_adze"]
 
 [[unit]]
 id = "power_generator_t2"
@@ -1316,6 +1319,8 @@ id = "t2_fighter_bomber"
 name = "Fighter-Bomber"
 class = "air"
 tier = 2
+# The Survey Directorate flies the Plumb in its place (the design owner, 2026-12-29).
+factions = ["garrison", "breakers"]
 # Cost by the ability price list (2026-11-26): 343 to 530 (reports/plans/2026-11-26-ability-price-list.md).
 # 530 to 521 once its railguns were fixed to its nose (2026-11-27): it lands 0.90 of their damage
 # on a bomber flying its run, not 0.98 ([price_list.landed_share]).
@@ -2912,3 +2917,24 @@ vision = 660
 flight = { elevation = 198, turn_rate = 120, break_off = 700, fuel = 800, min_speed = 20 }
 weapon = { range = 560, reload_ticks = 5, projectile_speed = 102, damage = 966, spread = 6, arc = 15 }
 extra_weapons = [{ range = 600, reload_ticks = 13, projectile_speed = 90, damage = "18.4", targets = "air" }]
+
+# The Survey Directorate's dive bomber, in the Fighter-Bomber's place (the design owner, 2026-12-29):
+# its health and speed, but no guns, so it costs three Interceptors less, and one bomb for one target,
+# let go at the foot of a dive.
+# By rule from the Fighter-Bomber and the Heavy Tank ([dive_bomber], balance::derive_plumb).
+[[unit]]
+id = "t2_plumb"
+name = "Plumb"
+class = "air"
+tier = 2
+factions = ["directorate"]
+mass = 301
+energy = 9660
+build_time = 1968
+health = 1687
+speed = 30
+radius = 12
+vision = 640
+radar = 1280
+flight = { elevation = 352, turn_rate = 270, break_off = 400, fuel = 500, dive = 120 }
+weapon = { kind = "bomb", range = 1200, reload_ticks = 100, projectile_speed = 30, damage = 1520, splash_radius = 11 }

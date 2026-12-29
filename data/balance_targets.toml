@@ -493,9 +493,10 @@ submarine_tactical_at_cruiser = 1.0
 # steps of slightly].
 slightly = 0.1
 by_power_generator = { t1_light_artillery = [1, 1], t1_bomber = [2, -1], t2_fighter_bomber = [2, 0], t3_strategic_bomber = [3, 0], t2_artillery = [2, 0], t3_artillery = [3, 1], t3_mobile_artillery = [3, 0] }
-# Every tactical missile, the Siege Walker's shell too, the size of this tank, its radius.
+# Every tactical missile, the Siege Walker's shell and the Plumb's bomb too, the size of this
+# tank, its radius.
 tank_size = "t2_heavy_tank"
-tank_sized = ["t3_siege_walker"]
+tank_sized = ["t3_siege_walker", "t2_plumb"]
 # The Grenadier Walker a little smaller than about one formation spacing (2.5 radii) of a T2 line
 # unit (radius 11) in reach, splash plus target radius, as its grenades were sized until then.
 grenadier = { reach_over_spacing = 1.1, slightly = -1 }
@@ -895,6 +896,7 @@ turn_over_interceptor = 1.25
 [air.heights]
 t3_air_superiority = 0.8
 t2_fighter_bomber = 0.8
+t2_plumb = 0.8
 t3_strategic_bomber = 0.8
 t2_gunship = 0.45
 t3_heavy_gunship = 0.45
@@ -1013,6 +1015,21 @@ gunship = "t3_heavy_gunship"
 bomber = "t3_strategic_bomber"
 force = "t3_strafers"
 health_share = 0.25
+
+[dive_bomber]
+# The Survey Directorate's Plumb (the design owner, 2026-12-29), in the Fighter-Bomber's place, in
+# balance::derive_plumb: its health, speed and handling, but no guns, so it cannot fight
+# aircraft, and the Directorate must send Interceptors for that: with `interceptors` of them it costs
+# what a Fighter-Bomber does, which has T2 combined arms even between the factions. It comes down
+# in a dive and lets one bomb go from `dive` up, so low that the bomb lands before its target has
+# gone far, with a blast the size of a tank ([splash] tank_sized): one bomb for one target. The bomb destroys the unit below in one hit, whichever faction's, by the slowest tempo's
+# health and the Directorate's own damage.
+unit = "t2_plumb"
+fighter_bomber = "t2_fighter_bomber"
+one_bomb = "t2_heavy_tank"
+interceptor = "t1_interceptor"
+interceptors = 3
+dive = 120
 
 [strategy]
 # AI strategy variants (T2 rush, T1 spam, air-heavy, naval-heavy) each win within their timing
@@ -1234,8 +1251,9 @@ cap_spreads = [100, 150, 200, 250]
 # Breakers' Union has no Escort Corvette either (the design owner, 2026-12-22), and fields the Maul
 # for the Heavy Walker (2026-12-28): it has no shield where the Walker has one, so a fight between
 # them is scored midway between the Walker's shield down and up (factions::fight_between). The
-# Breakers' Union also flies the Adze for the Heavy Gunship (2026-12-28).
-directorate = { t2_torpedo_boat = "t2_fathom", t2_escort_corvette = "t2_cruiser" }
+# Breakers' Union also flies the Adze for the Heavy Gunship (2026-12-28), and the Survey Directorate
+# the Plumb for the Fighter-Bomber, with the Interceptors its price leaves for ([dive_bomber], 2026-12-29).
+directorate = { t2_torpedo_boat = "t2_fathom", t2_escort_corvette = "t2_cruiser", t2_fighter_bomber = ["t2_plumb", "t1_interceptor", "t1_interceptor", "t1_interceptor"] }
 breakers = { t2_escort_corvette = "t2_cruiser", t3_heavy_walker = "t3_maul", t3_heavy_gunship = "t3_adze" }
 
 [factions.forces]
@@ -1308,6 +1326,13 @@ bombs = 4
 ticks = 8
 bombers = 6
 targets = [["t1_medium_tank", 15], ["t1_medium_tank", 30], ["t1_medium_tank", 60], ["t2_heavy_tank", 3], ["t2_heavy_tank", 6], ["t2_heavy_tank", 12]]
+
+[own_weapons.gunship]
+# A third more damage a shot from three quarters of the reach (the design owner's pick, 2026-12-29:
+# "shorter reach but a third more damage"). It must hover nearer what it attacks.
+unit = "t2_gunship"
+reach = 330
+damage_over_gun = 1.3333
 
 [own_weapons.laser_tanks]
 # The Survey Directorate's tanks fire laser beams in place of shells ("change one factions tank
@@ -1617,6 +1642,7 @@ t3_maul = "the land solver's targets ([roles])"
 t2_mallet = "the land solver's targets ([roles])"
 t3_sextant = "the Mobile Flak's by the land line's step from T2 to T3 ([exact_anti_air])"
 t3_adze = "the Heavy Gunship's ([strafer]); its strength the battle line's"
+t2_plumb = "the Fighter-Bomber's less three Interceptors' ([dive_bomber])"
 t1_mobile_aa = "its health per mass is the anchor's ([air] anti_air_health_over_bomb)"
 t2_mobile_flak = "ground anti-air: the list's price times what the Mobile Anti-Air pays over it, which its health per mass sets (1.44)"
 t3_mobile_artillery = "the T3 line's micro cell: the most it can cost and still hold (the design owner's pick, 2026-12-03; the middle until then)"
@@ -1740,7 +1766,7 @@ hull_arc_anchor = "t1_medium_tank"
 # guns' spread, at today's numbers in data/units.toml, as identity knobs; the plan's rules (a
 # break-off of one turn circle, the bomb's throw for its reach, fuel by map crossings) moved
 # bomber passes by 40-80%. Heights stay shares of the Spy Plane's ([air.heights]).
-handling = ["t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fighter_bomber", "t2_torpedo_bomber", "t3_spy_plane", "t3_air_superiority", "t3_strategic_bomber", "t3_heavy_gunship", "t1_light_transport", "t2_transport", "t3_heavy_transport", "t3_adze"]
+handling = ["t1_air_scout", "t1_interceptor", "t1_bomber", "t2_gunship", "t2_fighter_bomber", "t2_torpedo_bomber", "t3_spy_plane", "t3_air_superiority", "t3_strategic_bomber", "t3_heavy_gunship", "t1_light_transport", "t2_transport", "t3_heavy_transport", "t3_adze", "t2_plumb"]
 
 [constants.domes]
 # The design owner's (2026-12-04, "Own today's sizes and upkeep"): each dome's reach and energy

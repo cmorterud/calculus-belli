@@ -28,6 +28,13 @@ const BOMBER_BREAK_OFF_PERCENT: i32 = 50;
 const COMPACT_RUN_UP_TICKS: i32 = 2;
 /// This close to the end of a move, in ticks of flight, an aircraft has arrived.
 const ARRIVE_TICKS: i32 = 3;
+/// How far a dive bomber falls in its dive for each four units it flies on.
+const DIVE_FALL_QUARTERS: i32 = 3;
+/// How long it has at the foot of its dive before it must let go: a target coming at it brings that
+/// moment nearer while it falls.
+const DIVE_LEVEL_TICKS: i32 = 5;
+/// A dive bomber starts down only once its bomb is this near ready, in ticks.
+const DIVE_READY_TICKS: u32 = 12;
 /// Ticks to slow to a stop and come down, or to take off again.
 const LANDING_TICKS: i32 = 30;
 
@@ -650,7 +657,7 @@ impl SimWorld {
             // A bomber heads for where the target will be when its bomb lands.
             let target = chasing.and_then(locate).map(|entry| {
                 let at = Vec2Fp::new(Fp::from_bits(entry.x), Fp::from_bits(entry.y));
-                if bombing { bomb_lead(at, entry.velocity, flight.elevation) } else { at }
+                if bombing { bomb_lead(at, entry.velocity, flight.bombing_height()) } else { at }
             });
             let ground_target = combat.ground_target.filter(|_| order.kind == OrderKind::Attack);
             let mut heading_for = if staging.is_some() { None } else { target.or(ground_target) };
@@ -836,6 +843,10 @@ impl SimWorld {
                 .and_then(|point| plan.fastest_speed(here, turning.facing, flight.speed, point, close));
             let down = |value: Fp, full: Fp, floor: Fp| (value - full / LANDING_TICKS).max(floor);
             let up = |value: Fp, full: Fp, ceiling: Fp| if value > ceiling { down(value, full, ceiling) } else { (value + full / LANDING_TICKS).min(ceiling) };
+            // How far short of its target a bomber lets go, and a dive bomber starts its dive.
+            let (foot, dive_rate) = (flight.bombing_height(), (stats.max_speed * DIVE_FALL_QUARTERS / 4).max(Fp::DELTA));
+            let dive_ticks = if flight.dive > Fp::ZERO { (height - foot).saturating_div(dive_rate).to_num::<i32>() + DIVE_LEVEL_TICKS } else { 0 };
+            let run_in = bomb_throw(foot, stats.max_speed).saturating_add(stats.max_speed.saturating_mul(fp_int(dive_ticks)));
             let coming_down = final_speed.is_some_and(|(speed, _)| speed < top_speed);
             if landing {
                 // On its spot, it has stopped, and settles onto it.
@@ -862,7 +873,20 @@ impl SimWorld {
                 let slowing = final_speed.map_or(top_speed, |(speed, _)| speed);
                 let pace = formation_pace.unwrap_or(top_speed);
                 flight.speed = up(flight.speed, stats.max_speed, tailing.unwrap_or(top_speed).min(turning_in.unwrap_or(top_speed)).min(slowing).min(pace));
-                flight.altitude = if coming_down { down(flight.altitude, flight.elevation, Fp::ZERO) } else { up(flight.altitude, flight.elevation, height) };
+                // A dive bomber comes down on its target as it nears it, as steeply as it can and
+                // still be level before it must let go, and climbs away again once it has.
+                let diving = flight.dive > Fp::ZERO && bombing && !flight.breaking_off && combat.ticks_until_ready <= DIVE_READY_TICKS && heading_for.filter(|_| attacking).is_some_and(|point| {
+                    let offset = point - here;
+                    let ahead = turning.facing.x * offset.x + turning.facing.y * offset.y > Fp::ZERO;
+                    ahead && offset.length_squared() <= wide_mul(run_in, run_in)
+                });
+                flight.altitude = if diving {
+                    if flight.altitude > foot { (flight.altitude - dive_rate).max(foot) } else { up(flight.altitude, flight.elevation, foot) }
+                } else if coming_down {
+                    down(flight.altitude, flight.elevation, Fp::ZERO)
+                } else {
+                    up(flight.altitude, flight.elevation, height)
+                };
             }
             // Flying burns fuel, and on the ground it slowly comes back.
             if flight.airborne() {
@@ -875,7 +899,8 @@ impl SimWorld {
             // The old, generous outbound distance is the reference for compact bombing runs.
             // A bomb carries forward as it falls; a homing torpedo has no ballistic throw.
             // Both need room to turn and align, but neither needs the full old fly-out leg.
-            let throw = if bombing { Some(bomb_throw(flight.elevation, stats.max_speed)) } else { torpedo_runs.then_some(Fp::ZERO) };
+            // A dive bomber needs room to come down first too.
+            let throw = if bombing { Some(run_in) } else { torpedo_runs.then_some(Fp::ZERO) };
             let requested_break_off = match throw {
                 Some(throw) => {
                     // Room to line up again, however tight its turn: a target moving across its
@@ -907,7 +932,9 @@ impl SimWorld {
                     if !attacking || flight.hovers {
                         flight.breaking_off = false;
                     } else if flight.breaking_off {
-                        let out = unready_reach.map_or(break_off, |reach| compact(reach).max(break_off));
+                        // A dive bomber flies out until its bomb will be ready for its next dive,
+                        // rather than come down on its target with nothing to drop.
+                        let out = unready_reach.map_or(break_off, |reach| if flight.dive > Fp::ZERO { reach } else { compact(reach) }.max(break_off));
                         // At the outer margin past the map's edge it turns back whatever its run.
                         let at_limit = [here.x, here.y].iter().any(|&value| value.to_bits() <= 1 - outer || value.to_bits() >= max + outer);
                         // And once it has flown twice that, however near the target still is: an

@@ -85,13 +85,14 @@ A faction is one number, its tempo, and a few weapons of its own. The tempo ([`d
 
 Aircraft keep their speed, since a faster aircraft of the same strength won fights the model says are even. Structures, commanders and builders are the same for everyone. Between two factions, every unit kills every other in the same time, the square root of the two tempos times the model's, so only speed and the length of a faction's fights against itself tell them apart. The harness fights each tier's line, army, fleet, fighters and combined arms between every pair of factions at equal cost, and each faction's line against itself for the pace of a fight (`--balance-derive factions`). The tempos may go 0.10 either side of 1: at 0.15, the faster faction's T2 and T3 fights against itself end too soon.
 
-A few of a faction's copies also carry weapons of their own (`own` in [`data/units.toml`](../data/units.toml), `[own_weapons]` in [`data/balance_targets.toml`](../data/balance_targets.toml)), at the shared unit's cost. The Survey Directorate's Medium and Heavy Tanks fire laser beams, which never miss, at 93% and 90% of the shell's damage a second, and come out even against the other factions'. The Breakers' Union has three:
+A few of a faction's copies also carry weapons of their own (`own` in [`data/units.toml`](../data/units.toml), `[own_weapons]` in [`data/balance_targets.toml`](../data/balance_targets.toml)), at the shared unit's cost. The Survey Directorate's Medium and Heavy Tanks fire laser beams, which never miss, at 93% and 90% of the shell's damage a second, and come out even against the other factions'. The Breakers' Union has four:
 
 | Unit | In place of | Better at | Worse at |
 | --- | --- | --- | --- |
 | Cruiser | anti-air missiles: fast flak | massed T2 aircraft | T3 aircraft |
 | Battleship | one great shell: four small ones, the same damage a second | small ships, wasting less on each | one heavy blow |
 | Attack Bomber | one bomb: a stick of four | crowds of light units | one tough target |
+| Gunship | the same gun at closer reach, 330 for 448, a third more damage a second | what it gets close to | anything that outreaches it |
 
 The flak's and the bombs' damage are solved so that the unit is as good a buy on the whole as with the shared weapons, over the targets the section names (`--balance-derive own-weapons`).
 

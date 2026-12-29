@@ -5,7 +5,7 @@
 use std::sync::Arc;
 
 use sim_balance::balance::{target_number, TARGETS};
-use sim_balance::own_weapons::{armed, cruisers_against_aircraft, derive_flak_cruiser, derive_laser_tanks, derive_quick_battleship, derive_stick_bomber, laser_tanks, laser_tanks_against_guns};
+use sim_balance::own_weapons::{derive_close_gunship, armed, cruisers_against_aircraft, derive_flak_cruiser, derive_laser_tanks, derive_quick_battleship, derive_stick_bomber, laser_tanks, laser_tanks_against_guns};
 use sim_core::sim::blueprints::{BlueprintDb, WeaponDef, WeaponKind};
 
 fn same(derived: &BlueprintDb, key: &str) {
@@ -83,4 +83,10 @@ fn the_directorates_tanks_fire_lasers_for_less_damage_and_come_out_even() {
         let score = laser_tanks_against_guns(&db, &key, tier);
         assert!(score.abs() <= target_number("counters", "even_margin"), "{key} against the other factions': {score:+.3}");
     }
+}
+
+/// "Shorter reach but a third more damage" (the design owner's pick, 2026-12-29).
+#[test]
+fn the_breakers_gunships_gun_is_what_its_rule_gives() {
+    same(&derive_close_gunship(&BlueprintDb::standard()), "t2_gunship");
 }

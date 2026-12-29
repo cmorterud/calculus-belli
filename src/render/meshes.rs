@@ -461,6 +461,9 @@ pub enum Shape {
     SurveySextantHull,
     /// One long gun, raised, through a gold ring round its middle.
     SurveySextant,
+    /// The Directorate's Plumb, its dive bomber: a teardrop body between two rings that brake its
+    /// dive, over one great bomb.
+    SurveyPlumb,
     /// The Garrison's Mallet, its assault gun: a short, square-cornered hull, plated all round.
     MalletHull,
     /// A square gun house and one short, very wide barrel.
@@ -911,7 +914,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 442] = [
+    pub const ALL: [Self; 443] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -1117,6 +1120,7 @@ impl Shape {
         Self::SurveyZenith,
         Self::SurveySextantHull,
         Self::SurveySextant,
+        Self::SurveyPlumb,
         Self::MalletHull,
         Self::Mallet,
         Self::BulwarkHull,
@@ -1484,6 +1488,7 @@ impl Shape {
             | Self::SurveyBomber
             | Self::SurveyAirSuperiority
             | Self::SurveyFighterBomber
+            | Self::SurveyPlumb
             | Self::SurveyTorpedoBomber
             | Self::SurveyStrategicBomber
             | Self::SurveyEcliptic
@@ -2517,6 +2522,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::SurveyZenith => directorate::ships::zenith(mesh),
         Shape::SurveySextantHull => directorate::land::sextant_hull(mesh),
         Shape::SurveySextant => directorate::land::sextant(mesh),
+        Shape::SurveyPlumb => directorate::aircraft::plumb(mesh),
         Shape::MalletHull => garrison::land::mallet_hull(mesh),
         Shape::Mallet => garrison::land::mallet(mesh),
         Shape::SurveyMissileSubmarine => directorate::ships::missile_submarine(mesh),

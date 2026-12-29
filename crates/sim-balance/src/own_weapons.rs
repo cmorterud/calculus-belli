@@ -172,6 +172,17 @@ pub fn derive_stick_bomber(base: &BlueprintDb) -> (BlueprintDb, f64) {
     (db, over)
 }
 
+/// The Breakers' Gunship's gun by its rule: the shared one's, nearer and harder.
+pub fn derive_close_gunship(base: &BlueprintDb) -> BlueprintDb {
+    let table = table("gunship");
+    let key = text(&table["unit"]);
+    let gun = base.get(base.id(key)).weapon.expect("its gun");
+    with_own(base, key, |weapons| {
+        let damage = (gun.damage.to_num::<f64>() * number(&table["damage_over_gun"])).round();
+        *weapons[0] = WeaponDef { range: Fp::from_num(number(&table["reach"])), damage: Fp::from_num(damage), ..gun };
+    })
+}
+
 /// The tanks of `[own_weapons.laser_tanks]`, and the tier each fights at.
 pub fn laser_tanks() -> Vec<(String, u8)> {
     table("laser_tanks")["units"].as_table().expect("[own_weapons.laser_tanks] units").iter().map(|(key, of)| (key.clone(), number(&of["tier"]) as u8)).collect()
@@ -216,6 +227,9 @@ pub fn laser_tanks_against_guns(db: &Arc<BlueprintDb>, key: &str, tier: u8) -> f
 /// The `--balance-derive own-weapons` report.
 pub fn derive_own_weapons_report() {
     let base = BlueprintDb::standard();
+    let gunship = derive_close_gunship(&base);
+    let gun = gunship.get(gunship.id("t2_gunship")).armed_for(&faction()).weapon.expect("its gun");
+    println!("t2_gunship: range = {}, damage = {}", gun.range, gun.damage);
     let lasers = Arc::new(derive_laser_tanks(&base));
     for (key, tier) in laser_tanks() {
         let laser = lasers.get(lasers.id(&key)).armed_for("directorate").weapon.expect("a laser");
