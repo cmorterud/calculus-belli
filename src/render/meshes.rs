@@ -381,6 +381,8 @@ pub enum Shape {
     SurveyTankHull,
     /// Its turret: a small round-cornered pod with an array face and a shrouded gun.
     SurveyTank,
+    /// The same turret with a laser in place of the gun: a ringed emitter to a lit lens.
+    SurveyLaserTank,
     /// The Directorate's walker legs: straight ceramic pillars with gunmetal knee shields and flat feet.
     SurveyBotLegs,
     /// The Directorate's light walker: a sealed pill of a body with an array face and a shrouded arm gun.
@@ -909,7 +911,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 441] = [
+    pub const ALL: [Self; 442] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -1077,6 +1079,7 @@ impl Shape {
         Self::SurveyHeavyTank,
         Self::SurveyTankHull,
         Self::SurveyTank,
+        Self::SurveyLaserTank,
         Self::SurveyBotLegs,
         Self::SurveyBot,
         Self::SurveyHeavyWalkerLegs,
@@ -2479,6 +2482,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::SurveyHeavyTankHull => directorate::land::heavy_tank_hull(mesh),
         Shape::SurveyTankHull => directorate::land::tank_hull(mesh),
         Shape::SurveyTank => directorate::land::tank(mesh),
+        Shape::SurveyLaserTank => directorate::land::laser_tank(mesh),
         Shape::SurveyBotLegs => directorate::land::bot_legs(mesh),
         Shape::SurveyBot => directorate::land::bot(mesh),
         Shape::SurveyHeavyWalkerLegs => directorate::land::heavy_walker_legs(mesh),

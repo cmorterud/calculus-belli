@@ -1262,6 +1262,8 @@ t2_combined_arms = { t2_heavy_tank = 2, t2_grenadier_walker = 1, t2_mobile_missi
 t3_combined_arms = { t3_heavy_walker = 2, t3_mobile_artillery = 1, t3_siege_walker = 1, t2_heavy_tank = 1, t2_mobile_shield = 1, t2_mobile_flak = 4, t3_air_superiority = 3, t3_heavy_gunship = 4 }
 
 [own_weapons]
+# What a faction's copies of shared units carry in place of the unit's own weapons. The Survey
+# Directorate's are in [own_weapons.laser_tanks]; the rest are the Breakers' Union's.
 # What the Breakers' Union's copies of shared units carry in place of the unit's own weapons (`own` in
 # data/units.toml; the design owner's pick, 2026-12-28): many small hits from closer in, where the
 # Garrison Corps lands one heavy blow. Each costs what the shared unit does and is as good a buy on
@@ -1306,6 +1308,19 @@ bombs = 4
 ticks = 8
 bombers = 6
 targets = [["t1_medium_tank", 15], ["t1_medium_tank", 30], ["t1_medium_tank", 60], ["t2_heavy_tank", 3], ["t2_heavy_tank", 6], ["t2_heavy_tank", 12]]
+
+[own_weapons.laser_tanks]
+# The Survey Directorate's tanks fire laser beams in place of shells ("change one factions tank
+# projectile to a laser beam, but will need a DPS nerf for never missing", the design owner,
+# 2026-12-29). A beam strikes the tick it is fired and cannot be dodged. It keeps the gun's reach and
+# turret, at `dps_over_gun` of its damage a second, which has each tank even within [counters]
+# even_margin against as many of the other factions', over these numbers of them together. The Medium
+# Tank's beam comes every 16 ticks, not the gun's 10: at 10, whole armies of T1 land units swing past
+# the margin one way or the other at every share tried from 0.88 to 0.98, and at 16 they hold from
+# 0.92 to 0.94.
+faction = "directorate"
+units = { t1_medium_tank = { tier = 1, reload_ticks = 16, dps_over_gun = 0.93 }, t2_heavy_tank = { tier = 2, reload_ticks = 12, dps_over_gun = 0.9 } }
+tanks = [10, 20, 30, 40]
 
 [battle_line]
 # The battle line (2026-11-27, the design owner's pick; balance::battle_line_fight): a force

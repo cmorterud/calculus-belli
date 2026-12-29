@@ -177,6 +177,17 @@ pub fn tank_hull(mesh: &mut MeshBuilder) {
 }
 
 pub fn tank(mesh: &mut MeshBuilder) {
+    tank_turret(mesh);
+    mesh.survey_gun([0.0, 0.15, 0.015], 0.49, 0.028, &[0.28, 0.35]);
+}
+
+/// The Medium Tank's, which fires a laser. The Assault Hovercraft's is the gun's above.
+pub fn laser_tank(mesh: &mut MeshBuilder) {
+    tank_turret(mesh);
+    mesh.survey_laser([0.0, 0.15, 0.015], 0.49, 0.03, &[0.24, 0.31, 0.38]);
+}
+
+fn tank_turret(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Hull);
     mesh.lens([0.0, -0.05], -0.1, [0.19, 0.2], 0.19);
     mesh.paint(Material::Panel);
@@ -185,7 +196,6 @@ pub fn tank(mesh: &mut MeshBuilder) {
     mesh.block([0.05, 0.1, -0.04], [0.13, 0.13, 0.04]);
     mesh.paint(Material::Hull);
     mesh.body(0.0, &[[0.06, 0.06, 0.05, 0.01], [0.18, 0.04, 0.035, 0.015]], 10);
-    mesh.survey_gun([0.0, 0.15, 0.015], 0.49, 0.028, &[0.28, 0.35]);
 }
 
 pub fn bot_legs(mesh: &mut MeshBuilder) {
@@ -660,7 +670,7 @@ pub fn field_rig_legs(mesh: &mut MeshBuilder) {
 }
 
 pub fn heavy_tank(mesh: &mut MeshBuilder) {
-    // A broad low lens, the gun flowing out of its front, an array face beside it.
+    // A broad low lens, the laser flowing out of its front, an array face beside it.
     mesh.paint(Material::Hull);
     mesh.lens([0.0, -0.08], -0.07, [0.25, 0.27], 0.2);
     mesh.paint(Material::Panel);
@@ -669,7 +679,7 @@ pub fn heavy_tank(mesh: &mut MeshBuilder) {
     mesh.block([0.07, 0.13, -0.02], [0.17, 0.165, 0.06]);
     mesh.paint(Material::Hull);
     mesh.body(-0.02, &[[0.1, 0.08, 0.06, 0.04], [0.24, 0.05, 0.045, 0.045]], 10);
-    mesh.survey_gun([-0.02, 0.2, 0.045], 0.5, 0.034, &[0.3, 0.37]);
+    mesh.survey_laser([-0.02, 0.2, 0.045], 0.5, 0.036, &[0.27, 0.33, 0.39]);
 }
 
 pub fn engineer(mesh: &mut MeshBuilder) {
