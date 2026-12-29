@@ -5,7 +5,7 @@
 use sim_core::math::fp::{fp_int, Fp, Vec2Fp};
 use sim_core::sim::blueprints::{Blueprint, Res};
 use sim_core::sim::commands::SimCommand;
-use sim_core::sim::components::{Builder, Team, UnitStats, Wreck, WreckKind};
+use sim_core::sim::components::{Builder, Health, Team, UnitStats, Wreck, WreckKind};
 use sim_core::sim::config::{SimConfig, TerrainStyle};
 use sim_core::sim::world::SimWorld;
 
@@ -157,4 +157,38 @@ fn every_builder_repairs_at_its_build_powers_rate() {
         }
     }
     assert!(failures.is_empty(), "{failures:#?}");
+}
+
+/// An engineer whose place round a structure is taken by the time it gets there works from beside
+/// it. It once walked on the spot there for as long as its walk across the map would have taken,
+/// and then set out for the same place again (2026-12-29).
+#[test]
+fn an_engineer_whose_place_is_taken_works_from_beside_it() {
+    let mut world = world();
+    let engineer = world.spawn_mobile(world.blueprints.id("t1_engineer"), Team::Blue, Vec2Fp::new(fp_int(1_000), fp_int(6_000)));
+    let factory = world.spawn_finished_structure(world.blueprints.id("land_factory_t1"), Team::Blue, 160, 310).unwrap();
+    let factory = world.unit_entity(factory).map(|entity| (factory, entity)).unwrap();
+    let hurt = {
+        let mut health = world.ecs.get::<&mut Health>(factory.1).unwrap();
+        health.current /= 2;
+        health.current
+    };
+    world.advance_tick(&[SimCommand::Repair { units: vec![engineer], target: factory.0 }]);
+    let entity = world.unit_entity(engineer).unwrap();
+    let (mut post, mut ticks) = (None, 0);
+    while post.is_none() && ticks < 100 {
+        world.advance_tick(&[]);
+        post = world.ecs.get::<&Builder>(entity).unwrap().post;
+        ticks += 1;
+    }
+    let (_, post) = post.expect("it has a place to go to");
+    // Another factory goes up there while it is on its way.
+    let second = world.spawn_finished_structure(world.blueprints.id("land_factory_t1"), Team::Blue, 156, 310).expect("room for it");
+    assert!((world.unit_position(second).unwrap().x - post.x).abs() < fp_int(20) && post.y == world.unit_position(second).unwrap().y, "it stands on the place: {post:?}");
+    let speed = world.ecs.get::<&UnitStats>(entity).unwrap().max_speed;
+    let walk = (fp_int(2_400) / speed).to_num::<u32>();
+    for _ in 0..walk + 200 {
+        world.advance_tick(&[]);
+    }
+    assert!(world.ecs.get::<&Health>(factory.1).unwrap().current > hurt, "it never began");
 }
