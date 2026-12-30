@@ -201,11 +201,12 @@ impl Site {
     }
 
     /// The owner's private page of player counts (assets/web/counts.html), for `counts/`, with the
-    /// guide's steps named. Search engines are asked to leave it out.
+    /// guide's steps named. Search engines are asked to leave it out, and no script but its own runs
+    /// there: Cloudflare adds its Web Analytics to every page, which would send on the address, key and all.
     pub fn counts_page(&self, db: &crate::sim::blueprints::BlueprintDb) -> String {
         let steps: Vec<String> = crate::sim::lessons::first_match().step.iter().map(|step| json(&step_name(step, db))).collect();
         let text = include_str!("../assets/web/counts.html").replace("__GUIDE_STEPS__", &format!("[{}]", steps.join(",")));
-        let head = format!("<title>Player counts | {}</title>\n<meta name=\"robots\" content=\"noindex\">\n<meta name=\"referrer\" content=\"no-referrer\">\n", escape(&self.name));
+        let head = format!("<title>Player counts | {}</title>\n<meta name=\"robots\" content=\"noindex\">\n<meta name=\"referrer\" content=\"no-referrer\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'unsafe-inline'; connect-src 'self'\">\n", escape(&self.name));
         into_folder(&self.text_page(&head, &text))
     }
 

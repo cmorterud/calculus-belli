@@ -1,18 +1,32 @@
-<!-- The owner's private page: where players drop out (server/src/counts.ts). It has no numbers in it
+<!-- The owner's private page: who is playing now, whether people play or only look, and where they
+     drop out (server/src/counts.ts). It only reads. It has no numbers in it
      and shows none without the key in its link. examples/site.rs puts it in counts/, with the
      guide's steps. No other page links here. -->
 <main class="text wide">
-<h1>Where players drop out</h1>
+<h1>Is anyone playing?</h1>
 <div id="locked" hidden>
-<p>This page needs the key in its link. Open the link you saved, or find it in Cloudflare: Durable Objects, PlayerCounts, Data Studio, the object named <code>counts</code>, table <code>private_page</code>.</p>
+<p>This page needs the key in its link. Open the link you saved (<code>/counts/?key=…</code>), or find it in Cloudflare: Durable Objects, PlayerCounts, Data Studio, the object named <code>counts</code>, table <code>private_page</code>.</p>
 </div>
 <p id="problem" role="alert" hidden></p>
 <div id="shown" hidden>
+<h2>Right now</h2>
+<div class="columns">
+<section><div class="tiles" id="now"></div><p class="muted">Has the game open and in view, over the last 5 minutes. Updated every minute.</p></section>
+<section><div id="doing"></div></section>
+</div>
+<h3>The last hour</h3>
+<div id="hour"></div>
+<h2>Over time</h2>
 <div class="filters">
 <label>Over <select id="days"><option value="1">today</option><option value="7" selected>7 days</option><option value="30">30 days</option><option value="90">90 days</option><option value="396">13 months</option></select></label>
 <label>Matches <select id="mode"><option value="">of every kind</option><option value="guided">Guided first match</option><option value="ai">Against the AI</option><option value="campaign">Campaign</option><option value="online">Online</option></select></label>
 <span id="range" class="muted"></span>
 </div>
+<h2>Do they really play?</h2>
+<p class="muted">Every match opened, by what came of it. An order is a move, a build or anything else they told a unit to do, so a match left running doesn't count as played.</p>
+<div id="played"></div>
+<p id="played-since" class="muted" hidden></p>
+<h2>The main numbers</h2>
 <div class="tiles" id="tiles"></div>
 <h2>From opening a match to the end</h2>
 <p class="muted">Each line is how many matches got that far, and its share of the matches opened.</p>
@@ -28,6 +42,7 @@
 <section><h2>Bringing others</h2><p class="muted">Shares and invites.</p><div id="others"></div></section>
 </div>
 <h2>Day by day</h2>
+<p class="muted">Lessons, scenarios and watching too. &ldquo;Really played&rdquo; is 5 minutes or more with orders given.</p>
 <div id="daily"></div>
 <p class="muted">Days are in UTC. Anyone who turned counting off, or whose browser blocks it, is missing. Opening a page again counts as opening it again. Browsers don't always report someone leaving, so &ldquo;left&rdquo; can be lower than the drop between two lines.</p>
 </div>
@@ -37,7 +52,15 @@
   const MODES = { guided: 'Guided first match', ai: 'Against the AI', campaign: 'Campaign', online: 'Online', tutorial: 'Tutorial', scenario: 'Scenarios and sandbox', watch: 'Watching and replays' };
   const MATCHES = ['guided', 'ai', 'campaign', 'online'];
   const at = (id) => document.getElementById(id);
-  // After the #, which browsers never send to a server.
+  // The key comes as ?key= or after the #. It moves behind the # at once, where a bookmark keeps it
+  // and nothing sends it on: browsers never tell a server what is there.
+  const address = new URL(location.href);
+  if (address.searchParams.has('key')) {
+    const given = address.searchParams.get('key');
+    address.search = '';
+    address.hash = new URLSearchParams({ key: given }).toString();
+    history.replaceState(null, '', address);
+  }
   const key = () => new URLSearchParams(location.hash.slice(1)).get('key');
   const number = (n) => n.toLocaleString();
   const percent = (part, whole) => (whole ? `${Math.round((100 * part) / whole)}%` : '–');
@@ -74,7 +97,23 @@
   };
 
   let data = null;
+  const DOING = { arrived: 'just arrived', orders: 'giving orders', fighting: 'fighting', idle: 'open, no orders given', watching: 'watching' };
+  const showNow = () => {
+    const all = data.playing.reduce((sum, each) => sum + each.n, 0);
+    const today = data.daily.filter((row) => row.event === 'peak' && row.day === data.to).reduce((most, row) => Math.max(most, row.n), 0);
+    const tile = (name, value, more) => {
+      const made = make('div');
+      made.append(make('span', name), make('strong', value), make('span', more, 'muted'));
+      return made;
+    };
+    at('now').replaceChildren(tile('Playing now', number(all), `most at once today: ${number(today)}`));
+    bars('doing', data.playing.map(({ mode, doing, n }) => ({ name: `${MODES[mode] ?? mode}: ${DOING[doing] ?? doing}`, n })), { heads: ['What they are doing', '', 'Players', 'Share'], empty: 'Nobody is playing at the moment.' });
+    const ago = (index) => 5 * (data.hour.length - index);
+    bars('hour', data.hour.map((n, index) => ({ name: index === data.hour.length - 1 ? 'Last 5 minutes' : `${ago(index)} to ${ago(index) - 5} minutes ago`, n, note: '' })).reverse(), { heads: ['When', '', 'Players', ''], empty: 'Nobody has played in the last hour.' });
+  };
+
   const show = () => {
+    showNow();
     const mode = at('mode').value;
     // The sum of what matches: an event, and then a mode, a detail, or which match of the visit.
     const total = (event, wanted = {}) => data.sums.filter((sum) => sum.event === event && Object.entries(wanted).every(([name, value]) => (Array.isArray(value) ? value.includes(sum[name]) : sum[name] === value))).reduce((all, sum) => all + sum.n, 0);
@@ -88,6 +127,18 @@
     const started = total('start', kinds);
     const firsts = total('start', { ...kinds, nth: 1 });
 
+    // Orders were not always counted: matches from before the first day they were are left out here.
+    const since = data.daily.find((row) => row.event === 'order')?.day;
+    const from = (event) => data.daily.filter((row) => row.event === event && since && row.day >= since && kinds.mode.includes(row.mode)).reduce((sum, row) => sum + row.n, 0);
+    const [openedSince, ordered, played] = [from('play'), from('order'), from('active')];
+    bars('played', [
+      { name: 'Opened, then left without an order', n: Math.max(0, openedSince - ordered) },
+      { name: 'Gave orders, for under 5 minutes', n: Math.max(0, ordered - played) },
+      { name: 'Really played: 5 minutes or more', n: played },
+    ], { heads: ['What came of it', '', 'Matches', 'Of opened'], whole: openedSince, empty: 'No orders counted yet.' });
+    at('played-since').hidden = !since || since <= data.from;
+    if (since) at('played-since').textContent = `Counting matches opened since ${since}, the first of these days with orders counted. That day may be missing some.`;
+
     const tiles = [
       ['Visits', number(total('visit')), `${percent(total('phone'), total('visit'))} on a phone or tablet`],
       ['Opened matches that start', percent(started, opened), `${number(started)} of ${number(opened)}`],
@@ -100,8 +151,8 @@
       return tile;
     }));
 
-    const steps = [['Opened', opened], ['Drawn on screen', total('drawn', kinds)], ['Match started', started], ['First structure', total('structure', kinds)], ['First unit', total('unit', kinds)], ['First fight', total('fight', kinds)],
-      ...['5', '10', '20', '30'].map((minute) => [`Played ${minute} minutes`, total('minute', { ...kinds, detail: minute })]), ['Played to the end', total('end', kinds)]];
+    const steps = [['Opened', opened], ['Drawn on screen', total('drawn', kinds)], ['Match started', started], ['First order', total('order', kinds)], ['First structure', total('structure', kinds)], ['First unit', total('unit', kinds)], ['First fight', total('fight', kinds)],
+      ...['5', '10', '20', '30'].map((minute) => [`Match ran ${minute} minutes`, total('minute', { ...kinds, detail: minute })]), ['Played to the end', total('end', kinds)]];
     bars('funnel', steps.map(([name, n]) => ({ name, n })), { heads: ['Step', '', 'Matches', 'Of opened'], whole: opened });
 
     const spans = { 0: 'Under 1 minute', 1: '1 to 2', 2: '2 to 3', 3: '3 to 5', 5: '5 to 10', 10: '10 to 15', 15: '15 to 20', 20: '20 to 30', 30: '30 to 45', 45: '45 to 60', 60: 'Over an hour' };
@@ -126,17 +177,17 @@
     bars('others', [{ name: 'Replays shared', n: total('shared'), note: '' }, { name: 'Invite links made', n: invites, note: '' }, { name: 'Invites filled', n: total('invite_filled'), note: percent(total('invite_filled'), invites) }, ...(searches ? [{ name: 'Quick Match searches', n: searches, note: '' }, { name: 'Quick Matches found', n: total('quick', { detail: 'found' }), note: percent(total('quick', { detail: 'found' }), searches) }] : [])], { heads: ['What', '', 'Times', 'Filled'] });
 
     const days = new Map();
-    for (const { day, event, n } of data.daily) days.set(day, { ...days.get(day), [event]: n });
+    for (const { day, event, n } of data.daily) days.set(day, { ...days.get(day), [event]: (days.get(day)?.[event] ?? 0) + n });
     const table = make('table');
     table.append(make('thead'), make('tbody'));
     const head = make('tr');
-    head.append(...['Day', 'Visits', 'Opened', 'Started', 'Reached 10 minutes'].map((text) => { const th = make('th', text); th.scope = 'col'; return th; }));
+    head.append(...['Day', 'Visits', 'Opened', 'Gave an order', 'Really played', 'Most at once'].map((text) => { const th = make('th', text); th.scope = 'col'; return th; }));
     table.tHead.append(head);
     for (const [day, of] of [...days].reverse()) {
       const line = make('tr');
       const name = make('th', new Date(`${day}T00:00Z`).toLocaleDateString(undefined, { timeZone: 'UTC', month: 'short', day: 'numeric', year: 'numeric' }));
       name.scope = 'row';
-      line.append(name, ...['visit', 'play', 'start', 'minute'].map((event) => make('td', number(of[event] ?? 0))));
+      line.append(name, ...['visit', 'play', 'order', 'active', 'peak'].map((event) => make('td', number(of[event] ?? 0))));
       table.tBodies[0].append(line);
     }
     at('daily').replaceChildren(days.size ? table : make('p', 'Nothing yet.', 'muted'));
@@ -162,5 +213,6 @@
   at('days').addEventListener('change', load);
   at('mode').addEventListener('change', show);
   addEventListener('hashchange', load);
+  setInterval(() => { if (document.visibilityState === 'visible') load(); }, 60_000);
   load();
 </script>

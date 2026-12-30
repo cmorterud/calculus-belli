@@ -162,6 +162,8 @@ impl Session {
     pub fn send(&self, command: SimCommand) {
         if let Some(driver) = &self.driver {
             driver.send(command);
+            #[cfg(target_arch = "wasm32")]
+            sim_engine::player_counts::ordered();
         }
     }
 }

@@ -7,8 +7,12 @@
 // address (IP) is held in memory for a minute, to limit how much one can send, and never stored.
 // The privacy page (assets/web/privacy.html) says all this to players: keep the two in step.
 //
+// Who is playing now needs no name either: an open game says so as it starts and then every five
+// minutes, so as many people are playing as said so in the last five. Those are added up by the
+// ten seconds and deleted after an hour; only each day's most at once stays.
+//
 //   POST /api/counts        { events: [{ event, mode?, nth?, detail? }, ...] }
-//   GET  /api/counts?days=  the sums, for whoever has the private page's key
+//   GET  /api/counts?days=  the sums, and who is playing now, for whoever has the private page's key
 //
 // The key is made here the first time it is needed, so there is no secret to set. The owner reads
 // the private page's link in Cloudflare's dashboard (server/README.md says where).
@@ -25,6 +29,9 @@ const EVENTS: Record<string, RegExp> = {
   // its players first, nor for one played again on the same page.
   drawn: /^(|0-2|3-5|6-10|11-20|21-40|41\+)$/,
   start: /^$/,
+  // The first order they gave, and then how many minutes had one: a match left running has none.
+  order: /^$/,
+  active: /^(1|3|5|10|20|30|60)$/,
   structure: /^$/,
   unit: /^$/,
   fight: /^$/,
@@ -37,6 +44,8 @@ const EVENTS: Record<string, RegExp> = {
   invite_filled: /^$/,
   // Quick Match: someone started to search, was offered a match, and got into one.
   quick: /^(search|offer|found)$/,
+  // Said every five minutes, and not kept with the rest: the game is open, and what they do in it.
+  now: /^(arrived|orders|fighting|idle|watching)$/,
 };
 const MODES = ["", "guided", "ai", "campaign", "online", "tutorial", "scenario", "watch"];
 
@@ -53,6 +62,12 @@ export interface Sum extends Happened {
   n: number;
 }
 
+export interface Playing {
+  mode: string;
+  doing: string;
+  n: number;
+}
+
 const MOST_EVENTS = 40;
 const MOST_BYTES = 8 * 1024;
 const POSTS_PER_MINUTE = 30;
@@ -63,6 +78,11 @@ const KEPT_DAYS = 396;
 /** Sums wait in memory this long before they are written, many players' together. Well under the 10
  *  seconds after which Cloudflare may put an idle object away, and what is in its memory with it. */
 const WRITE_AFTER_MS = 3_000;
+
+/** "Now" is the last five minutes: how often an open game says so (player-counts.js). */
+const NOW_MS = 5 * 60_000;
+const NOW_STEP_MS = 10_000;
+const NOW_KEPT_MS = 60 * 60_000;
 
 const dayOf = (time: number) => new Date(time).toISOString().slice(0, 10);
 
@@ -84,11 +104,14 @@ export class PlayerCounts extends DurableObject<Env> {
   /** How often each address has sent in this minute. Emptied with the minute. */
   private recent = { minute: 0, posts: new Map<string, number>() };
   private waiting = new Map<string, number>();
+  /** Games that said they are open, not yet written: like `waiting`. */
+  private waitingNow = new Map<string, number>();
   private tags = { day: "", known: new Set<string>() };
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS counts (day TEXT, event TEXT, mode TEXT, nth INTEGER, detail TEXT, n INTEGER NOT NULL, PRIMARY KEY (day, event, mode, nth, detail)) WITHOUT ROWID");
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS playing (at INTEGER, mode TEXT, doing TEXT, n INTEGER NOT NULL, PRIMARY KEY (at, mode, doing)) WITHOUT ROWID");
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS private_page (link TEXT NOT NULL)");
   }
 
@@ -103,8 +126,17 @@ export class PlayerCounts extends DurableObject<Env> {
 
     this.key(origin);
     const day = dayOf(now);
-    if (this.waiting.size === 0) await this.ctx.storage.setAlarm(now + WRITE_AFTER_MS);
+    if (this.waiting.size + this.waitingNow.size === 0) await this.ctx.storage.setAlarm(now + WRITE_AFTER_MS);
+    let open = false;
     for (const { event, mode, nth, detail } of events) {
+      if (event === "now") {
+        // One game says so once at a time.
+        if (open) continue;
+        open = true;
+        const row = JSON.stringify([Math.floor(now / NOW_STEP_MS) * NOW_STEP_MS, mode, detail]);
+        this.waitingNow.set(row, (this.waitingNow.get(row) ?? 0) + 1);
+        continue;
+      }
       const said = event === "visit" || event === "phone" ? this.tag(day, detail) : detail;
       const row = JSON.stringify([day, event, mode, nth, said]);
       this.waiting.set(row, (this.waiting.get(row) ?? 0) + 1);
@@ -124,8 +156,10 @@ export class PlayerCounts extends DurableObject<Env> {
     return tag;
   }
 
-  alarm() {
+  async alarm() {
     this.write();
+    // Nobody may come by again to have these deleted.
+    if (this.ctx.storage.sql.exec("SELECT 1 FROM playing LIMIT 1").toArray().length > 0) await this.ctx.storage.setAlarm(Date.now() + NOW_KEPT_MS);
     this.ctx.storage.sql.exec("DELETE FROM counts WHERE day < ?", dayOf(Date.now() - KEPT_DAYS * 86_400_000));
   }
 
@@ -134,6 +168,22 @@ export class PlayerCounts extends DurableObject<Env> {
       this.ctx.storage.sql.exec("INSERT INTO counts (day, event, mode, nth, detail, n) VALUES (?, ?, ?, ?, ?, ?) ON CONFLICT DO UPDATE SET n = n + excluded.n", ...(JSON.parse(row) as [string, string, string, number, string]), n);
     }
     this.waiting.clear();
+
+    const now = Date.now();
+    this.ctx.storage.sql.exec("DELETE FROM playing WHERE at < ?", now - NOW_KEPT_MS);
+    if (this.waitingNow.size === 0) return;
+    for (const [row, n] of this.waitingNow) {
+      this.ctx.storage.sql.exec("INSERT INTO playing (at, mode, doing, n) VALUES (?, ?, ?, ?) ON CONFLICT DO UPDATE SET n = n + excluded.n", ...(JSON.parse(row) as [number, string, string]), n);
+    }
+    this.waitingNow.clear();
+    // The day's most at once. No browser can send a "peak".
+    const most = this.playing(now).reduce((all, each) => all + each.n, 0);
+    this.ctx.storage.sql.exec("INSERT INTO counts (day, event, mode, nth, detail, n) VALUES (?, 'peak', '', 0, '', ?) ON CONFLICT DO UPDATE SET n = excluded.n WHERE excluded.n > n", dayOf(now), most);
+  }
+
+  /** How many have the game open, by what they play and do. */
+  private playing(now: number): Playing[] {
+    return this.ctx.storage.sql.exec("SELECT mode, doing, SUM(n) AS n FROM playing WHERE at > ? GROUP BY mode, doing ORDER BY n DESC", now - NOW_MS).toArray() as unknown as Playing[];
   }
 
   /** The private page's key, from its link. Deleting the link's row makes a new one. */
@@ -149,17 +199,22 @@ export class PlayerCounts extends DurableObject<Env> {
     return link.slice(link.indexOf("#key=") + 5);
   }
 
-  /** The sums over the last `days`, today's included, and each day's for the main steps. */
-  read(days: number): { from: string; to: string; sums: Sum[]; daily: Array<{ day: string; event: string; n: number }> } {
+  /** Who is playing now and through the last hour (twelve times five minutes, the oldest first), the
+   *  sums over the last `days`, today's included, and each day's for the main steps. */
+  read(days: number): { from: string; to: string; playing: Playing[]; hour: number[]; sums: Sum[]; daily: Array<{ day: string; event: string; mode: string; n: number }> } {
     this.write();
     const now = Date.now();
     const from = dayOf(now - (days - 1) * 86_400_000);
     const sql = this.ctx.storage.sql;
+    const hour = new Array<number>(NOW_KEPT_MS / NOW_MS).fill(0);
+    for (const { at, n } of sql.exec<{ at: number; n: number }>("SELECT at, SUM(n) AS n FROM playing WHERE at > ? GROUP BY at", now - NOW_KEPT_MS)) hour[hour.length - 1 - Math.floor((now - at) / NOW_MS)] += n;
     return {
       from,
       to: dayOf(now),
-      sums: sql.exec("SELECT event, mode, nth, detail, SUM(n) AS n FROM counts WHERE day >= ? GROUP BY event, mode, nth, detail ORDER BY n DESC", from).toArray() as unknown as Sum[],
-      daily: sql.exec<{ day: string; event: string; n: number }>("SELECT day, event, SUM(n) AS n FROM counts WHERE day >= ? AND (event IN ('visit', 'play', 'start') OR (event = 'minute' AND detail = '10')) GROUP BY day, event ORDER BY day", from).toArray(),
+      playing: this.playing(now),
+      hour,
+      sums: sql.exec("SELECT event, mode, nth, detail, SUM(n) AS n FROM counts WHERE day >= ? AND event <> 'peak' GROUP BY event, mode, nth, detail ORDER BY n DESC", from).toArray() as unknown as Sum[],
+      daily: sql.exec<{ day: string; event: string; mode: string; n: number }>("SELECT day, event, mode, SUM(n) AS n FROM counts WHERE day >= ? AND (event IN ('visit', 'play', 'order', 'peak') OR (event = 'active' AND detail = '5')) GROUP BY day, event, mode ORDER BY day", from).toArray(),
     };
   }
 }

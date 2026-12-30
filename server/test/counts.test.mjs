@@ -73,7 +73,7 @@ test("what happened adds up, and a browser is kept as its name and system", asyn
   assert.equal(n("visit", "reddit"), 2);
   assert.equal(n("phone", "reddit"), 1, "a phone is a visit too");
   assert.deepEqual(sums.find((sum) => sum.event === "start"), { event: "start", mode: "guided", nth: 1, detail: "", n: 2 });
-  assert.ok(daily.some((row) => row.day === to && row.event === "minute" && row.n === 2));
+  assert.ok(daily.some((row) => row.day === to && row.event === "play" && row.mode === "guided" && row.n === 2));
 });
 
 test("counts are written by themselves, before the object is put away", async () => {
@@ -107,4 +107,29 @@ test("a day counts only so many links' names, and the rest as other", async () =
   const tags = sums.filter((sum) => sum.event === "visit");
   assert.ok(tags.length <= 61, `${tags.length} names`);
   assert.ok(tags.find((sum) => sum.detail === "other").n >= 30);
+});
+
+test("who is playing now adds up from games saying they are open, and is kept apart from the sums", async () => {
+  const now = (mode, detail) => ({ event: "now", mode, detail });
+  assert.equal((await send([now("guided", "arrived")])).status, 200);
+  assert.equal((await send([now("guided", "arrived")])).status, 200);
+  // One game says so once at a time, whatever it sends.
+  assert.equal((await send(Array(5).fill(now("online", "fighting")))).status, 200);
+  assert.equal((await send([now("ai", "winning")])).status, 400);
+  assert.equal((await send([{ event: "peak" }])).status, 400, "only the server makes a peak");
+  const { playing, hour, sums, daily, to } = await (await ask(key())).json();
+  assert.deepEqual(playing, [{ mode: "guided", doing: "arrived", n: 2 }, { mode: "online", doing: "fighting", n: 1 }]);
+  assert.equal(hour.length, 12);
+  assert.equal(hour.at(-1), 3);
+  assert.ok(!sums.some((sum) => sum.event === "now" || sum.event === "peak"));
+  assert.deepEqual(daily.filter((row) => row.event === "peak"), [{ day: to, event: "peak", mode: "", n: 3 }]);
+  assert.deepEqual(Object.keys(stored("playing")[0]), ["at", "mode", "doing", "n"]);
+});
+
+test("a day's orders and minutes played come by kind of match", async () => {
+  const match = { mode: "guided", nth: 1 };
+  await send([{ event: "order", ...match }, { event: "active", ...match, detail: "1" }, { event: "active", ...match, detail: "5" }]);
+  const { daily } = await (await ask(key())).json();
+  assert.equal(daily.find((row) => row.event === "order" && row.mode === "guided")?.n, 1);
+  assert.equal(daily.find((row) => row.event === "active" && row.mode === "guided")?.n, 1, "five minutes only");
 });
