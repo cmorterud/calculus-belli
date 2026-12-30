@@ -8,6 +8,7 @@ use sim_engine::input::selection::ControlGroups;
 use sim_engine::saves::ListAction;
 use sim_engine::sim::commands::SimCommand;
 use sim_engine::sim::scenario::MapSource;
+use sim_engine::templates::{Held, MAX_TEMPLATES, Template};
 use sim_engine::tutorial::{Look, TutorialAction};
 use sim_engine::ui::{ArmedOrder, UiAction};
 
@@ -125,6 +126,41 @@ impl Game {
         match action {
             // A row being dragged out was for the previous structure.
             UiAction::BeginPlacement(blueprint) => self.hands.begin_placing(blueprint),
+            UiAction::NextTemplate => {
+                let templates = &self.preferences.settings.templates;
+                if ui::builder_options(&self.session.current, self.hands.selection.selected(), &self.map.blueprints).is_empty() {
+                    self.act(UiAction::SaveTemplate);
+                } else if templates.is_empty() {
+                    self.hands.feedback.show_rejected(None, "No templates yet: select some buildings and press Shift+T to save them as one");
+                } else {
+                    let next = self.hands.template.as_ref().map_or(0, |held| (held.index + 1) % templates.len());
+                    self.act(UiAction::HoldTemplate(next));
+                }
+            }
+            UiAction::HoldTemplate(index) => {
+                if let Some(template) = self.preferences.settings.templates.get(index) {
+                    self.hands.hold_template(Held { index, template: template.clone() });
+                }
+            }
+            UiAction::SaveTemplate => {
+                let templates = &mut self.preferences.settings.templates;
+                match Template::of(self.hands.selection.selected(), &self.session.current.units, &self.map.blueprints) {
+                    Err(reason) => self.hands.feedback.show_rejected(None, reason),
+                    Ok(template) if templates.contains(&template) => self.hands.feedback.show_rejected(None, "Already saved as a template"),
+                    Ok(_) if templates.len() >= MAX_TEMPLATES => self.hands.feedback.show_rejected(None, "No room for another template: Shift+right-click one to delete it"),
+                    Ok(template) => {
+                        self.hands.feedback.set_label(MarkerKind::Build, format!("Template saved: {} buildings. Place it with engineers and Shift+T.", template.parts.len()));
+                        templates.push(template);
+                    }
+                }
+            }
+            UiAction::DeleteTemplate(index) => {
+                self.hands.template = None;
+                if index < self.preferences.settings.templates.len() {
+                    self.preferences.settings.templates.remove(index);
+                    self.hands.feedback.set_label(MarkerKind::Build, "Template deleted".to_string());
+                }
+            }
             UiAction::Queue { factories, blueprint, selected_count, count } => {
                 let unit = &self.map.blueprints.get(blueprint).name;
                 let name = if count > 1 { format!("{unit} x{count}") } else { unit.clone() };

@@ -34,6 +34,8 @@ const REPORTS_PER_MINUTE = 20;
 /** Matches are forgotten this long after their last report, and hourly rows after 8 days. */
 const MATCH_KEPT_MS = 2 * 24 * 60 * 60 * 1000;
 const HOURS_KEPT = 8 * 24;
+/** Totals wait in memory this long before they are written, as the player counts do (src/counts.ts). */
+const WRITE_AFTER_MS = 5_000;
 
 export const zero = (): Counts => ({ built: 0, destroyed: 0, commanders: 0, missiles: 0 });
 
@@ -54,12 +56,19 @@ export function validReport(report: unknown): report is Report {
 
 export class WorldTally extends DurableObject<Env> {
   private recent = new Map<string, { minute: number; count: number }>();
+  /** What reports have added that is not yet in the tables: many players' together. */
+  private waiting: Counts | null = null;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     const sql = ctx.storage.sql;
     sql.exec("CREATE TABLE IF NOT EXISTS totals (kind TEXT PRIMARY KEY, n INTEGER NOT NULL)");
-    sql.exec("CREATE TABLE IF NOT EXISTS matches (id TEXT PRIMARY KEY, tick INTEGER NOT NULL, counted TEXT NOT NULL, first INTEGER NOT NULL, at INTEGER NOT NULL)");
+    sql.exec("CREATE TABLE IF NOT EXISTS reported (id TEXT PRIMARY KEY, tick INTEGER NOT NULL, counted TEXT NOT NULL, first INTEGER NOT NULL, at INTEGER NOT NULL) WITHOUT ROWID");
+    // Until 30 December 2026 they were in a table that took two writes for each.
+    if (sql.exec("SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'matches'").toArray().length > 0) {
+      sql.exec("INSERT OR IGNORE INTO reported SELECT id, tick, counted, first, at FROM matches");
+      sql.exec("DROP TABLE matches");
+    }
     sql.exec("CREATE TABLE IF NOT EXISTS hours (hour INTEGER PRIMARY KEY, added TEXT NOT NULL)");
   }
 
@@ -73,7 +82,7 @@ export class WorldTally extends DurableObject<Env> {
 
     const sql = this.ctx.storage.sql;
     const now = Date.now();
-    const row = sql.exec<{ tick: number; counted: string; first: number }>("SELECT tick, counted, first FROM matches WHERE id = ?", report.match).toArray()[0];
+    const row = sql.exec<{ tick: number; counted: string; first: number }>("SELECT tick, counted, first FROM reported WHERE id = ?", report.match).toArray()[0];
     const before: Counts = row ? JSON.parse(row.counted) : zero();
     const lastTick = row?.tick ?? 0;
     const first = row?.first ?? now;
@@ -90,29 +99,46 @@ export class WorldTally extends DurableObject<Env> {
       added[kind] = Math.min(Math.max(0, report.totals[kind] - before[kind]), Math.floor(PER_MINUTE[kind] * minutes), room);
       counted[kind] = before[kind] + added[kind];
     }
-    sql.exec("INSERT OR REPLACE INTO matches (id, tick, counted, first, at) VALUES (?, ?, ?, ?, ?)", report.match, Math.max(lastTick, report.tick), JSON.stringify(counted), first, now);
+    sql.exec("INSERT OR REPLACE INTO reported (id, tick, counted, first, at) VALUES (?, ?, ?, ?, ?)", report.match, Math.max(lastTick, report.tick), JSON.stringify(counted), first, now);
     if (KINDS.some((kind) => added[kind] > 0)) {
-      for (const kind of KINDS) {
-        sql.exec("INSERT INTO totals (kind, n) VALUES (?, ?) ON CONFLICT(kind) DO UPDATE SET n = n + excluded.n", kind, added[kind]);
+      if (this.waiting === null) {
+        this.waiting = zero();
+        void this.ctx.storage.setAlarm(now + WRITE_AFTER_MS);
       }
-      const hour = Math.floor(now / 3_600_000);
-      const old = sql.exec<{ added: string }>("SELECT added FROM hours WHERE hour = ?", hour).toArray()[0];
-      const inHour: Counts = old ? JSON.parse(old.added) : zero();
-      for (const kind of KINDS) inHour[kind] += added[kind];
-      sql.exec("INSERT OR REPLACE INTO hours (hour, added) VALUES (?, ?)", hour, JSON.stringify(inHour));
+      for (const kind of KINDS) this.waiting[kind] += added[kind];
     }
     // Housekeeping, now and then.
     if (Math.random() < 0.02) {
-      sql.exec("DELETE FROM matches WHERE at < ?", now - MATCH_KEPT_MS);
+      sql.exec("DELETE FROM reported WHERE at < ?", now - MATCH_KEPT_MS);
       sql.exec("DELETE FROM hours WHERE hour < ?", Math.floor(now / 3_600_000) - HOURS_KEPT);
     }
     return { added, totals: this.totals() };
   }
 
+  alarm() {
+    this.write();
+  }
+
+  /** Adds what waits to the totals and to this hour. */
+  private write() {
+    const added = this.waiting;
+    if (added === null) return;
+    this.waiting = null;
+    const sql = this.ctx.storage.sql;
+    for (const kind of KINDS) {
+      if (added[kind] > 0) sql.exec("INSERT INTO totals (kind, n) VALUES (?, ?) ON CONFLICT(kind) DO UPDATE SET n = n + excluded.n", kind, added[kind]);
+    }
+    const hour = Math.floor(Date.now() / 3_600_000);
+    const old = sql.exec<{ added: string }>("SELECT added FROM hours WHERE hour = ?", hour).toArray()[0];
+    const inHour: Counts = old ? JSON.parse(old.added) : zero();
+    for (const kind of KINDS) inHour[kind] += added[kind];
+    sql.exec("INSERT OR REPLACE INTO hours (hour, added) VALUES (?, ?)", hour, JSON.stringify(inHour));
+  }
+
   totals(): Counts {
-    const totals = zero();
+    const totals = { ...(this.waiting ?? zero()) };
     for (const row of this.ctx.storage.sql.exec<{ kind: string; n: number }>("SELECT kind, n FROM totals")) {
-      if ((KINDS as readonly string[]).includes(row.kind)) totals[row.kind as Kind] = row.n;
+      if ((KINDS as readonly string[]).includes(row.kind)) totals[row.kind as Kind] += row.n;
     }
     return totals;
   }
@@ -129,6 +155,7 @@ export class WorldTally extends DurableObject<Env> {
     );
     const hours = [];
     for (let hour = thisHour - 23; hour <= thisHour; hour++) hours.push({ hour, ...(rows.get(hour) ?? zero()) });
+    if (this.waiting !== null) for (const kind of KINDS) hours[hours.length - 1][kind] += this.waiting[kind];
     return { totals: this.totals(), hours, at: now };
   }
 }

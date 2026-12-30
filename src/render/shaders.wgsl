@@ -1230,7 +1230,9 @@ struct ScarOutput {
 };
 
 // How dark fresh track marks are, as the share of the ground they cover.
-const TRACK_DARKNESS: f32 = 0.32;
+const TRACK_DARKNESS: f32 = 0.42;
+// Embers in fresh scorched ground.
+const EMBERS: vec3<f32> = vec3<f32>(1.1, 0.26, 0.04);
 const SCORCH: vec3<f32> = vec3<f32>(0.035, 0.03, 0.025);
 const CRATER_BOWL: vec3<f32> = vec3<f32>(0.05, 0.04, 0.03);
 const THROWN_EARTH: vec3<f32> = vec3<f32>(0.19, 0.15, 0.10);
@@ -1345,6 +1347,11 @@ fn fs_scar(input: ScarOutput) -> @location(0) vec4<f32> {
         let streaks = value_noise(direction * 2.2 + vec2<f32>(seed, -seed));
         let edge = smoothstep(0.2, 0.9, reach);
         alpha = (1.0 - smoothstep(0.45 + 0.35 * streaks, 1.0, reach)) * mix(0.8, 0.45 + 0.4 * streaks, edge);
+        // Cracks of embers in the middle while it is fresh, going out one by one.
+        let burning = input.look.x / 0.4;
+        let vein = 1.0 - smoothstep(0.0, 0.03 + 0.03 * burning, abs(value_noise(input.world * 0.8 + vec2<f32>(seed, -seed)) - 0.5));
+        let alight = smoothstep(1.15 - 0.7 * burning, 1.35 - 0.7 * burning, value_noise(input.world * 0.3 - vec2<f32>(seed, seed)));
+        color += EMBERS * vein * alight * burning * (1.0 - smoothstep(0.35, 0.8, reach));
     } else {
         // A dark bowl ringed with lighter earth thrown up out of it, and dark spatter beyond.
         let bowl = 1.0 - smoothstep(0.3, 0.5, reach);

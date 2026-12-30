@@ -12,6 +12,7 @@ use sim_engine::sim::commands::SimCommand;
 use sim_engine::sim::components::{BuildTask, OrderKind, SimId};
 use sim_engine::sim::config::TERRAIN_CELL_UNITS;
 use sim_engine::sim::world::SimSnapshot;
+use sim_engine::templates::{Fit, Spot, Template};
 use sim_engine::ui::{self, DraggableOrder, OrderHandle};
 
 use winit::event::MouseButton;
@@ -66,7 +67,7 @@ pub fn drop_order(session: &Session, selection: &Selection, camera: &Camera, map
             }
             vec![SimCommand::MoveOrder { units: units.clone(), task: *task, goal }]
         }
-        DraggableOrder::Rally { factories } => factories.iter().map(|factory| SimCommand::SetRally { factory: *factory, point: goal }).collect(),
+        DraggableOrder::Rally { factories, index } => factories.iter().map(|factory| SimCommand::MoveRally { factory: *factory, index: *index, point: goal }).collect(),
         DraggableOrder::Build { units, task } => {
             let BuildTask::Build { blueprint, .. } = *task else {
                 return;
@@ -346,6 +347,17 @@ pub fn patrol_to_cursor(session: &Session, selection: &Selection, camera: &Camer
     };
     let mut units = mobile_units(selection.selected(), &session.current.units, &map.blueprints);
     let any = !units.is_empty();
+    // Factories have what they make patrol.
+    let rallies = sim_engine::input::orders::patrol_rally_orders(selection.selected(), &session.current.units, &map.blueprints, [point[0], point[1]], queued);
+    if !rallies.is_empty() {
+        feedback.show_orders(&rallies, ground_point(ground, &map.heights), &map.blueprints, "");
+        for order in rallies {
+            session.send(order);
+        }
+        if !any {
+            return true;
+        }
+    }
     leave_out_ships_sent_ashore(&mut units, &session.current.units, &map.blueprints, Some(&map.reach), [point[0], point[1]], false);
     if any && units.is_empty() {
         feedback.show_rejected(ground_point(ground, &map.heights), SENT_ASHORE);
@@ -443,6 +455,52 @@ pub fn place_structures(
     };
     if blocked > 0 {
         label.push_str(&format!(" ({blocked} blocked)"));
+    }
+    feedback.set_label(MarkerKind::Build, label);
+    true
+}
+
+/// Where a template's structures fall under the cursor, for what the selection can build.
+pub fn template_spots(snapshot: &SimSnapshot, selected: &[SimId], map: &MapInfo, ground: [f64; 2], template: &Template) -> Vec<Spot> {
+    template.spots(&map.placement_map(), ground, &snapshot.units, &pending_builds(snapshot), &ui::builder_options(snapshot, selected, &map.blueprints))
+}
+
+/// Orders every structure of a template that can go where it falls, in its order, and shows what
+/// happened. Returns whether anything was ordered.
+pub fn place_template(session: &Session, selection: &Selection, camera: &Camera, map: &MapInfo, feedback: &mut OrderFeedback, template: &Template, queued: bool) -> bool {
+    let Some(ground) = camera.screen_to_ground(selection.cursor(), &map.heights) else {
+        return false;
+    };
+    let spots = template_spots(&session.current, selection.selected(), map, ground, template);
+    let open: Vec<&Spot> = spots.iter().filter(|spot| spot.fit == Fit::Open).collect();
+    let count = |fit: Fit| spots.iter().filter(|spot| spot.fit == fit).count();
+    if open.is_empty() {
+        let reason = if count(Fit::Blocked) > 0 {
+            "Can't build there"
+        } else if count(Fit::Beyond) > 0 {
+            "No selected unit can build that"
+        } else {
+            "All of it is built or ordered there already"
+        };
+        feedback.show_rejected(ground_point(Some(ground), &map.heights), reason);
+        return false;
+    }
+    let units = selection.selected().to_vec();
+    for (index, spot) in open.iter().enumerate() {
+        let half = f64::from(map.blueprints.get(spot.blueprint).footprint) * 0.5;
+        let middle = [(f64::from(spot.cell.0) + half) * f64::from(TERRAIN_CELL_UNITS), (f64::from(spot.cell.1) + half) * f64::from(TERRAIN_CELL_UNITS)];
+        feedback.add_marker(MarkerKind::Build, [middle[0], middle[1], map.heights.height_at(middle[0], middle[1])], None);
+        // As in `place_structures`, only the first can replace what they were doing.
+        let order = SimCommand::Build { units: units.clone(), blueprint: spot.blueprint, cell_x: spot.cell.0, cell_y: spot.cell.1, queued: queued || index > 0 };
+        for order in spare_enhancing(session, vec![order]).0 {
+            session.send(order);
+        }
+    }
+    let mut label = format!("Template: {} buildings", open.len());
+    for (fit, what) in [(Fit::Blocked, "blocked"), (Fit::Standing, "already there"), (Fit::Beyond, "they cannot build")] {
+        if count(fit) > 0 {
+            label.push_str(&format!(", {} {what}", count(fit)));
+        }
     }
     feedback.set_label(MarkerKind::Build, label);
     true

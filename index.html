@@ -51,7 +51,7 @@
   <link data-trunk rel="copy-file" href="assets/web/_headers" />
   <link data-trunk rel="copy-dir" href="assets/web/fonts" />
   <link data-trunk rel="copy-dir" href="assets/web/art" />
-  <link data-trunk rel="rust" data-bin="sim-engine" data-wasm-opt="3" />
+  <link data-trunk rel="rust" data-bin="sim-engine" data-cargo-profile="web" data-wasm-opt="3" />
   <link data-trunk rel="copy-dir" href="assets/web/maps" />
   <!-- The units' portraits, for the unit database (?units), which the game writes itself. -->
   <link data-trunk rel="copy-file" href="assets/portraits.png" />
@@ -654,6 +654,7 @@
               <dt><kbd>Space</kbd></dt><dd>Select your commander, then build from the bottom bar</dd>
               <dt><kbd>Scroll</kbd></dt><dd>Zoom from the ground to the whole map</dd>
               <dt><kbd>Middle-drag</kbd></dt><dd>Move the view, or use the arrow keys</dd>
+              <dt><kbd>Shift</kbd>+<kbd>T</kbd></dt><dd>Place a build template, or save the selected buildings as one</dd>
               <dt><kbd>Esc</kbd></dt><dd>Menu, settings and every other key</dd>
               <dt><kbd>F1</kbd></dt><dd>With a screen reader: hear your resources, selection and latest alert. Turn on spoken alerts under Settings, Sound</dd>
             </dl>
@@ -2241,8 +2242,13 @@
       let match;
       try {
         const response = await fetch(`/api/matches/${joinId}`);
-        if (!response.ok) throw new Error(String(response.status));
-        match = await response.json();
+        match = await response.json().catch(() => null);
+        if (response.status === 429 || match?.full) {
+          const why = match?.full ? match.error : 'online play is full for now. You can still play against the AI';
+          about.textContent = `${why[0].toUpperCase()}${why.slice(1)}.`;
+          return;
+        }
+        if (!response.ok || !match) throw new Error(String(response.status));
       } catch {
         about.textContent = 'This match cannot be found: it may have ended. Ask for a new invite link.';
         return;
@@ -2378,13 +2384,16 @@
     });
 
     // The world tally: the totals from /api/world (cached at the edge, so a visit never wakes the
-    // tally itself), fetched every 30 s, and between fetches rolled on at the last hour's pace so
+    // tally itself), fetched every two minutes while the
+    // page is looked at, since every fetch counts towards what the site may serve in a day
+    // (server/README.md), and between fetches rolled on at the last hour's pace so
     // that the counters never sit still. Shown once anything has been counted.
     const tally = (() => {
       const section = document.getElementById('world-tally');
       const kinds = ['built', 'destroyed', 'commanders', 'missiles'];
       let real = null;
       let realAt = 0;
+      let askedAt = 0;
       let rate = {};
       const shown = {};
       // One rolling column of digits for each place, and a comma between each three.
@@ -2418,8 +2427,8 @@
       };
       const tick = () => {
         if (!real) return;
-        // Never more than 40 s ahead of what was counted, and never backwards.
-        const ahead = Math.min((Date.now() - realAt) / 1000, 40);
+        // Never more than 130 s ahead of what was counted, and never backwards.
+        const ahead = Math.min((Date.now() - realAt) / 1000, 130);
         for (const kind of kinds) {
           shown[kind] = Math.max(shown[kind] || 0, real[kind] + (rate[kind] || 0) * ahead);
           draw(section.querySelector(`.odo[data-kind="${kind}"]`), shown[kind]);
@@ -2428,6 +2437,8 @@
         document.getElementById('tally-said').textContent = `${said('built')} units built, ${said('destroyed')} destroyed, ${said('commanders')} commanders fallen and ${said('missiles')} strategic missiles launched.`;
       };
       const load = async () => {
+        if (document.visibilityState === 'hidden' || Date.now() - askedAt < 115_000) return;
+        askedAt = Date.now();
         try {
           const response = await fetch('/api/world');
           if (!response.ok) return;
@@ -2447,7 +2458,8 @@
     // Not while the game is playing in this page.
     if (!document.documentElement.classList.contains('playing')) {
       tally.load();
-      setInterval(tally.load, 30_000);
+      setInterval(tally.load, 120_000);
+      document.addEventListener('visibilitychange', tally.load);
       setInterval(tally.tick, 1000);
     }
 

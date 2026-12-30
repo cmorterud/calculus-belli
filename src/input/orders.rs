@@ -6,11 +6,11 @@ use crate::math::fp::{Fp, Vec2Fp};
 use crate::render::camera::{Camera, HeightField};
 use crate::sim::blueprints::{BlueprintDb, BlueprintId, UnitClass, WeaponKind};
 use crate::sim::commands::SimCommand;
-use crate::sim::components::{BuildTask, SimId, Team};
+use crate::sim::components::{BuildTask, RallyKind, RallyStop, SimId, Team};
 use crate::sim::config::TERRAIN_CELL_UNITS;
 use crate::sim::world::{SimSnapshot, UnitView, WreckMotion, WreckView};
 
-const RAW_TO_WORLD: f64 = 1.0 / 4096.0;
+pub const RAW_TO_WORLD: f64 = 1.0 / 4096.0;
 /// How close, in pixels, a click must be to a wreck to reclaim it.
 const WRECK_CLICK_PX: f64 = 16.0;
 
@@ -353,6 +353,7 @@ pub fn right_click_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
             if !mobile.is_empty() {
                 commands.push(order_command(&mobile, ground, true));
             }
+            commands.extend(rally_orders(&parts.factories, ground, RallyKind::Attack));
         }
         return commands;
     }
@@ -531,12 +532,28 @@ pub fn right_click_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
         if !mobile.is_empty() {
             commands.push(order_command(&mobile, ground, false));
         }
-        let point = Vec2Fp::new(Fp::from_num(ground[0]), Fp::from_num(ground[1]));
-        for &factory in &parts.factories {
-            commands.push(SimCommand::SetRally { factory, point });
-        }
+        commands.extend(rally_orders(&parts.factories, ground, RallyKind::Move));
     }
     commands
+}
+
+/// Sends what each factory makes to a place, in place of its rally before.
+fn rally_orders(factories: &[SimId], ground: [f64; 2], kind: RallyKind) -> Vec<SimCommand> {
+    let point = Vec2Fp::new(Fp::from_num(ground[0]), Fp::from_num(ground[1]));
+    factories
+        .iter()
+        .map(|&factory| match kind {
+            RallyKind::Move => SimCommand::SetRally { factory, point },
+            kind => SimCommand::AddRally { factory, stop: RallyStop { point, kind }, queued: false },
+        })
+        .collect()
+}
+
+/// Has what the selected factories make patrol to a place: with `queued`, on from their rally
+/// stops, joining the loop if they end in one.
+pub fn patrol_rally_orders(selected: &[SimId], units: &[UnitView], blueprints: &BlueprintDb, ground: [f64; 2], queued: bool) -> Vec<SimCommand> {
+    let orders = rally_orders(&sort_selection(selected, units, blueprints).factories, ground, RallyKind::Patrol);
+    if queued { queued_commands(orders) } else { orders }
 }
 
 /// A patrol for each unit, from where it starts it to the points and back round: from where it
@@ -671,6 +688,8 @@ pub fn queued_commands(commands: Vec<SimCommand>) -> Vec<SimCommand> {
             SimCommand::Capture { units, target } => SimCommand::QueueTask { units, task: BuildTask::Capture { target } },
             SimCommand::Reclaim { units, target } => SimCommand::QueueTask { units, task: BuildTask::Reclaim { target } },
             SimCommand::Refit { units, staging } => SimCommand::Dock { units, staging: Some(staging), queued: true },
+            SimCommand::SetRally { factory, point } => SimCommand::AddRally { factory, stop: RallyStop { point, kind: RallyKind::Move }, queued: true },
+            SimCommand::AddRally { factory, stop, .. } => SimCommand::AddRally { factory, stop, queued: true },
             other => other,
         })
         .collect()
@@ -1001,7 +1020,12 @@ pub fn move_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
         return Vec::new();
     };
     let mobile = going(&mobile_units(click.selected, click.units, click.blueprints), click, ground, false);
-    if mobile.is_empty() { Vec::new() } else { vec![order_command(&mobile, ground, false)] }
+    if !mobile.is_empty() {
+        return vec![order_command(&mobile, ground, false)];
+    }
+    // Factories alone have what they make go there, as on the minimap.
+    let parts = sort_selection(click.selected, click.units, click.blueprints);
+    if parts.mobile.is_empty() { rally_orders(&parts.factories, ground, RallyKind::Move) } else { Vec::new() }
 }
 
 /// Assist the friendly unit under the cursor. Builders lend their build power if it has work
@@ -1569,8 +1593,7 @@ mod tests {
 
     #[test]
     fn orders_with_no_end_to_wait_for_are_not_queued() {
-        let goal = Vec2Fp::new(Fp::from_num(10.0), Fp::from_num(20.0));
-        let unchanged = vec![SimCommand::SetRally { factory: SimId(1), point: goal }, SimCommand::Follow { units: vec![SimId(2)], target: SimId(1) }];
+        let unchanged = vec![SimCommand::ClearQueue { factory: SimId(1) }, SimCommand::Follow { units: vec![SimId(2)], target: SimId(1) }];
         assert_eq!(queued_commands(unchanged.clone()), unchanged);
     }
 
@@ -1611,7 +1634,8 @@ mod tests {
         let goal = Vec2Fp::new(Fp::from_num(2_000.0), Fp::from_num(2_050.0));
         let orders = move_orders(&click_for(&[SimId(1), SimId(2)], &units, &db, &camera, [2_000.0, 2_050.0]));
         assert_eq!(orders, [SimCommand::Move { units: vec![SimId(1)], goal }]);
-        assert!(move_orders(&click_for(&[SimId(2)], &units, &db, &camera, [2_000.0, 2_050.0])).is_empty(), "a factory cannot walk");
+        let alone = move_orders(&click_for(&[SimId(2)], &units, &db, &camera, [2_000.0, 2_050.0]));
+        assert_eq!(alone, [SimCommand::SetRally { factory: SimId(2), point: goal }], "a factory cannot walk, but what it makes can");
     }
 
     #[test]
@@ -2459,5 +2483,20 @@ mod tests {
         assert_eq!(attack(&[], [2_000.0, 2_200.0]), [SimCommand::Attack { units: vec![SimId(1)], target: SimId(3) }], "the generator, by the one in reach");
         assert_eq!(attack(&[contact(Some(SimId(9)))], blip), [SimCommand::Attack { units: vec![SimId(1)], target: SimId(9) }], "the contact");
         assert!(matches!(attack(&[], [1_500.0, 2_600.0])[..], [SimCommand::AttackGround { .. }]), "the ground");
+    }
+
+    /// Alt, Shift and P with a factory selected, as with units.
+    #[test]
+    fn a_factorys_rally_takes_the_orders_units_do() {
+        let db = BlueprintDb::standard();
+        let factory = view(1, Team::Blue, db.id("land_factory_t1"), &db, 500.0, 500.0);
+        let tank = view(1, Team::Blue, db.id("t1_medium_tank"), &db, 500.0, 500.0);
+        let ground = [1_000.0, 1_000.0];
+        let point = Vec2Fp::new(Fp::from_num(1_000), Fp::from_num(1_000));
+        let stop = |kind, queued| SimCommand::AddRally { factory: SimId(1), stop: RallyStop { point, kind }, queued };
+        assert_eq!(queued_commands(vec![SimCommand::SetRally { factory: SimId(1), point }]), [stop(RallyKind::Move, true)]);
+        assert_eq!(rally_orders(&[SimId(1)], ground, RallyKind::Attack), [stop(RallyKind::Attack, false)]);
+        assert_eq!(patrol_rally_orders(&[SimId(1)], &[factory], &db, ground, true), [stop(RallyKind::Patrol, true)]);
+        assert!(patrol_rally_orders(&[SimId(1)], &[tank], &db, ground, true).is_empty());
     }
 }

@@ -188,7 +188,16 @@
         end();
         return become('stopped', 'Quick Match is closed for now.');
       }
-      retry = setTimeout(connect, Math.min(1000 * 2 ** tries, 15_000));
+      // Full for the day (server/src/full.ts), or refused by Cloudflare before the server was asked.
+      if (answer?.status === 429 || answer?.status === 503) {
+        const said = await answer.json().catch(() => null);
+        if (mine !== socket) return;
+        end();
+        const why = typeof said?.error === 'string' ? said.error : 'online play is full for now. You can still play against the AI';
+        return become('stopped', `${why[0].toUpperCase()}${why.slice(1)}.`);
+      }
+      // Not all at the same moment: everyone who searches loses their connection when the site is published.
+      retry = setTimeout(connect, Math.min(1000 * 2 ** tries, 60_000) * (0.5 + Math.random() / 2));
     });
   };
   const heard = (message) => {
