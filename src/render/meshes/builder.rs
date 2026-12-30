@@ -107,6 +107,24 @@ impl MeshBuilder {
         self.round = false;
     }
 
+    /// A rounded lump standing on the bottom of the shape's box, `radius` wide either way about
+    /// `center` and `tall`, in eighteen triangles: nothing underneath, where it is never seen.
+    pub(super) fn mound(&mut self, center: [f32; 2], radius: f32, tall: f32) {
+        const SIDES: usize = 6;
+        let at = |side: usize, reach: f32, up: f32| {
+            let around = 0.3 + center[0] * 9.0 + side as f32 / SIDES as f32 * std::f32::consts::TAU;
+            Vec3::new(center[0] + around.cos() * radius * reach, center[1] + around.sin() * radius * reach, -0.5 + tall * up)
+        };
+        let middle = Vec3::new(center[0], center[1], -0.5 + tall * 0.3);
+        self.round = true;
+        for side in 0..SIDES {
+            let next = (side + 1) % SIDES;
+            self.face(&[at(side, 1.0, 0.0), at(next, 1.0, 0.0), at(next, 0.74, 0.62), at(side, 0.74, 0.62)], middle);
+            self.face(&[at(side, 0.74, 0.62), at(next, 0.74, 0.62), at(0, 0.0, 1.0)], middle);
+        }
+        self.round = false;
+    }
+
     /// A gun's muzzle, at the tip of the barrel drawn last, `half` as wide as its flash. The
     /// flash itself, and the smoke after it, are effects drawn where the muzzle is as it fires
     /// (`render::effects`): a block of glow in the model could not follow a barrel raised to

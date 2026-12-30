@@ -54,6 +54,8 @@ export interface Env {
   RECONNECT_WAIT_MS?: string;
   /** Overrides COUNTDOWN_MS, in milliseconds; for tests. */
   COUNTDOWN_MS?: string;
+  /** Overrides RESULT_MS, in milliseconds; for tests. */
+  RESULT_MS?: string;
   /** Overrides KEPT_MS, in milliseconds; for tests. */
   KEPT_MS?: string;
   /** Overrides how many matches an address may open in a minute (src/lobby.ts); for tests. */
@@ -116,6 +118,8 @@ interface Meta {
   endedAt?: number;
   /** The rematch's id, once someone has asked for one, and who has. */
   rematch?: { id: string; asked: number[] };
+  /** Decided a while ago, its clock stopped, and only the result still on somebody's screen (`rest`). */
+  resting?: boolean;
   /** Made by Quick Match (src/quick.ts), for two strangers: it ends if either fails to arrive. */
   quick?: boolean;
 }
@@ -133,11 +137,25 @@ const NO_SHOW = "the other player did not arrive";
 const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
 /** How often a paused clock looks again at who is back. */
 const PAUSE_CHECK_MS = 250;
-/** `meta` is stored every this many turns, and after a restart the match goes on this many later. */
+/** A turn's number is stored at least every this many turns, and after a restart the match goes on
+ *  this many later. */
 const TURNS_PER_SAVE = 20;
+/** Once a match is decided its clock runs on this long, for the end to be watched. */
+const RESULT_MS = 3 * 60 * 1000;
+
+/** What a player's WebSocket keeps for when this object has been put away and is woken (`sockets`). */
+interface Kept {
+  slot: number;
+  pings: boolean;
+}
 
 export class Match extends DurableObject<Env> {
   private meta: Meta | null = null;
+  /**
+   * Cloudflare holds these (hibernation), so that a waiting room, or a result left on the screen,
+   * uses none of the time this object is allowed or billed for. Whoever is there is read back from
+   * them in the constructor. A match being played has its clock's timer, and stays in memory.
+   */
   private sockets = new Map<WebSocket, number | null>();
   /** Each player's orders for the coming turns. */
   private pending = new Map<number, unknown[]>();
@@ -145,6 +163,12 @@ export class Match extends DurableObject<Env> {
   private handovers: TurnEntry[] = [];
   /** How many orders each player's game has sent since it started, to know those sent again. */
   private received = new Map<number, number>();
+  /** The first turn past those a restart would know of, from `meta` or from the orders stored. */
+  private stored = 0;
+  /** Turns whose orders could not be stored: the account has used up its writes for the day. */
+  private unstored = new Map<number, string>();
+  /** Since when the match has been decided, while it is. */
+  private decidedAt = 0;
   /** Checksums still to compare, by tick and slot, and those everyone agreed on. */
   private hashes = new Map<number, Map<number, string>>();
   private agreed = new Map<number, string>();
@@ -179,11 +203,24 @@ export class Match extends DurableObject<Env> {
     ctx.blockConcurrencyWhile(async () => {
       // Only read here: an object that is asked for but holds no match must store nothing.
       this.meta = (await ctx.storage.get<Meta>("meta")) ?? null;
-      if (this.meta?.phase === "running") await this.restarted(this.meta);
+      this.wake();
+      if (this.meta?.phase === "running" && !this.meta.resting) await this.restarted(this.meta);
+      // A countdown under way went with the memory it was in.
+      if (this.meta?.phase === "waiting") this.checkCountdown();
       // A stored match always has an alarm set, which in the end deletes it. Those from before
       // matches were deleted have none until they are next woken (`tidy`).
       if (this.meta && (await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(this.deleteAt(this.meta));
     });
+  }
+
+  /** Finds who is connected, after Cloudflare has put this object away and kept their sockets. */
+  private wake() {
+    for (const socket of this.ctx.getWebSockets()) {
+      if (socket.readyState !== WebSocket.OPEN) continue;
+      const kept = socket.deserializeAttachment() as Kept | null;
+      this.sockets.set(socket, kept?.slot ?? null);
+      if (kept?.pings) this.links.set(kept.slot, { heard: Date.now(), tick: 0, settling: true, excused: false });
+    }
   }
 
   /**
@@ -193,8 +230,13 @@ export class Match extends DurableObject<Env> {
    * no orders. Everyone is away until they connect again.
    */
   private async restarted(meta: Meta) {
+    // Cloudflare may have kept their sockets, but what each game had been sent is not known here.
+    // A game that loses its connection comes back at once, and says how far it has got.
+    for (const socket of this.sockets.keys()) socket.close(4006, "the relay restarted");
+    this.sockets.clear();
+    this.links.clear();
     const logged = this.ctx.storage.sql.exec<{ last: number | null }>("SELECT MAX(turn) AS last FROM turns").one().last ?? -1;
-    meta.nextTurn = Math.max(meta.nextTurn + TURNS_PER_SAVE, logged + 1);
+    meta.nextTurn = Math.max(meta.nextTurn, logged + 1) + TURNS_PER_SAVE;
     for (const seat of meta.seats) if (!seat.left) this.absent.set(seat.slot, Date.now());
     await this.save();
     await this.ctx.storage.setAlarm(Date.now() + ABANDON_MS);
@@ -239,15 +281,26 @@ export class Match extends DurableObject<Env> {
     if (request.headers.get("Upgrade") !== "websocket") return new Response("expected a WebSocket", { status: 426 });
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
-    server.accept();
+    this.ctx.acceptWebSocket(server);
     this.sockets.set(server, null);
-    server.addEventListener("message", (event) => {
-      this.receive(server, event.data).catch((error) => this.send(server, { t: "error", message: String(error) }));
-    });
-    const gone = () => this.disconnect(server);
-    server.addEventListener("close", gone);
-    server.addEventListener("error", gone);
     return new Response(null, { status: 101, webSocket: client });
+  }
+
+  async webSocketMessage(socket: WebSocket, data: string | ArrayBuffer) {
+    // One that has been replaced or closed can still have messages on their way.
+    if (!this.sockets.has(socket)) return;
+    await this.receive(socket, data).catch((error) => this.send(socket, { t: "error", message: String(error) }));
+  }
+
+  webSocketClose(socket: WebSocket) {
+    try {
+      socket.close();
+    } catch {}
+    this.disconnect(socket);
+  }
+
+  webSocketError(socket: WebSocket) {
+    this.disconnect(socket);
   }
 
   private async receive(socket: WebSocket, data: string | ArrayBuffer) {
@@ -317,6 +370,7 @@ export class Match extends DurableObject<Env> {
       }
     }
     this.sockets.set(socket, seat.slot);
+    socket.serializeAttachment({ slot: seat.slot, pings: Number.isInteger(hello.from) } satisfies Kept);
     this.absent.delete(seat.slot);
     const from = Number.isInteger(hello.from) ? Math.max(0, hello.from!) : null;
     if (from === null) this.links.delete(seat.slot);
@@ -476,6 +530,8 @@ export class Match extends DurableObject<Env> {
       link.excused = false;
       this.handOver(seat, false);
     }
+    // One who plays the match again from its start still has it all ahead of them.
+    if (this.meta!.resting && !this.decided()) this.runClock();
     if (wasSilent) this.broadcast({ t: "players", players: this.players() });
   }
 
@@ -679,6 +735,11 @@ export class Match extends DurableObject<Env> {
 
   private runClock() {
     if (this.timer || this.meta?.phase !== "running" || this.sockets.size === 0) return;
+    this.decidedAt = 0;
+    if (this.meta.resting) {
+      this.meta.resting = false;
+      void this.save();
+    }
     this.due = Date.now() + TURN_MS;
     this.lastCheck = Date.now();
     this.schedule();
@@ -698,6 +759,8 @@ export class Match extends DurableObject<Env> {
     if (this.meta?.phase !== "running" || this.sockets.size === 0) return;
     this.closeDead();
     if (this.sockets.size === 0) return;
+    if (!this.decided()) this.decidedAt = 0;
+    else if (Date.now() - (this.decidedAt ||= Date.now()) > (Number(this.env.RESULT_MS) || RESULT_MS)) return this.rest();
     if (this.waitForPlayers()) {
       this.timer = setTimeout(() => this.tick(), PAUSE_CHECK_MS);
       return;
@@ -710,6 +773,22 @@ export class Match extends DurableObject<Env> {
       this.due += step;
     }
     this.schedule();
+  }
+
+  /** Whether the match is over for everyone who still commands an army in it. */
+  private decided(): boolean {
+    const playing = this.meta!.seats.filter((seat) => !seat.left && !seat.ai);
+    return playing.length > 0 && playing.every((seat) => seat.out);
+  }
+
+  /**
+   * Leaves a decided match as it is, clock stopped, for as long as someone has its result on the
+   * screen: a tab left open overnight would else use up the time of twenty matches. They can still
+   * talk and ask for a rematch.
+   */
+  private rest() {
+    this.meta!.resting = true;
+    void this.save();
   }
 
   /** Closes connections nothing has come from for so long that nobody can be there. */
@@ -821,11 +900,20 @@ export class Match extends DurableObject<Env> {
       for (const command of queue.splice(0, MAX_COMMANDS_PER_TURN)) commands.push({ player: slot, command });
       if (queue.length === 0) this.pending.delete(slot);
     }
-    if (commands.length > 0) {
-      this.ctx.storage.sql.exec("INSERT INTO turns (turn, commands) VALUES (?, ?)", turn, JSON.stringify(commands));
-    }
+    if (commands.length > 0) this.keepTurn(turn, JSON.stringify(commands));
     this.broadcast({ t: "turn", turn, commands });
-    if (turn % TURNS_PER_SAVE === 0) void this.save();
+    if (turn + 1 - this.stored >= TURNS_PER_SAVE) void this.save();
+  }
+
+  /** Stores a turn's orders. When that is refused the match goes on, and remembers them instead. */
+  private keepTurn(turn: number, commands: string) {
+    try {
+      this.ctx.storage.sql.exec("INSERT INTO turns (turn, commands) VALUES (?, ?)", turn, commands);
+      this.stored = turn + 1;
+    } catch (error) {
+      if (this.unstored.size === 0) console.error("a turn could not be stored", error);
+      this.unstored.set(turn, commands);
+    }
   }
 
   /** The turns from `from` on, as a player who missed them is sent them. */
@@ -835,9 +923,10 @@ export class Match extends DurableObject<Env> {
 
   /** Every turn that had commands, in order. */
   private log(from = 0): { turn: number; commands: TurnEntry[] }[] {
-    return this.ctx.storage.sql
-      .exec<{ turn: number; commands: string }>("SELECT turn, commands FROM turns WHERE turn >= ? ORDER BY turn", from)
-      .toArray()
+    const stored = this.ctx.storage.sql.exec<{ turn: number; commands: string }>("SELECT turn, commands FROM turns WHERE turn >= ? ORDER BY turn", from).toArray();
+    const unstored = [...this.unstored].filter(([turn]) => turn >= from).map(([turn, commands]) => ({ turn, commands }));
+    return [...stored, ...unstored]
+      .sort((a, b) => a.turn - b.turn)
       .map((row) => ({ turn: row.turn, commands: JSON.parse(row.commands) }));
   }
 
@@ -855,7 +944,12 @@ export class Match extends DurableObject<Env> {
   }
 
   private async save() {
-    await this.ctx.storage.put("meta", this.meta);
+    const { nextTurn } = this.meta!;
+    // A match being played goes on without it (`keepTurn`); anything else needs it stored.
+    await this.ctx.storage.put("meta", this.meta).catch((error) => {
+      if (this.meta?.phase !== "running") throw error;
+    });
+    this.stored = Math.max(this.stored, nextTurn);
   }
 
   private async tellLobby() {

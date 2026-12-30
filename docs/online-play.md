@@ -72,8 +72,8 @@ play; 10 s behind, it waits for them.
 slows them to one a minute once a tab has been hidden for five.
 
 **When the relay restarts**, which it does each time the website is published, every connection
-closes. The turn log is stored as it goes, and the number of the next turn every 20 turns, so the
-relay goes on from past the last number that it can have used. Each game reconnects by itself.
+closes. The turn log is stored as it goes, and in a quiet stretch the number of the next turn every 20
+turns, so the relay goes on from past the last number that it can have used. Each game reconnects by itself.
 
 Restarting the game, or reloading the page, during a match also takes the same seat again: the
 game saves the seat (`net::Seat`) in `online-seat.json` on the desktop and in the browser's storage
@@ -160,7 +160,16 @@ player sends past 8 in 10 s; the game stops at 6 and says so. Whose chat and pin
 my team, nobody) is in the menu under Settings, Sharing. A player who reloads the page loses the
 lines from before.
 
+## When online play is full
+
+The relay runs on a plan that allows only so much a day (server/README.md, "How many players it can
+take"). Past that, a game that hosts, joins or reconnects, an invite's page and Quick Match all say that online play is
+full for today and when it opens again. Matches against the AI need no relay.
+
 ## Rematch
+
+Once a match is decided for everyone in it, its clock runs on for three minutes and then stops
+(`RESULT_MS`), so a result left on the screen costs nothing. Chat and Rematch still work.
 
 When the match ends, Rematch asks the relay for another match with the same players: it makes it
 the first time anyone asks (sides swapped, seed plus one) and tells everyone (`rematch`), who see
