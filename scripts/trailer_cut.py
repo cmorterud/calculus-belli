@@ -53,9 +53,10 @@ TRAILER = [
     ("rampart", 3.5, 3.0, ("T4 \u00b7 Garrison Corps", "Rampart")),
     ("courser", 8.0, 1.5, ("T4 \u00b7 Breakers\u2019 Union", "Courser")),
     ("courser", 28.2, 1.5, None),
-    ("dreadnoughts", 4.6, 3.0, ("T4 \u00b7 Garrison Corps", "Dreadnought")),
+    ("cleaver", 7.6, 3.0, ("T4 \u00b7 Breakers\u2019 Union", "Cleaver")),
+    ("dreadnoughts", 14.3, 3.0, ("T4 \u00b7 Garrison Corps", "Dreadnought")),
     ("meridian", 2.0, 3.0, ("T4 \u00b7 Survey Directorate", "Meridian")),
-    ("ecliptic", 4.65, 1.5, ("T4 \u00b7 Survey Directorate", "Ecliptic")),
+    ("ecliptic", 3.6, 1.5, ("T4 \u00b7 Survey Directorate", "Ecliptic")),
     ("ecliptic", 9.3, 1.5, None),
     ("nuke", 1.8, 3.0, None),
     ("nuke", 7.1, 4.5, None),
@@ -85,7 +86,7 @@ DISCORD = [
 ]
 # How fierce the fight is over each film, for the score: seconds and 0 to 1.
 CUTS = {
-    "trailer": (TRAILER, "0:0.05,15:0.25,26:0.4,30:0.8,45:1,69:1,72:0.7,74:1,80:0.3,86:0.1"),
+    "trailer": (TRAILER, "0:0.05,15:0.25,26:0.4,30:0.8,45:1,72:1,75:0.7,77:1,83:0.3,89:0.1"),
     "short": (SHORT, "0:0.3,9:0.7,18:1,22.5:0.6,27:0.1"),
     "discord": (DISCORD, "0:0.9,4:0.7,7.5:1,19:0.9,22:1,25:0.7,29:0.1"),
 }
