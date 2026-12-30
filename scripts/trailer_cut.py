@@ -53,7 +53,7 @@ TRAILER = [
     ("rampart", 3.5, 3.0, ("T4 \u00b7 Garrison Corps", "Rampart")),
     ("courser", 8.0, 1.5, ("T4 \u00b7 Breakers\u2019 Union", "Courser")),
     ("courser", 28.2, 1.5, None),
-    ("dreadnoughts", 4.6, 3.0, ("T4 \u00b7 Garrison and Breakers", "Dreadnought and Harrow")),
+    ("dreadnoughts", 4.6, 3.0, ("T4 \u00b7 Garrison Corps", "Dreadnought")),
     ("meridian", 2.0, 3.0, ("T4 \u00b7 Survey Directorate", "Meridian")),
     ("ecliptic", 4.65, 1.5, ("T4 \u00b7 Survey Directorate", "Ecliptic")),
     ("ecliptic", 9.3, 1.5, None),

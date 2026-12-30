@@ -18,11 +18,10 @@
 //! | speed | the entry's multiple of its domain's T3 line unit |
 //! | radius | the ground the equal cost of its T3 line stands on: the line's radius x sqrt(cost / its cost); a ship with a `length` of its own, half that, as the Battleship's is |
 //! | turning | its tier's line circle (`[constants] hull_turning`), its tightest arc in its own radii (`hull_arc_anchor`) |
-//! | sonar | a ship with torpedoes, the sub hunter's (the Torpedo Boat's) |
 //! | sight | a little past its gun, as the land line sees (`balance::gun_sight`), or its T3 line's (`balance::tier_sight`) |
 //! | reload, turrets | guns and lasers at the T3 line's reload, artillery at the T3 artillery's; as many turrets as keep every shot to the T1 line unit's health (artillery: to the T3 artillery's shell, or its designer's `guns`), each spreading its fire |
 //! | artillery least range, blast, spread | the T3 artillery's (the Mobile Heavy Artillery's); the blast its designer's `blast`, if given |
-//! | a ship's volleys | its designer's `guns` and `volley`; a gun's shell flight, blast, spread and damage a volley the ship's whose shell it fires (`shell_of`), its reload what brings that to its strength; torpedoes' reload and flight the Destroyer's |
+//! | a ship's volleys | its designer's `guns` and `volley`; a gun's shell flight, blast, spread and damage a volley the ship's whose shell it fires (`shell_of`), its reload what brings that to its strength |
 //! | shell flight | `balance::shell_speed` and `balance::artillery_shell_speed`; flak the `[shells] flak_speed` anchor |
 //! | flak burst, spread | the Mobile Flak's (`[splash] kept_anti_air`, `[constants.owned] spreads`) |
 //! | turret | `balance::turret_swivel` |
@@ -88,9 +87,9 @@ pub struct Spec {
 #[derive(Clone, Debug, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct WeaponSpec {
-    /// "surface" or "air"; "ships" for torpedoes, which hit ships and submarines and nothing ashore.
+    /// "surface" or "air".
     pub job: String,
-    /// "gun", "artillery" or "laser"; from a bomber, "bomb". At aircraft, a gun. At ships, a "torpedo".
+    /// "gun", "artillery" or "laser"; from a bomber, "bomb". At aircraft, a gun.
     pub kind: String,
     /// Its share of the unit's damage a second.
     pub share: f64,
@@ -98,17 +97,13 @@ pub struct WeaponSpec {
     /// each shell to the T3 artillery's: fewer, each firing a far heavier shell (the design owner's
     /// pick for the Rampart, 2026-12-23, six).
     pub guns: Option<usize>,
-    /// A ship's guns or torpedoes only: how many shots each gun fires together, a barrel each or a
-    /// tube each, and then reloads (the design owner's pick for the Dreadnought and the Harrow,
-    /// 2026-12-30). It needs `guns`.
+    /// A ship's guns only: how many shots each fires together, a barrel each, and then reloads (the
+    /// Dreadnought's, 2026-12-30). It needs `guns` and `shell_of`.
     pub volley: Option<u32>,
     /// A ship's gun only, with a `volley`: the ship whose main gun's shell it fires: its flight, blast
     /// and spread, and its whole broadside's damage a volley, in place of the T3 line's stream of
     /// small shot. It reloads as long as that takes to come to its strength.
     pub shell_of: Option<String>,
-    /// At sea only: the T3 ship whose main weapon's reach, carried one tier on, is this one's, in
-    /// place of the Battleship's.
-    pub reach_of: Option<String>,
     /// Artillery only: how far its shells' blast reaches, in place of the T3 artillery's.
     pub blast: Option<f64>,
 }
@@ -198,8 +193,6 @@ struct Shape {
     health_unit: f64,
     weapons: Vec<WeaponShape>,
     sight: Option<f64>,
-    /// A ship with torpedoes: the sub hunter's sonar.
-    sonar: Option<f64>,
     mass: f64,
     energy: f64,
     build_time: f64,
@@ -232,11 +225,6 @@ struct WeaponShape {
     /// to make that up. The volley of the ship whose shell it fires (`WeaponSpec::shell_of`).
     whole_volley: Option<f64>,
 }
-
-/// The sub hunter: a ship with torpedoes hears as far as it does (2026-12-30).
-const SUB_HUNTER: &str = "t2_torpedo_boat";
-/// The T2 line ship, whose torpedo tubes a T4 ship's reload and fly as.
-const TORPEDO_SHIP: &str = "t2_destroyer";
 
 impl WeaponShape {
     /// Ticks from one shot or volley to the next at a strength.
@@ -358,32 +346,22 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
         let air = match weapon.job.as_str() {
             "surface" => false,
             "air" => true,
-            "ships" if domain == "navy" && weapon.kind == "torpedo" => false,
-            other => return Err(format!("job {other:?} for a {:?}: surface or air, or ships for a ship's torpedoes", weapon.kind)),
+            other => return Err(format!("job {other:?}: surface or air")),
         };
         if weapon.kind != "artillery" && ((weapon.guns.is_some() && weapon.volley.is_none()) || weapon.blast.is_some()) {
             return Err("only artillery has guns and blast of its own, or guns that fire in volleys".into());
         }
-        if weapon.volley.is_some() && (domain != "navy" || !matches!((weapon.job.as_str(), weapon.kind.as_str()), ("surface", "gun") | ("ships", "torpedo")) || weapon.guns.is_none() || weapon.volley == Some(0)) {
-            return Err("only a ship's guns and torpedoes fire in volleys, of one shot or more, from as many guns as its designer says".into());
+        if weapon.volley.is_some() != weapon.shell_of.is_some() {
+            return Err("a volley is of another ship's shells: `volley` and `shell_of` go together".into());
         }
-        if weapon.shell_of.is_some() && (domain != "navy" || weapon.volley.is_none() || weapon.kind != "gun" || weapon.job != "surface") {
-            return Err("only a ship's gun fires another ship's shell".into());
+        if weapon.volley.is_some() && (domain != "navy" || weapon.kind != "gun" || air || weapon.guns.is_none() || weapon.volley == Some(0)) {
+            return Err("only a ship's guns fire in volleys, of one shot or more, from as many guns as its designer says".into());
         }
-        if weapon.reach_of.is_some() && domain != "navy" {
-            return Err("only a ship's weapon has another ship's reach".into());
-        }
-        let ships_gun = |key: &str| db.find(key).and_then(|id| db.get(id).weapon).ok_or_else(|| format!("{key:?} has no main weapon"));
-        // At sea, its designer may give it another T3 ship's reach, carried as the Battleship's is.
-        let own_reach = match &weapon.reach_of {
-            Some(key) => ships_gun(key)?.range.to_num::<f64>() * sea_reach_carry() * role.time_to_kill,
-            None => own_reach,
-        };
         if weapon.guns == Some(0) || weapon.blast.is_some_and(|blast| blast <= 0.0) {
             return Err("guns and blast must be above zero".into());
         }
         let reload_seconds = if weapon.kind == "artillery" { role.reload_seconds } else { gatling };
-        let mut reload_ticks = (reload_seconds * per_second).round().max(1.0) as u32;
+        let reload_ticks = (reload_seconds * per_second).round().max(1.0) as u32;
         let (mut splash, mut spread, mut artillery_shell, mut lobbed, mut whole_volley) = (0.0, 0.0, 0.0, false, None);
         let (kind, range, projectile_speed, min_range) = match (air, weapon.kind.as_str()) {
             (true, "flak") => {
@@ -404,18 +382,14 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
                 let range = anti_air_reach;
                 ("shell", range, Some(balance::target_number("shells", "anti_air_speed")), 0.0)
             }
-            (false, "torpedo") if weapon.job == "ships" => {
-                gun_only = false;
-                let tubes = db.get(db.id(TORPEDO_SHIP)).extra_weapons.iter().find(|tubes| tubes.targets == Targets::Naval).ok_or("the T2 line ship has torpedoes")?;
-                reload_ticks = tubes.reload_ticks;
-                ("torpedo", own_reach, Some(tubes.projectile_speed.to_num::<f64>()), 0.0)
-            }
             (false, "gun") if weapon.shell_of.is_some() => {
-                let shell = ships_gun(weapon.shell_of.as_deref().unwrap_or_default())?;
+                let key = weapon.shell_of.as_deref().unwrap_or_default();
+                let ship = db.find(key).map(|id| db.get(id)).ok_or_else(|| format!("no unit {key:?}"))?;
+                let shell = ship.weapon.ok_or_else(|| format!("{key:?} has no main weapon"))?;
                 (splash, spread, lobbed) = (shell.splash_radius.to_num::<f64>(), shell.spread.to_num::<f64>(), shell.lobbed);
                 // The whole broadside's, so that a T4 ship's volley is no heavier than the one the
                 // design owner's targets set ([broadsides]: a commander takes two), only quicker.
-                let broadside: f64 = db.get(db.id(weapon.shell_of.as_deref().unwrap_or_default())).extra_weapons.iter().filter(|gun| gun.broadside).map(|gun| gun.damage.to_num::<f64>()).sum();
+                let broadside: f64 = ship.extra_weapons.iter().filter(|gun| gun.broadside).map(|gun| gun.damage.to_num::<f64>()).sum();
                 whole_volley = Some(shell.damage.to_num::<f64>() + broadside);
                 ("shell", own_reach, Some(shell.projectile_speed.to_num::<f64>()), 0.0)
             }
@@ -450,13 +424,7 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
             (air, kind) => return Err(format!("a {kind:?} {}: guns or flak at aircraft; guns, lasers or artillery at the surface", if air { "at aircraft" } else { "at the surface" })),
         };
         weapons.push(WeaponShape {
-            targets: if air {
-                "air"
-            } else if kind == "torpedo" {
-                "naval"
-            } else {
-                "ground"
-            },
+            targets: if air { "air" } else { "ground" },
             kind,
             range: range.round(),
             reload_ticks,
@@ -489,15 +457,13 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
     } else {
         Some(line.vision.to_num::<f64>())
     };
-    // Sonar: what hunts submarines must hear them, as far as the sub hunter does.
-    let sonar = weapons.iter().any(|weapon| weapon.kind == "torpedo").then(|| db.get(db.id(SUB_HUNTER)).sonar.to_num::<f64>());
     // Economy: the anchor's energy per materiel, and its build seconds per materiel at a T1 Land
     // Factory's build power, as every land role's.
     let factory_power = db.get(db.id("land_factory_t1")).build_power.to_num::<f64>();
     let mass = spec.cost.round();
     let energy = (spec.cost * anchor.energy / anchor.materiel).round();
     let build_time = (spec.cost * anchor.build_seconds / anchor.materiel * factory_power).round();
-    Ok(Shape { domain, movement, line_key, time_to_kill, speed, radius, turn_rate, turn_radius, health_unit, weapons, sight, sonar, mass, energy, build_time, flight: None, radar: None })
+    Ok(Shape { domain, movement, line_key, time_to_kill, speed, radius, turn_rate, turn_radius, health_unit, weapons, sight, mass, energy, build_time, flight: None, radar: None })
 }
 
 /// The T3 bomber a T4 bomber is measured from, as a land or sea T4 unit is from its T3 line.
@@ -582,7 +548,6 @@ fn air_shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
         health_unit,
         weapons,
         sight: Some(bomber.vision.to_num::<f64>()),
-        sonar: None,
         mass: scale(bomber.mass.to_num::<f64>()),
         energy: scale(bomber.energy.to_num::<f64>()),
         build_time: scale(bomber.build_time.to_num::<f64>()),
@@ -638,9 +603,6 @@ fn block(spec: &Spec, shape: &Shape, strength: f64, turrets: &[u32]) -> String {
     if let Some(radar) = shape.radar {
         let _ = writeln!(text, "radar = {radar}");
     }
-    if let Some(sonar) = shape.sonar {
-        let _ = writeln!(text, "sonar = {sonar}");
-    }
     if let Some(movement) = shape.movement {
         let _ = writeln!(text, "movement = \"{movement}\"");
     }
@@ -663,11 +625,7 @@ fn block(spec: &Spec, shape: &Shape, strength: f64, turrets: &[u32]) -> String {
         if let Some(speed) = weapon.projectile_speed {
             let _ = write!(fields, ", projectile_speed = {}", decimal(speed));
         }
-        let _ = write!(fields, ", damage = {}", decimal(damage / f64::from(weapon.volley)));
-        // Torpedoes leave their tubes for any side.
-        if weapon.kind != "torpedo" {
-            let _ = write!(fields, ", turn_rate = {turret}");
-        }
+        let _ = write!(fields, ", damage = {}, turn_rate = {turret}", decimal(damage / f64::from(weapon.volley)));
         if weapon.lobbed {
             let _ = write!(fields, ", splash_radius = {}, spread = {}, lobbed = true", decimal(weapon.splash), decimal(weapon.spread));
         }
@@ -865,7 +823,7 @@ pub fn derive(units: &str, spec: &Spec) -> Result<Derivation, String> {
         card.push((
             format!("weapon {} ({} {})", index + 1, weapon.kind, weapon.targets),
             format!("{} turrets, reach {}, reload {} ticks, swivel {}", weapon.turrets(strength), weapon.range, weapon.reload(strength), turrets.get(index).copied().unwrap_or(0)),
-            "[model] closing share at T4 x speed x time to kill (at sea the Battleship's reach, or its designer's `reach_of`, carried a tier on; artillery, anti-air: multiples of the T4 line's reach); the T3 line's reload (artillery the T3 artillery's); turrets so no shot passes the T1 line unit's health (artillery the T3 artillery's shell, unless its designer sets its guns); balance::turret_swivel".into(),
+            "[model] closing share at T4 x speed x time to kill (artillery, anti-air: multiples of the T4 line's reach); the T3 line's reload (artillery the T3 artillery's); turrets so no shot passes the T1 line unit's health (artillery the T3 artillery's shell, unless its designer sets its guns); balance::turret_swivel".into(),
         ));
     }
     card.push(("against its answer".into(), format!("{answer_score:.2}"), format!("{} must win at equal cost (score above 0)", spec.answer)));
@@ -930,12 +888,11 @@ pub fn stat_source(key: &str, family: crate::stat_sources::Family) -> Option<Opt
         Family::Health | Family::Damage => rule("the strength that beats an equal cost of its domain's T3 line keeping [counters] winner_survivors, split by [model] time_to_kill_tier at T4 and its role"),
         Family::Body if spec.length.is_some() => rule("half its model's length, as the Battleship's is, so that it takes up the room it is drawn in"),
         Family::Body => rule("the ground an equal cost of its T3 line unit stands on, [price_list] line"),
-        Family::Range => rule("[model] closing_share_land at T4 x its speed x its time to kill; artillery [model] artillery_over_line and anti-air [model] mobile_anti_air_over_line of the T4 line's reach; at sea, the Battleship's guns and anti-air carried from T3 to T4 by [model] closing_share_land and time_to_kill_tier, times its role (its guns another T3 ship's in the Battleship's place where its designer says)"),
+        Family::Range => rule("[model] closing_share_land at T4 x its speed x its time to kill; artillery [model] artillery_over_line and anti-air [model] mobile_anti_air_over_line of the T4 line's reach; at sea, the Battleship's guns and anti-air carried from T3 to T4 by [model] closing_share_land and time_to_kill_tier, times its role"),
         Family::Speed => rule("the designer's multiple of its T3 line unit's speed, [price_list] line"),
         Family::Turning => rule("its tier's line unit's circle ([constants] hull_turning), its tightest arc in its own radii ([constants] hull_arc_anchor)"),
-        Family::Timing => rule("the T3 line's reload (artillery the T3 artillery's), turrets enough that no shot passes the T1 line unit's health (artillery the T3 artillery's shell, unless its designer sets its guns), shells by balance::shell_speed and balance::artillery_shell_speed (flak [shells] flak_speed, its burst and spread the Mobile Flak's; a ship's volleys as many shots as its designer says, together doing what a broadside of the ship whose shell it fires does; torpedoes reload and fly as the Destroyer's), turrets by balance::turret_swivel"),
+        Family::Timing => rule("the T3 line's reload (artillery the T3 artillery's), turrets enough that no shot passes the T1 line unit's health (artillery the T3 artillery's shell, unless its designer sets its guns), shells by balance::shell_speed and balance::artillery_shell_speed (flak [shells] flak_speed, its burst and spread the Mobile Flak's; a ship's volleys as many shots as its designer says, together doing what a broadside of the ship whose shell it fires does), turrets by balance::turret_swivel"),
         Family::Sensors if gun_sight => rule("a little past its gun, as the land line sees (balance::gun_sight)"),
-        Family::Sensors if spec.weapons.iter().any(|weapon| weapon.kind == "torpedo") => rule("its T3 line unit's sight (balance::tier_sight), and the sub hunter's sonar, the Torpedo Boat's, to find what its torpedoes hunt"),
         Family::Sensors => rule("its T3 line unit's (balance::tier_sight)"),
         Family::Economy | Family::Special => None,
     })
@@ -956,8 +913,8 @@ pub fn is_experimental(key: &str) -> bool {
     specs().iter().any(|spec| spec.id == key)
 }
 
-/// The blast `[splash]` gives an experimental's weapon: none for its guns, lasers and torpedoes (a
-/// gun with another ship's shell, that ship's), the Mobile
+/// The blast `[splash]` gives an experimental's weapon: none for its guns and lasers (a gun
+/// with another ship's shell, that ship's), the Mobile
 /// Flak's for its flak, and the T3 artillery's for its artillery, unless its designer sets one
 /// (`WeaponSpec::blast`).
 pub fn weapon_blast(key: &str, weapon: &sim_core::sim::blueprints::WeaponDef) -> f64 {

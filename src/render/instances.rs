@@ -2043,18 +2043,6 @@ pub fn unit_look(key: &str) -> UnitLook {
             ]),
             ..look(Shape::Dreadnought, Some([1.00, 0.45, 0.20]), 0.6)
         },
-        // Harrow: a quadruple rail turret on the deck between its hulls, and four anti-air guns. Its
-        // torpedoes leave the racks down each hull under the water, with no gun to turn.
-        "harrow" => UnitLook {
-            turrets: mounts([
-                mount(Shape::BreakersHarrowTurret, 0, [0.0, 0.1, -0.12], false, 0.68),
-                ship_mount(Shape::ShipAntiAir, 3, [-0.13, 0.2, -0.16], 160.0),
-                ship_mount(Shape::ShipAntiAir, 3, [0.13, 0.2, -0.16], 160.0),
-                ship_mount(Shape::ShipAntiAir, 3, [-0.14, -0.42, -0.16], 160.0),
-                ship_mount(Shape::ShipAntiAir, 3, [0.14, -0.42, -0.16], 160.0),
-            ]),
-            ..look(Shape::BreakersHarrow, Some([1.00, 0.45, 0.70]), 0.6)
-        },
         // Meridian: a laser fore and one aft, and four anti-air guns on its outriggers.
         "meridian" => UnitLook {
             turrets: mounts([

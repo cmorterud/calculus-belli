@@ -100,7 +100,6 @@ t2_transport
 t3_heavy_transport
 rampart
 dreadnought
-harrow
 meridian
 ecliptic
 courser

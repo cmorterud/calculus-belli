@@ -28,7 +28,7 @@ whose a unit is (`liveries_are_darker_than_every_players_color`). They are in `s
 | Missile defense | An armored block on a column | An egg on a column, held in a level ring | Two blades on a column, leaning in on a lit core |
 | Radar and arrays | A flat panel | An oval of black glass in a ring | A panel split in two |
 | Commander and field rig | Two legs: a keep, a crane | Three legs, under a flat ring or an upright hoop | Four legs: a crab, stilts |
-| Ships | Sharp bow, square decks | One sealed hull, round at bow and stern (outriggers on the T4 alone) | One hull with its bow split (split from end to end on the T4 alone) |
+| Ships | Sharp bow, square decks | One sealed hull, round at bow and stern (outriggers on the T4 alone) | One hull with its bow split |
 | Aircraft | Straight or swept wings, one plated body, never two booms | Smooth delta, or an egg in a ring; the big bombers are round-bodied jets that carry a halo | Twin booms, wings swept forward |
 | Structures | Square, buttressed, bolted down | Round, in tiers, under rings and domes | Two halves leaning in on a lit core |
 | Going up | Scaffolding | Rises whole through a ring of light | Scaffolding |
@@ -54,9 +54,8 @@ great one, and its Attack Bomber drops a stick of four bombs for one (`own` in `
 balance of it is in `docs/how-balance-works.md`). Its Gunship hovers closer in and hits harder,
 and its Frigate has a quick twin gun that scatters.
 
-At sea each has a T4 ship of its own. The Garrison Corps' Dreadnought fires eight heavy shells as one
-blow; the Breakers' Union's Harrow has a stream of small shot from one turret and torpedoes from two
-racks, a hull each; the Survey Directorate's Meridian dives, and comes up to fire two lasers.
+At sea, two have a T4 ship. The Garrison Corps' Dreadnought fires eight heavy shells as one blow; the
+Survey Directorate's Meridian dives, and comes up to fire two lasers. The Breakers' Union has none.
 
 The Survey Directorate's Medium and Heavy Tanks fire lasers where the others' fire shells: thinner and
 softer than a ship's, from an emitter ringed with lit coils that never kicks. Its Plumb, in the place of the

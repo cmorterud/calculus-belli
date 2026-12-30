@@ -115,7 +115,7 @@ fn past_the_shore(world: &SimWorld, id: SimId) -> i32 {
 /// Meridian circled it for good, its hull over the beach (2026-12-23).
 #[test]
 fn a_t4_ship_sent_ashore_or_close_to_it_stops_with_its_hull_in_the_water() {
-    for key in ["dreadnought", "harrow", "meridian"] {
+    for key in ["dreadnought", "meridian"] {
         for from in [point(3_400, 500), point(3_640, 800), point(3_400, 1_600)] {
             for goal in [point(4_600, 1_000), point(3_760, 1_000)] {
                 let mut world = lake_world();

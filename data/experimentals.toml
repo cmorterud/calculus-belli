@@ -23,11 +23,9 @@
 #     An artillery weapon may also set `guns`, how many carry it, each shell the heavier for
 #     fewer, and `blast`, how far its shells' blast reaches; the T3 artillery's shell and blast
 #     otherwise.
-#     A ship's gun may fire in volleys: `guns` turrets of `volley` barrels each, with the shell of the
-#     ship named in `shell_of` (its flight, blast and spread, and its broadside's damage a volley). { job = "ships",
-#     kind = "torpedo", guns = 2, volley = 4 } is torpedoes, for ships and submarines and nothing
-#     ashore, from two racks of four tubes. `reach_of` gives a ship's weapon another T3 ship's main
-#     reach, carried a tier on, in the Battleship's place.
+#     A ship's gun may fire in volleys: `guns` turrets of `volley` barrels each, with the shell of
+#     the ship named in `shell_of` (its flight, blast and spread, and its broadside's damage a
+#     volley).
 # factions = ["garrison"]      # who fields it (data/factions.toml); everyone if left out
 # length = 168                 # ships only: its model's length; its radius is half that
 # setup_seconds = 5            # artillery only: stands still this long before its guns fire
@@ -53,9 +51,10 @@ factions = ["garrison"]
 setup_seconds = 5
 
 # The Garrison's battleship breaker: guns that outrange the Battleship, and flak. Torpedo bombers
-# at equal cost sink it. Its eight guns go off as one, four a turret, and
-# do together what a Battleship's volley does, half as often again: one blow, where the Breakers' ship below fires a stream (2026-12-30, the design
-# owner's pick: "the dreadnoughts need to not be so much of a mirror of each other").
+# at equal cost sink it. Its eight guns go off as one, four a turret, and do together what a
+# Battleship's volley does, half as often again (2026-12-30, the design owner: "the dreadnoughts
+# need to not be so much of a mirror of each other"). No other faction has it: the Breakers had a
+# copy, and now have no T4 ship (the same day, the design owner's pick).
 [[experimental]]
 id = "dreadnought"
 name = "Dreadnought"
@@ -73,29 +72,6 @@ weapons = [
     { job = "air", kind = "flak", share = 0.2 },
 ]
 factions = ["garrison"]
-
-# The Breakers' torpedo ship, in the place of their copy of the Dreadnought (2026-12-30, the design
-# owner's pick of three): quicker than the Battleship, half its strength at ships in torpedoes, which
-# sink what is under the water too, and nothing ashore. Its guns and tubes reach as the
-# Battlecruiser's lasers carried a tier on, half what the Dreadnought's do, and both the same, so
-# that all of it bears on what it stops to fight. It has no flak: torpedo bombers at equal cost sink
-# it. To harrow is to strip, and to tear up the ground in rows.
-[[experimental]]
-id = "harrow"
-name = "Harrow"
-domain = "navy"
-movement = "naval"
-role = "line"
-cost = 9000
-speed_over_line = 1.2
-length = 160
-answer = "t2_torpedo_bomber"
-weapons = [
-    { job = "surface", kind = "gun", share = 0.42, reach_of = "t3_battlecruiser" },
-    { job = "ships", kind = "torpedo", share = 0.42, guns = 2, volley = 4, reach_of = "t3_battlecruiser" },
-    { job = "air", kind = "gun", share = 0.16 },
-]
-factions = ["breakers"]
 
 # The Directorate's line ship, a submarine (2026-12-22, the design owner's pick): it dives to pass
 # unseen, and must surface to fire its lasers and gun anti-air, as an attack submarine does its deck
