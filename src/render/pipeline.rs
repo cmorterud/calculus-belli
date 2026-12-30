@@ -117,6 +117,8 @@ const MAX_LIGHTS: usize = 8;
 /// How far an explosion's light reaches, over its glow's size, and how bright it is.
 const LIGHT_REACH: f32 = 3.0;
 const LIGHT_GAIN: f32 = 4.5;
+/// How much brighter still a big blast's light is.
+const LIGHT_BIG: f32 = 0.5;
 /// Firelight is warmer on what it falls on than the glow itself looks, which is mostly white hot.
 const LIGHT_TINT: [f32; 3] = [1.0, 0.68, 0.38];
 /// Glows smaller than this, in world units, light nothing: shots, embers, sparks.
@@ -139,7 +141,10 @@ fn blast_lights(flares: &[UnitInstanceRaw]) -> (usize, [[f32; 4]; MAX_LIGHTS], [
             if size < LIGHT_SMALLEST || strength <= 0.0 || length(at) > LIGHT_FARTHEST {
                 return None;
             }
-            let color: [f32; 3] = std::array::from_fn(|channel| f32::from(flare.glow[channel]) / 255.0 * LIGHT_TINT[channel] * strength * LIGHT_GAIN);
+            // A big blast's glow is held down so that its fire shows through (`effects::BIG_GLOW`), but
+            // not the light it throws on what stands round it.
+            let gain = LIGHT_GAIN * (1.0 + LIGHT_BIG * ((size - 8.0) / 16.0).clamp(0.0, 1.0));
+            let color: [f32; 3] = std::array::from_fn(|channel| f32::from(flare.glow[channel]) / 255.0 * LIGHT_TINT[channel] * strength * gain);
             let reach = size * LIGHT_REACH;
             Some((strength * size, [at[0], at[1], at[2], reach], [color[0], color[1], color[2], 0.0]))
         })

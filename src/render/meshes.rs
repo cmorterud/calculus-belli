@@ -1693,7 +1693,7 @@ impl Shape {
             Self::SurveyCommanderLegs => 0.48,
             Self::SurveyFieldRigLegs => 0.44,
             Self::SurveyIsobathLegs => 0.38,
-            Self::BreakersCleaverLegs => 0.42,
+            Self::BreakersCleaverLegs => 0.42 * CLEAVER_SHARE,
             // From the knee, for legs that step from there.
             Self::BreakersCommanderLegs => 0.52,
             Self::BreakersFieldRigLegs => 0.74,
@@ -2204,6 +2204,13 @@ impl Muzzle {
 }
 
 /// Draws `shape` with `mesh`. Each has a function of its own, by faction and kind.
+/// The Cleaver's models are written with its chest and legs a box tall between them, and its fins
+/// and guns past that: each is shrunk to fit its own box by so much, the body about its feet, and
+/// its look (`unit_look`) draws them as much larger.
+pub(super) const CLEAVER_SHARE: f32 = 0.86;
+pub(super) const CLEAVER_GUN_SHARE: f32 = 0.6;
+const CLEAVER_FEET: [f32; 3] = [0.0, 0.0, -0.5];
+
 fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
     match shape {
         Shape::Cube => scenery::cube(mesh),
@@ -2290,9 +2297,9 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::BreakersCutter => breakers::ships::cutter(mesh),
         Shape::BreakersCourser => breakers::land::courser(mesh),
         Shape::BreakersCourserGun => breakers::land::courser_gun(mesh),
-        Shape::BreakersCleaver => breakers::land::cleaver(mesh),
-        Shape::BreakersCleaverLegs => breakers::land::cleaver_legs(mesh),
-        Shape::BreakersCleaverGun => breakers::land::cleaver_gun(mesh),
+        Shape::BreakersCleaver => mesh.shrunk(CLEAVER_SHARE, CLEAVER_FEET, breakers::land::cleaver),
+        Shape::BreakersCleaverLegs => mesh.shrunk(CLEAVER_SHARE, CLEAVER_FEET, breakers::land::cleaver_legs),
+        Shape::BreakersCleaverGun => mesh.shrunk(CLEAVER_GUN_SHARE, [0.0; 3], breakers::land::cleaver_gun),
         Shape::BreakersDreadnought => breakers::ships::dreadnought(mesh),
         Shape::BreakersDreadnoughtTurret => breakers::ships::dreadnought_turret(mesh),
         Shape::BreakersNavalTurret => breakers::ships::naval_turret(mesh),
@@ -3607,6 +3614,25 @@ pub(super) mod tests {
         for (name, value) in [("NONE", wear::NONE), ("GROUND", wear::GROUND), ("SEA", wear::SEA), ("SEAMS", wear::SEAMS)] {
             assert!(shader.contains(&format!("const WEAR_{name}: u32 = {value}u;")), "WEAR_{name}");
         }
+    }
+
+    /// A faction's second color, and a hull's dark sides, are darker than any player's color as painted,
+    /// so that nobody takes a Garrison unit's copper for an orange player's (2026-12-30).
+    #[test]
+    fn liveries_are_darker_than_every_players_color() {
+        let shader = include_str!("shaders.wgsl");
+        let number = |text: &str| text.trim().parse::<f32>().expect("a number");
+        let after = |name: &str| shader.split_once(&format!("const {name}")).unwrap_or_else(|| panic!("no {name}")).1.split_once(';').expect("it ends").0;
+        let light = |[red, green, blue]: [f32; 3]| red * 0.2126 + green * 0.7152 + blue * 0.0722;
+        let deeper = number(after("TEAM_PAINT_DEEPER: f32 = "));
+        let linear = |channel: f32| if channel <= 0.04045 { channel / 12.92 } else { ((channel + 0.055) / 1.055).powf(2.4) };
+        let players = crate::player_colors::BLUE_SIDE.iter().chain(&crate::player_colors::RED_SIDE);
+        let darkest = players.map(|player| light(player.trim.map(linear)) * deeper).fold(f32::MAX, f32::min);
+        for name in ["GARRISON_SIDE", "GARRISON_COPPER", "BREAKERS_SIDE", "BREAKERS_PLUM"] {
+            let inside = after(&format!("{name}: vec3<f32> = vec3<f32>(")).trim_end_matches(')').split(',').map(number).collect::<Vec<_>>();
+            assert!(light([inside[0], inside[1], inside[2]]) < darkest, "{name} is as light as a player's color ({darkest})");
+        }
+        assert!(shader.contains(&format!("const STYLE_BREAKERS: u32 = {}u;", super::super::instances::STYLE_BREAKERS)));
     }
 
     #[test]

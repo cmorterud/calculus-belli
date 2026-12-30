@@ -700,6 +700,7 @@ pub fn courser_gun(mesh: &mut MeshBuilder) {
             mesh.beam(along(0.66, 0.045 * side, 0.0), along(1.0, 0.049 * side, 0.0), 0.017, 0.034);
             mesh.paint(Material::Trim);
             mesh.beam(along(0.12, 0.055 * side, 0.0), along(0.58, 0.058 * side, 0.0), 0.003, 0.017);
+            mesh.beam(along(0.06, 0.041 * side, 0.029), along(0.62, 0.043 * side, 0.029), 0.013, 0.003);
         }
         mesh.paint(Material::Glow);
         mesh.beam(along(0.05, 0.0, 0.0), along(0.86, 0.0, 0.0), 0.021, 0.019);
@@ -760,7 +761,7 @@ pub fn cleaver(mesh: &mut MeshBuilder) {
         mesh.paint(Material::Hull);
         mesh.cuboid(q(side, [[0.27, -0.24, 0.31], [0.47, -0.2, 0.25], [0.46, 0.14, 0.25], [0.28, 0.2, 0.31]]), q(side, [[0.29, -0.2, 0.4], [0.42, -0.17, 0.355], [0.41, 0.07, 0.355], [0.3, 0.12, 0.4]]));
         mesh.paint(Material::Trim);
-        mesh.cuboid(q(side, [[0.305, -0.175, 0.393], [0.41, -0.15, 0.356], [0.4, 0.05, 0.356], [0.31, 0.09, 0.393]]), q(side, [[0.31, -0.165, 0.41], [0.405, -0.14, 0.375], [0.395, 0.04, 0.375], [0.315, 0.08, 0.41]]));
+        mesh.cuboid(q(side, [[0.293, -0.193, 0.39], [0.417, -0.165, 0.348], [0.407, 0.065, 0.348], [0.303, 0.113, 0.39]]), q(side, [[0.3, -0.18, 0.412], [0.41, -0.153, 0.372], [0.4, 0.055, 0.372], [0.31, 0.1, 0.412]]));
         // The engines on its back, and a swept fin over each.
         mesh.paint(Material::Metal);
         for [x, z, r] in [[0.15_f32, 0.27_f32, 0.052_f32], [0.17, 0.14, 0.045]] {
@@ -810,7 +811,7 @@ pub fn cleaver_legs(mesh: &mut MeshBuilder) {
         let (knee, ankle) = ([0.31 * side, -0.13, -0.26], [0.33 * side, 0.03, -0.45]);
         mesh.moving(motion::SWING, hip, |mesh| {
             mesh.paint(Material::Metal);
-            mesh.ball(hip, 0.075, 10, 6);
+            mesh.bevel([hip[0] - 0.062, -0.07, hip[2] - 0.07], [hip[0] + 0.062, 0.07, hip[2] + 0.07], 0.03);
             mesh.beam(hip, knee, 0.045, 0.05);
             mesh.beam(knee, ankle, 0.036, 0.04);
             mesh.rod([0.28 * side, -0.02, -0.14], [0.33 * side, -0.02, -0.41], 0.014);
@@ -823,10 +824,10 @@ pub fn cleaver_legs(mesh: &mut MeshBuilder) {
             mesh.paint(Material::Glow);
             mesh.beam([knee[0] - 0.066, knee[1], knee[2]], [knee[0] + 0.066, knee[1], knee[2]], 0.026, 0.026);
             mesh.paint(Material::Metal);
-            mesh.ball(ankle, 0.045, 8, 4);
+            mesh.bevel([ankle[0] - 0.04, ankle[1] - 0.045, ankle[2] - 0.035], [ankle[0] + 0.04, ankle[1] + 0.045, ankle[2] + 0.035], 0.018);
             mesh.paint(Material::Hull);
             for toe in [-1.0_f32, 1.0] {
-                mesh.beam([ankle[0] + toe * 0.03, -0.01, -0.478], [ankle[0] + toe * 0.07, 0.17, -0.487], 0.034, 0.016);
+                mesh.beam([ankle[0] + toe * 0.03, -0.01, -0.478], [ankle[0] + toe * 0.07, 0.17, -0.487], 0.034, 0.012);
             }
             mesh.beam([ankle[0], 0.0, -0.478], [ankle[0], -0.1, -0.486], 0.03, 0.014);
         });
@@ -840,6 +841,9 @@ pub fn cleaver_gun(mesh: &mut MeshBuilder) {
     mesh.bevel([-0.075, -0.22, -0.08], [0.075, 0.07, 0.08], 0.025);
     mesh.paint(Material::Hull);
     mesh.bevel([-0.092, -0.18, -0.06], [0.092, 0.0, 0.06], 0.025);
+    // A plate of the team's color over the breech.
+    mesh.paint(Material::Trim);
+    mesh.bevel([-0.07, -0.165, 0.055], [0.07, -0.01, 0.072], 0.012);
     mesh.paint(Material::Glow);
     mesh.body(0.0, &[[-0.28, 0.035, 0.035, 0.0], [-0.24, 0.05, 0.05, 0.0], [-0.215, 0.05, 0.05, 0.0]], 8);
     for x in [-0.094_f32, 0.094] {
@@ -855,6 +859,7 @@ pub fn cleaver_gun(mesh: &mut MeshBuilder) {
         mesh.paint(Material::Trim);
         for side in [-1.0_f32, 1.0] {
             mesh.beam([0.099 * side, 0.1, 0.0], [0.099 * side, 0.3, 0.0], 0.005, 0.03);
+            mesh.beam([0.063 * side, 0.02, 0.052], [0.063 * side, 0.35, 0.052], 0.027, 0.005);
         }
         // The charge between them, open to the muzzle.
         mesh.paint(Material::Glow);

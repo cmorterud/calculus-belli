@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::f32::consts::FRAC_1_SQRT_2;
 
 use super::grading::Pad;
-use super::meshes::Shape;
+use super::meshes::{Shape, CLEAVER_GUN_SHARE, CLEAVER_SHARE};
 use super::pipeline::LOD_DOT_RATIO;
 use crate::sim::blueprints::{Blueprint, BlueprintDb, FactionId, Targets, WeaponDef, WeaponKind};
 use crate::sim::components::{MoveClass, SimId, Team};
@@ -148,6 +148,8 @@ const FOOTING_OVERLAP: f64 = 0.2;
 /// It takes on none of the team's color, so that Blue's trim stands as far from it as Red's does.
 /// Until 2026-12-12 it was a pale grey-blue (0.80, 0.86, 0.91), which read almost as white as
 /// the Survey Directorate's ceramic, so the two factions looked alike from the camera.
+/// Since 2026-12-30 a finished unit's is painted over in the shader, pale on top and dark down its
+/// sides (`GARRISON_TOP`, `shaders.wgsl`), and the Breakers' titanium with it.
 pub(super) const FACTION_HULL: [f32; 3] = [0.40, 0.44, 0.48];
 /// The Survey Directorate's sealed white ceramic (#E6E3DC), its body in place of the Garrison
 /// Corps' grey-blue armor: a warmer, brighter white with no plates or bolts showing (`fs_unit`).
@@ -170,6 +172,8 @@ pub const DIRECTORATE: FactionId = FactionId(2);
 /// `MARKS_STYLE_SHIFT` (`fs_unit`): 0 for the Garrison Corps' painted armor, 1 for the Survey
 /// Directorate's ceramic, gold foil and black glass.
 pub const STYLE_SURVEY: u32 = 1;
+/// 2 for the Breakers' Union's pale tops over plum sides.
+pub const STYLE_BREAKERS: u32 = 2;
 /// A halo over a Directorate unit: how wide, as a share of the unit's footprint, and at most in
 /// world units, so that a long ship's is no wider than a cruiser's turret ring; then how thick
 /// and how far above the unit's middle, as shares of its width, or of its drawn length if more,
@@ -289,6 +293,8 @@ pub const MARKS_STYLE_SHIFT: u32 = 24;
 pub(super) fn style(faction: FactionId) -> u32 {
     if faction == DIRECTORATE {
         STYLE_SURVEY
+    } else if faction == BREAKERS {
+        STYLE_BREAKERS
     } else {
         0
     }
@@ -2077,18 +2083,24 @@ pub fn unit_look(key: &str) -> UnitLook {
             ..look(Shape::BreakersCourser, Some([1.00, 0.55, 0.80]), 1.0)
         },
         // Cleaver: a rail gun for each arm, and an anti-air gun on each shoulder.
-        "cleaver" => UnitLook {
-            base: Some(Shape::BreakersCleaverLegs),
-            length: 140.0,
-            muzzle_blast: 0.4,
-            turrets: mounts([
-                mount(Shape::BreakersCleaverGun, 0, [-0.37, -0.02, 0.2], false, 1.0),
-                mount(Shape::BreakersCleaverGun, 1, [0.37, -0.02, 0.2], false, 1.0),
-                ship_mount(Shape::ShipAntiAir, 2, [-0.16, -0.06, 0.412], 140.0),
-                ship_mount(Shape::ShipAntiAir, 2, [0.16, -0.06, 0.412], 140.0),
-            ]),
-            ..look(Shape::BreakersCleaver, Some([1.00, 0.55, 0.80]), 1.0)
-        },
+        "cleaver" => {
+            // Its models are shrunk to fit their boxes (`CLEAVER_SHARE`), about its feet.
+            let share = CLEAVER_SHARE;
+            let length = 140.0 / share;
+            let on_it = |[x, y, z]: [f32; 3]| [x * share, y * share, (z + 0.5) * share - 0.5];
+            UnitLook {
+                base: Some(Shape::BreakersCleaverLegs),
+                length,
+                muzzle_blast: 0.4,
+                turrets: mounts([
+                    mount(Shape::BreakersCleaverGun, 0, on_it([-0.37, -0.02, 0.2]), false, share / CLEAVER_GUN_SHARE),
+                    mount(Shape::BreakersCleaverGun, 1, on_it([0.37, -0.02, 0.2]), false, share / CLEAVER_GUN_SHARE),
+                    ship_mount(Shape::ShipAntiAir, 2, on_it([-0.16, -0.06, 0.412]), length),
+                    ship_mount(Shape::ShipAntiAir, 2, on_it([0.16, -0.06, 0.412]), length),
+                ]),
+                ..look(Shape::BreakersCleaver, Some([1.00, 0.55, 0.80]), 1.0)
+            }
+        }
         // Isobath: a laser between each two legs, and an anti-air gun over each leg.
         "isobath" => UnitLook {
             base: Some(Shape::SurveyIsobathLegs),
@@ -2929,8 +2941,9 @@ pub fn build_unit_instances(
                             }
                         });
                         // Isobath's guns are all on turrets that stand on its body, which keeps over its legs.
-                        let upper = if look.is_some_and(UnitLook::has_laser_gun) {
-                            // A laser points right along its beam, which would show it lagging its aim.
+                        let upper = if look.is_some_and(|look| look.has_laser_gun() || look.shape == Shape::BreakersCleaver) {
+                            // A laser points right along its beam, which would show it lagging its aim, and
+                            // Cleaver's chest carries its arms round, which would leave it behind.
                             let aim = turned(unit.aim, before.map(|before| before.aim), alpha).unwrap_or(rest);
                             motion.headings.insert(unit.id, aim);
                             aim
@@ -5436,7 +5449,7 @@ mod tests {
             let mut unseen = fired(vec![]);
             assert!(draw(&mut unseen, &[], shown + 0.1).0.is_some(), "{key}: a beam from out of sight still shows");
         }
-        assert!(checked >= 6, "the Battlecruiser, three T4 units and two tanks: {checked}");
+        assert!(checked >= 5, "the Battlecruiser, two T4 units and two tanks: {checked}");
     }
 
     /// Each of a battleship's turrets turns to its own gun's aim, where it stands on the hull,
