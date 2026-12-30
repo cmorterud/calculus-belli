@@ -2105,7 +2105,7 @@ jobs:
             echo "|---|---:|---:|---:|"
             jq -r '
               def area: if test("/crates/sim-core/src/sim/") then "Simulation (src/sim)"
-                elif test("/crates/sim-core/src/ai\\.rs$") then "AI (src/ai.rs)"
+                elif test("/crates/sim-core/src/ai(/|\\.rs$)") then "AI (src/ai)"
                 elif test("/src/(balance|soak)\\.rs$") then "Balance and soak"
                 elif test("/src/(render|input)/") or test("/src/(ui|hud|minimap|icons|audio|main)\\.rs$") then "Rendering, input, and interface"
                 else "Everything else" end;

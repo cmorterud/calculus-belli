@@ -550,7 +550,7 @@ fn shooter_weapons(world: &SimWorld, id: SimId, entity: hecs::Entity) -> Vec<(We
     if world.disabled.binary_search_by_key(&id, |unit| unit.0).is_ok() {
         return out;
     }
-    // A Discharge order holds the main gun until the Discharge fires, by design (world.rs,
+    // A Discharge order holds the main gun until the Discharge fires, by design (world/firing.rs,
     // `gun_free`), even with too little energy stored for it to fire at all. Whether that should
     // give way to the never-idle rule is the design owner's call (asked 2026-12-09); until then
     // the check leaves a commander with a Discharge order alone.
