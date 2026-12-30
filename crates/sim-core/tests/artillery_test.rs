@@ -399,6 +399,12 @@ fn standing_tank(world: &mut SimWorld, at: Vec2Fp) -> SimId {
     tank
 }
 
+/// It fires no more, for a test of the shell it has in the air: the Riveter's next pair leaves
+/// long before its first lands.
+fn hold_fire(world: &SimWorld, gun: SimId) {
+    world.ecs.get::<&mut Combat>(world.unit_entity(gun).unwrap()).unwrap().enabled = false;
+}
+
 /// All artillery lobs its shells (GAME_SPECIFICATION.md §7, Artillery): each climbs well above
 /// the line to its target, passes over a unit standing halfway, and comes down on the target,
 /// at its least reach, halfway out, and at its full reach.
@@ -433,6 +439,7 @@ fn artillery_lobs_its_shells_over_what_is_between_onto_its_target() {
             let Some(_) = first_shot(&mut world, gun, 400) else {
                 panic!("{key} fires at {distance}");
             };
+            hold_fire(&world, gun);
             let mut peak = Fp::from_num(-1_000);
             for _ in 0..600 {
                 let flying: Vec<Vec3Fp> = world.projectiles.iter().filter_map(|&(_, entity)| {
@@ -479,6 +486,7 @@ fn a_shell_lands_where_it_was_aimed_with_its_target_gone() {
         let x = world.unit_position(gun).unwrap().x.to_num::<i32>() + distance;
         let target = standing_tank(&mut world, point(x, y));
         first_shot(&mut world, gun, 400).unwrap_or_else(|| panic!("{key} fires"));
+        hold_fire(&world, gun);
         // With the shell in the air, the target is gone from under it, and another stands beside
         // where it was, off the line of flight, within the blast of a shell that bursts there.
         let entity = world.unit_entity(target).unwrap();

@@ -343,6 +343,11 @@ impl AiBrain {
             if launcher.busy || launcher.stock == 0 {
                 continue;
             }
+            // An enemy's T4 artillery in sight comes first: it is destroyed or it wins the match.
+            if let Some(ender) = sightings.iter().find(|enemy| tactics::is_game_ender(world, enemy.id)) {
+                commands.push(SimCommand::AttackGround { units: vec![launcher.id], point: ender.position });
+                continue;
+            }
             // Hard's goes for the enemy commander, or where it started, which ends the match.
             let hunted = self.enemy_commander(world).filter(|_| self.skill.finer);
             if let Some(commander) = hunted {

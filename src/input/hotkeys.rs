@@ -78,8 +78,9 @@ pub const BUILDER_FAMILIES: [(char, &[&str]); 10] = [
     ('C', &["shield_generator", "t3_heavy_shield", "tactical_missile_defense", "strategic_missile_defense"]),
     ('V', &["airfield", "wall"]),
     // T4 units, raised in the field (2026-12-22): every one data/experimentals.toml holds, in its
-    // order there (`builder_family`), so none is listed here.
-    ('T', &[]),
+    // order there (`builder_family`), so those are not listed here. The T4 artillery, which are
+    // structures of their own, follow them.
+    ('T', &["bombard", "isochrone", "riveter"]),
 ];
 
 /// The builders' bar family of T4 units, on T.
@@ -91,7 +92,10 @@ pub fn builder_family(key: &str) -> Option<(usize, usize)> {
     if let Some(place) = crate::experimentals::specs().iter().position(|spec| spec.id == key) {
         return Some((T4_FAMILY, place));
     }
-    BUILDER_FAMILIES.iter().enumerate().find_map(|(family, (_, members))| members.iter().position(|member| *member == key).map(|place| (family, place)))
+    BUILDER_FAMILIES.iter().enumerate().find_map(|(family, (_, members))| {
+        let before = if family == T4_FAMILY { crate::experimentals::specs().len() } else { 0 };
+        members.iter().position(|member| *member == key).map(|place| (family, before + place))
+    })
 }
 
 /// Where an item sits in its bar: builders' bars by family and then place in it, factories' by

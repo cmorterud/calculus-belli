@@ -575,6 +575,12 @@ pub struct Artillery {
     pub energy_per_shot: super::blueprints::Res,
     /// How high its shells' arc rises (`WeaponDef::arc_permille`).
     pub arc_permille: u16,
+    /// No dome stops its shells (`WeaponDef::pierces_shields`).
+    #[serde(default)]
+    pub pierces_shields: bool,
+    /// The rings its shells land in (`WeaponDef::rings`).
+    #[serde(default)]
+    pub rings: super::blueprints::Rings,
 }
 
 /// A gun fixed to the nose, a fighter's (`WeaponDef::arc`): it fires only at what is within its
@@ -671,6 +677,10 @@ pub struct Falling;
 /// (`combat::lobbed_solution`).
 #[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Lobbed(pub Fp);
+
+/// A shell that no dome stops (`WeaponDef::pierces_shields`).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Piercing;
 
 /// A main gun that is not artillery but lobs its shells in a high arc, as a battleship's does
 /// (`WeaponDef::lobbed`). Fixed from the blueprint, so not hashed.
@@ -1120,7 +1130,8 @@ pub struct Upgrading {
 #[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Intel {
     /// Built, not paused, and paid for this tick, so that its sensors, field, and jamming work.
-    /// Always for a unit with no upkeep, such as the commander's built-in deep scan array.
+    /// Always for a unit with no upkeep, such as the commander's built-in deep scan array. A gun
+    /// with upkeep loads and fires only while it is so.
     pub running: bool,
     /// The player has switched its cloak on.
     pub cloak_on: bool,

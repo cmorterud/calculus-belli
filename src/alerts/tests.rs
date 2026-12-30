@@ -159,6 +159,23 @@ fn only_an_enemy_launch_is_an_alert() {
     assert!(alerts.feed()[0].kind.urgent());
 }
 
+/// The enemy's T4 artillery is a line when it is begun and one when it is finished; ours is neither.
+#[test]
+fn an_enemys_t4_artillery_is_an_alert() {
+    use crate::sim::world::GameEnderNews;
+    let db = db();
+    let mut alerts = Alerts::default();
+    let snapshot = |tick, team, finished| SimSnapshot { tick, game_enders: vec![GameEnderNews { team, blueprint: db.id("riveter").0, finished }], ..SimSnapshot::default() };
+    let (ours, begun, finished) = (snapshot(2, Team::Blue, false), snapshot(3, Team::Red, false), snapshot(4, Team::Red, true));
+    alerts.observe(&SimSnapshot { tick: 1, ..SimSnapshot::default() }, &ours, Team::Blue, &db, None);
+    assert!(alerts.feed().is_empty());
+    alerts.observe(&ours, &begun, Team::Blue, &db, None);
+    alerts.observe(&begun, &finished, Team::Blue, &db, None);
+    let lines: Vec<&str> = alerts.feed().iter().map(|alert| alert.text.as_str()).collect();
+    assert_eq!(lines, ["The enemy has begun a T4 Riveter", "The enemy's Riveter is finished"]);
+    assert!(alerts.feed().iter().all(|alert| alert.kind.urgent()));
+}
+
 /// The feed holds a few lines, and each goes after its time.
 #[test]
 fn the_feed_stays_short_and_lines_go() {

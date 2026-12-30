@@ -413,3 +413,11 @@ factions = ["breakers", "garrison"]
 tick = 20
 look_at = [2590, 720, 240]
 orbit = [200, 28]
+
+# The Isochrone among its generators, from close: T4 artillery is the largest thing that stands on land.
+[[view]]
+name = "t4_artillery"
+scenario = "isochrone_against_a_base"
+factions = ["directorate", "garrison"]
+tick = 100
+look_at = [360, 2640, 420]

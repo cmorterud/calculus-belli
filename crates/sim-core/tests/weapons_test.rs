@@ -29,6 +29,11 @@ const OPEN_WATER: (i32, i32) = (2_000, 5_000);
 const MAP: i32 = 10_240;
 const BIG_MAP: i32 = 20_480;
 
+/// A map a weapon of this reach fits on, fired from its west edge: T4 artillery crosses the big one.
+fn big_map(reach: i32) -> i32 {
+    if reach > BIG_MAP - 1_500 { 32_000 } else { BIG_MAP }
+}
+
 fn point(x: i32, y: i32) -> Vec2Fp {
     Vec2Fp::new(fp_int(x), fp_int(y))
 }
@@ -151,7 +156,7 @@ fn every_ground_weapon_hits_a_target_at_its_full_range() {
             let big = to.0 > MAP - 200;
             // Beyond the lake, at the map's west edge, facing east.
             let (from, to) = if big { ((600, 10_000), (600 + reach, 10_000)) } else { (from, to) };
-            let mut world = world(if big { BIG_MAP } else { MAP });
+            let mut world = world(if big { big_map(reach) } else { MAP });
             let shooter = place(&mut world, &key, Team::Blue, from);
             let target = dummy(&mut world, target_key, to);
             // Submarines surface to use a deck gun.
@@ -415,7 +420,9 @@ fn every_unit_deals_its_damage_a_second_to_each_kind_of_target() {
             let reach = counted.iter().map(|weapon| weapon.range.to_num::<i32>()).min().unwrap();
             let least = counted.iter().map(|weapon| weapon.min_range.to_num::<i32>()).max().unwrap();
             let slowest = counted.iter().map(|weapon| weapon.reload_ticks).max().unwrap();
-            let window = (slowest * 8).max(300);
+            // Eight reloads, or as many as the dummy's health can take of the heaviest volleys.
+            let heaviest: u32 = counted.iter().map(|weapon| weapon.damage.to_num::<u32>() * weapon.shots_per_reload()).sum();
+            let window = (slowest * (350_000 / heaviest.max(1)).clamp(1, 8)).max(300);
             let warm_up = 600;
             let length = if at_sea { 7_000 } else { 8_500 };
             // Slow enough to keep going north for the whole case.
@@ -442,7 +449,7 @@ fn every_unit_deals_its_damage_a_second_to_each_kind_of_target() {
                         settings.push(Setting { what: "moving, beside a target moving alongside", map: MAP, shooter: (1_300, 1_500), target: (1_300 + distance, 1_500), speed: Some(moving_speed) });
                     }
                 } else if LAND.0 + distance > MAP - 300 {
-                    settings.push(Setting { what: "standing still, at a target standing still", map: BIG_MAP, shooter: (600, 10_000), target: (600 + distance, 10_000), speed: None });
+                    settings.push(Setting { what: "standing still, at a target standing still", map: big_map(distance), shooter: (600, 10_000), target: (600 + distance, 10_000), speed: None });
                 } else {
                     settings.push(Setting { what: "standing still, at a target standing still", map: MAP, shooter: LAND, target: (LAND.0 + distance, LAND.1), speed: None });
                     // Artillery that sets up never fires on the move (artillery_test.rs).
@@ -466,7 +473,7 @@ fn every_unit_deals_its_damage_a_second_to_each_kind_of_target() {
                 let target_entity = world.unit_entity(target).unwrap();
                 // Wide enough to take every scattered shell. A wide unit far off on the shooter's
                 // own side makes shells look that far around them for something to hit.
-                let spread = counted.iter().map(|weapon| weapon.spread).max().unwrap();
+                let spread = counted.iter().map(|weapon| weapon.spread.max(weapon.rings.reach())).max().unwrap();
                 if spread > Fp::ZERO && kind != Kind::Air {
                     let wide = spread + fp_int(4);
                     world.ecs.get::<&mut UnitStats>(target_entity).unwrap().radius = wide;
@@ -729,7 +736,7 @@ fn nothing_is_hit_beyond_a_weapons_range() {
                 continue;
             }
             let reach = counted.iter().map(|weapon| weapon.range.to_num::<i32>()).max().unwrap();
-            let (map, from) = if at_sea { (MAP, (1_300, 5_000)) } else if LAND.0 + reach + 400 > MAP { (BIG_MAP, (600, 10_000)) } else { (MAP, LAND) };
+            let (map, from) = if at_sea { (MAP, (1_300, 5_000)) } else if LAND.0 + reach + 400 > MAP { (big_map(reach), (600, 10_000)) } else { (MAP, LAND) };
             if at_sea && from.0 + reach + 200 > LAKE_X_END {
                 continue;
             }
@@ -803,10 +810,10 @@ fn every_blast_reaches_exactly_its_splash_radius() {
         let least = counted.iter().map(|weapon| weapon.min_range.to_num::<i32>()).max().unwrap();
         let distance = (reach * 7 / 10).max(least + 50);
         let at_sea = sails(def);
-        let (map, from) = if at_sea { (MAP, SHORE) } else if LAND.0 + distance + 600 > MAP { (BIG_MAP, (600, 10_000)) } else { (MAP, LAND) };
+        let (map, from) = if at_sea { (MAP, SHORE) } else if LAND.0 + distance + 600 > MAP { (big_map(distance), (600, 10_000)) } else { (MAP, LAND) };
         checked += 1;
         let smallest = counted.iter().map(|weapon| weapon.splash_radius.to_num::<i32>()).min().unwrap();
-        let widest = counted.iter().map(|weapon| (weapon.splash_radius + weapon.spread).to_num::<i32>()).max().unwrap();
+        let widest = counted.iter().map(|weapon| (weapon.splash_radius + weapon.spread + weapon.rings.reach()).to_num::<i32>()).max().unwrap();
         let scatters = counted.iter().any(|weapon| weapon.spread > Fp::ZERO);
         let spot = (from.0 + distance, from.1);
         let mut world = world(map);

@@ -3,7 +3,7 @@ use std::hash::Hasher;
 use std::sync::Arc;
 use twox_hash::XxHash64;
 
-use super::blueprints::{BlueprintDb, FactionId, Res, UnitClass};
+use super::blueprints::{BlueprintDb, FactionId, Res, Rings, UnitClass};
 use super::air::{bomb_lands_on, BOMB_GRAVITY};
 use super::combat::{dome_entry, entry_hit, firing_solution_within, missile_velocity, probe_surface, probe_terrain, shot_is_clear, GRAVITY};
 use super::commands::SimCommand;
@@ -42,7 +42,7 @@ use movement::straight_way_is_clear;
 pub use sensing::decoy_spot;
 use snapshot::projectile_view;
 pub use veterancy::{COMMANDER_PROMOTION_HEAL_PERMILLE, COMMANDER_VET_MASS, MAX_RANK, PROMOTION_HEAL_PERMILLE, RANK_HEALTH_PERMILLE, VET_MASS_PERMILLE_BY_TIER, VET_MASS_PERMILLE_SUPPORT, VET_REGEN_ROWS, vet_regen_per_second, vet_threshold};
-pub use views::{BlastView, BuildQueueView, ContactView, Detonation, DetonationKind, EconomyView, FactoryView, KnownStructure, MissileQueueView, OrderStopView, PlanStep, PlanStepKind, PlayerStatsView, PlayerTally, PlayerView, ProjectileKind, ProjectileView, RallyStopView, RefitView, SensorRangeView, ShieldImpactView, ShieldView, SimSnapshot, StormView, UnitPlanView, UnitRatesView, UnitSpendingView, UnitView, WorkLinkView, WreckMotion, WreckView, point_blank};
+pub use views::{BlastView, BuildQueueView, ContactView, Detonation, DetonationKind, EconomyView, FactoryView, GameEnderNews, KnownStructure, MissileQueueView, OrderStopView, PlanStep, PlanStepKind, PlayerStatsView, PlayerTally, PlayerView, ProjectileKind, ProjectileView, RallyStopView, RefitView, SensorRangeView, ShieldImpactView, ShieldView, SimSnapshot, StormView, UnitPlanView, UnitRatesView, UnitSpendingView, UnitView, WorkLinkView, WreckMotion, WreckView, point_blank};
 
 /// How far under the water a dived submarine's middle is: its radius, so that its top is just
 /// under, but never deeper than the sea's floor, which a T4 submarine is too tall for.
@@ -181,6 +181,12 @@ struct PendingShot {
     /// An artillery shell, lobbed in a high arc to come down on where it was aimed
     /// (GAME_SPECIFICATION.md §7, Artillery): how high, in thousandths of the distance.
     lobbed: Option<u16>,
+    /// No dome stops it (`WeaponDef::pierces_shields`).
+    #[serde(default)]
+    pierces: bool,
+    /// The rings of shells it is, rather than one (`WeaponDef::rings`).
+    #[serde(default)]
+    rings: Rings,
 }
 
 /// How long a strategic defense's interceptor flies to meet its nuclear missile, at most, in
@@ -476,6 +482,9 @@ pub struct SimWorld {
     /// Projectiles fired this tick, by id, and where from as raw `Fp` bits: for drawing a new
     /// shell leaving its gun, not where its first tick took it. Not part of the game state.
     launched: Vec<(SimId, [i32; 3])>,
+    /// The T4 structures begun and finished this tick, for everyone to be told of. Only told, so
+    /// neither hashed nor saved.
+    pub(super) game_ender_news: Vec<GameEnderNews>,
 }
 
 impl SimWorld {
@@ -601,6 +610,7 @@ impl SimWorld {
             blasts: Vec::new(),
             commander_blasts: Vec::new(),
             launched: Vec::new(),
+            game_ender_news: Vec::new(),
         }
     }
 
@@ -778,6 +788,7 @@ impl SimWorld {
     /// Advances the world by exactly one 100 ms deterministic tick. Commands are applied
     /// in slice order, so callers must supply the same order on every instance.
     pub fn advance_tick(&mut self, commands: &[SimCommand]) {
+        self.game_ender_news.clear();
         self.step_commands(commands);
         self.rebuild_grid();
         self.step_movement();

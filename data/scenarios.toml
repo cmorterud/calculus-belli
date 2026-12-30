@@ -717,6 +717,165 @@ red = [
 ]
 
 [[scenario]]
+id = "bombard_against_a_base"
+title = "The Bombard against a large T3 base"
+theme = "land"
+shows = "The Garrison Corps' T4 artillery, among four T3 Power Generators, against a large, shielded T3 base across the map. It drops one enormous shell a minute, which shields do not stop, and which destroys a factory outright. It loads only while it has the power."
+try = "Watch a shell come down through a shield, and see how long the base takes to put back what one breaks. Then self-destruct the generators and see it stop loading. Zoom in on it as it fires."
+blue_faction = "garrison"
+blue = [
+    { unit = "t1_land_scout", count = 1, at = [700, 2_560] },
+    { unit = "bombard", cell = [14, 128] },
+    { unit = "power_generator_t3", cell = [16, 124] },
+    { unit = "power_generator_t3", cell = [16, 136] },
+    { unit = "power_generator_t3", cell = [10, 130] },
+    { unit = "power_generator_t3", cell = [22, 130] },
+]
+red = [
+    { unit = "land_factory_t3", cell = [173, 126] },
+    { unit = "power_generator_t3", cell = [183, 126] },
+    { unit = "mass_fabricator_t3", cell = [179, 127] },
+    { unit = "t3_heavy_shield", cell = [179, 131] },
+    { unit = "t3_heavy_point_defense", cell = [177, 123] },
+    { unit = "t3_heavy_point_defense", cell = [183, 123] },
+    { unit = "t3_sam", cell = [180, 136] },
+    { unit = "air_factory_t3", cell = [203, 126] },
+    { unit = "power_generator_t3", cell = [213, 126] },
+    { unit = "mass_fabricator_t3", cell = [209, 127] },
+    { unit = "t3_heavy_shield", cell = [209, 131] },
+    { unit = "t3_heavy_point_defense", cell = [207, 123] },
+    { unit = "t3_heavy_point_defense", cell = [213, 123] },
+    { unit = "t3_sam", cell = [210, 136] },
+    { unit = "land_factory_t3", cell = [233, 126] },
+    { unit = "power_generator_t3", cell = [243, 126] },
+    { unit = "mass_fabricator_t3", cell = [239, 127] },
+    { unit = "t3_heavy_shield", cell = [239, 131] },
+    { unit = "t3_heavy_point_defense", cell = [237, 123] },
+    { unit = "t3_heavy_point_defense", cell = [243, 123] },
+    { unit = "t3_sam", cell = [240, 136] },
+    { unit = "air_factory_t3", cell = [203, 186] },
+    { unit = "power_generator_t3", cell = [213, 186] },
+    { unit = "mass_fabricator_t3", cell = [209, 187] },
+    { unit = "t3_heavy_shield", cell = [209, 191] },
+    { unit = "t3_heavy_point_defense", cell = [207, 183] },
+    { unit = "t3_heavy_point_defense", cell = [213, 183] },
+    { unit = "t3_sam", cell = [210, 196] },
+    { unit = "land_factory_t3", cell = [203, 66] },
+    { unit = "power_generator_t3", cell = [213, 66] },
+    { unit = "mass_fabricator_t3", cell = [209, 67] },
+    { unit = "t3_heavy_shield", cell = [209, 71] },
+    { unit = "t3_heavy_point_defense", cell = [207, 63] },
+    { unit = "t3_heavy_point_defense", cell = [213, 63] },
+    { unit = "t3_sam", cell = [210, 76] },
+]
+
+[[scenario]]
+id = "isochrone_against_a_base"
+title = "The Isochrone against a large T3 base"
+theme = "land"
+shows = "The Survey Directorate's T4 artillery, among four T3 Power Generators, against a large, shielded T3 base across the map. It fires 24 shells at once each minute, which land in four rings that close on the target. The shields stop the first volleys and break. It loads only while it has the power."
+try = "Aim between two shields, so that the wide rings strike both. Then self-destruct the generators and see it stop loading. Zoom in on it as it fires."
+blue_faction = "directorate"
+blue = [
+    { unit = "t1_land_scout", count = 1, at = [700, 2_560] },
+    { unit = "isochrone", cell = [14, 128] },
+    { unit = "power_generator_t3", cell = [16, 124] },
+    { unit = "power_generator_t3", cell = [16, 136] },
+    { unit = "power_generator_t3", cell = [10, 130] },
+    { unit = "power_generator_t3", cell = [22, 130] },
+]
+red = [
+    { unit = "land_factory_t3", cell = [173, 126] },
+    { unit = "power_generator_t3", cell = [183, 126] },
+    { unit = "mass_fabricator_t3", cell = [179, 127] },
+    { unit = "t3_heavy_shield", cell = [179, 131] },
+    { unit = "t3_heavy_point_defense", cell = [177, 123] },
+    { unit = "t3_heavy_point_defense", cell = [183, 123] },
+    { unit = "t3_sam", cell = [180, 136] },
+    { unit = "air_factory_t3", cell = [203, 126] },
+    { unit = "power_generator_t3", cell = [213, 126] },
+    { unit = "mass_fabricator_t3", cell = [209, 127] },
+    { unit = "t3_heavy_shield", cell = [209, 131] },
+    { unit = "t3_heavy_point_defense", cell = [207, 123] },
+    { unit = "t3_heavy_point_defense", cell = [213, 123] },
+    { unit = "t3_sam", cell = [210, 136] },
+    { unit = "land_factory_t3", cell = [233, 126] },
+    { unit = "power_generator_t3", cell = [243, 126] },
+    { unit = "mass_fabricator_t3", cell = [239, 127] },
+    { unit = "t3_heavy_shield", cell = [239, 131] },
+    { unit = "t3_heavy_point_defense", cell = [237, 123] },
+    { unit = "t3_heavy_point_defense", cell = [243, 123] },
+    { unit = "t3_sam", cell = [240, 136] },
+    { unit = "air_factory_t3", cell = [203, 186] },
+    { unit = "power_generator_t3", cell = [213, 186] },
+    { unit = "mass_fabricator_t3", cell = [209, 187] },
+    { unit = "t3_heavy_shield", cell = [209, 191] },
+    { unit = "t3_heavy_point_defense", cell = [207, 183] },
+    { unit = "t3_heavy_point_defense", cell = [213, 183] },
+    { unit = "t3_sam", cell = [210, 196] },
+    { unit = "land_factory_t3", cell = [203, 66] },
+    { unit = "power_generator_t3", cell = [213, 66] },
+    { unit = "mass_fabricator_t3", cell = [209, 67] },
+    { unit = "t3_heavy_shield", cell = [209, 71] },
+    { unit = "t3_heavy_point_defense", cell = [207, 63] },
+    { unit = "t3_heavy_point_defense", cell = [213, 63] },
+    { unit = "t3_sam", cell = [210, 76] },
+]
+
+[[scenario]]
+id = "riveter_against_a_base"
+title = "The Riveter against a large T3 base"
+theme = "land"
+shows = "The Breakers' Union's T4 artillery, among four T3 Power Generators, against a large, shielded T3 base across the map. It fires two shells every four seconds without a pause, scattered over the target, until the shields give way. It loads only while it has the power."
+try = "Give it one shield at a time and count the shots each takes. Then self-destruct the generators and see it stop loading. Zoom in on it as it fires."
+blue_faction = "breakers"
+blue = [
+    { unit = "t1_land_scout", count = 1, at = [700, 2_560] },
+    { unit = "riveter", cell = [14, 128] },
+    { unit = "power_generator_t3", cell = [16, 124] },
+    { unit = "power_generator_t3", cell = [16, 136] },
+    { unit = "power_generator_t3", cell = [10, 130] },
+    { unit = "power_generator_t3", cell = [22, 130] },
+]
+red = [
+    { unit = "land_factory_t3", cell = [173, 126] },
+    { unit = "power_generator_t3", cell = [183, 126] },
+    { unit = "mass_fabricator_t3", cell = [179, 127] },
+    { unit = "t3_heavy_shield", cell = [179, 131] },
+    { unit = "t3_heavy_point_defense", cell = [177, 123] },
+    { unit = "t3_heavy_point_defense", cell = [183, 123] },
+    { unit = "t3_sam", cell = [180, 136] },
+    { unit = "air_factory_t3", cell = [203, 126] },
+    { unit = "power_generator_t3", cell = [213, 126] },
+    { unit = "mass_fabricator_t3", cell = [209, 127] },
+    { unit = "t3_heavy_shield", cell = [209, 131] },
+    { unit = "t3_heavy_point_defense", cell = [207, 123] },
+    { unit = "t3_heavy_point_defense", cell = [213, 123] },
+    { unit = "t3_sam", cell = [210, 136] },
+    { unit = "land_factory_t3", cell = [233, 126] },
+    { unit = "power_generator_t3", cell = [243, 126] },
+    { unit = "mass_fabricator_t3", cell = [239, 127] },
+    { unit = "t3_heavy_shield", cell = [239, 131] },
+    { unit = "t3_heavy_point_defense", cell = [237, 123] },
+    { unit = "t3_heavy_point_defense", cell = [243, 123] },
+    { unit = "t3_sam", cell = [240, 136] },
+    { unit = "air_factory_t3", cell = [203, 186] },
+    { unit = "power_generator_t3", cell = [213, 186] },
+    { unit = "mass_fabricator_t3", cell = [209, 187] },
+    { unit = "t3_heavy_shield", cell = [209, 191] },
+    { unit = "t3_heavy_point_defense", cell = [207, 183] },
+    { unit = "t3_heavy_point_defense", cell = [213, 183] },
+    { unit = "t3_sam", cell = [210, 196] },
+    { unit = "land_factory_t3", cell = [203, 66] },
+    { unit = "power_generator_t3", cell = [213, 66] },
+    { unit = "mass_fabricator_t3", cell = [209, 67] },
+    { unit = "t3_heavy_shield", cell = [209, 71] },
+    { unit = "t3_heavy_point_defense", cell = [207, 63] },
+    { unit = "t3_heavy_point_defense", cell = [213, 63] },
+    { unit = "t3_sam", cell = [210, 76] },
+]
+
+[[scenario]]
 id = "tactical_missiles_against_too_little_defense"
 title = "A bank of Tactical Missile Launchers against a T2 base with two missile defenses"
 theme = "land"

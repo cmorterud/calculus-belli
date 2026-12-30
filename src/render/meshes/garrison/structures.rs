@@ -1310,6 +1310,190 @@ pub fn artillery_emplacement(mesh: &mut MeshBuilder) {
     }
 }
 
+/// The Bombard's fortress: a keep of plate in three steps, buttressed on every side, between four
+/// square bastions as tall as a factory, each with a furnace alight behind its slits and a stack
+/// at its back, and on its roof the turntable for the gun (`bombard_gun`).
+pub fn bombard_keep(mesh: &mut MeshBuilder) {
+    mesh.paint(Material::Hull);
+    mesh.block([-0.5, -0.5, -0.5], [0.5, 0.5, -0.45]);
+    let step = |mesh: &mut MeshBuilder, half: f32, cut: f32, z: [f32; 2], lean: f32| {
+        let [near, far] = [half - cut, half];
+        mesh.prism(&[[-near, -far], [near, -far], [far, -near], [far, near], [near, far], [-near, far], [-far, near], [-far, -near]], z, [1.0, lean]);
+    };
+    step(&mut *mesh, 0.43, 0.08, [-0.45, -0.27], 0.9);
+    step(&mut *mesh, 0.375, 0.09, [-0.27, -0.15], 0.93);
+    // The team's color round the top of the first step, and a line of fire under the roof.
+    mesh.paint(Material::Trim);
+    step(&mut *mesh, 0.4, 0.076, [-0.31, -0.262], 1.0);
+    mesh.paint(Material::Glow);
+    step(&mut *mesh, 0.352, 0.084, [-0.15, -0.138], 1.0);
+    mesh.paint(Material::Metal);
+    step(&mut *mesh, 0.365, 0.088, [-0.138, -0.118], 0.97);
+    // Three buttresses a side, stepping down from the roof to the ground.
+    mesh.paint(Material::Hull);
+    for (along, across) in [([1.0_f32, 0.0_f32], [0.0_f32, 1.0_f32]), ([0.0, 1.0], [1.0, 0.0])] {
+        for side in [-1.0_f32, 1.0] {
+            for at in [-0.17_f32, 0.0, 0.17] {
+                let corner = |out: f32, wide: f32, z: f32| Vec3::new(along[0] * (at + wide) + across[0] * out * side, along[1] * (at + wide) + across[1] * out * side, z);
+                let quad = |inner: f32, outer: f32, z: f32| [corner(inner, -0.032, z), corner(inner, 0.032, z), corner(outer, 0.032, z), corner(outer, -0.032, z)];
+                mesh.cuboid(quad(0.33, 0.49, -0.45), quad(0.33, 0.385, -0.17));
+            }
+        }
+    }
+    for (x, y) in [(-0.385_f32, -0.385_f32), (0.385, -0.385), (-0.385, 0.385), (0.385, 0.385)] {
+        let (out_x, out_y) = (x.signum(), y.signum());
+        mesh.paint(Material::Hull);
+        mesh.bevel([x - 0.112, y - 0.112, -0.45], [x + 0.112, y + 0.112, -0.2], 0.03);
+        mesh.bevel([x - 0.09, y - 0.09, -0.2], [x + 0.09, y + 0.09, 0.02], 0.024);
+        mesh.paint(Material::Metal);
+        mesh.block([x - 0.1, y - 0.1, 0.02], [x + 0.1, y + 0.1, 0.045]);
+        // An open furnace on its roof, behind a grate, between four corner blocks.
+        mesh.paint(Material::Glow);
+        mesh.block([x - 0.05, y - 0.05, 0.045], [x + 0.05, y + 0.05, 0.05]);
+        mesh.paint(Material::Metal);
+        for bar in [-0.034_f32, 0.0, 0.034] {
+            mesh.block([x + bar - 0.007, y - 0.066, 0.045], [x + bar + 0.007, y + 0.066, 0.066]);
+        }
+        for edge in [-0.066_f32, 0.066] {
+            mesh.block([x - 0.074, y + edge - 0.01, 0.045], [x + 0.074, y + edge + 0.01, 0.072]);
+            mesh.block([x + edge - 0.01, y - 0.066, 0.045], [x + edge + 0.01, y + 0.066, 0.072]);
+        }
+        for (at_x, at_y) in [(-0.076_f32, -0.076_f32), (0.076, -0.076), (-0.076, 0.076), (0.076, 0.076)] {
+            mesh.paint(Material::Hull);
+            mesh.block([x + at_x - 0.03, y + at_y - 0.03, 0.045], [x + at_x + 0.03, y + at_y + 0.03, 0.115]);
+            mesh.paint(Material::Trim);
+            mesh.block([x + at_x - 0.028, y + at_y - 0.028, 0.115], [x + at_x + 0.028, y + at_y + 0.028, 0.121]);
+        }
+        // Slits with the furnace behind them, on the two faces that look out.
+        mesh.paint(Material::Glow);
+        for z in [-0.13_f32, -0.055] {
+            mesh.block([x + out_x * 0.088 - 0.004, y - 0.055, z], [x + out_x * 0.088 + 0.004, y + 0.055, z + 0.028]);
+            mesh.block([x - 0.055, y + out_y * 0.088 - 0.004, z], [x + 0.055, y + out_y * 0.088 + 0.004, z + 0.028]);
+        }
+        // Its stack, hot at the mouth.
+        let (stack_x, stack_y) = (x + out_x * 0.07, y - out_y * 0.135);
+        mesh.paint(Material::Metal);
+        mesh.frustum([stack_x, stack_y], [-0.45, 0.2], [0.034, 0.024], 8);
+        mesh.frustum([stack_x, stack_y], [0.16, 0.2], [0.032, 0.032], 8);
+        mesh.paint(Material::Glow);
+        mesh.frustum([stack_x, stack_y], [0.2, 0.206], [0.02, 0.02], 8);
+    }
+    // The turntable.
+    mesh.paint(Material::Trim);
+    mesh.frustum([0.0, 0.0], [-0.118, -0.095], [0.315, 0.31], 16);
+    mesh.paint(Material::Metal);
+    mesh.frustum([0.0, 0.0], [-0.095, -0.08], [0.285, 0.28], 16);
+    mesh.detail(|mesh| {
+        // Bolts round the turntable, doors at the foot of the keep, lamps, and ladders up the bastions.
+        mesh.paint(Material::Metal);
+        for index in 0..16 {
+            let (sin, cos) = (index as f32 / 16.0 * std::f32::consts::TAU).sin_cos();
+            mesh.block([cos * 0.298 - 0.008, sin * 0.298 - 0.008, -0.096], [cos * 0.298 + 0.008, sin * 0.298 + 0.008, -0.086]);
+        }
+        for side in [-1.0_f32, 1.0] {
+            for at in [-0.085_f32, 0.085] {
+                mesh.paint(Material::Panel);
+                mesh.block([at - 0.036, side * 0.425 - 0.01, -0.45], [at + 0.036, side * 0.425 + 0.01, -0.34]);
+                mesh.block([side * 0.425 - 0.01, at - 0.036, -0.45], [side * 0.425 + 0.01, at + 0.036, -0.34]);
+                mesh.paint(Material::Glow);
+                mesh.block([at - 0.02, side * 0.43 - 0.01, -0.335], [at + 0.02, side * 0.43 + 0.01, -0.325]);
+            }
+            for x in [-0.385_f32, 0.385] {
+                mesh.paint(Material::Metal);
+                for rail in [-0.018_f32, 0.018] {
+                    mesh.rod([x + rail, side * 0.494, -0.45], [x + rail, side * 0.479, 0.02], 0.004);
+                }
+            }
+        }
+    });
+}
+
+/// The Bombard's gun: one square barrel as thick as a house, banded and stepped down from a breech
+/// like a bank vault's door, hung between two walls of plate, with four recoil cylinders about it,
+/// a counterweight behind and a muzzle block at its end. Modeled low, as the other installations'
+/// guns are, for the simulation to raise.
+pub fn bombard_gun(mesh: &mut MeshBuilder) {
+    // The walls it hangs between, each a slab leaning in, the team's color on its back.
+    for side in [-1.0_f32, 1.0] {
+        let at = |out: f32, y: f32, z: f32| Vec3::new(side * out, y, z);
+        mesh.paint(Material::Hull);
+        mesh.cuboid([at(0.15, -0.17, -0.3), at(0.27, -0.17, -0.3), at(0.27, 0.15, -0.3), at(0.15, 0.15, -0.3)], [at(0.15, -0.12, -0.04), at(0.22, -0.12, -0.04), at(0.22, 0.02, -0.04), at(0.15, 0.02, -0.04)]);
+        mesh.paint(Material::Trim);
+        mesh.cuboid([at(0.158, -0.11, -0.045), at(0.212, -0.11, -0.045), at(0.212, 0.01, -0.045), at(0.158, 0.01, -0.045)], [at(0.165, -0.1, -0.025), at(0.205, -0.1, -0.025), at(0.205, 0.0, -0.025), at(0.165, 0.0, -0.025)]);
+        // The trunnion's boss, and a furnace slit under it.
+        mesh.paint(Material::Metal);
+        mesh.beam([side * 0.2, -0.05, -0.13], [side * 0.262, -0.05, -0.13], 0.042, 0.042);
+        mesh.paint(Material::Glow);
+        mesh.cuboid([at(0.262, -0.12, -0.245), at(0.268, -0.12, -0.245), at(0.268, 0.09, -0.245), at(0.262, 0.09, -0.245)], [at(0.255, -0.12, -0.225), at(0.262, -0.12, -0.225), at(0.262, 0.09, -0.225), at(0.255, 0.09, -0.225)]);
+    }
+    mesh.paint(Material::Metal);
+    mesh.block([-0.2, -0.19, -0.315], [0.2, 0.17, -0.29]);
+    let pivot = [0.0, -0.05, -0.13];
+    // A point along the barrel, `up` over its middle.
+    let along = |y: f32, up: f32| [0.0, y, -0.13 + (y + 0.05) * 0.16 + up];
+    mesh.moving(motion::RECOIL, pivot, |mesh| {
+        // The breech, its door, and the counterweight.
+        mesh.paint(Material::Hull);
+        mesh.beam(along(-0.2, 0.0), along(0.06, 0.0), 0.138, 0.09);
+        mesh.paint(Material::Metal);
+        mesh.beam(along(-0.235, 0.0), along(-0.2, 0.0), 0.11, 0.07);
+        mesh.paint(Material::Glow);
+        mesh.beam(along(-0.24, 0.0), along(-0.235, 0.0), 0.045, 0.03);
+        mesh.paint(Material::Hull);
+        mesh.beam(along(-0.19, 0.1), along(-0.07, 0.1), 0.115, 0.026);
+        // The team's color over the breech and the counterweight, the largest plates there are.
+        mesh.paint(Material::Trim);
+        mesh.beam(along(-0.187, 0.127), along(-0.073, 0.127), 0.111, 0.004);
+        mesh.beam(along(-0.063, 0.091), along(0.055, 0.091), 0.13, 0.004);
+        // The barrel, in two steps, with a band where each begins.
+        mesh.paint(Material::Metal);
+        mesh.beam(along(0.06, 0.0), along(0.26, 0.0), 0.108, 0.075);
+        mesh.beam(along(0.26, 0.0), along(0.45, 0.0), 0.09, 0.063);
+        mesh.paint(Material::Hull);
+        for (y, half) in [(0.07_f32, 0.127_f32), (0.165, 0.122), (0.25, 0.119), (0.345, 0.104)] {
+            mesh.beam(along(y, 0.0), along(y + 0.026, 0.0), half, half * 0.69);
+            mesh.paint(Material::Trim);
+            mesh.beam(along(y + 0.003, half * 0.69), along(y + 0.023, half * 0.69), half * 0.85, 0.004);
+            mesh.paint(Material::Hull);
+        }
+        // Heat between the bands.
+        mesh.paint(Material::Glow);
+        for y in [0.118_f32, 0.212] {
+            mesh.beam(along(y, 0.0), along(y + 0.012, 0.0), 0.111, 0.078);
+        }
+        // The muzzle block, slotted, in the team's color, and the bore, black.
+        mesh.paint(Material::Hull);
+        mesh.beam(along(0.42, 0.0), along(0.45, 0.0), 0.132, 0.092);
+        mesh.beam(along(0.466, 0.0), along(0.484, 0.0), 0.132, 0.092);
+        mesh.paint(Material::Trim);
+        mesh.beam(along(0.423, 0.092), along(0.447, 0.092), 0.122, 0.006);
+        mesh.paint(Material::Metal);
+        mesh.beam(along(0.45, 0.0), along(0.466, 0.0), 0.1, 0.07);
+        mesh.paint(Material::Glass);
+        mesh.beam(along(0.482, 0.0), along(0.487, 0.0), 0.084, 0.058);
+        // Four recoil cylinders about it.
+        mesh.paint(Material::Metal);
+        for x in [-0.095_f32, 0.095] {
+            for up in [-0.09_f32, 0.09] {
+                let beside = |y: f32| { let [_, y, z] = along(y, up); [x, y, z] };
+                mesh.tube(beside(0.03), beside(0.24), 0.02);
+            }
+        }
+    });
+    mesh.flash([0.0, 0.5, -0.042], 0.13);
+    mesh.detail(|mesh| {
+        // Rungs up the walls' backs, and lamps on their fronts.
+        for side in [-1.0_f32, 1.0] {
+            mesh.paint(Material::Metal);
+            for z in [-0.26_f32, -0.22, -0.18, -0.14, -0.1] {
+                mesh.block([side * 0.19 - 0.02, -0.17 + (z + 0.3) * 0.19 - 0.006, z], [side * 0.19 + 0.02, -0.165 + (z + 0.3) * 0.19, z + 0.006]);
+            }
+            mesh.paint(Material::Glow);
+            mesh.block([side * 0.2 - 0.016, 0.118, -0.25], [side * 0.2 + 0.016, 0.132, -0.235]);
+        }
+    });
+}
+
 /// An eight-sided base under a broader emitter than the T2's, ringed by eight secondary
 /// emitters, one at each corner.
 pub fn shield_generator_t3(mesh: &mut MeshBuilder) {

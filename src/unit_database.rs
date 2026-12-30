@@ -326,6 +326,11 @@ fn weapon_stats(weapon: &WeaponDef) -> Vec<(&'static str, String)> {
             "Damage",
             format!("{} a shot, {} shots over {}, a volley every {}", number(fp(weapon.damage), 0), salvo.shots, seconds(salvo.ticks), seconds(weapon.reload_ticks)),
         ),
+        None if !weapon.rings.is_empty() => {
+            let rings: Vec<String> = weapon.rings.iter().map(|ring| format!("{} within {}", ring.shells, number(fp(ring.radius), 0))).collect();
+            add("Damage", format!("{} a shell, {} shells every {}", number(fp(weapon.damage), 0), weapon.shots_per_reload(), seconds(weapon.reload_ticks)));
+            add("Rings", format!("{}, a second apart, the widest first", rings.join(", ")));
+        }
         None => add("Damage", format!("{} every {}", number(fp(weapon.damage), 0), seconds(weapon.reload_ticks))),
     }
     add("Damage a second", number(damage_per_second(weapon), 1));
@@ -338,6 +343,9 @@ fn weapon_stats(weapon: &WeaponDef) -> Vec<(&'static str, String)> {
     }
     if weapon.splash_radius > Fp::ZERO {
         add("Blast radius", number(fp(weapon.splash_radius), 0));
+    }
+    if weapon.pierces_shields {
+        add("Shields", "do not stop it".to_string());
     }
     if weapon.inner_radius > Fp::ZERO {
         add("Inner blast", format!("{} more within {}", number(fp(weapon.inner_damage), 0), number(fp(weapon.inner_radius), 0)));

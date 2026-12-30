@@ -116,6 +116,26 @@ impl MeshBuilder {
         }
     }
 
+    /// Adds the parts `draw` makes `by` higher than it says, with what they turn about and any
+    /// muzzle: for a gun that stands on a tall base.
+    pub(super) fn raised(&mut self, by: f32, draw: impl FnOnce(&mut Self)) {
+        let up = Vec3::Z * by;
+        let (vertices, faces, muzzles) = (self.vertices.len(), self.faces.len(), self.muzzles.len());
+        draw(self);
+        for vertex in &mut self.vertices[vertices..] {
+            vertex.position[2] += by;
+            vertex.pivot[2] += by;
+        }
+        for face in &mut self.faces[faces..] {
+            face.pivot += up;
+            face.corners.iter_mut().for_each(|corner| *corner += up);
+        }
+        for muzzle in &mut self.muzzles[muzzles..] {
+            muzzle.at[2] += by;
+            muzzle.hinge[2] += by;
+        }
+    }
+
     /// A thin round bar, `tube`'s cheaper twin for fine detail: five sides and a cap on its far end.
     pub(super) fn rod(&mut self, from: [f32; 3], to: [f32; 3], radius: f32) {
         const SIDES: usize = 5;

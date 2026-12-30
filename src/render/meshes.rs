@@ -685,6 +685,21 @@ pub enum Shape {
     /// The Directorate's T4 bomber, Ecliptic: a scythe of a wing about a black sun ringed with
     /// light, which its stick of bombs falls from.
     SurveyEcliptic,
+    /// The Bombard's fortress, the Garrison's T4 artillery: a stepped keep of plate between four
+    /// bastions, with a turntable on its roof.
+    BombardKeep,
+    /// Its gun: one square barrel as thick as a house, between two walls of plate.
+    BombardGun,
+    /// The Isochrone's rings, the Directorate's T4 artillery: three round terraces edged with
+    /// light, under a halo as wide as they are.
+    SurveyIsochroneRings,
+    /// Its gun, a barrel run through great rings that charge it.
+    SurveyIsochroneGun,
+    /// The Riveter's works, the Breakers' T4 artillery: two halves of a foundry either side of a
+    /// trench of light, with four drive columns.
+    BreakersRiveterWorks,
+    /// Its gun: two rails side by side, clamped into one, over the largest drive core of all.
+    BreakersRiveterGun,
     /// The plain concrete footing under a structure's foundation on a slope, down to the ground
     /// on the low side: as tall as it needs, with nothing on it to stretch.
     Footing,
@@ -924,7 +939,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 447] = [
+    pub const ALL: [Self; 453] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -1237,6 +1252,12 @@ impl Shape {
         Self::SurveyIsobathLegs,
         Self::SurveyIsobathLaser,
         Self::SurveyEcliptic,
+        Self::BombardKeep,
+        Self::BombardGun,
+        Self::SurveyIsochroneRings,
+        Self::SurveyIsochroneGun,
+        Self::BreakersRiveterWorks,
+        Self::BreakersRiveterGun,
         Self::Footing,
         Self::BreakersHeavyTankHull,
         Self::BreakersHeavyTank,
@@ -2239,6 +2260,12 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::SurveyIsobath => directorate::land::isobath(mesh),
         Shape::SurveyIsobathLegs => directorate::land::isobath_legs(mesh),
         Shape::SurveyIsobathLaser => directorate::land::isobath_laser(mesh),
+        Shape::BombardKeep => garrison::structures::bombard_keep(mesh),
+        Shape::BombardGun => mesh.raised(0.1, garrison::structures::bombard_gun),
+        Shape::SurveyIsochroneRings => directorate::structures::isochrone_rings(mesh),
+        Shape::SurveyIsochroneGun => mesh.raised(0.07, directorate::structures::isochrone_gun),
+        Shape::BreakersRiveterWorks => breakers::structures::riveter_works(mesh),
+        Shape::BreakersRiveterGun => mesh.raised(0.115, breakers::structures::riveter_gun),
         Shape::BreakersHeavyTankHull => breakers::land::heavy_tank_hull(mesh),
         Shape::BreakersHeavyTank => breakers::land::heavy_tank(mesh),
         Shape::BreakersTankHull => breakers::land::tank_hull(mesh),
@@ -3530,7 +3557,22 @@ pub(super) mod tests {
     /// The most one shape of a T4 unit may have. A match sees one or two of them at a time, never a
     /// crowd, and each stands as large on the screen as a base's building (2026-12-30).
     const T4_TRIANGLE_BUDGET: u32 = 3_000;
-    const T4_SHAPES: [Shape; 8] = [Shape::SurveyEcliptic, Shape::RampartHull, Shape::RampartCitadel, Shape::BreakersCourser, Shape::BreakersCleaver, Shape::BreakersCleaverLegs, Shape::SurveyIsobath, Shape::SurveyIsobathLegs];
+    const T4_SHAPES: [Shape; 14] = [
+        Shape::SurveyEcliptic,
+        Shape::RampartHull,
+        Shape::RampartCitadel,
+        Shape::BreakersCourser,
+        Shape::BreakersCleaver,
+        Shape::BreakersCleaverLegs,
+        Shape::SurveyIsobath,
+        Shape::SurveyIsobathLegs,
+        Shape::BombardKeep,
+        Shape::BombardGun,
+        Shape::SurveyIsochroneRings,
+        Shape::SurveyIsochroneGun,
+        Shape::BreakersRiveterWorks,
+        Shape::BreakersRiveterGun,
+    ];
 
     #[test]
     fn every_shape_keeps_to_its_triangle_budget() {

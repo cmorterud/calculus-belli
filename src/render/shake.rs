@@ -1,4 +1,5 @@
-//! The view shaking as the heaviest guns go off nearby: the Heavy Artillery Installation, felt
+//! The view shaking as the heaviest guns go off nearby: the Heavy Artillery Installation and T4
+//! artillery, felt
 //! only zoomed in and close to it, so that it adds weight up close and never jars the player
 //! watching the whole battle. Presentation only: read from the snapshots, never written back.
 
@@ -6,7 +7,7 @@ use crate::sim::blueprints::{BlueprintDb, BlueprintId};
 use crate::sim::world::{ProjectileKind, SimSnapshot};
 
 /// The guns that shake the view.
-const SHAKERS: [&str; 1] = ["t3_artillery"];
+const SHAKERS: [&str; 4] = ["t3_artillery", "bombard", "isochrone", "riveter"];
 /// Felt in full zoomed in up to the first of these (`Camera::zoom_from_closest`), not at all by
 /// the second: about where the fighting stops being heard.
 const FULL_ZOOM: f64 = 0.15;

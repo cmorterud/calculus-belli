@@ -458,6 +458,33 @@ timing = "rule: its shell flies by the square root of its reach, from the Light 
 sensors = "rule: its tier's line unit's vision, of the land line ([price_list] line) (balance::tier_sight)"
 economy = "rule: its energy a shot [economy] artillery_energy_tier_multiple"
 
+[units.bombard]
+health = "anchor: [game_enders] strategic_bombs, ten of the Strategic Bomber's bombs and not nine"
+body = "anchor: its footprint the design owner's own, [footprints] own (2026-12-30: the largest structure there is, to look as grand as it is)"
+damage = "anchor: [game_enders] spares_commander, halfway from the toughest T3 factory it destroys in one shell to the commander that survives one"
+range = "anchor: [game_enders] map_side, from corner to corner of the largest map; its least range the Heavy Artillery Installation's"
+timing = "anchor: its blast and spread [game_enders] clears_base_minutes; its shell flies by the square root of its reach, from the Light Artillery's ([shells] artillery_anchor, balance::artillery_shell_speed), a quarter longer and lobbed the square of that higher ([shells] flight_over_rule); its reload the design owner's ([inherited] reloads); its turret's swivel balance::turret_swivel"
+sensors = "rule: its tier's line unit's vision, of the land line ([price_list] line) (balance::tier_sight)"
+economy = "anchor: [game_enders] power_generators, the output of three T3 power generators"
+
+[units.isochrone]
+health = "anchor: [game_enders] strategic_bombs, ten of the Strategic Bomber's bombs and not nine"
+body = "anchor: its footprint the design owner's own, [footprints] own (2026-12-30: the largest structure there is, to look as grand as it is)"
+damage = "anchor: [game_enders] spares_commander, a third of the Bombard's shell for each of the inner ring's three"
+range = "anchor: [game_enders] map_side, from corner to corner of the largest map; its least range the Heavy Artillery Installation's"
+timing = "anchor: its rings and blast [game_enders] clears_base_minutes; its shell flies by the square root of its reach, from the Light Artillery's ([shells] artillery_anchor, balance::artillery_shell_speed), a quarter longer and lobbed the square of that higher ([shells] flight_over_rule); its reload the design owner's ([inherited] reloads); its turret's swivel balance::turret_swivel"
+sensors = "rule: its tier's line unit's vision, of the land line ([price_list] line) (balance::tier_sight)"
+economy = "anchor: [game_enders] power_generators, the output of three T3 power generators"
+
+[units.riveter]
+health = "anchor: [game_enders] strategic_bombs, ten of the Strategic Bomber's bombs and not nine"
+body = "anchor: its footprint the design owner's own, [footprints] own (2026-12-30: the largest structure there is, to look as grand as it is)"
+damage = "anchor: [game_enders] clears_base_minutes, at its pairs' reload"
+range = "anchor: [game_enders] map_side, from corner to corner of the largest map; its least range the Heavy Artillery Installation's"
+timing = "anchor: its pairs, blast and spread [game_enders] clears_base_minutes; its shell flies by the square root of its reach, from the Light Artillery's ([shells] artillery_anchor, balance::artillery_shell_speed), a quarter longer and lobbed the square of that higher ([shells] flight_over_rule); its reload the design owner's ([inherited] reloads); its turret's swivel balance::turret_swivel"
+sensors = "rule: its tier's line unit's vision, of the land line ([price_list] line) (balance::tier_sight)"
+economy = "anchor: [game_enders] power_generators, the output of three T3 power generators"
+
 [units.t3_mobile_artillery]
 health = "rule: [kills] t3_mobile_artillery.t3_mobile_artillery, it survives one of its own shells and not two"
 body = "rule: its tier's line unit's radius in its domain, [radii] land, navy and air (D2, the design owner's pick, 2026-12-02)"

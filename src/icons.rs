@@ -361,7 +361,7 @@ impl Icon {
             key if key.starts_with("mass_fabricator") => Self::Fabricator,
             "t1_point_defense" | "t2_point_defense" | "t3_heavy_point_defense" => Self::PointDefense,
             "t1_aa_turret" | "t2_flak" | "t3_sam" => Self::AntiAirTurret,
-            "t2_artillery" | "t3_artillery" => Self::ArtilleryInstallation,
+            "t2_artillery" | "t3_artillery" | "bombard" | "isochrone" | "riveter" => Self::ArtilleryInstallation,
             "t1_torpedo_launcher" | "t2_torpedo_launcher" => Self::TorpedoLauncher,
             "shield_generator" | "t3_heavy_shield" => Self::ShieldGenerator,
             "tactical_missile_launcher" => Self::TacticalLauncher,

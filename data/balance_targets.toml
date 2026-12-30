@@ -231,7 +231,7 @@ factory_build_power = { rig_yard = "land_factory_t3" }
 size = { point = 1, support = 3, factory = 4, naval_factory = 6 }
 support = ["shield_generator", "t3_heavy_shield", "stealth_field_generator", "geothermal_plant", "airfield", "power_generator_t2", "power_generator_t3", "mass_fabricator_t3", "strategic_missile_launcher", "strategic_missile_defense"]
 factories_without_a_kind = ["rig_yard"]
-own = { power_generator_t3 = 4, t3_artillery = 4 }
+own = { power_generator_t3 = 4, t3_artillery = 4, bombard = 8, isochrone = 8, riveter = 8 }
 
 [adjacency]
 # Adjacency by contact (Pass 7, the design owner's pick, 2026-11-28): each giver has one anchor an
@@ -301,6 +301,9 @@ t2_flak = [[0, 8]]
 t2_point_defense = [[0, 17]]
 t2_artillery = [[0, 200]]
 t3_artillery = [[0, 133]]
+bombard = [[0, 600]]
+isochrone = [[0, 600]]
+riveter = [[0, 40]]
 t2_fighter_bomber = [[0, 100], [1, 10]]
 t1_frigate = [[0, 17], [1, 10]]
 t2_destroyer = [[0, 40], [1, 40], [2, 14], [3, 40]]
@@ -455,7 +458,7 @@ siege_seconds_max = 60
 # across a map, and the Strategic Missile Defense, which answers the launcher, are priced the same
 # way (2026-11-28, the plan's pick: map-scale and game-ending numbers, today's written down).
 t3_economy_extractors = 8
-strategic_minutes = { strategic_missile = 2.98, strategic_missile_launcher = 2.27, strategic_interceptor = 0.79, t3_artillery = 9.95, strategic_missile_defense = 0.94 }
+strategic_minutes = { strategic_missile = 2.98, strategic_missile_launcher = 2.27, strategic_interceptor = 0.79, t3_artillery = 9.95, bombard = 15.71, isochrone = 15.71, riveter = 15.71, strategic_missile_defense = 0.94 }
 # T2's siege weapons the same way, in minutes of a standard T2 economy, as many T2 extractors as a
 # T3 one has T3 extractors, 48 a second, at T2 prices (2026-11-28, today's written down): the T2
 # Artillery Installation, whose reach is past what the list's closing share prices, and the
@@ -493,6 +496,8 @@ submarine_tactical_at_cruiser = 1.0
 # steps of slightly].
 slightly = 0.1
 by_power_generator = { t1_light_artillery = [1, 1], t1_bomber = [2, -1], t2_fighter_bomber = [2, 0], t3_strategic_bomber = [3, 0], t2_artillery = [2, 0], t3_artillery = [3, 1], t3_mobile_artillery = [3, 0] }
+# T4 artillery's blasts, set with the rest of its fire by [game_enders] clears_base_minutes.
+by_game_ender = { bombard = 250, isochrone = 60, riveter = 30 }
 # Every tactical missile, the Siege Walker's shell and the Plumb's bomb too, the size of this
 # tank, its radius.
 tank_size = "t2_heavy_tank"
@@ -716,7 +721,30 @@ artillery_anchor = "t1_light_artillery"
 # Shells that fly longer than that rule, the design owner's (2026-12-06, "arc higher, flight time
 # longer"): this many times as long across the ground, under the same fall, so they rise the
 # square of it as high (WeaponDef::arc_permille over combat::ARC_PERMILLE; balance::artillery_arc).
-flight_over_rule = { t3_artillery = 1.25 }
+flight_over_rule = { t3_artillery = 1.25, bombard = 1.25, isochrone = 1.25, riveter = 1.25 }
+
+[game_enders]
+# T4 artillery, one a faction (the design owner, 2026-12-30: "game ender" T4s that cost more than the
+# Heavy Artillery Installation and are superior to it): the Bombard, the Isochrone and the Riveter,
+# checked by tests/game_enders_test.rs.
+units = { garrison = "bombard", directorate = "isochrone", breakers = "riveter" }
+# Each costs this much materiel, with energy and build time in the Heavy Artillery Installation's
+# proportion, 1.58 of its cost ([missiles] strategic_minutes).
+materiel = 120000
+# Alone, each clears the shielded T3 base of the scenario
+# t3_artillery_installations_against_a_base, with no one repairing it, within these minutes; the
+# Heavy Artillery Installation takes about half an hour.
+clears_base_minutes = [3.5, 5.0]
+# It reaches from corner to corner of the largest map's side in units, its least range the Heavy
+# Artillery Installation's.
+map_side = 20480
+# Its gun loads only while this many T3 power generators' output is paid ([economy]).
+power_generators = 3
+# This many of the Strategic Bomber's bombs destroy it, and one strategic missile does.
+strategic_bombs = 10
+# A direct hit of the Bombard's shell, or of the Isochrone's inner ring, destroys any T3 factory and
+# not an unupgraded commander: no defense stops either, so neither may be a snipe out of nowhere.
+spares_commander = ["bombard", "isochrone"]
 
 [kill_times]
 # The Escort Corvette's dome against Torpedo Bombers, which domes stop since 2026-12-03 (the design

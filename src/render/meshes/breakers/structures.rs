@@ -468,6 +468,103 @@ pub fn artillery_gun_t3(mesh: &mut MeshBuilder) {
     });
 }
 
+/// The Riveter's works: two halves of a foundry, each a cliff of plate stepping up to the gun, held
+/// apart by a trench with a drive core laid along it, and four tall drive columns at the corners.
+pub fn riveter_works(mesh: &mut MeshBuilder) {
+    mesh.paint(Material::Metal);
+    mesh.block([-0.08, -0.49, -0.5], [0.08, 0.49, -0.44]);
+    mesh.breakers_conduit_along([0.0, -0.4], [-0.48, 0.48], 0.032);
+    mesh.halves(|mesh, side| {
+        mesh.paint(Material::Panel);
+        mesh.half(side, &[[0.05, -0.49], [0.4, -0.49], [0.49, -0.36], [0.49, 0.36], [0.4, 0.49], [0.05, 0.49]], [-0.5, -0.43], [1.0, 0.98]);
+        mesh.paint(Material::Hull);
+        mesh.half(side, &[[0.07, -0.42], [0.36, -0.46], [0.47, -0.3], [0.47, 0.24], [0.36, 0.44], [0.07, 0.36]], [-0.43, -0.27], [1.0, 0.9]);
+        mesh.half(side, &[[0.075, -0.34], [0.3, -0.36], [0.38, -0.24], [0.38, 0.2], [0.3, 0.34], [0.075, 0.3]], [-0.27, -0.14], [1.0, 0.9]);
+        // The team's color on each step, swept forward.
+        mesh.paint(Material::Trim);
+        mesh.half(side, &[[0.29, -0.4], [0.33, -0.41], [0.425, -0.27], [0.425, 0.21], [0.33, 0.39], [0.29, 0.38]], [-0.272, -0.258], [1.0, 1.0]);
+        mesh.half(side, &[[0.07, -0.43], [0.363, -0.47], [0.478, -0.305], [0.478, 0.245], [0.363, 0.45], [0.07, 0.37]], [-0.43, -0.405], [1.0, 1.0]);
+        // Lit vents down its outer face.
+        for y in [-0.2_f32, -0.07, 0.06] {
+            mesh.paint(Material::Metal);
+            mesh.block([side * 0.452 - 0.024, y - 0.044, -0.4], [side * 0.452 + 0.024, y + 0.044, -0.3]);
+            mesh.paint(Material::Glow);
+            mesh.block([side * 0.475 - 0.005, y - 0.03, -0.385], [side * 0.475 + 0.005, y + 0.03, -0.315]);
+        }
+        for y in [-0.4_f32, 0.38] {
+            mesh.breakers_column([0.405 * side, y], [-0.43, 0.16], 0.048, 5);
+        }
+    });
+    // The turntable, split by the trench's light.
+    mesh.paint(Material::Metal);
+    mesh.frustum([0.0, 0.0], [-0.14, -0.1], [0.3, 0.285], 20);
+    mesh.paint(Material::Trim);
+    mesh.frustum([0.0, 0.0], [-0.14, -0.112], [0.325, 0.315], 20);
+    mesh.paint(Material::Glow);
+    mesh.block([-0.016, -0.33, -0.16], [0.016, 0.31, -0.098]);
+    mesh.detail(|mesh| {
+        mesh.halves(|mesh, side| {
+            // Cables from the columns to the turntable, and struts across the trench.
+            mesh.paint(Material::Metal);
+            for y in [-0.4_f32, 0.38] {
+                mesh.rod([0.38 * side, y, 0.02], [0.24 * side, y * 0.5, -0.12], 0.008);
+                mesh.rod([0.4 * side, y * 0.94, -0.1], [0.27 * side, y * 0.4, -0.13], 0.008);
+            }
+        });
+        mesh.paint(Material::Metal);
+        for y in [-0.44_f32, -0.33, -0.22, 0.22, 0.33, 0.44] {
+            mesh.block([-0.09, y - 0.012, -0.36], [0.09, y + 0.012, -0.34]);
+        }
+    });
+}
+
+/// The Riveter's gun: two rails side by side, each a slot of light between two bars, clamped into
+/// one from breech to muzzle, over a drive core between two great cheeks swept back to fins.
+pub fn riveter_gun(mesh: &mut MeshBuilder) {
+    mesh.breakers_cheeks(0.2, 0.37, [-0.36, 0.12], [-0.33, -0.12]);
+    mesh.breakers_core([0.0, -0.22], [-0.4, -0.12], 0.075, 7);
+    mesh.halves(|mesh, side| {
+        // Two swept fins stand off each cheek's back.
+        for (x, rise) in [(0.25_f32, 0.24_f32), (0.32, 0.17)] {
+            let at = |out: f32, y: f32, z: f32| Vec3::new(side * out, y, z);
+            mesh.paint(Material::Trim);
+            mesh.cuboid([at(x - 0.018, -0.33, -0.14), at(x + 0.018, -0.33, -0.14), at(x + 0.018, -0.1, -0.14), at(x - 0.018, -0.1, -0.14)], [at(x - 0.008, -0.4, -0.14 + rise), at(x + 0.008, -0.4, -0.14 + rise), at(x + 0.008, -0.31, -0.14 + rise), at(x - 0.008, -0.31, -0.14 + rise)]);
+            mesh.paint(Material::Glow);
+            mesh.cuboid([at(x - 0.02, -0.115, -0.13), at(x + 0.02, -0.115, -0.13), at(x + 0.02, -0.095, -0.13), at(x - 0.02, -0.095, -0.13)], [at(x - 0.009, -0.32, -0.15 + rise), at(x + 0.009, -0.32, -0.15 + rise), at(x + 0.009, -0.303, -0.15 + rise), at(x - 0.009, -0.303, -0.15 + rise)]);
+        }
+    });
+    const BARREL: f32 = 0.112;
+    let height = |y: f32| -0.17 + (y + 0.06) * 0.17;
+    for x in [-BARREL, BARREL] {
+        mesh.breakers_rails([x, -0.06, height(-0.06)], [x, 0.485, height(0.485)], 0.05, 0.027);
+    }
+    mesh.moving(motion::RECOIL, [0.0, -0.06, height(-0.06)], |mesh| {
+        // The clamps that make the two one, the last closing the muzzle.
+        for (y, long) in [(0.02_f32, 0.05_f32), (0.165, 0.042), (0.31, 0.042), (0.44, 0.048)] {
+            mesh.paint(Material::Metal);
+            mesh.beam([0.0, y, height(y)], [0.0, y + long, height(y + long)], 0.19, 0.05);
+            // The team's color over each rail, so that the two still count as two.
+            mesh.paint(Material::Trim);
+            for x in [-BARREL, BARREL] {
+                mesh.beam([x, y + 0.006, height(y + 0.006) + 0.05], [x, y + long - 0.006, height(y + long - 0.006) + 0.05], 0.075, 0.007);
+            }
+        }
+        // The breech both are loaded from, two blocks about a seam of the core's light.
+        mesh.paint(Material::Hull);
+        for x in [-0.1_f32, 0.1] {
+            mesh.beam([x, -0.13, height(-0.13)], [x, 0.03, height(0.03)], 0.088, 0.075);
+        }
+        mesh.paint(Material::Trim);
+        for x in [-0.1_f32, 0.1] {
+            mesh.beam([x, -0.127, height(-0.127) + 0.075], [x, 0.027, height(0.027) + 0.075], 0.078, 0.005);
+        }
+        mesh.paint(Material::Glow);
+        mesh.beam([0.0, -0.12, height(-0.12)], [0.0, 0.02, height(0.02)], 0.014, 0.07);
+        mesh.paint(Material::Metal);
+        mesh.beam([0.0, -0.075, height(-0.075)], [0.0, -0.035, height(-0.035)], 0.192, 0.082);
+    });
+}
+
 /// Shields: a bare ball of shield light in the grip of claws.
 pub fn shield_generator(mesh: &mut MeshBuilder) {
     mesh.breakers_shield(0.19, &[-0.24, 0.16]);

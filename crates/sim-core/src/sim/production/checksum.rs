@@ -230,6 +230,14 @@ impl SimWorld {
             hasher.write(&artillery.min_range.to_bits().to_le_bytes());
             hasher.write(&artillery.spread.to_bits().to_le_bytes());
             hasher.write(&artillery.energy_per_shot.to_bits().to_le_bytes());
+            if artillery.pierces_shields {
+                hasher.write(&[1]);
+            }
+            for ring in artillery.rings.iter() {
+                hasher.write(&[2]);
+                hasher.write(&ring.radius.to_bits().to_le_bytes());
+                hasher.write(&ring.shells.to_le_bytes());
+            }
         }
         if let Ok(setup) = self.ecs.get::<&super::super::components::Setup>(entity) {
             hasher.write(&[65]);

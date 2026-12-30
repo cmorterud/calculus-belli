@@ -309,14 +309,14 @@ impl SimWorld {
         self.pending_stuns.clear();
         let units = &self.units;
         let stuns = &mut self.pending_stuns;
-        let mut query = self.ecs.query_mut::<(&mut Position, &mut Projectile, Option<&Discharged>, Option<&Missile>, Option<&mut Homing>, Option<&Falling>, Option<&Stunning>, Option<&super::super::components::Fused>, (Option<&super::super::components::Lobbed>, Option<&mut super::super::components::NuclearFlight>))>();
+        let mut query = self.ecs.query_mut::<(&mut Position, &mut Projectile, Option<&Discharged>, Option<&Missile>, Option<&mut Homing>, Option<&Falling>, Option<&Stunning>, Option<&super::super::components::Fused>, (Option<&super::super::components::Lobbed>, Option<&mut super::super::components::NuclearFlight>, Option<&super::super::components::Piercing>))>();
         let mut view = query.view();
         for &(id, entity) in &self.projectiles {
             if shot_down.binary_search(&id).is_ok() {
                 dead.push(id);
                 continue;
             }
-            let (position, projectile, discharged, missile, homing, falling, stunning, fused, (lobbed, nuclear)) = view.get_mut(entity).expect("projectile list only holds live projectiles");
+            let (position, projectile, discharged, missile, homing, falling, stunning, fused, (lobbed, nuclear, piercing)) = view.get_mut(entity).expect("projectile list only holds live projectiles");
             let stun = stunning.map_or(0, |stunning| stunning.0);
             let start = position.0;
             // A nuclear missile flies its own path, and nothing on the way stops it, shields and
@@ -537,8 +537,8 @@ impl SimWorld {
             let dome_hit = domes
                 .iter()
                 .enumerate()
-                // A nuclear missile is not stopped by shields.
-                .filter(|(_, dome)| dome.team != projectile.source_team && !strategic)
+                // A nuclear missile is not stopped by shields, nor is a shell made to pierce them.
+                .filter(|(_, dome)| dome.team != projectile.source_team && !strategic && piercing.is_none())
                 .filter_map(|(index, dome)| dome_entry(start, step, dome.center, dome.radius, dome.height).map(|along| (along, index)))
                 .min();
             let first = |along: i32| best.is_none_or(|unit| along <= unit.0) && probe.hit.is_none_or(|ground| along <= ground);

@@ -34,6 +34,10 @@ impl AiBrain {
             if !finished && unit.is_structure() && unit.mass < Res::from_num(BIG_SITE_MASS) && order.kind == OrderKind::Idle {
                 forces.small_sites.push((id, position));
             }
+            if unit.is_game_ender() {
+                forces.game_enders += 1;
+                forces.game_ender_site = forces.game_ender_site.or((!finished).then_some(id));
+            }
             if unit.field_built {
                 *forces.giants.entry(blueprint).or_default() += 1;
             }
@@ -75,6 +79,9 @@ impl AiBrain {
                     for task in &builder.tasks {
                         if let BuildTask::Repair { target } = task {
                             *forces.repairing.entry(*target).or_default() += 1;
+                        }
+                        if let BuildTask::Build { site: Some(target), .. } | BuildTask::Finish { target, .. } = task {
+                            *forces.helping.entry(*target).or_default() += 1;
                         }
                     }
                     let upgrading = world.ecs.get::<&crate::sim::components::Enhancing>(entity).is_ok();

@@ -346,7 +346,8 @@ impl SimWorld {
             let (stealth_upkeep, jammer_upkeep) = effects.map_or((None, None), |effects| (effects.stealth_upkeep, effects.jammer.and(effects.jammer_upkeep.or(Some(Res::ZERO)))));
             let team = self.owner_of(entity).index();
             let switched_off = self.ecs.get::<&Construction>(entity).is_ok() || self.ecs.get::<&Paused>(entity).is_ok();
-            let discount = self.ecs.get::<&Adjacency>(entity).map_or(0, |adjacency| adjacency.upkeep_discount);
+            // Beside generators a gun's power costs less by as much as a shot's energy does.
+            let discount = self.ecs.get::<&Adjacency>(entity).map_or(0, |adjacency| if blueprint.has_powered_gun() { adjacency.weapon_energy_discount } else { adjacency.upkeep_discount });
             let mut intel = self.ecs.get::<&mut Intel>(entity).expect("intel list only holds intel units");
             // Stunned, or held in a tractor beam, everything is off, and nothing is paid for.
             if !self.disabled.is_empty() && self.disabled.binary_search_by_key(&id, |unit| unit.0).is_ok() {
@@ -366,7 +367,7 @@ impl SimWorld {
                 ok
             };
             if upkeep > Res::ZERO {
-                intel.running = !switched_off && afford(upkeep * i64::from(1000 - discount) / 1000);
+                intel.running = !switched_off && afford(Adjacency::less(upkeep, discount));
             }
             if intel.cloak_on {
                 intel.cloaked = afford(cloak_upkeep);

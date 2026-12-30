@@ -767,6 +767,17 @@ out close and why: evidence about the process, not a target.
   spread fire it beats them. Radius is the ground an equal cost of its T3 line stands on. No unit
   is T4 yet, so nothing moves.
 
+- T4 artillery (2026-12-30; `[game_enders]` in data/balance_targets.toml, tests/game_enders_test.rs).
+  One structure a faction, for the design owner's "game enders": they cost more than the Heavy
+  Artillery Installation and are superior to it. Materiel 120,000, with energy and build time in the
+  installation's proportion, and the one target is that each clears the shielded T3 base of
+  `t3_artillery_installations_against_a_base` alone, unrepaired, in 3.5 to 5 minutes (the
+  installation takes about half an hour). Measured: Bombard 4.2 minutes, Isochrone 4.3, Riveter 3.9 to
+  4.0 by seed, and 2.4 to 2.8 with eight T3 generators beside them. A Bombard's
+  shell passes shields, because one of 40,000 every 30 seconds never got through the T3 domes, which
+  are back within 20. What it takes to run one is upkeep, not a cost a shot: three generators' output
+  over a minute is more energy than anyone can store.
+
 ## Order of work
 
 1. Targets (this draft), cost model, and archetype templates; first-pass T1 land numbers.
