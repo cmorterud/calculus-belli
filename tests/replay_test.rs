@@ -6,6 +6,7 @@ use sim_engine::ai_strategy::Strategy;
 use sim_engine::driver::{CommandSource, DriverOptions, SimDriver};
 use sim_engine::math::fp::{fp_int, Vec2Fp};
 use sim_engine::replay::{MapRef, Replay};
+use sim_engine::seats::{AiSeat, Seats};
 use sim_engine::sim::commands::SimCommand;
 use sim_engine::sim::components::PlayerId;
 use std::time::{Duration, Instant};
@@ -42,7 +43,7 @@ fn a_played_match_is_recorded_with_the_players_orders_and_plays_back_the_same() 
     let seed = 5;
     let scenario = map.resolve(1).unwrap().scenario(seed);
     let commander = scenario.world.units[0].0;
-    let source = CommandSource::PlayerVsAi { seed, difficulty: Difficulty::Normal, strategy: Strategy::balanced() };
+    let source = CommandSource::PlayerVsAi { seed, seats: Seats::against(AiSeat { difficulty: Difficulty::Normal, strategy: Strategy::balanced() }) };
     // Paused, so that the order is there for the first tick.
     let options = DriverOptions { start_paused: true, ..DriverOptions::default() };
     let driver = SimDriver::start_recorded(scenario, source, false, options, Some(Replay::new(header(&map, seed))));

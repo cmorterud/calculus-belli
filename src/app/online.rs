@@ -25,7 +25,7 @@ pub fn online_join(seed: u64, options: &Options) -> Result<Join, String> {
                 return Err("an online match's seed must be at most 2^53".into());
             }
             let units_hash = BlueprintDb::standard().content_hash();
-            Ok(Join::Host(MatchSettings { seed, map: map_ref_of(options), per_team: options.per_team.max(1), fog: !options.no_fog, strangers: false, version: build_version(units_hash) }))
+            Ok(Join::Host(MatchSettings { seed, map: map_ref_of(options), per_team: options.per_team.max(1), fog: !options.no_fog, strangers: false, lobby: options.lobby, version: build_version(units_hash) }))
         }
         _ => Err("--online needs either --host, to make a match, or --join <id>, to join one".into()),
     }
@@ -60,7 +60,10 @@ pub async fn play_online(options: Options, join: Join) {
     show_status(&format!("Connecting to {server}…"));
     let mut connecting = match Connecting::start(&server, &join, &name, options.faction.as_deref(), BlueprintDb::standard().content_hash(), saved_token(&server, &join)) {
         Ok(connecting) => connecting,
-        Err(message) => return cannot_start(&format!("the online match cannot start: {message}")),
+        Err(message) => {
+            online_lobby(None);
+            return cannot_start(&format!("the online match cannot start: {message}"));
+        }
     };
     // The waiting room is the page's (index.html, `simOnlineLobby`), which keeps whether this
     // player is ready in `simOnlineReady`. Coming from a rematch is being ready already.
@@ -87,7 +90,7 @@ pub async fn play_online(options: Options, join: Join) {
             }
             Ok(Step::Started(online)) => break *online,
             Ok(Step::Waiting(mut connecting, news)) => {
-                if let Some(Waiting::Joined { match_id, slot, players, capacity, countdown, reconnecting }) = news {
+                if let Some(Waiting::Joined { match_id, slot, players, settings, countdown, reconnecting }) = news {
                     // Reloading the page comes back to this seat, not a new match.
                     if let Some(seat) = connecting.seat() {
                         save_seat(&seat);
@@ -95,12 +98,14 @@ pub async fn play_online(options: Options, join: Join) {
                     let href = window.location().href().unwrap_or_default();
                     replace_page_address(&rejoin_link(&href, &match_id));
                     let origin = window.location().origin().unwrap_or_default();
-                    let lobby = serde_json::json!({ "match_id": match_id, "slot": slot, "players": players, "capacity": capacity, "countdown": countdown, "reconnecting": reconnecting, "invite": format!("{origin}/#join={match_id}") });
+                    let capacity = settings.seats();
+                    let lobby = serde_json::json!({ "match_id": match_id, "slot": slot, "players": players, "capacity": capacity, "settings": settings, "countdown": countdown, "reconnecting": reconnecting, "invite": format!("{origin}/#join={match_id}") });
                     if !online_lobby(Some(&lobby.to_string())) {
                         let names: Vec<&str> = players.iter().map(|player| player.name.as_str()).collect();
                         show_status(&format!("Waiting for players: {} of {capacity} ({}). Send this link to your opponent: {}", players.len(), names.join(", "), join_link(&href, &match_id)));
                     }
                 }
+                send_from_page(&window, &connecting);
                 // The faction, once the player picks another there: before whether they are ready.
                 let picked = js_sys::Reflect::get(&window, &"simOnlineFaction".into()).ok().and_then(|value| value.as_string());
                 if picked != told_faction {
@@ -131,6 +136,20 @@ pub async fn play_online(options: Options, join: Join) {
     run_windowed(online.settings.seed, options, map_source, online.settings.map.clone(), None, Some(online), None).await;
 }
 
+/// Sends what the page's lobby has put in `simLobbySend`, a list of messages as JSON, in order,
+/// leaving there what cannot go yet.
+#[cfg(target_arch = "wasm32")]
+fn send_from_page(window: &web_sys::Window, connecting: &sim_engine::net::Connecting) {
+    use wasm_bindgen::JsCast;
+    let Some(waiting) = js_sys::Reflect::get(window, &"simLobbySend".into()).ok().and_then(|value| value.dyn_into::<js_sys::Array>().ok()) else { return };
+    while let Some(text) = waiting.get(0).as_string() {
+        if !connecting.send_text(text) {
+            break;
+        }
+        waiting.shift();
+    }
+}
+
 /// This page's address with `host` swapped for `join=<id>`, for the other player.
 #[cfg(target_arch = "wasm32")]
 fn join_link(href: &str, match_id: &str) -> String {
@@ -146,6 +165,7 @@ fn rejoin_link(href: &str, match_id: &str) -> String {
     let Ok(url) = web_sys::Url::new(href) else { return String::new() };
     let params = url.search_params();
     params.delete("host");
+    params.delete("lobby");
     params.set("join", match_id);
     url.href()
 }
@@ -305,7 +325,7 @@ pub fn open_campaign_level(level: usize) {
 pub fn open_match_against(ai: &str, guided: bool, ground: &[(&str, String)]) {
     #[cfg(target_arch = "wasm32")]
     {
-        let mut options = vec![("tutorial", None), ("save", None), ("ai", Some(ai)), ("guide", guided.then_some("on"))];
+        let mut options = vec![("tutorial", None), ("save", None), ("seats", None), ("ai", Some(ai)), ("guide", guided.then_some("on"))];
         options.extend(ground.iter().map(|(name, value)| (*name, Some(value.as_str()))));
         go_to(&options);
     }
@@ -324,7 +344,7 @@ pub fn open_saved_match(id: &str) {
     #[cfg(target_arch = "wasm32")]
     {
         // Everything else about the match comes from the save.
-        let others = ["map", "kind", "size", "players", "resources", "reclaim", "terrain", "water", "mapseed", "seed", "battle", "ai", "strategy", "guide", "teams", "factions", "watch", "view", "fog", "scenario", "replay", "tutorial", "campaign", "entrance"];
+        let others = ["map", "kind", "size", "players", "resources", "reclaim", "terrain", "water", "mapseed", "seed", "battle", "ai", "strategy", "guide", "teams", "factions", "seats", "watch", "view", "fog", "scenario", "replay", "tutorial", "campaign", "entrance"];
         let mut options: Vec<(&str, Option<&str>)> = others.into_iter().map(|name| (name, None)).collect();
         options.push(("save", Some(id)));
         go_to(&options);
@@ -374,7 +394,7 @@ fn options_to_keep(given: impl Iterator<Item = String>) -> Vec<String> {
     while let Some(arg) = given.next() {
         match arg.as_str() {
             "--campaign" | "--tutorial" | "--guide" => {}
-            "--level" | "--lesson" | "--ai" | "--resume" => {
+            "--level" | "--lesson" | "--ai" | "--seats" | "--resume" => {
                 given.next();
             }
             _ => kept.push(arg),
@@ -514,7 +534,7 @@ mod tests {
     #[test]
     fn the_banner_says_who_the_match_waits_for_and_who_the_ai_plays_for() {
         let now = Instant::now();
-        let player = |slot, name: &str| PlayerInfo { slot, name: name.into(), faction: String::new(), connected: true, ready: true, ai: false, left: false };
+        let player = |slot, name: &str| PlayerInfo { slot, name: name.into(), faction: String::new(), connected: true, ready: true, ai: false, left: false, computer: None, host: false };
         let mut status = OnlineStatus { players: vec![player(0, "Ann"), player(1, "Ben")], ..OnlineStatus::default() };
         assert!(said(&status, 0, now).is_empty(), "nothing to say about a match that goes well");
 

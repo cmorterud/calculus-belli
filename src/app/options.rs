@@ -7,6 +7,7 @@ use sim_engine::ai::Difficulty;
 use sim_engine::ai_strategy::Strategy;
 use sim_engine::render::pipeline::Quality;
 use sim_engine::replay::MapRef;
+use sim_engine::seats::SeatPlan;
 use sim_engine::sim::blueprints::BlueprintDb;
 use sim_engine::sim::components::Team;
 
@@ -127,6 +128,10 @@ Usage: sim-engine [options]
   --strategy <name>    What the AI opponent plays (data/ai_strategies.toml): balanced
                        (the default; turtle in the playtest), rush, tech, air, naval,
                        turtle, which builds up and defends and never attacks, or random
+  --seats <list>       Who plays each seat of a match against the AI, Blue's first, with commas
+                       between: your own as the faction you play, and each AI's as
+                       faction.level.strategy. garrison,breakers.hard.rush is a 1v1. It takes
+                       the place of --teams, --factions, --ai and --strategy
   --watch              Watch the AI-vs-AI match the soak plays for --map and --seed,
                        seeing everything. V switches to Blue's or Red's sight, - and =
                        change the speed, a tap of Space pauses, and Space held
@@ -342,6 +347,11 @@ pub struct Options {
     /// Blue's and Red's factions (`--factions`, `?factions=`), by their keys in
     /// data/factions.toml: for a match against the AI, a watched match, or a soak.
     pub factions: Option<[String; 2]>,
+    /// Who plays each seat of a match against the AI, and as what (`--seats`, `?seats=`), as
+    /// `sim_engine::seats` reads it, in place of the players a side, the factions and the AI.
+    pub seats: Option<String>,
+    /// Host the match from the page's lobby (`?lobby`), where it can be changed until it starts.
+    pub lobby: bool,
     /// The faction this player is in an online match (`--faction`, `?faction=`), by its key.
     pub faction: Option<String>,
     /// Players a side: 1, a 1v1, unless asked for a team match on a map with the starts for it.
@@ -494,10 +504,15 @@ fn options_from(get: impl Fn(&str) -> Option<String>) -> Options {
         [blue, red] if resolve_factions(Some(&[blue.to_string(), red.to_string()])).is_ok() => Some([blue.to_string(), red.to_string()]),
         _ => None,
     });
+    options.seats = get("seats").filter(|text| SeatPlan::read(text, 0).is_ok());
+    if let Some(plan) = options.seats.as_ref().and_then(|text| SeatPlan::read(text, 0).ok()) {
+        options.per_team = plan.per_team();
+    }
     options.faction = get("faction").filter(|key| BlueprintDb::standard().find_faction(key).is_some());
     options.watch = has("watch");
     options.online = get("online").filter(|address| !address.is_empty());
     options.host = has("host");
+    options.lobby = has("lobby");
     options.join = get("join").filter(|id| !id.is_empty());
     options.name = get("name");
     options.view = get("view").and_then(|name| parse_view(&name)).flatten();
@@ -602,6 +617,11 @@ fn parse_arguments(mut args: impl Iterator<Item = String>) -> Result<Options, St
                     [blue, red] => options.factions = Some([blue.to_string(), red.to_string()]),
                     _ => return Err("--factions needs two factions from data/factions.toml, with a comma between, such as breakers,garrison".to_string()),
                 }
+            }
+            "--seats" => {
+                let text = value("--seats")?;
+                options.per_team = SeatPlan::read(&text, 0).map_err(|error| format!("--seats: {error}"))?.per_team();
+                options.seats = Some(text);
             }
             "--faction" => {
                 let key = value("--faction")?;
@@ -745,6 +765,7 @@ mod tests {
             ("--ai beginner --guide", "ai=beginner&guide=on"),
             ("--ai turtle", "ai=turtle"),
             ("--strategy random", "strategy=random"),
+            ("--seats breakers.easy.rush,garrison", "seats=breakers.easy.rush,garrison"),
             ("--scenario torpedo_swarm", "scenario=torpedo_swarm"),
             ("--tutorial", "tutorial"),
             ("--campaign", "campaign"),
@@ -765,7 +786,7 @@ mod tests {
             (
                 (&options.map, options.seed, options.watch, options.view, options.no_fog, options.battle),
                 (options.difficulty, &options.strategy, options.per_team.max(1), &options.scenario, &options.tutorial, &options.campaign),
-                (options.quality, options.bloom, options.bloom_given, options.guide),
+                (options.quality, options.bloom, options.bloom_given, options.guide, &options.seats),
             )
         )
     }
@@ -778,6 +799,7 @@ mod tests {
             ("--look-at 1,2", "x,y,altitude"),
             ("--quality best", "low or high"),
             ("--teams 2v3", "--teams"),
+            ("--seats garrison,garrison", "--seats: one seat"),
             ("--marathon", "unknown option --marathon"),
         ] {
             let error = command_line(line).err().unwrap_or_else(|| panic!("{line} was taken"));
@@ -787,7 +809,7 @@ mod tests {
 
     #[test]
     fn a_mistyped_address_still_starts_a_match() {
-        let options = address("seed=seven&ai=impossible&teams=2v3&view=green&factions=nobody,garrison&quality=best");
+        let options = address("seed=seven&ai=impossible&seats=me,you&teams=2v3&view=green&factions=nobody,garrison&quality=best");
         assert_eq!(shown(&options), shown(&address("watching")));
         assert!(options.factions.is_none());
     }

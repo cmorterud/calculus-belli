@@ -104,7 +104,7 @@ impl Link {
 
     fn connect(&mut self, join: &Join, known: u32) -> Result<(), String> {
         let socket = Socket::connect(&socket_url(&self.server, join))?;
-        let hello = ClientMessage::Hello { protocol: PROTOCOL, version: self.version.clone(), name: self.name.clone(), faction: self.faction.clone(), token: self.token.clone(), from: known };
+        let hello = ClientMessage::Hello { protocol: PROTOCOL, version: self.version.clone(), name: self.name.clone(), faction: self.faction.clone(), token: self.token.clone(), from: known, lobby: true };
         socket.send(serde_json::to_string(&hello).expect("hello serializes"));
         self.socket = Some(socket);
         self.heard = Instant::now();
@@ -132,6 +132,12 @@ impl Link {
         if let (Some(socket), None) = (&self.socket, &self.reconnect) {
             socket.send(serde_json::to_string(message).expect("messages serialize"));
         }
+    }
+
+    /// Sends a message the page wrote, if the connection is up. Whether it was.
+    pub fn send_text(&self, text: String) -> bool {
+        let up = self.reconnect.is_none().then_some(self.socket.as_ref()).flatten();
+        up.map(|socket| socket.send(text)).is_some()
     }
 
     /// Says goodbye: the next close is the end.

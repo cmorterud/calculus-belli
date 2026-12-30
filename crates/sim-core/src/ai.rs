@@ -532,6 +532,16 @@ impl Difficulty {
         }
     }
 
+    /// The name `from_name` reads.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Beginner => "beginner",
+            Self::Easy => "easy",
+            Self::Normal => "normal",
+            Self::Hard => "hard",
+        }
+    }
+
     const fn skill(self) -> Skill {
         match self {
             Self::Beginner => Skill {

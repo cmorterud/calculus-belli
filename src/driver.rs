@@ -23,6 +23,7 @@ use crate::campaign::Director;
 use crate::net::OnlineMatch;
 use crate::replay::{Replay, Timeline};
 use crate::save::{Moment, SaveError};
+use crate::seats::{AiSeat, Seats};
 use crate::sim::commands::{PlayerCommand, SimCommand};
 use crate::sim::components::PlayerId;
 use crate::sim::components::Team;
@@ -84,9 +85,9 @@ pub enum CommandSource {
     Player,
     /// `scenario::advance_scripted`, stopping after a fixed number of ticks.
     Script { seed: u64, ticks: u32 },
-    /// The player commands Blue through `SimDriver::send`, against a scripted Red that plays
-    /// `strategy` at `difficulty`.
-    PlayerVsAi { seed: u64, difficulty: Difficulty, strategy: &'static Strategy },
+    /// The player commands the units of one seat through `SimDriver::send`, and an AI those of
+    /// each other, allies and enemies alike.
+    PlayerVsAi { seed: u64, seats: Seats },
     /// Two scripted opponents, stopping after a fixed number of ticks or at the end of the match.
     /// The same match the soak plays for the seed, so watching one replays it.
     AiVsAi { seed: u64, ticks: u32 },
@@ -409,7 +410,7 @@ fn run(
         }
     }
     let mut viewer = viewer_from_code(controls.viewer.load(Ordering::Relaxed));
-    let _ = snapshots.send(snapshot_of(&world, viewer, director.as_ref(), timeline.as_ref()));
+    let _ = snapshots.send(snapshot_of(&world, source, viewer, director.as_ref(), timeline.as_ref()));
     let mut next_tick = Instant::now();
     // The tick a seek is playing to, and when it last showed where it had got to.
     let mut seek_to: Option<u32> = None;
@@ -435,7 +436,7 @@ fn run(
                 let arrived = timeline.advance_towards(&mut world, target, SEEK_CHUNK);
                 if arrived || seek_shown.elapsed() >= SEEK_VIEW_INTERVAL {
                     viewer = wanted;
-                    if snapshots.send(snapshot_of(&world, viewer, director.as_ref(), Some(timeline))).is_err() {
+                    if snapshots.send(snapshot_of(&world, source, viewer, director.as_ref(), Some(timeline))).is_err() {
                         break;
                     }
                     seek_shown = Instant::now();
@@ -455,7 +456,7 @@ fn run(
             // the watcher asks for another side's view of it.
             if wanted != viewer {
                 viewer = wanted;
-                if snapshots.send(snapshot_of(&world, viewer, director.as_ref(), timeline.as_ref())).is_err() {
+                if snapshots.send(snapshot_of(&world, source, viewer, director.as_ref(), timeline.as_ref())).is_err() {
                     break;
                 }
             }
@@ -478,7 +479,7 @@ fn run(
             }
         }
         tick_micros.store(started.elapsed().as_micros() as u32, Ordering::Relaxed);
-        if snapshots.send(snapshot_of(&world, viewer, director.as_ref(), timeline.as_ref())).is_err() {
+        if snapshots.send(snapshot_of(&world, source, viewer, director.as_ref(), timeline.as_ref())).is_err() {
             break;
         }
         if paced {
@@ -570,8 +571,8 @@ fn run_online(
 /// and returns the commands applied, each with its player. Everything that reaches the
 /// simulation goes through here.
 fn step(world: &mut SimWorld, source: CommandSource, opening: &[SimCommand], commands: Vec<SimCommand>, brains: &mut [AiBrain], director: &mut Option<Director>) -> Vec<PlayerCommand> {
-    // The one human player is player 0.
-    let human = |commands: Vec<SimCommand>| commands.into_iter().map(|command| PlayerCommand { player: PlayerId(0), command });
+    let player = seat_of(source);
+    let human = |commands: Vec<SimCommand>| commands.into_iter().map(|command| PlayerCommand { player, command });
     let given: Vec<PlayerCommand> = match source {
         CommandSource::Player => {
             let mut pending = if world.current_tick == 0 { opening.to_vec() } else { Vec::new() };
@@ -583,9 +584,11 @@ fn step(world: &mut SimWorld, source: CommandSource, opening: &[SimCommand], com
             return Vec::new();
         }
         CommandSource::PlayerVsAi { .. } => {
-            // Every other player is an AI, allies and enemies alike.
             let mut pending: Vec<PlayerCommand> = human(commands).collect();
-            pending.extend(ai_commands(world, brains.get_mut(1..).unwrap_or_default()));
+            // Every player has a brain, and the person's stays idle.
+            let (before, rest) = brains.split_at_mut(player.index().min(brains.len()));
+            pending.extend(ai_commands(world, before));
+            pending.extend(ai_commands(world, rest.get_mut(1..).unwrap_or_default()));
             pending
         }
         // The same commands, in the same order, as `ai::advance_ai_vs_ai`.
@@ -609,6 +612,15 @@ fn step(world: &mut SimWorld, source: CommandSource, opening: &[SimCommand], com
     given
 }
 
+/// The player the person at this machine is, where there is one: the first, unless they took
+/// another seat.
+const fn seat_of(source: CommandSource) -> PlayerId {
+    match source {
+        CommandSource::PlayerVsAi { seats, .. } => seats.human(),
+        _ => PlayerId(0),
+    }
+}
+
 /// The campaign level's script, for a campaign source. A replay of a level plays back the
 /// script's commands from its recording, and shows no objectives: a seek back in time would
 /// leave them where they had got to.
@@ -619,10 +631,12 @@ fn director_for(world: &SimWorld, source: CommandSource) -> Option<Director> {
     }
 }
 
-/// What the viewer sees of the world, with how the campaign level stands, if it is one, and
+/// What the viewer sees of the world, their own seat's economy and units on their own team, with how the campaign level stands, if it is one, and
 /// whether a replay still plays out as it was recorded.
-fn snapshot_of(world: &SimWorld, viewer: Option<Team>, director: Option<&Director>, timeline: Option<&Timeline>) -> Arc<SimSnapshot> {
-    let mut snapshot = world.snapshot_for(viewer);
+fn snapshot_of(world: &SimWorld, source: CommandSource, viewer: Option<Team>, director: Option<&Director>, timeline: Option<&Timeline>) -> Arc<SimSnapshot> {
+    let player = seat_of(source);
+    let own = viewer.is_some() && world.players.get(player.index()).copied() == viewer;
+    let mut snapshot = if own { world.snapshot_for_player(player) } else { world.snapshot_for(viewer) };
     snapshot.campaign = director.map(Director::status);
     snapshot.replay_parted = timeline.and_then(Timeline::parted);
     Arc::new(snapshot)
@@ -636,14 +650,20 @@ fn record(recording: &mut Option<Replay>, world: &SimWorld, given: &[PlayerComma
     }
 }
 
-/// The two AI opponents, for sources that have them.
+/// An AI for each player, for sources that have them.
 fn brains_for(world: &SimWorld, source: CommandSource) -> Vec<AiBrain> {
-    let (seed, difficulty, strategy) = match source {
-        CommandSource::PlayerVsAi { seed, difficulty, strategy } => (seed, difficulty, strategy),
-        CommandSource::AiVsAi { seed, .. } => (seed, Difficulty::Normal, Strategy::balanced()),
+    let (seed, seats) = match source {
+        CommandSource::PlayerVsAi { seed, seats } => (seed, seats),
+        CommandSource::AiVsAi { seed, .. } => (seed, Seats::against(AiSeat { difficulty: Difficulty::Normal, strategy: Strategy::balanced() })),
         CommandSource::Player | CommandSource::Script { .. } | CommandSource::Replay(_) | CommandSource::Campaign(_) => return Vec::new(),
     };
-    (0..world.players.len()).map(|player| AiBrain::for_player(world, crate::sim::components::PlayerId(player as u8), seed, difficulty, strategy)).collect()
+    (0..world.players.len())
+        .map(|player| {
+            let player = PlayerId(player as u8);
+            let AiSeat { difficulty, strategy } = seats.ai(player);
+            AiBrain::for_player(world, player, seed, difficulty, strategy)
+        })
+        .collect()
 }
 
 /// Whether a source with a set length has run its course.
@@ -991,7 +1011,7 @@ impl Inline {
                 timeline.note(&world);
             }
         }
-        let first = snapshot_of(&world, options.viewer, director.as_ref(), timeline.as_ref());
+        let first = snapshot_of(&world, source, options.viewer, director.as_ref(), timeline.as_ref());
         Ok(Self {
             world,
             source,
@@ -1036,7 +1056,7 @@ impl Inline {
 
     /// Queues a snapshot of the world, with what the tick behind it applied, if it ran one.
     fn push_snapshot(&mut self, tick: Option<crate::sim_worker::Tick>) {
-        self.snapshots.push_back(snapshot_of(&self.world, self.viewer, self.director.as_ref(), self.timeline.as_ref()));
+        self.snapshots.push_back(snapshot_of(&self.world, self.source, self.viewer, self.director.as_ref(), self.timeline.as_ref()));
         if let Some(ticks) = &mut self.ticks {
             ticks.push_back(tick);
         }

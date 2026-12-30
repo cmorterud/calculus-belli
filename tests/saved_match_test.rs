@@ -10,8 +10,9 @@ use sim_engine::driver::{check_saved, CommandSource, DriverOptions, Saved, SimDr
 use sim_engine::math::fp::{fp_int, Vec2Fp};
 use sim_engine::replay::{MapRef, Replay};
 use sim_engine::save::SaveError;
+use sim_engine::seats::{AiSeat, Seats};
 use sim_engine::sim::commands::SimCommand;
-use sim_engine::sim::components::PlayerId;
+use sim_engine::sim::components::{PlayerId, Team};
 use sim_engine::sim::scenario::Scenario;
 
 const SEED: u64 = 5;
@@ -47,7 +48,8 @@ fn play_to(driver: &SimDriver, tick: u32) -> Replay {
 fn saved_and_gone_on_with(map: &MapRef, source: CommandSource) -> Saved {
     let paused = DriverOptions { start_paused: true, ..DriverOptions::default() };
     let match_scenario = scenario(map);
-    let commander = match_scenario.world.units[0].0;
+    let seat = if let CommandSource::PlayerVsAi { seats, .. } = source { seats.human() } else { PlayerId(0) };
+    let commander = match_scenario.world.commanders[seat.index()].expect("a commander");
     let driver = SimDriver::start_recorded(match_scenario, source, false, DriverOptions { fast_forward_ticks: 900, ..paused }, Some(recording(map)));
     // Paused at 900 by then, so the order waits.
     wait("the first snapshot", || driver.try_snapshot());
@@ -57,7 +59,7 @@ fn saved_and_gone_on_with(map: &MapRef, source: CommandSource) -> Saved {
     assert_eq!(saved.tick, 900);
     let through = play_to(&driver, 1_500).up_to(1_500);
     drop(driver);
-    assert!(through.commands_at(900).iter().any(|given| given.player == PlayerId(0)), "the order given while paused came first after it");
+    assert!(through.commands_at(900).iter().any(|given| given.player == seat), "the order given while paused came first after it");
 
     let bytes = saved.bytes.clone().expect("it saves");
     assert_eq!(check_saved(scenario(map), source, &bytes), Ok(()));
@@ -74,12 +76,23 @@ fn saved_and_gone_on_with(map: &MapRef, source: CommandSource) -> Saved {
 #[test]
 fn a_match_against_the_ai_goes_on_as_if_never_left() {
     let map = MapRef::Skirmish;
-    let source = CommandSource::PlayerVsAi { seed: SEED, difficulty: Difficulty::Normal, strategy: Strategy::balanced() };
+    let source = CommandSource::PlayerVsAi { seed: SEED, seats: Seats::against(AiSeat { difficulty: Difficulty::Normal, strategy: Strategy::balanced() }) };
     let bytes = saved_and_gone_on_with(&map, source).bytes.unwrap();
     let cut = &bytes[..bytes.len() / 2];
     assert!(matches!(check_saved(scenario(&map), source, cut), Err(SaveError::Damaged(_))), "half a file is refused");
     let elsewhere = MapRef::Bundled { name: "highland".into() };
     assert!(check_saved(scenario(&elsewhere), source, &bytes).is_err(), "and so is one of another map");
+}
+
+/// From Red's seat, against an AI with a level and a strategy of its own.
+#[test]
+fn a_match_played_from_another_seat_goes_on_too() {
+    let ai = |level, strategy| AiSeat::named(level, strategy, SEED, 0).unwrap();
+    let source = CommandSource::PlayerVsAi { seed: SEED, seats: Seats::new(PlayerId(1), &[ai("hard", "rush"), ai("easy", "turtle")]).unwrap() };
+    let driver = SimDriver::start_with(scenario(&MapRef::Skirmish), source, false, DriverOptions { viewer: Some(Team::Red), fast_forward_ticks: 600, start_paused: true, ..DriverOptions::default() });
+    let seen = wait("the first snapshot", || driver.try_snapshot());
+    assert!(seen.units.iter().any(|unit| unit.team == Team::Red && !unit.ally) && seen.units.iter().filter(|unit| unit.team == Team::Red).count() == 1, "nothing but the person's commander, whom no AI moves");
+    saved_and_gone_on_with(&MapRef::Skirmish, source);
 }
 
 #[test]

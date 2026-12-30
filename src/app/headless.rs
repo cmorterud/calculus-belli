@@ -22,7 +22,7 @@ pub fn run_headless(seed: u64, ticks: u32, battle: bool, map: &MapSource, fog: b
     let opening = scenario.opening_commands;
     let mut world = scenario.world;
     let mut brains: Vec<AiBrain> = (0..world.players.len()).map(|player| AiBrain::for_player(&world, sim_engine::sim::components::PlayerId(player as u8), seed, Difficulty::Normal, Strategy::balanced())).collect();
-    let mut replay = record.as_ref().filter(|_| !battle).map(|(_, map_ref)| Replay::new(Replay::header_for(&world, seed, map_ref.clone(), map.per_team(), |slot| sim_engine::observer::default_name(&world.players, slot, false))));
+    let mut replay = record.as_ref().filter(|_| !battle).map(|(_, map_ref)| Replay::new(Replay::header_for(&world, seed, map_ref.clone(), map.per_team(), |slot| sim_engine::observer::default_name(&world.players, slot, None))));
     let started = Instant::now();
     while world.current_tick < ticks && world.match_result.is_none() {
         if battle {

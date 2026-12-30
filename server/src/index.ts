@@ -39,7 +39,7 @@ import { Lobby } from "./lobby";
 import { WorldTally, validReport } from "./world";
 import { CrashLog, crashRoute, sameKey } from "./crashes";
 import { PlayerCounts, countsRoute } from "./counts";
-import { PROTOCOL, type MatchSettings } from "./protocol";
+import { MOST_SETTINGS, PROTOCOL, type MatchSettings } from "./protocol";
 import { ReplayPress } from "./press";
 import { QuickMatch } from "./quick";
 import { fullAnswer, fullMessage } from "./full";
@@ -201,8 +201,6 @@ async function countReport(report: unknown, from: string, env: Env): Promise<obj
   return env.WORLD.get(env.WORLD.idFromName("world")).report(report, from);
 }
 
-/** The most a match's settings may take as JSON: a map file is about 3 KB. */
-const MOST_SETTINGS = 16 * 1024;
 
 /** Creates a match and lists it, or says why it cannot. */
 async function makeMatch(env: Env, request: Request, name: string | undefined, given: MatchSettings | undefined) {
@@ -210,7 +208,7 @@ async function makeMatch(env: Env, request: Request, name: string | undefined, g
     return json({ error: "settings need a whole-number seed, a version and per_team from 1 to 4" }, 400);
   }
   // Only the fields it knows, so that nothing else sent along is kept.
-  const settings: MatchSettings = { seed: given.seed, map: given.map, per_team: given.per_team, fog: given.fog, version: given.version };
+  const settings: MatchSettings = { seed: given.seed, map: given.map, per_team: given.per_team, fog: given.fog, version: given.version, ...(given.lobby === true ? { lobby: true } : {}) };
   if (JSON.stringify(settings).length > MOST_SETTINGS) return json({ error: "settings are at most 16 KB" }, 413);
   const lobby = env.LOBBY.get(env.LOBBY.idFromName("lobby"));
   if (!(await lobby.mayOpen(request.headers.get("cf-connecting-ip") ?? "local"))) return json({ error: "too many matches opened from here; try again in a while" }, 429);
