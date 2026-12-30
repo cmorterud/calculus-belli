@@ -75,6 +75,11 @@ name = "14-nuclear-strike"
 piece = "nuke"
 tick = 292
 
+[[screenshot]]
+name = "16-t4-cleaver"
+piece = "cleaver"
+tick = 92
+
 # Not one to post: the ground of the link preview (scripts/launch_art.py).
 [[screenshot]]
 name = "title"
