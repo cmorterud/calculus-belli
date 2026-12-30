@@ -2,9 +2,12 @@
 //! camera, and on this machine holds the match's clock until it is done.
 
 use sim_engine::render::camera::{Camera, HeightField};
-use sim_engine::render::planetfall::Planetfall;
+use sim_engine::render::planetfall::{self, Planetfall};
 use sim_engine::sim::components::SimId;
 use sim_engine::sim::world::{SimSnapshot, UnitView};
+
+/// How far into an online match its opening gives way: a few seconds after it would have ended.
+const LATE_TICKS: u32 = ((planetfall::CAMERA_SECONDS + 3.0) * 10.0) as u32;
 
 #[derive(Default)]
 pub struct Opening {
@@ -74,10 +77,14 @@ impl Opening {
     }
 
     /// Plays on by `dt` seconds, moving the camera. `online` has the pods follow commanders
-    /// who are already under way. Returns true once, when the match's clock can start.
+    /// who are already under way, and gives the camera back at once in a match that has run on
+    /// without it: one joined again after a reload. Returns true once, when the match's clock can start.
     pub fn advance(&mut self, dt: f64, online: bool, snapshot: &SimSnapshot, camera: &mut Camera, heights: &HeightField) -> bool {
         if let Some(flight) = &mut self.flight {
             flight.advance(dt);
+            if online && self.holds_camera && snapshot.tick > LATE_TICKS {
+                flight.skip();
+            }
             if online {
                 flight.track(snapshot, heights);
             }
@@ -110,6 +117,21 @@ mod tests {
     fn advance(opening: &mut Opening) -> bool {
         let heights = HeightField::new(2, vec![0; 4], 100.0, 1.0);
         opening.advance(0.1, false, &SimSnapshot::default(), &mut Camera::new(100.0, [100.0, 100.0]), &heights)
+    }
+
+    #[test]
+    fn a_match_joined_again_part_way_through_goes_straight_to_play() {
+        let heights = HeightField::new(2, vec![0; 4], 100.0, 1.0);
+        let mut camera = Camera::new(100.0, [100.0, 100.0]);
+        let mut snapshot = sim_engine::sim::scenario::skirmish(1).world.snapshot();
+        for (tick, plays) in [(0, true), (LATE_TICKS + 1, false)] {
+            let mut opening = Opening::new(true, false, false, [0.0; 3]);
+            opening.begin_if_due(&snapshot, |_| true, &heights, None, [50.0; 2]);
+            assert!(opening.holds_camera, "it begins at the first snapshot, wherever the match is");
+            snapshot.tick = tick;
+            opening.advance(0.1, true, &snapshot, &mut camera, &heights);
+            assert_eq!(opening.holds_camera, plays, "at tick {tick}");
+        }
     }
 
     #[test]
