@@ -914,16 +914,15 @@ red = [{ unit = "t1_medium_tank", count = 40, at = [4_700, 4_500], columns = 10 
 
 [[scenario]]
 id = "t4_breakers_up_close"
-title = "T4 up close: the Breakers' Union's Courser, Cleaver and Dreadnought"
+title = "T4 up close: the Breakers' Union's Courser and Cleaver"
 theme = "coast"
 ground = "shore"
 blue_faction = "breakers"
-shows = "The Breakers' Union's three T4 units, to look at: the Courser and the Cleaver ashore, beside Shears and Mauls, and the Union's own Dreadnought off the coast, beside its Battleship. Nothing attacks you. A column of tanks holds in the far corner, for something to shoot at."
+shows = "The Breakers' Union's two T4 units, to look at: the Courser and the Cleaver ashore, beside Shears and Mauls, with the Union's Battleship off the coast. Nothing attacks you. A column of tanks holds in the far corner, for something to shoot at."
 try = "Zoom in and fly the camera round them. Drive the Courser off the beach and across the water: it is a hovercraft, and the Cleaver, on its two legs, stays on land. When you have looked enough, attack-move everything at the tanks in the north-east."
 blue = [
     { unit = "courser", count = 1, at = [2_480, 700] },
     { unit = "cleaver", count = 1, at = [2_680, 700] },
-    { unit = "dreadnought", count = 1, at = [2_100, 700] },
     { unit = "t3_battleship", count = 1, at = [2_100, 980] },
     { unit = "t3_shear", count = 3, at = [2_480, 860], columns = 3 },
     { unit = "t3_maul", count = 3, at = [2_480, 960], columns = 3 },
@@ -967,15 +966,15 @@ red = [
 
 [[scenario]]
 id = "t4_dreadnoughts"
-title = "Dreadnoughts: the Garrison Corps' against the Breakers' Union's"
+title = "Dreadnought: eight guns as one against Battleships"
 theme = "navy"
 ground = "water"
 blue_faction = "garrison"
 red_faction = "breakers"
-shows = "The two factions' Dreadnoughts, two against two, each with its own model and its own way of fighting: the Union's are quicker, hit harder and are easier to hurt. Fought straight, it comes out even."
-try = "Fight it straight and time it. Then put both ships' guns on one of theirs at a time. Fly the camera low along the broadsides."
-blue = [{ unit = "dreadnought", count = 2, at = [900, 2_560], columns = 2 }]
-red = [{ unit = "dreadnought", count = 2, at = [4_200, 2_560], columns = 2, order = "attack" }]
+shows = "Three of the Garrison Corps' Dreadnoughts against about an equal cost of the Breakers' Union's Battleships, which they outrange. All eight guns of a Dreadnought fire together, and its volley does what a Battleship's does and comes sooner. Fought straight, it comes out close."
+try = "Fight it straight and time it. Then put all three ships' guns on one Battleship at a time. Fly the camera low along the broadsides."
+blue = [{ unit = "dreadnought", count = 3, at = [900, 2_560], columns = 3 }]
+red = [{ unit = "t3_battleship", count = 4, at = [4_200, 2_560], columns = 4, order = "attack" }]
 
 [[scenario]]
 id = "t4_meridian_against_battleships"

@@ -259,60 +259,6 @@ pub fn cutter(mesh: &mut MeshBuilder) {
     mesh.beam([-0.075, -0.36, 0.01], [0.075, -0.36, 0.01], 0.012, 0.014);
 }
 
-pub fn dreadnought(mesh: &mut MeshBuilder) {
-    // Two hulls' worth of ship on one keel: a great fork forward, twin cliffs of tower
-    // with a core as tall as they are between them, and drive stacks raked away astern.
-    mesh.breakers_hull([0.122, 0.154], 0.17, 0.034, [0.138, 0.37]);
-    mesh.breakers_core([0.0, -0.06], [-0.24, 0.14], 0.045, 7);
-    mesh.breakers_tower([0.034, 0.125], [-0.18, 0.16], [-0.2, -0.09]);
-    mesh.breakers_tower([0.03, 0.1], [-0.15, 0.13], [-0.09, 0.02]);
-    mesh.breakers_tower([0.026, 0.074], [-0.08, 0.1], [0.02, 0.13]);
-    mesh.paint(Material::Metal);
-    for (y, z) in [(-0.02_f32, -0.0_f32), (0.05, 0.06), (0.03, 0.12)] {
-        mesh.beam([-0.06, y, z], [0.06, y, z], 0.012, 0.01);
-    }
-    mesh.block([-0.095, -0.125, -0.02], [0.095, -0.075, 0.0]);
-    mesh.halves(|mesh, side| {
-        // Bridge glass along each inner tier, and sponsons for the guns beside the tower.
-        mesh.paint(Material::Glass);
-        mesh.beam([0.035 * side, 0.095, 0.08], [0.062 * side, 0.05, 0.08], 0.006, 0.012);
-        mesh.paint(Material::Hull);
-        mesh.half(side, &[[0.11, -0.13], [0.15, -0.12], [0.165, -0.08], [0.165, 0.09], [0.14, 0.14], [0.11, 0.14]], [-0.2, -0.13], [0.9, 1.0]);
-        // Three drive stacks a side, each shorter than the last, lit within.
-        for (index, y) in [-0.17_f32, -0.215, -0.26].into_iter().enumerate() {
-            let top = 0.12 - index as f32 * 0.06;
-            mesh.paint(Material::Hull);
-            mesh.beam([0.055 * side, y, -0.2], [0.075 * side, y - 0.03, top], 0.018, 0.017);
-            mesh.paint(Material::Glow);
-            mesh.beam([0.075 * side, y - 0.0295, top - 0.004], [0.0757 * side, y - 0.031, top + 0.01], 0.011, 0.01);
-        }
-        // Armor plates standing off the sides along the waist, lit behind.
-        for y in [-0.28_f32, -0.16, -0.04, 0.08] {
-            mesh.paint(Material::Hull);
-            mesh.half(side, &[[0.15, y - 0.05], [0.164, y - 0.045], [0.164, y + 0.03], [0.15, y + 0.05]], [-0.35, -0.23], [1.0, 1.0]);
-        }
-        // Clamps across the fork.
-        mesh.paint(Material::Metal);
-        mesh.beam([0.03 * side, 0.4, -0.15], [0.08 * side, 0.37, -0.15], 0.012, 0.01);
-    });
-    mesh.breakers_mast(0.045, [0.02, 0.13], 0.47, 0.007);
-    mesh.paint(Material::Metal);
-    mesh.frustum([0.0, 0.27], [-0.2, -0.12], [0.072, 0.067], 10);
-    mesh.frustum([0.0, -0.345], [-0.21, -0.16], [0.072, 0.067], 10);
-}
-
-pub fn dreadnought_turret(mesh: &mut MeshBuilder) {
-    // Four guns side by side, eight rails, between two great cheeks.
-    mesh.breakers_gun_house(0.062, 0.122, [0.0, 0.1]);
-    mesh.paint(Material::Metal);
-    mesh.bevel([-0.066, -0.09, 0.02], [0.066, 0.02, 0.085], 0.01);
-    mesh.paint(Material::Trim);
-    mesh.prism(&[[-0.045, -0.075], [0.045, -0.075], [0.05, -0.01], [-0.05, -0.01]], [0.084, 0.094], [1.0, 0.95]);
-    for x in [-0.048_f32, -0.016, 0.016, 0.048] {
-        mesh.breakers_rails([x, 0.0, 0.055], [x, 0.215, 0.055], 0.0095, 0.0052);
-    }
-}
-
 pub fn naval_turret(mesh: &mut MeshBuilder) {
     mesh.breakers_gun_house(0.052, 0.1, [0.0, 0.09]);
     mesh.paint(Material::Metal);

@@ -245,7 +245,7 @@ camera = [
 
 [[piece]]
 name = "dreadnoughts"
-title = "Dreadnoughts of the Garrison Corps and the Breakers' Union slug it out off Lantern Atoll"
+title = "The Garrison Corps' Dreadnoughts and the Breakers' Union's Battleships slug it out off Lantern Atoll"
 map = "lantern_atoll"
 red_faction = "breakers"
 blue = [
@@ -254,7 +254,7 @@ blue = [
     { unit = "t2_destroyer", count = 6, at = [9200, 14600], columns = 6 },
 ]
 red = [
-    { unit = "dreadnought", count = 2, at = [10200, 14600], columns = 2 },
+    { unit = "t3_battleship", count = 2, at = [10200, 14600], columns = 2 },
     { unit = "t2_cutter", count = 6, at = [10000, 14600], columns = 6 },
 ]
 order = [
@@ -267,8 +267,8 @@ speed = 0.6
 camera = [
     { tick = 5, look_at = [60, 60, 210], follow = { side = "blue", units = ["dreadnought"] }, yaw = 40, pitch = 19 },
     { tick = 70, look_at = [80, 40, 200], follow = { side = "blue", units = ["dreadnought"] }, yaw = 68, pitch = 18 },
-    { tick = 71, look_at = [-30, 90, 180], follow = { side = "red", units = ["dreadnought"] }, yaw = 322, pitch = 16, cut = true },
-    { tick = 150, look_at = [-30, 90, 190], follow = { side = "red", units = ["dreadnought"] }, yaw = 298, pitch = 17 },
+    { tick = 71, look_at = [-30, 90, 180], follow = { side = "red", units = ["t3_battleship"] }, yaw = 322, pitch = 16, cut = true },
+    { tick = 150, look_at = [-30, 90, 190], follow = { side = "red", units = ["t3_battleship"] }, yaw = 298, pitch = 17 },
 ]
 
 [[piece]]

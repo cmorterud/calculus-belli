@@ -21,6 +21,7 @@
 //! | sight | a little past its gun, as the land line sees (`balance::gun_sight`), or its T3 line's (`balance::tier_sight`) |
 //! | reload, turrets | guns and lasers at the T3 line's reload, artillery at the T3 artillery's; as many turrets as keep every shot to the T1 line unit's health (artillery: to the T3 artillery's shell, or its designer's `guns`), each spreading its fire |
 //! | artillery least range, blast, spread | the T3 artillery's (the Mobile Heavy Artillery's); the blast its designer's `blast`, if given |
+//! | a ship's volleys | its designer's `guns` and `volley`; a gun's shell flight, blast, spread and damage a volley the ship's whose shell it fires (`shell_of`), its reload what brings that to its strength |
 //! | shell flight | `balance::shell_speed` and `balance::artillery_shell_speed`; flak the `[shells] flak_speed` anchor |
 //! | flak burst, spread | the Mobile Flak's (`[splash] kept_anti_air`, `[constants.owned] spreads`) |
 //! | turret | `balance::turret_swivel` |
@@ -97,6 +98,13 @@ pub struct WeaponSpec {
     /// heavier shell (the design owner's picks: six for the Rampart, 2026-12-23; two for the Cleaver
     /// and four for the Courser, 2026-12-30).
     pub guns: Option<usize>,
+    /// A ship's guns only: how many shots each fires together, a barrel each, and then reloads (the
+    /// Dreadnought's, 2026-12-30). It needs `guns` and `shell_of`.
+    pub volley: Option<u32>,
+    /// A ship's gun only, with a `volley`: the ship whose main gun's shell it fires: its flight, blast
+    /// and spread, and its whole broadside's damage a volley, in place of the T3 line's stream of
+    /// small shot. It reloads as long as that takes to come to its strength.
+    pub shell_of: Option<String>,
     /// Artillery and guns at the surface: how far its shells' blast reaches, in place of the T3
     /// artillery's, or of none.
     pub blast: Option<f64>,
@@ -215,12 +223,25 @@ struct WeaponShape {
     shot_cap: f64,
     /// How many turrets carry it whatever its shots do, if its designer says (`WeaponSpec::guns`).
     guns: Option<usize>,
+    /// How many shots each of its turrets fires together (`WeaponSpec::volley`), or 1.
+    volley: u32,
     /// How far its shells burst, and how wide they scatter: flak's are the Mobile Flak's.
     splash: f64,
     spread: f64,
+    /// Its shells go up in a high arc, as the Battleship's do.
+    lobbed: bool,
+    /// What all its turrets' volleys together do, if set: it reloads as long as its strength takes
+    /// to make that up. The volley of the ship whose shell it fires (`WeaponSpec::shell_of`).
+    whole_volley: Option<f64>,
 }
 
 impl WeaponShape {
+    /// Ticks from one shot or volley to the next at a strength.
+    fn reload(&self, strength: f64) -> u32 {
+        let per_second = sim_core::sim::blueprints::TICKS_PER_SECOND as f64;
+        self.whole_volley.map_or(self.reload_ticks, |volley| (volley / (self.damage_per_second_unit * strength) * per_second).floor().max(1.0) as u32)
+    }
+
     /// How many turrets carry it at a strength: its designer's, or enough that no shot does more
     /// than its cap.
     fn turrets(&self, strength: f64) -> usize {
@@ -340,6 +361,15 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
         if !gun && weapon.kind != "artillery" && (weapon.guns.is_some() || weapon.blast.is_some()) {
             return Err("only artillery and guns at the surface have guns and blast of their own".into());
         }
+        if weapon.volley.is_some() != weapon.shell_of.is_some() {
+            return Err("a volley is of another ship's shells: `volley` and `shell_of` go together".into());
+        }
+        if weapon.volley.is_some() && (weapon.blast.is_some() || weapon.reload_seconds.is_some()) {
+            return Err("a volley's blast and reload come from the shell it fires".into());
+        }
+        if weapon.volley.is_some() && (domain != "navy" || !gun || weapon.guns.is_none() || weapon.volley == Some(0)) {
+            return Err("only a ship's guns fire in volleys, of one shot or more, from as many guns as its designer says".into());
+        }
         if !gun && (weapon.reload_seconds.is_some() || weapon.reach_over_rule.is_some()) {
             return Err("only guns at the surface have a reload and reach of their own".into());
         }
@@ -349,7 +379,7 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
         let own_reach = own_reach * weapon.reach_over_rule.unwrap_or(1.0);
         let reload_seconds = if weapon.kind == "artillery" { role.reload_seconds } else { weapon.reload_seconds.unwrap_or(gatling) };
         let reload_ticks = (reload_seconds * per_second).round().max(1.0) as u32;
-        let (mut splash, mut spread, mut artillery_shell) = (0.0, 0.0, 0.0);
+        let (mut splash, mut spread, mut artillery_shell, mut lobbed, mut whole_volley) = (0.0, 0.0, 0.0, false, None);
         let (kind, range, projectile_speed, min_range) = match (air, weapon.kind.as_str()) {
             (true, "flak") => {
                 // Flak (the design owner's ask, 2026-12-05): it reaches as its gun anti-air would,
@@ -368,6 +398,17 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
                 gun_only = false;
                 let range = anti_air_reach;
                 ("shell", range, Some(balance::target_number("shells", "anti_air_speed")), 0.0)
+            }
+            (false, "gun") if weapon.shell_of.is_some() => {
+                let key = weapon.shell_of.as_deref().unwrap_or_default();
+                let ship = db.find(key).map(|id| db.get(id)).ok_or_else(|| format!("no unit {key:?}"))?;
+                let shell = ship.weapon.ok_or_else(|| format!("{key:?} has no main weapon"))?;
+                (splash, spread, lobbed) = (shell.splash_radius.to_num::<f64>(), shell.spread.to_num::<f64>(), shell.lobbed);
+                // The whole broadside's, so that a T4 ship's volley is no heavier than the one the
+                // design owner's targets set ([broadsides]: a commander takes two), only quicker.
+                let broadside: f64 = ship.extra_weapons.iter().filter(|gun| gun.broadside).map(|gun| gun.damage.to_num::<f64>()).sum();
+                whole_volley = Some(shell.damage.to_num::<f64>() + broadside);
+                ("shell", own_reach, Some(shell.projectile_speed.to_num::<f64>()), 0.0)
             }
             (false, "gun") => {
                 let flight = if domain == "navy" {
@@ -418,8 +459,11 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
                 anchor_health
             },
             guns: weapon.guns,
+            volley: weapon.volley.unwrap_or(1),
             splash,
             spread,
+            lobbed,
+            whole_volley,
         });
     }
     // Sight: past its gun as the land line sees, for a land unit whose guns all fire straight at
@@ -494,6 +538,9 @@ fn air_shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
         // Each bomb the Strategic Bomber's.
         shot_cap: bomb.damage.to_num::<f64>(),
         guns: None,
+        volley: 1,
+        lobbed: false,
+        whole_volley: None,
         splash: bomb.splash_radius.to_num::<f64>(),
         spread: 0.0,
     }];
@@ -580,24 +627,30 @@ fn block(spec: &Spec, shape: &Shape, strength: f64, turrets: &[u32]) -> String {
     if let Some(flight) = &shape.flight {
         let _ = writeln!(text, "flight = {flight}");
     }
-    let weapon = |weapon: &WeaponShape, turret: u32| {
-        let reload_seconds = f64::from(weapon.reload_ticks) / sim_core::sim::blueprints::TICKS_PER_SECOND as f64;
-        let damage = weapon.damage_per_second_unit * strength * reload_seconds;
+    let weapon = |weapon: &WeaponShape, turret: u32, reload_ticks: u32| {
+        let damage = weapon.damage_per_second_unit * strength * f64::from(reload_ticks) / sim_core::sim::blueprints::TICKS_PER_SECOND as f64;
         if weapon.kind == "bomb" {
             // One bomb bay: its bombs, each the Strategic Bomber's at most, fall in a stick, one
             // a tick.
             let bombs = weapon.turrets(strength) as u32;
-            let mut fields = format!("kind = \"bomb\", range = {}, reload_ticks = {}, projectile_speed = {}, damage = {}, splash_radius = {}", weapon.range, weapon.reload_ticks, decimal(weapon.projectile_speed.unwrap_or(0.0)), decimal(damage / bombs as f64), decimal(weapon.splash));
+            let mut fields = format!("kind = \"bomb\", range = {}, reload_ticks = {}, projectile_speed = {}, damage = {}, splash_radius = {}", weapon.range, reload_ticks, decimal(weapon.projectile_speed.unwrap_or(0.0)), decimal(damage / bombs as f64), decimal(weapon.splash));
             if bombs > 1 {
                 let _ = write!(fields, ", salvo = {{ shots = {bombs}, ticks = {bombs} }}");
             }
             return format!("{{ {fields} }}");
         }
-        let mut fields = format!("range = {}, reload_ticks = {}", weapon.range, weapon.reload_ticks);
+        let mut fields = format!("range = {}, reload_ticks = {reload_ticks}", weapon.range);
         if let Some(speed) = weapon.projectile_speed {
             let _ = write!(fields, ", projectile_speed = {}", decimal(speed));
         }
-        let _ = write!(fields, ", damage = {}, turn_rate = {turret}", decimal(damage));
+        let _ = write!(fields, ", damage = {}, turn_rate = {turret}", decimal(damage / f64::from(weapon.volley)));
+        if weapon.lobbed {
+            let _ = write!(fields, ", splash_radius = {}, spread = {}, lobbed = true", decimal(weapon.splash), decimal(weapon.spread));
+        }
+        if weapon.volley > 1 {
+            // A tick apart, as a bomber's stick falls.
+            let _ = write!(fields, ", salvo = {{ shots = {0}, ticks = {0} }}", weapon.volley);
+        }
         match weapon.kind {
             "laser" => fields.push_str(", kind = \"laser\""),
             "flak" => {
@@ -609,7 +662,7 @@ fn block(spec: &Spec, shape: &Shape, strength: f64, turrets: &[u32]) -> String {
                     let _ = write!(fields, ", setup_ticks = {}", (seconds * sim_core::sim::blueprints::TICKS_PER_SECOND as f64).round());
                 }
             }
-            _ if weapon.splash > 0.0 => {
+            _ if weapon.splash > 0.0 && !weapon.lobbed => {
                 let _ = write!(fields, ", splash_radius = {}", decimal(weapon.splash));
             }
             _ => {}
@@ -626,7 +679,7 @@ fn block(spec: &Spec, shape: &Shape, strength: f64, turrets: &[u32]) -> String {
         let mut one = WeaponShape { damage_per_second_unit: shape_weapon.damage_per_second_unit / count as f64, ..*shape_weapon };
         one.shot_cap = shape_weapon.shot_cap;
         for _ in 0..count {
-            entries.push(weapon(&one, turrets.get(job).copied().unwrap_or(360)));
+            entries.push(weapon(&one, turrets.get(job).copied().unwrap_or(360), shape_weapon.reload(strength)));
         }
     }
     let _ = writeln!(text, "weapon = {}", entries[0]);
@@ -790,7 +843,7 @@ pub fn derive(units: &str, spec: &Spec) -> Result<Derivation, String> {
         }
         card.push((
             format!("weapon {} ({} {})", index + 1, weapon.kind, weapon.targets),
-            format!("{} turrets, reach {}, reload {} ticks, swivel {}", weapon.turrets(strength), weapon.range, weapon.reload_ticks, turrets.get(index).copied().unwrap_or(0)),
+            format!("{} turrets, reach {}, reload {} ticks, swivel {}", weapon.turrets(strength), weapon.range, weapon.reload(strength), turrets.get(index).copied().unwrap_or(0)),
             "[model] closing share at T4 x speed x time to kill (artillery, anti-air: multiples of the T4 line's reach); the T3 line's reload (artillery the T3 artillery's); turrets so no shot passes the T1 line unit's health (artillery the T3 artillery's shell); its designer's guns, blast, reload and reach over the rule's where the entry sets them; balance::turret_swivel".into(),
         ));
     }
@@ -859,7 +912,7 @@ pub fn stat_source(key: &str, family: crate::stat_sources::Family) -> Option<Opt
         Family::Range => rule("[model] closing_share_land at T4 x its speed x its time to kill; times its designer's reach_over_rule where the entry sets one; artillery [model] artillery_over_line and anti-air [model] mobile_anti_air_over_line of the T4 line's reach; at sea, the Battleship's guns and anti-air carried from T3 to T4 by [model] closing_share_land and time_to_kill_tier, times its role"),
         Family::Speed => rule("the designer's multiple of its T3 line unit's speed, [price_list] line"),
         Family::Turning => rule("its tier's line unit's circle ([constants] hull_turning), its tightest arc in its own radii ([constants] hull_arc_anchor)"),
-        Family::Timing => rule("the T3 line's reload (artillery the T3 artillery's), turrets enough that no shot passes the T1 line unit's health (artillery the T3 artillery's shell), unless its designer sets its guns, reload or blast, shells by balance::shell_speed and balance::artillery_shell_speed (flak [shells] flak_speed, its burst and spread the Mobile Flak's), turrets by balance::turret_swivel"),
+        Family::Timing => rule("the T3 line's reload (artillery the T3 artillery's), turrets enough that no shot passes the T1 line unit's health (artillery the T3 artillery's shell), unless its designer sets its guns, reload or blast, shells by balance::shell_speed and balance::artillery_shell_speed (flak [shells] flak_speed, its burst and spread the Mobile Flak's; a ship's volleys as many shots as its designer says, together doing what a broadside of the ship whose shell it fires does), turrets by balance::turret_swivel"),
         Family::Sensors if gun_sight => rule("a little past its gun, as the land line sees (balance::gun_sight)"),
         Family::Sensors => rule("its T3 line unit's (balance::tier_sight)"),
         Family::Economy | Family::Special => None,
@@ -881,14 +934,16 @@ pub fn is_experimental(key: &str) -> bool {
     specs().iter().any(|spec| spec.id == key)
 }
 
-/// The blast `[splash]` gives an experimental's weapon: none for its lasers and its guns, the
-/// Mobile Flak's for its flak, and the T3 artillery's for its artillery, unless its designer sets
-/// one (`WeaponSpec::blast`).
+/// The blast `[splash]` gives an experimental's weapon: none for its lasers and its guns (a gun
+/// with another ship's shell, that ship's), the Mobile Flak's for its flak, and the T3 artillery's
+/// for its artillery, unless its designer sets one (`WeaponSpec::blast`).
 pub fn weapon_blast(key: &str, weapon: &sim_core::sim::blueprints::WeaponDef) -> f64 {
     if weapon.kind == sim_core::sim::blueprints::WeaponKind::Flak {
         balance::anti_air_splash("t2_mobile_flak")
     } else if weapon.kind == sim_core::sim::blueprints::WeaponKind::Bomb {
         balance::splash_size(T3_BOMBER)
+    } else if let Some(shell) = spec(key).filter(|_| weapon.lobbed).and_then(|spec| spec.weapons.iter().find_map(|weapon| weapon.shell_of.as_deref())) {
+        balance::splash_size(shell)
     } else {
         let kind = if weapon.artillery { "artillery" } else { "gun" };
         let at_surface = weapon.targets != Targets::Air && weapon.kind != sim_core::sim::blueprints::WeaponKind::Laser;

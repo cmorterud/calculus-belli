@@ -29,7 +29,7 @@ whose a unit is (`liveries_are_darker_than_every_players_color`). They are in `s
 | Radar and arrays | A flat panel | An oval of black glass in a ring | A panel split in two |
 | Commander and field rig | Two legs: a keep, a crane | Three legs, under a flat ring or an upright hoop | Four legs: a crab, stilts |
 | Ships | Sharp bow, square decks | One sealed hull, round at bow and stern (outriggers on the T4 alone) | One hull with its bow split |
-| Aircraft | Straight or swept wings, one plated body, never two booms | Smooth delta, or an egg in a ring; the big bombers are round-bodied jets that carry a halo | Twin booms, wings swept forward |
+| Aircraft | Straight or swept wings, one plated body, never two booms | Smooth delta, or an egg in a ring; the Strategic Bomber is a round-bodied jet that carries a halo, and the T4 Ecliptic a black scythe about a black sun in a ring of light | Twin booms, wings swept forward |
 | Structures | Square, buttressed, bolted down | Round, in tiers, under rings and domes | Two halves leaning in on a lit core |
 | Going up | Scaffolding | Rises whole through a ring of light | Scaffolding |
 
@@ -59,6 +59,9 @@ shells from four guns; the Cleaver stands tall on two legs, a rail gun for each 
 blows every three seconds. A direct shot that does more than 600 damage, as the Cleaver's do, is drawn
 bigger the more it does, goes off with a blast, strikes with a fire of its own, and is heard as an
 installation's (`great_shot` in `src/render/instances.rs`). That holds for any faction's.
+
+At sea, two have a T4 ship. The Garrison Corps' Dreadnought fires eight heavy shells as one blow; the
+Survey Directorate's Meridian dives, and comes up to fire two lasers. The Breakers' Union has none.
 
 The Survey Directorate's Medium and Heavy Tanks fire lasers where the others' fire shells: thinner and
 softer than a ship's, from an emitter ringed with lit coils that never kicks. Its Plumb, in the place of the
