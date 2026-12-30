@@ -196,6 +196,14 @@ pub fn shrub(mesh: &mut MeshBuilder) {
     });
 }
 
+pub fn bush(mesh: &mut MeshBuilder) {
+    mesh.moving(motion::SWAY, [0.0, 0.0, -0.5], |mesh| {
+        mesh.mound([0.03, 0.05], 0.34, 0.92);
+        mesh.mound([-0.24, -0.1], 0.25, 0.66);
+        mesh.mound([0.2, -0.22], 0.26, 0.55);
+    });
+}
+
 pub fn snag(mesh: &mut MeshBuilder) {
     mesh.moving(motion::SWAY, [0.0, 0.0, -0.5], |mesh| {
         mesh.paint(Material::Hull);
