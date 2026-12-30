@@ -259,49 +259,74 @@ pub fn cutter(mesh: &mut MeshBuilder) {
     mesh.beam([-0.075, -0.36, 0.01], [0.075, -0.36, 0.01], 0.012, 0.014);
 }
 
-pub fn dreadnought(mesh: &mut MeshBuilder) {
-    // Two hulls' worth of ship on one keel: a great fork forward, twin cliffs of tower
-    // with a core as tall as they are between them, and drive stacks raked away astern.
-    mesh.breakers_hull([0.122, 0.154], 0.17, 0.034, [0.138, 0.37]);
-    mesh.breakers_core([0.0, -0.06], [-0.24, 0.14], 0.045, 7);
-    mesh.breakers_tower([0.034, 0.125], [-0.18, 0.16], [-0.2, -0.09]);
-    mesh.breakers_tower([0.03, 0.1], [-0.15, 0.13], [-0.09, 0.02]);
-    mesh.breakers_tower([0.026, 0.074], [-0.08, 0.1], [0.02, 0.13]);
-    mesh.paint(Material::Metal);
-    for (y, z) in [(-0.02_f32, -0.0_f32), (0.05, 0.06), (0.03, 0.12)] {
-        mesh.beam([-0.06, y, z], [0.06, y, z], 0.012, 0.01);
-    }
-    mesh.block([-0.095, -0.125, -0.02], [0.095, -0.075, 0.0]);
+pub fn harrow(mesh: &mut MeshBuilder) {
+    // Split from end to end: two hulls side by side, each with a rack of four torpedo tubes and a
+    // tall fin of a tower raked aft, and nothing between them but the drive core and what holds
+    // them together.
     mesh.halves(|mesh, side| {
-        // Bridge glass along each inner tier, and sponsons for the guns beside the tower.
-        mesh.paint(Material::Glass);
-        mesh.beam([0.035 * side, 0.095, 0.08], [0.062 * side, 0.05, 0.08], 0.006, 0.012);
-        mesh.paint(Material::Hull);
-        mesh.half(side, &[[0.11, -0.13], [0.15, -0.12], [0.165, -0.08], [0.165, 0.09], [0.14, 0.14], [0.11, 0.14]], [-0.2, -0.13], [0.9, 1.0]);
-        // Three drive stacks a side, each shorter than the last, lit within.
-        for (index, y) in [-0.17_f32, -0.215, -0.26].into_iter().enumerate() {
-            let top = 0.12 - index as f32 * 0.06;
-            mesh.paint(Material::Hull);
-            mesh.beam([0.055 * side, y, -0.2], [0.075 * side, y - 0.03, top], 0.018, 0.017);
-            mesh.paint(Material::Glow);
-            mesh.beam([0.075 * side, y - 0.0295, top - 0.004], [0.0757 * side, y - 0.031, top + 0.01], 0.011, 0.01);
-        }
-        // Armor plates standing off the sides along the waist, lit behind.
-        for y in [-0.28_f32, -0.16, -0.04, 0.08] {
-            mesh.paint(Material::Hull);
-            mesh.half(side, &[[0.15, y - 0.05], [0.164, y - 0.045], [0.164, y + 0.03], [0.15, y + 0.05]], [-0.35, -0.23], [1.0, 1.0]);
-        }
-        // Clamps across the fork.
         mesh.paint(Material::Metal);
-        mesh.beam([0.03 * side, 0.4, -0.15], [0.08 * side, 0.37, -0.15], 0.012, 0.01);
+        mesh.half(side, &[[0.085, -0.47], [0.165, -0.47], [0.195, -0.25], [0.19, 0.08], [0.135, 0.34], [0.085, 0.47], [0.08, 0.47]], [-0.5, -0.37], [0.8, 1.0]);
+        mesh.paint(Material::Hull);
+        mesh.half(side, &[[0.075, -0.488], [0.18, -0.488], [0.215, -0.26], [0.21, 0.08], [0.15, 0.34], [0.085, 0.5], [0.075, 0.5]], [-0.39, -0.17], [0.88, 1.0]);
+        // Armor standing off the sides, a step below the deck.
+        for y in [-0.3_f32, -0.17, -0.04] {
+            mesh.half(side, &[[0.2, y - 0.05], [0.226, y - 0.04], [0.226, y + 0.035], [0.2, y + 0.05]], [-0.34, -0.215], [1.0, 1.0]);
+        }
+        mesh.paint(Material::Trim);
+        mesh.half(side, &[[0.095, 0.16], [0.19, 0.12], [0.14, 0.335], [0.09, 0.45]], [-0.175, -0.158], [1.0, 0.98]);
+        mesh.half(side, &[[0.1, -0.48], [0.17, -0.48], [0.185, -0.36], [0.1, -0.36]], [-0.175, -0.158], [1.0, 0.98]);
+        // The drive's light along the inside of each bow, across the slot from the other's.
+        mesh.paint(Material::Glow);
+        mesh.beam([0.074 * side, 0.2, -0.22], [0.074 * side, 0.45, -0.22], 0.006, 0.012);
+        mesh.block([0.13 * side - 0.03, -0.5, -0.34], [0.13 * side + 0.03, -0.478, -0.23]);
+        // The torpedo rack: two tubes over two in an armored case, lit at their mouths, and the
+        // hoist that reloads them abaft it.
+        let middle = 0.165 * side;
+        mesh.paint(Material::Hull);
+        mesh.bevel([middle - 0.05, -0.3, -0.17], [middle + 0.05, 0.0, -0.06], 0.02);
+        for (x, z) in [(0.141_f32, -0.138_f32), (0.189, -0.138), (0.141, -0.09), (0.189, -0.09)] {
+            mesh.paint(Material::Metal);
+            mesh.body(x * side, &[[-0.32, 0.022, 0.022, z], [0.075, 0.022, 0.022, z]], 8);
+            mesh.paint(Material::Glow);
+            mesh.body(x * side, &[[0.07, 0.015, 0.015, z], [0.08, 0.015, 0.015, z]], 8);
+        }
+        mesh.paint(Material::Trim);
+        for y in [-0.26_f32, -0.04] {
+            mesh.block([middle - 0.055, y - 0.012, -0.12], [middle + 0.055, y + 0.012, -0.052]);
+        }
+        mesh.paint(Material::Metal);
+        mesh.beam([middle, -0.34, -0.17], [middle, -0.31, -0.03], 0.012, 0.012);
+        mesh.beam([middle, -0.315, -0.035], [middle, -0.2, -0.035], 0.012, 0.01);
+        // The fin: a bridge lit across the slot, team color at its head.
+        let fin = |x: f32| [Vec3::new(x * side, -0.08, -0.18), Vec3::new(x * side, -0.36, -0.18), Vec3::new((x + 0.03) * side, -0.47, 0.2), Vec3::new((x + 0.03) * side, -0.36, 0.2)];
+        mesh.paint(Material::Hull);
+        mesh.cuboid(fin(0.07), fin(0.1));
+        mesh.paint(Material::Glass);
+        for z in [-0.04_f32, 0.03] {
+            let (front, back) = (-0.08 - (z + 0.18) * 0.72, -0.36 - (z + 0.18) * 0.29);
+            let x = 0.068 + (z + 0.18) * 0.079;
+            mesh.beam([x * side, front - 0.02, z], [x * side, (front + back) * 0.5, z], 0.006, 0.012);
+        }
+        mesh.paint(Material::Trim);
+        mesh.beam([0.115 * side, -0.35, 0.2], [0.115 * side, -0.475, 0.2], 0.02, 0.015);
     });
-    mesh.breakers_mast(0.045, [0.02, 0.13], 0.47, 0.007);
+    // What joins them: trusses under the core and across the bows, a stay between the fins, and the
+    // plated deck its turret stands on.
+    mesh.breakers_core([0.0, -0.22], [-0.42, 0.0], 0.05, 8);
     mesh.paint(Material::Metal);
-    mesh.frustum([0.0, 0.27], [-0.2, -0.12], [0.072, 0.067], 10);
-    mesh.frustum([0.0, -0.345], [-0.21, -0.16], [0.072, 0.067], 10);
+    for y in [-0.4_f32, -0.24, -0.08, 0.3, 0.38] {
+        mesh.beam([-0.1, y, -0.27], [0.1, y, -0.27], 0.016, 0.018);
+    }
+    mesh.breakers_truss(0.095, [0.2, 0.3], -0.27, 0.009);
+    mesh.beam([-0.105, -0.41, 0.15], [0.105, -0.41, 0.15], 0.009, 0.009);
+    mesh.beam([-0.09, -0.34, 0.02], [0.09, -0.34, 0.02], 0.009, 0.009);
+    mesh.paint(Material::Hull);
+    mesh.prism(&[[-0.1, 0.0], [0.1, 0.0], [0.09, 0.19], [-0.09, 0.19]], [-0.3, -0.16], [0.9, 1.0]);
+    mesh.paint(Material::Metal);
+    mesh.frustum([0.0, 0.1], [-0.17, -0.12], [0.075, 0.07], 10);
 }
 
-pub fn dreadnought_turret(mesh: &mut MeshBuilder) {
+pub fn harrow_turret(mesh: &mut MeshBuilder) {
     // Four guns side by side, eight rails, between two great cheeks.
     mesh.breakers_gun_house(0.062, 0.122, [0.0, 0.1]);
     mesh.paint(Material::Metal);

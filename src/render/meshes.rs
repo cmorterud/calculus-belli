@@ -785,13 +785,13 @@ pub enum Shape {
     BreakersTorpedoBoat,
     /// The Cutter, a raider: a knife of a hull, two swept fins and one gun too big for it.
     BreakersCutter,
-    /// The Dreadnought (T4), twin cliffs of tower round a core as tall.
-    BreakersDreadnought,
+    /// The Harrow (T4), split from end to end: two hulls, four torpedo tubes lit on each.
+    BreakersHarrow,
     /// The Courser, the Breakers' T4 raider: a great hovercraft of two half hulls closed on
     /// one bow, the largest drive core of any unit lit in the trench between them.
     BreakersCourser,
     /// Its turret, of four rail guns.
-    BreakersDreadnoughtTurret,
+    BreakersHarrowTurret,
     /// The battleship's turret, of two rail guns.
     BreakersNavalTurret,
     /// A deck gun, of one.
@@ -1282,9 +1282,9 @@ impl Shape {
         Self::BreakersEscortCorvette,
         Self::BreakersTorpedoBoat,
         Self::BreakersCutter,
-        Self::BreakersDreadnought,
+        Self::BreakersHarrow,
         Self::BreakersCourser,
-        Self::BreakersDreadnoughtTurret,
+        Self::BreakersHarrowTurret,
         Self::BreakersNavalTurret,
         Self::BreakersDeckGun,
         Self::BreakersShipAntiAir,
@@ -1645,7 +1645,7 @@ impl Shape {
             Self::Frigate | Self::Destroyer | Self::Cruiser | Self::Battleship | Self::Battlecruiser | Self::Submarine | Self::MissileSubmarine | Self::EscortCorvette | Self::TorpedoBoat
                 | Self::SurveyFrigate | Self::SurveyDestroyer | Self::SurveyCruiser | Self::SurveyBattleship | Self::SurveyBattlecruiser | Self::SurveySubmarine | Self::SurveyMissileSubmarine | Self::SurveyEscortCorvette | Self::SurveyTorpedoBoat | Self::SurveyFathom | Self::SurveyZenith
                 | Self::Dreadnought | Self::SurveyMeridian
-                | Self::BreakersFrigate | Self::BreakersDestroyer | Self::BreakersCruiser | Self::BreakersBattleship | Self::BreakersBattlecruiser | Self::BreakersSubmarine | Self::BreakersMissileSubmarine | Self::BreakersEscortCorvette | Self::BreakersTorpedoBoat | Self::BreakersCutter | Self::BreakersDreadnought
+                | Self::BreakersFrigate | Self::BreakersDestroyer | Self::BreakersCruiser | Self::BreakersBattleship | Self::BreakersBattlecruiser | Self::BreakersSubmarine | Self::BreakersMissileSubmarine | Self::BreakersEscortCorvette | Self::BreakersTorpedoBoat | Self::BreakersCutter | Self::BreakersHarrow
         )
     }
 
@@ -1868,8 +1868,6 @@ impl Shape {
             Self::MissileSubmarine => Self::BreakersMissileSubmarine,
             Self::EscortCorvette => Self::BreakersEscortCorvette,
             Self::TorpedoBoat => Self::BreakersTorpedoBoat,
-            Self::Dreadnought => Self::BreakersDreadnought,
-            Self::DreadnoughtTurret => Self::BreakersDreadnoughtTurret,
             Self::NavalTurret => Self::BreakersNavalTurret,
             Self::DeckGun => Self::BreakersDeckGun,
             Self::ShipAntiAir => Self::BreakersShipAntiAir,
@@ -2276,8 +2274,8 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::BreakersTorpedoBoat => breakers::ships::torpedo_boat(mesh),
         Shape::BreakersCutter => breakers::ships::cutter(mesh),
         Shape::BreakersCourser => breakers::land::courser(mesh),
-        Shape::BreakersDreadnought => breakers::ships::dreadnought(mesh),
-        Shape::BreakersDreadnoughtTurret => breakers::ships::dreadnought_turret(mesh),
+        Shape::BreakersHarrow => breakers::ships::harrow(mesh),
+        Shape::BreakersHarrowTurret => breakers::ships::harrow_turret(mesh),
         Shape::BreakersNavalTurret => breakers::ships::naval_turret(mesh),
         Shape::BreakersDeckGun => breakers::ships::deck_gun(mesh),
         Shape::BreakersShipAntiAir => breakers::ships::ship_anti_air(mesh),
@@ -2713,8 +2711,8 @@ const fn occlusion_ground(shape: Shape) -> Option<bool> {
         | Shape::BreakersEscortCorvette
         | Shape::BreakersTorpedoBoat
         | Shape::BreakersCutter
-        | Shape::BreakersDreadnought
-        | Shape::BreakersDreadnoughtTurret
+        | Shape::BreakersHarrow
+        | Shape::BreakersHarrowTurret
         | Shape::BreakersNavalTurret
         | Shape::BreakersDeckGun
         | Shape::BreakersShipAntiAir
