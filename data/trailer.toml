@@ -265,10 +265,12 @@ start = 5
 end = 150
 speed = 0.6
 camera = [
-    { tick = 5, look_at = [60, 60, 210], follow = { side = "blue", units = ["dreadnought"] }, yaw = 40, pitch = 19 },
-    { tick = 70, look_at = [80, 40, 200], follow = { side = "blue", units = ["dreadnought"] }, yaw = 68, pitch = 18 },
-    { tick = 71, look_at = [-30, 90, 180], follow = { side = "red", units = ["t3_battleship"] }, yaw = 322, pitch = 16, cut = true },
-    { tick = 150, look_at = [-30, 90, 190], follow = { side = "red", units = ["t3_battleship"] }, yaw = 298, pitch = 17 },
+    { tick = 5, look_at = [80, 60, 200], follow = { side = "blue", units = ["dreadnought"] }, yaw = 40, pitch = 19 },
+    { tick = 70, look_at = [110, 30, 190], follow = { side = "blue", units = ["dreadnought"] }, yaw = 68, pitch = 18 },
+    { tick = 71, look_at = [-150, 0, 175], follow = { side = "blue", units = ["dreadnought"] }, yaw = 245, pitch = 15, cut = true },
+    { tick = 101, look_at = [-150, -30, 170], follow = { side = "blue", units = ["dreadnought"] }, yaw = 236, pitch = 15 },
+    { tick = 102, look_at = [-30, 90, 140], follow = { side = "red", units = ["t3_battleship"] }, yaw = 322, pitch = 16, cut = true },
+    { tick = 150, look_at = [-30, 90, 150], follow = { side = "red", units = ["t3_battleship"] }, yaw = 298, pitch = 17 },
 ]
 
 [[piece]]
@@ -387,8 +389,8 @@ start = 10
 end = 95
 speed = 0.5
 camera = [
-    { tick = 10, look_at = [780, 450, 420], follow = { side = "blue", units = ["ecliptic"] }, yaw = 60, pitch = 26 },
-    { tick = 40, look_at = [900, 20, 420], follow = { side = "blue", units = ["ecliptic"] }, yaw = 85, pitch = 26 },
+    { tick = 10, look_at = [-790, 0, 470], follow = { side = "blue", units = ["ecliptic"] }, yaw = 270, pitch = 20 },
+    { tick = 40, look_at = [-790, 0, 470], follow = { side = "blue", units = ["ecliptic"] }, yaw = 270, pitch = 20 },
     { tick = 41, look_at = [12880, 4760, 290], yaw = 295, pitch = 22, cut = true },
     { tick = 95, look_at = [12880, 4760, 330], yaw = 318, pitch = 24 },
 ]

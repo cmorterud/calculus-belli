@@ -48,7 +48,7 @@ tick = 53
 [[screenshot]]
 name = "09-t4-dreadnoughts"
 piece = "dreadnoughts"
-tick = 45
+tick = 99
 
 [[screenshot]]
 name = "10-t4-isobath"
@@ -68,7 +68,7 @@ tick = 40
 [[screenshot]]
 name = "13-t4-ecliptic"
 piece = "ecliptic"
-tick = 39
+tick = 28
 
 [[screenshot]]
 name = "14-nuclear-strike"
