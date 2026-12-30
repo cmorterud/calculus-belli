@@ -30,6 +30,8 @@ pub struct MatchCounts {
     structure: bool,
     unit: bool,
     fight: bool,
+    /// What had been destroyed on either side of the player's fights, to tell when more is.
+    destroyed: u64,
     minutes: usize,
     step: usize,
     ended: bool,
@@ -37,7 +39,7 @@ pub struct MatchCounts {
 
 impl MatchCounts {
     pub fn new(team: Team, slot: usize, difficulty: Option<Difficulty>) -> Self {
-        Self { team, slot, difficulty, begun_with: None, structure: false, unit: false, fight: false, minutes: 0, step: 0, ended: false }
+        Self { team, slot, difficulty, begun_with: None, structure: false, unit: false, fight: false, destroyed: 0, minutes: 0, step: 0, ended: false }
     }
 
     /// For a saved match gone on with at `ticks`, and at this step of the guide, from 0: what it had
@@ -79,10 +81,16 @@ impl MatchCounts {
                 say("unit", String::new());
             }
         }
-        // The first thing of theirs destroyed, or that they destroyed.
-        if !self.fight && snapshot.player_stats.get(self.slot).is_some_and(|stats| stats.tally.kills + stats.tally.losses > 0) {
-            self.fight = true;
-            say("fight", String::new());
+        // Something of theirs destroyed, or that they destroyed: the first is counted, and any says
+        // that they are fighting now.
+        let destroyed = snapshot.player_stats.get(self.slot).map_or(0, |stats| u64::from(stats.tally.kills) + u64::from(stats.tally.losses));
+        if destroyed > self.destroyed {
+            self.destroyed = destroyed;
+            if !self.fight {
+                self.fight = true;
+                say("fight", String::new());
+            }
+            say("fighting", String::new());
         }
         while MINUTES.get(self.minutes).is_some_and(|minute| snapshot.tick >= minute * TICKS_PER_MINUTE) {
             say("minute", MINUTES[self.minutes].to_string());
@@ -113,6 +121,12 @@ const fn name_of(difficulty: Difficulty) -> &'static str {
         Difficulty::Normal => "normal",
         Difficulty::Hard => "hard",
     }
+}
+
+/// Tells the page that the player gave an order: it counts whether they do, never which.
+#[cfg(target_arch = "wasm32")]
+pub fn ordered() {
+    tell(&[("order", String::new())]);
 }
 
 /// Tells the page what happened (`simCount`).
@@ -184,7 +198,10 @@ mod tests {
         assert_eq!(names(&counts.note(&snapshot, 2)), ["unit"]);
         snapshot.player_stats[0].tally.losses = 1;
         snapshot.tick = 1250;
-        assert_eq!(names(&counts.note(&snapshot, 2)), ["fight", "minute 1", "minute 2"]);
+        assert_eq!(names(&counts.note(&snapshot, 2)), ["fight", "fighting", "minute 1", "minute 2"]);
+        assert!(counts.note(&snapshot, 2).is_empty(), "nothing more destroyed");
+        snapshot.player_stats[0].tally.kills = 1;
+        assert_eq!(names(&counts.note(&snapshot, 2)), ["fighting"], "the first fight counts once");
         snapshot.match_result = Some(MatchResult::Winner(Team::Red));
         assert_eq!(names(&counts.note(&snapshot, 2)), ["end lost:easy"]);
         assert!(counts.note(&snapshot, 2).is_empty(), "nothing after the end");
@@ -201,7 +218,7 @@ mod tests {
     #[test]
     fn everything_told_is_something_the_server_counts() {
         let server = include_str!("../server/src/counts.ts");
-        for event in ["start", "structure", "unit", "fight", "minute", "end"] {
+        for event in ["start", "order", "structure", "unit", "fight", "minute", "end"] {
             assert!(server.contains(&format!("\n  {event}: /")), "EVENTS in server/src/counts.ts needs {event}");
         }
         let minutes = MINUTES.map(|minute| minute.to_string()).join("|");

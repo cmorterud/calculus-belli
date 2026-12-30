@@ -67,8 +67,8 @@
     : has('scenario') || options.get('map') === 'playtest' ? 'scenario'
     : options.get('guide') === 'on' ? 'guided' : 'ai';
 
-  // What happened goes in batches: soon after the first, then at most twice a minute, and
-  // whatever is left as the page goes away.
+  // What happened goes in batches: soon after the first, then at most twice a minute, with every
+  // word that the game is still open, and whatever is left as the page goes away.
   let waiting = [];
   let timer = 0;
   let sentBefore = false;
@@ -101,8 +101,43 @@
     match = null;
   };
 
+  // Whether they play or only have it open: the minutes in which they gave an order, for this match,
+  // and what they did since the game last said it was open. That says no more than that somebody is
+  // playing: as many are as said so in the last five minutes (server/src/counts.ts).
+  const ACTIVE = [1, 3, 5, 10, 20, 30, 60];
+  const MINUTES_BETWEEN = 5;
+  let effort = { ordered: false, minutes: 0 };
+  let orderedThisMinute = false;
+  let lately = { ordered: false, fought: false };
+  const sayOpen = (doing) => {
+    count('now', doing);
+    send();
+    lately = { ordered: false, fought: false };
+  };
+  const watchMinutes = () => {
+    let open = 0;
+    sayOpen('arrived');
+    setInterval(() => {
+      if (effort && orderedThisMinute && ACTIVE.includes(++effort.minutes)) count('active', String(effort.minutes), match?.nth ?? 0);
+      orderedThisMinute = false;
+      if (++open % MINUTES_BETWEEN !== 0) return;
+      // Left open behind another tab, nobody plays it.
+      if (document.visibilityState === 'hidden' && !lately.ordered) return;
+      sayOpen(mode === 'watch' ? 'watching' : lately.fought && lately.ordered ? 'fighting' : lately.ordered ? 'orders' : 'idle');
+    }, 60_000);
+  };
+
   // The game says what happens in it (src/player_counts.rs).
   window.simCount = (event, detail = '') => {
+    if (event === 'order') {
+      orderedThisMinute = lately.ordered = true;
+      if (!effort || effort.ordered) return;
+      effort.ordered = true;
+    }
+    if (event === 'fighting') {
+      lately.fought = true;
+      return;
+    }
     if (event === 'step') {
       if (match) match.step = Number(detail);
       return;
@@ -119,12 +154,14 @@
       if (matchesHere++ > 0) {
         count('play');
         count('drawn');
+        effort = { ordered: false, minutes: 0 };
+        orderedThisMinute = false;
       }
       played = Math.min(3, played + 1);
       match = { nth: played, step: 0 };
     }
     count(event, detail, match?.nth ?? 0);
-    if (event === 'end') match = null;
+    if (event === 'end') match = effort = null;
   };
   /** An address on this site, taking along how many matches this visit has had. */
   window.simCountCarry = (href) => {
@@ -160,6 +197,7 @@
       watcher.disconnect();
       const seconds = performance.now() / 1000;
       count('drawn', mode === 'online' ? '' : [[3, '0-2'], [6, '3-5'], [11, '6-10'], [21, '11-20'], [41, '21-40']].find(([under]) => seconds < under)?.[1] ?? '41+');
+      watchMinutes();
     });
     watcher.observe(page, { attributes: true, attributeFilter: ['class'] });
   }

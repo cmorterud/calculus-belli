@@ -130,15 +130,15 @@ send a report, so read what one says as a quotation.
 
 ## Player counts
 
-How many people arrive, open a match, get going in it and finish it, so that the places where
-they give up show. The page sends what happened (`assets/web/player-counts.js`; the game tells it
+How many people are playing now and what they do, and how many arrive, open a match, give orders
+in it and finish it, so that it shows whether they play or only look, and where they give up. The page sends what happened (`assets/web/player-counts.js`; the game tells it
 through `src/player_counts.rs`), and the Worker adds it to the day's sums (`src/counts.ts`, one
 Durable Object named "counts"). The sums hold nothing about anyone, and nothing is saved on the
 player's device. Players can turn it off in the game's menu, under Sharing, or on the privacy page,
 which turns GoatCounter off too. Neither stops Cloudflare's Web Analytics, which Cloudflare adds to
 every page while it is on in the dashboard; the privacy page says so. Only the published site counts.
 
-The private page `/counts/` shows them. Its link has a key, which the Worker made itself. To find
+The private page `/counts/` shows them. All it can change is whether your own connection counts. Its link has a key, which the Worker made itself. To find
 it, sign in to Cloudflare: **Durable Objects**, the `PlayerCounts` namespace, **Data Studio**, the
 object named `counts`, then
 
@@ -146,8 +146,19 @@ object named `counts`, then
 SELECT link FROM private_page;
 ```
 
-Save the link. Anyone who has it can read the counts: if it gets out, `DELETE FROM private_page;`
+Save the link. `https://calculusbelli.com/counts/?key=…` opens it too; the page then moves the key behind
+the `#`, which browsers don't send to servers. Anyone who has it can read the counts: if it gets out, `DELETE FROM private_page;`
 and the next count or look makes another.
+
+"Playing now" takes no ID: an open game in view says so as it starts and every five minutes after, so as
+many are playing as said so in the last five. Whoever leaves stays in it for up to five minutes, and
+someone who opens a second page is in it twice. Matches count as "really played" once five minutes of
+them had an order in each.
+
+To leave yourself out, tick "Leave this connection out of the counts" there, from each network you
+play on, and again when its IP address changes. An IPv6 network counts as one by its first half. Only a
+hash made with the page's key is stored, so a new key needs it ticked again. It covers these counts
+alone: the switch on the privacy page also stops GoatCounter, for one browser.
 
 To tell where visitors come from, post links with a name each, such as
 `https://calculusbelli.com/?from=reddit` (letters, digits, `-` and `_`; `utm_source` and `ref` work too).
