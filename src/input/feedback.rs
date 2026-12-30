@@ -3,7 +3,7 @@
 
 use crate::sim::blueprints::BlueprintDb;
 use crate::sim::commands::SimCommand;
-use crate::sim::components::SimId;
+use crate::sim::components::{RallyKind, SimId};
 
 /// How long a marker stays on the map, in seconds.
 pub const MARKER_SECONDS: f64 = 0.6;
@@ -91,6 +91,15 @@ pub fn describe(command: &SimCommand, blueprints: &BlueprintDb) -> Option<(Marke
         SimCommand::Unload { transports, .. } => (MarkerKind::Move, format!("Unload: {}", unit_count(transports)), None),
         SimCommand::Reclaim { units, .. } => (MarkerKind::Support, format!("Reclaim: {}", unit_count(units)), None),
         SimCommand::SetRally { .. } => (MarkerKind::Rally, "Rally point set".to_string(), None),
+        SimCommand::MoveRally { .. } => (MarkerKind::Rally, "Rally point moved".to_string(), None),
+        SimCommand::AddRally { stop, queued, .. } => {
+            let (kind, what) = match stop.kind {
+                RallyKind::Move => (MarkerKind::Rally, "Rally"),
+                RallyKind::Attack => (MarkerKind::AttackMove, "Attack-move rally"),
+                RallyKind::Patrol => (MarkerKind::Patrol, "Patrol rally"),
+            };
+            (kind, format!("{what} point {}", if *queued { "added" } else { "set" }), None)
+        }
         SimCommand::SetFerry { transport, .. } => (MarkerKind::Rally, "Ferry set: new land units board this transport".to_string(), Some(*transport)),
         SimCommand::Patrol { units, points, .. } => {
             (MarkerKind::Patrol, format!("Patrol: {} points, {}", points.len(), unit_count(units)), None)

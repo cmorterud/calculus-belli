@@ -36,6 +36,7 @@ pub mod scenario_page;
 pub mod settings;
 pub mod sim_worker;
 pub mod site;
+pub mod templates;
 pub mod tutorial;
 pub mod ui;
 pub mod unit_database;

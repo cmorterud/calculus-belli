@@ -24,7 +24,7 @@ use crate::math::rng::SimRng;
 use crate::replay::{MapRef, Replay};
 use crate::sim::blueprints::{BlueprintId, EnhancementId, FactionId, UnitClass};
 use crate::sim::commands::{PlayerCommand, SimCommand};
-use crate::sim::components::{Blueprinted, BuildTask, Builder, FinishJob, MoveClass, Order, OrderKind, PlayerId, Position, SimId, UnitStats};
+use crate::sim::components::{Blueprinted, BuildTask, Builder, FinishJob, MoveClass, Order, OrderKind, PlayerId, Position, RallyKind, RallyStop, SimId, UnitStats};
 use crate::sim::config::TERRAIN_CELL_UNITS;
 use crate::sim::world::{MatchResult, SimWorld};
 
@@ -330,7 +330,9 @@ pub fn random_order(world: &SimWorld, player: PlayerId, rng: &mut SimRng) -> Opt
         790..=794 => SimCommand::CancelUpgrade { units: all_ids(&some_of(rng, &chosen, 4)) },
         795..=809 => {
             let factory = pick(rng, &factories)?;
-            match rng.below(6) {
+            match rng.below(8) {
+                6 => SimCommand::AddRally { factory: factory.id, stop: RallyStop { point: point(world, rng, Some(factory.at)), kind: rally_kind(rng) }, queued: rng.below(3) > 0 },
+                7 => SimCommand::MoveRally { factory: factory.id, index: rng.below(4), point: point(world, rng, Some(factory.at)) },
                 4 => SimCommand::RemoveQueuedBefore { factory: factory.id, blueprint: pick(rng, &of(&factory).builds)?, later: rng.below(3), count: rng.below(6) },
                 0 => SimCommand::ClearQueue { factory: factory.id },
                 1 => SimCommand::RemoveQueued { factory: factory.id, blueprint: pick(rng, &of(&factory).builds)? },
@@ -435,7 +437,7 @@ pub fn hostile_order(world: &SimWorld, player: PlayerId, rng: &mut SimRng) -> Op
     };
     let count = if rng.below(2) == 0 { u32::MAX } else { rng.below(300) };
     let yes = rng.below(2) == 0;
-    Some(match rng.below(42) {
+    Some(match rng.below(44) {
         0 => SimCommand::Move { units, goal: wild_point(rng) },
         1 => SimCommand::AttackMove { units, goal: wild_point(rng) },
         2 => SimCommand::Follow { units, target: any_unit(rng) },
@@ -482,6 +484,12 @@ pub fn hostile_order(world: &SimWorld, player: PlayerId, rng: &mut SimRng) -> Op
         38 => SimCommand::Dock { units, staging: Some(any_unit(rng)), queued: yes },
         39 => SimCommand::BuildMissiles { silos: units, count },
         40 => SimCommand::Discharge { unit: one, target: any_unit(rng) },
+        41 => SimCommand::AddRally { factory: one, stop: RallyStop { point: wild_point(rng), kind: rally_kind(rng) }, queued: yes },
+        42 => SimCommand::MoveRally { factory: one, index: rng.below(40), point: wild_point(rng) },
         _ => SimCommand::SetPaused { units, paused: yes },
     })
+}
+
+fn rally_kind(rng: &mut SimRng) -> RallyKind {
+    [RallyKind::Move, RallyKind::Attack, RallyKind::Patrol][rng.below(3) as usize]
 }

@@ -720,7 +720,7 @@ impl SimWorld {
             self.transports.push((id, entity));
         }
         if is_factory {
-            let factory = Factory { power, queue: Vec::new(), repeat: false, progress: Res::ZERO, rally: None, ferry: None, assisting: None };
+            let factory = Factory { power, queue: Vec::new(), repeat: false, progress: Res::ZERO, rally: None, rally_route: Vec::new(), ferry: None, assisting: None };
             self.ecs.insert_one(entity, factory).expect("entity was just spawned");
             self.factories.push((id, entity));
         } else if let Some(missile) = unit.missile() {
@@ -1055,7 +1055,29 @@ impl SimWorld {
                 if let Some(entity) = self.factory_entity(*factory) {
                     let mut factory = self.ecs.get::<&mut Factory>(entity).expect("factory list only holds factories");
                     factory.rally = Some(*point);
+                    factory.rally_route.clear();
                     factory.ferry = None;
+                }
+            }
+            SimCommand::AddRally { factory, stop, queued } => {
+                if let Some(entity) = self.factory_entity(*factory) {
+                    let mut factory = self.ecs.get::<&mut Factory>(entity).expect("factory list only holds factories");
+                    if *queued {
+                        factory.add_rally_stop(*stop);
+                    } else {
+                        factory.set_rally_stops(vec![*stop]);
+                        factory.ferry = None;
+                    }
+                }
+            }
+            SimCommand::MoveRally { factory, index, point } => {
+                if let Some(entity) = self.factory_entity(*factory) {
+                    let mut factory = self.ecs.get::<&mut Factory>(entity).expect("factory list only holds factories");
+                    let mut stops = factory.rally_stops();
+                    if let Some(stop) = stops.get_mut(*index as usize) {
+                        stop.point = *point;
+                        factory.set_rally_stops(stops);
+                    }
                 }
             }
             SimCommand::SetFerry { factory, transport } => {
@@ -2148,12 +2170,13 @@ impl SimWorld {
                 if factory.repeat && !self.blueprints.get(finished).is_factory_upgrade() {
                     factory.queue.push(finished);
                 }
-                let (rally, helped, ferry) = (factory.rally, factory.assisting, factory.ferry);
+                let (own, helped, ferry) = ((factory.rally, factory.rally_route.clone()), factory.assisting, factory.ferry);
                 drop(factory);
                 // A factory helping another sends what it makes to that one's rally point, if it
                 // has none of its own.
-                let rally = rally.or_else(|| helped.and_then(|helped| self.factory_entity(helped)).and_then(|entity| self.ecs.get::<&Factory>(entity).ok().and_then(|factory| factory.rally)));
-                self.finish_factory_item(item.entity, finished, rally, ferry);
+                let theirs = || helped.and_then(|helped| self.factory_entity(helped)).and_then(|entity| self.ecs.get::<&Factory>(entity).ok().map(|factory| (factory.rally, factory.rally_route.clone())));
+                let (rally, route) = if own.0.is_some() { own } else { theirs().unwrap_or(own) };
+                self.finish_factory_item(item.entity, finished, rally, route, ferry);
             }
         }
     }
@@ -2203,6 +2226,7 @@ impl SimWorld {
             factory.repeat = false;
             factory.progress = Res::ZERO;
             factory.rally = None;
+            factory.rally_route.clear();
             factory.ferry = None;
         }
         if let Ok(mut queue) = self.ecs.get::<&mut MissileQueue>(entity) {
@@ -2280,7 +2304,7 @@ impl SimWorld {
         factory.rally.or_else(|| factory.assisting.and_then(|helped| self.factory_entity(helped)).and_then(|entity| self.ecs.get::<&Factory>(entity).ok().and_then(|factory| factory.rally)))
     }
 
-    fn finish_factory_item(&mut self, entity: hecs::Entity, finished: BlueprintId, rally: Option<Vec2Fp>, ferry: Option<SimId>) {
+    fn finish_factory_item(&mut self, entity: hecs::Entity, finished: BlueprintId, rally: Option<Vec2Fp>, route: Vec<super::components::RallyStop>, ferry: Option<SimId>) {
         let unit = self.blueprints.get(finished);
         if unit.is_factory_upgrade() {
             // An upgrade: the same structure takes on its new stats, at the same share of health.
@@ -2322,11 +2346,15 @@ impl SimWorld {
             turning.facing = Vec2Fp::new(fp_int(x), fp_int(y));
         }
         if flies {
-            // With no rally point, it clears the pad for the next.
-            self.assign_route(&[id], OrderKind::Move, rally.unwrap_or(exit), None);
+            if route.is_empty() {
+                // With no rally point, it clears the pad for the next.
+                self.assign_route(&[id], OrderKind::Move, rally.unwrap_or(exit), None);
+            } else {
+                self.send_along_rally(id, exit, &route);
+            }
         } else {
             let entity = self.find_unit(id).expect("just spawned").1;
-            self.ecs.insert_one(entity, super::components::LeavingFactory { exit, rally, ferry }).expect("just spawned");
+            self.ecs.insert_one(entity, super::components::LeavingFactory { exit, rally, ferry, route }).expect("just spawned");
         }
     }
 
@@ -3144,6 +3172,7 @@ impl SimWorld {
                 hasher.write(&[9]);
                 hasher.write(&ferry.0.to_le_bytes());
             }
+            hash_rally_route(&factory.rally_route, hasher);
             if let Some(helped) = factory.assisting {
                 hasher.write(&[7]);
                 hasher.write(&helped.0.to_le_bytes());
@@ -3385,6 +3414,7 @@ impl SimWorld {
                 hasher.write(&[62]);
                 hasher.write(&ferry.0.to_le_bytes());
             }
+            hash_rally_route(&leaving.route, hasher);
         }
         if let Ok(patrol) = self.ecs.get::<&Patrol>(entity) {
             hasher.write(&[7]);
@@ -3401,5 +3431,14 @@ fn hash_slot(hasher: &mut impl Hasher, slot: Option<Vec2Fp>) {
     if let Some(slot) = slot {
         hasher.write(&slot.x.to_bits().to_le_bytes());
         hasher.write(&slot.y.to_bits().to_le_bytes());
+    }
+}
+
+/// A rally's stops, into the checksum. Nothing for one plain move, which is in it already.
+fn hash_rally_route(route: &[super::components::RallyStop], hasher: &mut impl Hasher) {
+    for stop in route {
+        hasher.write(&[67, stop.kind as u8]);
+        hasher.write(&stop.point.x.to_bits().to_le_bytes());
+        hasher.write(&stop.point.y.to_bits().to_le_bytes());
     }
 }

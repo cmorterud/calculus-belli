@@ -14,8 +14,9 @@ use crate::input::orders::PendingBuild;
 use crate::math::fp::{Fp, FP_FRAC_BITS};
 use crate::render::camera::Camera;
 use crate::sim::blueprints::{BlueprintDb, BlueprintId, Enhancement, FactionId, EnhancementId, FactoryKind, Res, Slot, Targets, WeaponKind, TICKS_PER_SECOND};
-use crate::sim::components::{BuildTask, OrderKind, PlayerId, SimId, Team};
-use crate::sim::world::{EconomyView, MatchResult, PlanStep, PlanStepKind, PlayerView, SimSnapshot, UnitRatesView, UnitView};
+use crate::sim::components::{BuildTask, OrderKind, PlayerId, RallyKind, SimId, Team};
+use crate::templates::Template;
+use crate::sim::world::{EconomyView, MatchResult, PlanStep, PlanStepKind, PlayerView, RallyStopView, SimSnapshot, UnitRatesView, UnitView};
 
 /// Trails are capped so that a large selection stays readable and cheap to draw.
 const MAX_TRAIL_UNITS: usize = 64;
@@ -23,6 +24,8 @@ const ALL_ORDERS_UNIT_LIMIT: usize = 256;
 const TRAIL_OPACITY: f32 = 0.85;
 /// Rally lines are dimmer: they are a standing setting, not something under way.
 const RALLY_OPACITY: f32 = 0.5;
+/// A rally with several stops, which is a route to follow.
+const RALLY_ROUTE_OPACITY: f32 = 0.75;
 const DASH_POINTS: f32 = 8.0;
 const GAP_POINTS: f32 = 5.0;
 /// The size of the chevrons on a patrol's way back to its first point, and how far apart they are.
@@ -176,6 +179,12 @@ impl ArmedOrder {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum UiAction {
     BeginPlacement(BlueprintId),
+    /// Take up the next build template, or with no builder selected, save the selected buildings
+    /// as one (`crate::templates`).
+    NextTemplate,
+    HoldTemplate(usize),
+    SaveTemplate,
+    DeleteTemplate(usize),
     /// Queue `count` of an item in each of these factories, out of `selected_count` selected.
     Queue { factories: Vec<SimId>, blueprint: BlueprintId, selected_count: usize, count: u32 },
     SetRepeat { factories: Vec<SimId>, repeat: bool },
@@ -465,13 +474,15 @@ pub enum CommandTab {
     Selection,
     /// A commander's enhancements.
     Enhance,
+    /// Groups of buildings to place at once.
+    Templates,
 }
 
 const COMMAND_TAB_MEMORY: &str = "command tab";
 
 /// The tabs a selection has, in order: building if it can build, its make-up always, and
-/// enhancements if it can take any.
-pub fn command_tabs(can_build: bool, can_enhance: bool) -> Vec<CommandTab> {
+/// enhancements if it can take any, and templates if it can place them.
+pub fn command_tabs(can_build: bool, can_enhance: bool, can_place: bool) -> Vec<CommandTab> {
     let mut tabs = Vec::new();
     if can_build {
         tabs.push(CommandTab::Build);
@@ -479,6 +490,9 @@ pub fn command_tabs(can_build: bool, can_enhance: bool) -> Vec<CommandTab> {
     tabs.push(CommandTab::Selection);
     if can_enhance {
         tabs.push(CommandTab::Enhance);
+    }
+    if can_place {
+        tabs.push(CommandTab::Templates);
     }
     tabs
 }
@@ -883,6 +897,19 @@ fn structure_order_buttons(ui: &mut egui::Ui, armed: Option<ArmedOrder>, actions
     }
 }
 
+/// How the units a factory makes go to its rally point, other than the plain move of a right-click.
+fn rally_buttons(ui: &mut egui::Ui, armed: Option<ArmedOrder>, actions: &mut Vec<UiAction>) {
+    for (order, hint) in [
+        (ArmedOrder::AttackMove, "Attack-move rally\nNew units attack-move to where you click. Also Alt+right-click."),
+        (ArmedOrder::Patrol, "Patrol rally\nNew units patrol to where you click. Shift-click adds points to the loop."),
+    ] {
+        let key = hotkeys::key_name(order.letter());
+        if glyph_button(ui, order_glyph(order), &key, armed == Some(order), &format!("[{key}] {hint}\nWith Shift, any rally point goes after the ones before it.")).clicked() {
+            actions.push(UiAction::Arm(order));
+        }
+    }
+}
+
 /// The Launch button: a missile, its key, and the missiles stowed out of how many fit, which
 /// turns dim with none stowed.
 fn launch_button(ui: &mut egui::Ui, armed: Option<ArmedOrder>, (stowed, room): (u32, u32), actions: &mut Vec<UiAction>) {
@@ -1246,7 +1273,7 @@ fn enhancement_bar(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId]
 const ENHANCEMENT_BUTTON_WIDTH: f32 = 112.0;
 
 /// What all the selected builders can build, in the order of the first one's list.
-fn builder_options(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintDb) -> Vec<BlueprintId> {
+pub fn builder_options(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintDb) -> Vec<BlueprintId> {
     let builders: Vec<&UnitView> = selected
         .iter()
         .filter_map(|id| find_unit(snapshot, *id))
@@ -1421,6 +1448,7 @@ pub fn hotkey_action(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintD
         _ => return Some(UiAction::Batch(matching)),
     }
     match letter {
+        hotkeys::ATTACK_MOVE => Some(UiAction::Arm(ArmedOrder::AttackMove)),
         hotkeys::UPGRADE => menu.upgrade.as_ref().map(|(upgrade, able)| queue_action(&menu, able, *upgrade)),
         hotkeys::REPEAT => Some(repeat_action(&menu)),
         hotkeys::CLEAR_QUEUE => Some(clear_action(&menu)),
@@ -1644,7 +1672,8 @@ fn signed_tenths(tenths: i32) -> String {
 pub enum DraggableOrder {
     Walk { units: Vec<SimId>, task: BuildTask },
     Build { units: Vec<SimId>, task: BuildTask },
-    Rally { factories: Vec<SimId> },
+    /// One stop of the rally these factories share, by its place in it.
+    Rally { factories: Vec<SimId>, index: u32 },
 }
 
 /// An order's icon on the map. A group's order has one, in the middle of the group's spots.
@@ -1685,19 +1714,28 @@ pub fn order_handles(snapshot: &SimSnapshot) -> Vec<OrderHandle> {
             }
         })
         .collect();
-    // Factories given a rally point together keep sharing it.
-    let mut rallies: Vec<([i32; 3], Vec<SimId>)> = Vec::new();
+    // Factories given a rally together keep sharing it.
+    let mut rallies: Vec<(Vec<RallyStopView>, Vec<SimId>)> = Vec::new();
     for factory in snapshot.factories.iter().filter(|factory| own(factory.id)) {
-        let Some(rally) = factory.rally else {
-            continue;
-        };
-        match rallies.iter_mut().find(|(point, _)| *point == rally) {
+        let rally = factory.rally_stops();
+        match rallies.iter_mut().find(|(stops, _)| *stops == rally) {
             Some((_, factories)) => factories.push(factory.id),
             None => rallies.push((rally, vec![factory.id])),
         }
     }
-    handles.extend(rallies.into_iter().map(|(point, factories)| OrderHandle { position: point.map(raw), kind: MarkerKind::Rally, order: DraggableOrder::Rally { factories } }));
+    for (stops, factories) in rallies {
+        handles.extend(stops.into_iter().zip(0..).map(|((kind, point), index)| OrderHandle { position: point.map(raw), kind: rally_marker(kind), order: DraggableOrder::Rally { factories: factories.clone(), index } }));
+    }
     handles
+}
+
+/// How a rally stop is marked.
+const fn rally_marker(kind: RallyKind) -> MarkerKind {
+    match kind {
+        RallyKind::Move => MarkerKind::Rally,
+        RallyKind::Attack => MarkerKind::AttackMove,
+        RallyKind::Patrol => MarkerKind::Patrol,
+    }
 }
 
 /// The index of the handle under the cursor, if any. Both are in pixels.
@@ -1722,6 +1760,7 @@ fn draw_handle(painter: &egui::Painter, center: Pos2, kind: MarkerKind, radius: 
         MarkerKind::AttackMove => "A",
         MarkerKind::Build => "B",
         MarkerKind::Rally => "R",
+        MarkerKind::Patrol => "P",
         _ => "M",
     };
     painter.text(center, Align2::CENTER_CENTER, letter, FontId::proportional(radius * 1.2), color);
@@ -2945,6 +2984,8 @@ pub const COMMAND_BAR_HEIGHT: f32 = 108.0;
 /// The width of the order box at the command bar's left, for eight buttons a row.
 const ORDER_BOX_WIDTH: f32 = 8.0 * ORDER_BUTTON + 7.0 * 4.0 + 20.0;
 /// The size of a tab at the left of the command bar's main area: three stack in its height.
+/// A template's plan on its button.
+const TEMPLATE_BUTTON: f32 = 52.0;
 const TAB_WIDTH: f32 = 30.0;
 const TAB_HEIGHT: f32 = 26.0;
 /// The width of the selection's details panel, above the order box.
@@ -3097,7 +3138,8 @@ fn selection_info(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId],
             ui.label(egui::RichText::new(note).size(hud::SMALL).color(hud::DIM_TEXT));
         }
         if menu.queue.is_empty() {
-            ui.label(egui::RichText::new("Queue is empty. Right-click the ground to set a rally point.").size(hud::SMALL).color(hud::DIM_TEXT));
+            let note = format!("Queue is empty. Right-click the ground to set a rally point, with Shift to add more.\nHold Alt for new units to attack-move there, or {} to patrol.", hotkeys::key_name(hotkeys::PATROL));
+            ui.label(egui::RichText::new(note).size(hud::SMALL).color(hud::DIM_TEXT));
         }
     }
     if let Some(missiles) = missile_menu(snapshot, selected, db) {
@@ -3234,7 +3276,7 @@ fn selection_kinds(snapshot: &SimSnapshot, selected: &[SimId]) -> u64 {
 
 /// The bar along the bottom: orders and toggles at the left, then what the selection can build,
 /// or what it is made of, over its queue. Above the orders, a panel says what is selected.
-pub fn command_panel(ctx: &egui::Context, snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintDb, armed: Option<ArmedOrder>, actions: &mut Vec<UiAction>) {
+pub fn command_panel(ctx: &egui::Context, snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintDb, armed: Option<ArmedOrder>, (templates, held): (&[Template], Option<usize>), actions: &mut Vec<UiAction>) {
     let menu = factory_menu(snapshot, selected, db);
     set_art_faction(ctx, faction_of(snapshot, selected));
     let known = selected.iter().filter_map(|id| find_unit(snapshot, *id)).any(|unit| unit.blueprint != u16::MAX);
@@ -3272,6 +3314,9 @@ pub fn command_panel(ctx: &egui::Context, snapshot: &SimSnapshot, selected: &[Si
                 } else if has_weapons(snapshot, selected, db) {
                     structure_order_buttons(ui, armed, actions);
                 }
+                if menu.is_some() && !has_mobile_units(snapshot, selected) {
+                    rally_buttons(ui, armed, actions);
+                }
                 if !launching.is_empty() {
                     launch_button(ui, armed, missiles_stowed(snapshot, &launching, db), actions);
                 }
@@ -3279,6 +3324,11 @@ pub fn command_panel(ctx: &egui::Context, snapshot: &SimSnapshot, selected: &[Si
                     missile_buttons(ui, &missiles, db, actions);
                 }
                 toggle_buttons(ui, snapshot, selected, db, menu.as_ref(), actions);
+                if !has_mobile_units(snapshot, selected) && selected.iter().filter(|id| find_unit(snapshot, **id).is_some_and(|unit| unit.is_structure)).count() > 1
+                    && glyph_button(ui, Glyph::Template, "", false, "[Shift+T] Save as a template\nKeeps these buildings as they stand beside each other, for engineers to build again anywhere with one click.").clicked()
+                {
+                    actions.push(UiAction::SaveTemplate);
+                }
             });
         });
         ui.scope_builder(egui::UiBuilder::new().max_rect(main.shrink2(Vec2::new(10.0, 8.0))), |ui| {
@@ -3289,19 +3339,23 @@ pub fn command_panel(ctx: &egui::Context, snapshot: &SimSnapshot, selected: &[Si
             }
             let options = builder_options(snapshot, selected, db);
             let upgrades = if menu.is_none() && options.is_empty() { upgrade_menu(snapshot, selected, db) } else { None };
-            let tabs = command_tabs(menu.is_some() || !options.is_empty() || upgrades.is_some(), !enhancement_offers(snapshot, selected, db).is_empty());
+            let tabs = command_tabs(menu.is_some() || !options.is_empty() || upgrades.is_some(), !enhancement_offers(snapshot, selected, db).is_empty(), menu.is_none() && !options.is_empty());
             let memory = egui::Id::unique(COMMAND_TAB_MEMORY);
-            let tab = shown_tab(ui.ctx().data(|data| data.get_temp::<CommandTab>(memory)), &tabs);
+            // With a template in hand, the templates, without it being a pick for later.
+            let picked = ui.ctx().data(|data| data.get_temp::<CommandTab>(memory));
+            let tab = shown_tab(if held.is_some() { Some(CommandTab::Templates) } else { picked }, &tabs);
             ui.horizontal_top(|ui| {
                 ui.spacing_mut().item_spacing.x = 6.0;
-                // The tabs, stacked, when there is more than one.
+                // The tabs, stacked, when there is more than one: three to a column.
+                for column in tabs.chunks(3) {
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 2.0;
-                    for &each in &tabs {
+                    for &each in column {
                         let (glyph, hint) = match each {
                             CommandTab::Build => (Glyph::Repair, "Build: what the selection can build"),
                             CommandTab::Selection => (Glyph::Formation, "Selection: what is selected, by kind. Click a kind to select only those, or right-click it to leave them out."),
                             CommandTab::Enhance => (Glyph::Upgrade, "Enhance: the commander's enhancements"),
+                            CommandTab::Templates => (Glyph::Template, "Templates: groups of buildings to place at once. Shift+T takes up the first, and again the next."),
                         };
                         let button = hud::square_button(ui, Vec2::new(TAB_WIDTH, TAB_HEIGHT), each == tab, true, |painter, rect| hud::draw_glyph(painter, rect.shrink(1.0), glyph));
                         if button.on_hover_text(hint).clicked() {
@@ -3309,6 +3363,7 @@ pub fn command_panel(ctx: &egui::Context, snapshot: &SimSnapshot, selected: &[Si
                         }
                     }
                 });
+                }
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
                     let chips = queue_chips(snapshot, selected, db);
@@ -3325,6 +3380,7 @@ pub fn command_panel(ctx: &egui::Context, snapshot: &SimSnapshot, selected: &[Si
                         },
                         CommandTab::Selection => selection_group_bar(ui, snapshot, selected, db, actions),
                         CommandTab::Enhance => enhancement_bar(ui, snapshot, selected, db, actions),
+                        CommandTab::Templates => template_bar(ui, templates, held, &options, db, actions),
                     }
                     if menu.is_some() || !options.is_empty() || upgrades.is_some() || !chips.is_empty() {
                         queue_chip_row(ui, &chips, db, actions);
@@ -4081,17 +4137,22 @@ fn trails_for(previous: &SimSnapshot, current: &SimSnapshot, alpha: f64, selecte
         let before = find_unit(previous, id).map_or(now, |unit| [raw(unit.x), raw(unit.y), raw(unit.z)]);
         let start: [f64; 3] = std::array::from_fn(|axis| before[axis] + (now[axis] - before[axis]) * alpha);
 
-        if let Some(rally) = current.factories.iter().find(|factory| factory.id == id).and_then(|factory| factory.rally) {
-            legs.push(TrailLeg {
-                from: start,
-                to: [raw(rally[0]), raw(rally[1]), raw(rally[2])],
-                kind: MarkerKind::Rally,
-                opacity: RALLY_OPACITY,
-                number: 0,
-                unit: id,
-                eta: None,
-                loop_back: false,
-            });
+        if let Some(factory) = current.factories.iter().find(|factory| factory.id == id) {
+            let stops = factory.rally_stops();
+            let opacity = if factory.rally_route.is_empty() { RALLY_OPACITY } else { RALLY_ROUTE_OPACITY };
+            let leg = |from, to, kind, number, loop_back| TrailLeg { from, to, kind: rally_marker(kind), opacity, number, unit: id, eta: None, loop_back };
+            let mut from = start;
+            for (index, &(kind, point)) in stops.iter().enumerate() {
+                let to = point.map(raw);
+                legs.push(leg(from, to, kind, if stops.len() > 1 { index + 1 } else { 0 }, false));
+                from = to;
+            }
+            // A patrol goes round, from the stop before it if there is one
+            // (`SimWorld::send_along_rally`).
+            if let Some(first) = stops.iter().position(|stop| stop.0 == RallyKind::Patrol) {
+                let back = if first > 0 { stops[first - 1].1.map(raw) } else if stops.len() > 1 { stops[0].1.map(raw) } else { start };
+                legs.push(leg(from, back, RallyKind::Patrol, 0, true));
+            }
         }
         let Ok(index) = current.plans.binary_search_by_key(&id, |plan| plan.id) else {
             continue;
@@ -5033,6 +5094,58 @@ pub fn placement_grid(ctx: &egui::Context, camera: &Camera, lines: &[([f64; 3], 
     }
 }
 
+/// The build templates, each as a small plan of itself. One with a part the selection cannot
+/// build is dim, and places the rest.
+fn template_bar(ui: &mut egui::Ui, templates: &[Template], held: Option<usize>, options: &[BlueprintId], db: &BlueprintDb, actions: &mut Vec<UiAction>) {
+    if templates.is_empty() {
+        ui.label(egui::RichText::new("No templates. Select some buildings, with no units, and press Shift+T to save them as one.").size(hud::SMALL).color(hud::DIM_TEXT));
+        return;
+    }
+    egui::ScrollArea::horizontal().id_salt("templates").show(ui, |ui| {
+        ui.horizontal(|ui| {
+            ui.spacing_mut().item_spacing.x = 4.0;
+            for (index, template) in templates.iter().enumerate() {
+                let plan = template.plan(db);
+                let able = plan.iter().all(|(id, _, _)| options.contains(id));
+                let button = hud::square_button(ui, Vec2::splat(TEMPLATE_BUTTON), held == Some(index), able, |painter, rect| {
+                    let (width, height) = template.size(db);
+                    let cell = (rect.width() - 6.0) / width.max(height).max(1) as f32;
+                    let corner = rect.center() - Vec2::new(width as f32, height as f32) * cell * 0.5;
+                    // North is up on the map, and down a screen.
+                    for &(id, (x, y), size) in &plan {
+                        let at = corner + Vec2::new(x as f32, (height - y - size) as f32) * cell;
+                        let square = Rect::from_min_size(at, Vec2::splat(size as f32 * cell)).shrink((cell * 0.06).min(1.0));
+                        if square.width() >= 9.0 {
+                            unit_art_without_symbol(painter, square, db, &db.get(id).key);
+                        } else {
+                            painter.rect_filled(square, CornerRadius::ZERO, hud::GLOW);
+                        }
+                    }
+                });
+                let missing = if able { "" } else { "\nSome of it needs another builder, and is left out." };
+                let hint = format!("{}{missing}\nClick to place it; [R] turns it. Shift+right-click deletes the template.", template.summary(db));
+                let button = button.on_hover_text(bold_keys(&hint));
+                if button.clicked() {
+                    actions.push(UiAction::HoldTemplate(index));
+                } else if button.secondary_clicked() && ui.input(|input| input.modifiers.shift) {
+                    actions.push(UiAction::DeleteTemplate(index));
+                }
+            }
+        });
+    });
+}
+
+/// How to place the template in hand.
+pub fn template_hint(ctx: &egui::Context) {
+    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("template hint"), Align2::CENTER_TOP, Vec2::new(0.0, 62.0));
+    area.interactable(false).show(ctx, |ui| {
+        arrival.fade(ui);
+        egui::Frame::popup(ui.style()).show(ui, |ui| {
+            one_line_label(ui, format!("Placing a template: left-click to build, Shift-click to place more, {} to turn it, Shift+T for the next, right-click to cancel", hotkeys::key_name('R')));
+        });
+    });
+}
+
 /// A small floating reminder of the placement in progress.
 pub fn placement_hint(ctx: &egui::Context, db: &BlueprintDb, blueprint: BlueprintId) {
     let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("placement hint"), Align2::CENTER_TOP, Vec2::new(0.0, 62.0));
@@ -5364,7 +5477,7 @@ mod tests {
     }
 
     fn factory_view(id: u32, queue: Vec<u16>, repeat: bool, progress_permille: u16) -> FactoryView {
-        FactoryView { id: SimId(id), queue, repeat, progress_permille, rally: None }
+        FactoryView { id: SimId(id), queue, repeat, progress_permille, rally: None, rally_route: vec![] }
     }
 
     /// One T1 factory, one T2 factory, and a T1 factory still under construction.
@@ -5645,7 +5758,7 @@ mod tests {
             maker.blueprint = def.id.0;
             let made = def.builds[0];
             let mut current = snapshot(vec![maker], vec![]);
-            current.factories = vec![FactoryView { id: SimId(20), queue: vec![made.0], repeat: false, progress_permille: 350, rally: None }];
+            current.factories = vec![FactoryView { id: SimId(20), queue: vec![made.0], repeat: false, progress_permille: 350, rally: None, rally_route: vec![] }];
             assert_eq!(production_progress(&current, SimId(20), &db), Some(0.35), "{} making {}", def.key, db.get(made).key);
             current.factories[0].queue.clear();
             assert_eq!(production_progress(&current, SimId(20), &db), None, "{} making nothing", def.key);
@@ -5936,7 +6049,8 @@ mod tests {
     fn structures_do_not_take_unit_orders_but_a_mixed_selection_does() {
         let db = BlueprintDb::standard();
         let mut current = mixed_factories(&db);
-        for letter in ['M', 'F', 'J', 'Y', 'X'] {
+        assert_eq!(hotkey_action(&current, &[SimId(1)], &db, 'F', BuildTiers::default(), None), Some(UiAction::Arm(ArmedOrder::AttackMove)), "where what it makes attack-moves to");
+        for letter in ['M', 'J', 'Y', 'X'] {
             assert_eq!(hotkey_action(&current, &[SimId(1)], &db, letter, BuildTiers::default(), None), None, "{letter} for a factory");
         }
         let mut engineer = unit(4, 0.0);
@@ -6206,9 +6320,9 @@ mod tests {
 
     #[test]
     fn the_command_bar_offers_build_selection_and_enhance_tabs_as_they_apply() {
-        assert_eq!(command_tabs(true, true), [CommandTab::Build, CommandTab::Selection, CommandTab::Enhance]);
-        assert_eq!(command_tabs(false, false), [CommandTab::Selection]);
-        let tabs = command_tabs(true, false);
+        assert_eq!(command_tabs(true, true, false), [CommandTab::Build, CommandTab::Selection, CommandTab::Enhance]);
+        assert_eq!(command_tabs(false, false, false), [CommandTab::Selection]);
+        let tabs = command_tabs(true, false, false);
         assert_eq!(shown_tab(None, &tabs), CommandTab::Build, "building first, when the selection can build");
         assert_eq!(shown_tab(Some(CommandTab::Selection), &tabs), CommandTab::Selection);
         assert_eq!(shown_tab(Some(CommandTab::Enhance), &tabs), CommandTab::Build, "a tab this selection lacks falls back to its first");
@@ -6769,12 +6883,12 @@ mod tests {
     #[test]
     fn factories_sharing_a_rally_point_share_a_handle() {
         let mut current = snapshot(vec![], vec![]);
-        let rally = |id: u32, x: i32| FactoryView { id: SimId(id), queue: vec![], repeat: false, progress_permille: 0, rally: Some([x, 0, 0]) };
+        let rally = |id: u32, x: i32| FactoryView { id: SimId(id), queue: vec![], repeat: false, progress_permille: 0, rally: Some([x, 0, 0]), rally_route: vec![] };
         current.factories = vec![rally(1, 4096), rally(2, 4096), rally(3, 8192), factory_view(4, vec![], false, 0)];
         let handles = order_handles(&current);
         assert_eq!(handles.len(), 2, "the one with no rally point has no handle");
-        assert_eq!(handles[0].order, DraggableOrder::Rally { factories: vec![SimId(1), SimId(2)] });
-        assert_eq!(handles[1].order, DraggableOrder::Rally { factories: vec![SimId(3)] });
+        assert_eq!(handles[0].order, DraggableOrder::Rally { factories: vec![SimId(1), SimId(2)], index: 0 });
+        assert_eq!(handles[1].order, DraggableOrder::Rally { factories: vec![SimId(3)], index: 0 });
     }
 
     /// In a team match an ally's rally points and orders showed handles too, which did nothing
@@ -6785,17 +6899,17 @@ mod tests {
         ally.ally = true;
         let mut current = snapshot(vec![own, ally], vec![]);
         current.order_stops = vec![stop(1, walk(7), 100.0), stop(2, walk(8), 200.0)];
-        let rally = |id: u32, x: i32| FactoryView { id: SimId(id), queue: vec![], repeat: false, progress_permille: 0, rally: Some([x, 0, 0]) };
+        let rally = |id: u32, x: i32| FactoryView { id: SimId(id), queue: vec![], repeat: false, progress_permille: 0, rally: Some([x, 0, 0]), rally_route: vec![] };
         current.factories = vec![rally(1, 4096), rally(2, 4096)];
         let orders: Vec<DraggableOrder> = order_handles(&current).into_iter().map(|handle| handle.order).collect();
-        assert_eq!(orders, vec![DraggableOrder::Walk { units: vec![SimId(1)], task: walk(7) }, DraggableOrder::Rally { factories: vec![SimId(1)] }]);
+        assert_eq!(orders, vec![DraggableOrder::Walk { units: vec![SimId(1)], task: walk(7) }, DraggableOrder::Rally { factories: vec![SimId(1)], index: 0 }]);
     }
 
     #[test]
     fn handles_are_easy_to_grab_but_only_near_the_icon() {
         let mut camera = Camera::new(10_240.0, [1600.0, 1000.0]);
         camera.look_at(2_000.0, 2_000.0, 300.0);
-        let near = OrderHandle { position: [2_000.0, 2_000.0, 0.0], kind: MarkerKind::Move, order: DraggableOrder::Rally { factories: vec![] } };
+        let near = OrderHandle { position: [2_000.0, 2_000.0, 0.0], kind: MarkerKind::Move, order: DraggableOrder::Rally { factories: vec![], index: 0 } };
         let beside = OrderHandle { position: [2_100.0, 2_000.0, 0.0], ..near.clone() };
         let handles = [near.clone(), beside];
         let at = camera.world_to_screen(near.position).unwrap();
@@ -7122,7 +7236,7 @@ mod tests {
     #[test]
     fn shift_view_covers_every_other_unit_and_fades() {
         let plan = |id: u32| UnitPlanView { id: SimId(id), steps: vec![step(PlanStepKind::Move, 100.0, 0.0)] };
-        let factory = FactoryView { id: SimId(3), queue: vec![], repeat: false, progress_permille: 0, rally: Some([raw(500.0), 0, 0]) };
+        let factory = FactoryView { id: SimId(3), queue: vec![], repeat: false, progress_permille: 0, rally: Some([raw(500.0), 0, 0]), rally_route: vec![] };
         let mut current = snapshot(vec![unit(1, 0.0), unit(2, 0.0), unit(3, 0.0), unit(4, 0.0)], vec![plan(1), plan(2)]);
         current.factories = vec![factory];
         let legs = other_units_trails(&current, &current, 1.0, &[SimId(1)], 0.5);
@@ -7149,7 +7263,7 @@ mod tests {
 
     #[test]
     fn a_factorys_rally_line_is_dimmer_than_an_order() {
-        let factory = FactoryView { id: SimId(2), queue: vec![], repeat: false, progress_permille: 0, rally: Some([raw(500.0), 0, 0]) };
+        let factory = FactoryView { id: SimId(2), queue: vec![], repeat: false, progress_permille: 0, rally: Some([raw(500.0), 0, 0]), rally_route: vec![] };
         let plan = UnitPlanView { id: SimId(1), steps: vec![step(PlanStepKind::Move, 100.0, 0.0)] };
         let mut current = snapshot(vec![unit(1, 0.0), unit(2, 50.0)], vec![plan]);
         current.factories = vec![factory];
@@ -7240,5 +7354,19 @@ mod tests {
         let decided = team_match_lines(&players, Some(MatchResult::Winner(Team::Red)), false, &palette);
         let states: Vec<&str> = decided.iter().map(|line| line.state.0.as_str()).collect();
         assert_eq!(states, ["Defeated", "Defeated", "Defeated", "Victorious", "Victorious", "Victorious"]);
+    }
+
+    #[test]
+    fn every_stop_of_a_rally_is_drawn_and_can_be_dragged() {
+        let mut current = snapshot(vec![unit(1, 0.0)], vec![]);
+        let stops = vec![(RallyKind::Move, [4096, 0, 0]), (RallyKind::Patrol, [8192, 0, 0]), (RallyKind::Patrol, [8192, 4096, 0])];
+        current.factories = vec![FactoryView { id: SimId(1), queue: vec![], repeat: false, progress_permille: 0, rally: Some([4096, 0, 0]), rally_route: stops }];
+        let handles = order_handles(&current);
+        assert_eq!(handles.iter().map(|handle| handle.kind).collect::<Vec<_>>(), [MarkerKind::Rally, MarkerKind::Patrol, MarkerKind::Patrol]);
+        assert_eq!(handles[2].order, DraggableOrder::Rally { factories: vec![SimId(1)], index: 2 });
+        let legs = build_trails(&current, &current, 1.0, &[SimId(1)]);
+        assert_eq!(legs.len(), 4, "a leg to each, and back round");
+        assert!(legs[3].loop_back);
+        assert_eq!(legs[3].to, [1.0, 0.0, 0.0], "to the stop the patrol starts from");
     }
 }
