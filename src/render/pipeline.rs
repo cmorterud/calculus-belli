@@ -55,15 +55,20 @@ const LOD_CUBE_RATIO: f32 = 0.006;
 /// (`meshes::FINE_PART`): about 32 pixels across at 1080p, where those would be a pixel or two.
 const LOD_MID_RATIO: f32 = 0.024;
 
+/// The same ratio for a model with parts drawn only close up (`meshes::motion::DETAIL`), about 120
+/// pixels across: it has the most to draw, and those parts are a few pixels each by then.
+const LOD_DETAIL_RATIO: f32 = 0.09;
+
 /// Whether a part is small enough on screen to have begun turning into its dot, as the shader
 /// works out (`dot_morph`): from there on its far model is drawn in its place.
 fn is_small(part: &UnitInstanceRaw) -> bool {
     part.color[3] > 0.0 && apparent_size(part) <= LOD_CUBE_RATIO
 }
 
-/// Whether a part is far enough to be drawn without its fine parts (`LOD_MID_RATIO`).
-fn is_middling(part: &UnitInstanceRaw) -> bool {
-    apparent_size(part) <= LOD_MID_RATIO
+/// Whether a part is far enough to be drawn without its fine parts, for a model that is so from
+/// `ratio` down (`LOD_MID_RATIO`, `LOD_DETAIL_RATIO`).
+fn is_middling(part: &UnitInstanceRaw, ratio: f32) -> bool {
+    apparent_size(part) <= ratio
 }
 
 /// A part's size over its distance from the eye.
@@ -326,6 +331,8 @@ pub struct Renderer {
     far_indices: Vec<std::ops::Range<u32>>,
     /// Each shape's middle-distance model, without its fine parts.
     mid_indices: Vec<std::ops::Range<u32>>,
+    /// Which shapes have parts drawn only close up (`LOD_DETAIL_RATIO`).
+    detailed: Vec<bool>,
     terrain_index_buffer: wgpu::Buffer,
     /// Where each block's triangles begin and end in the terrain's indices, at each level.
     block_layout: BlockLayout,
@@ -1005,6 +1012,7 @@ impl Renderer {
         let scene_pipelines = ScenePipelines::new(&device, &layout, &shader, format, depth_format, multisample);
 
         let meshes = MeshSet::build();
+        let detailed = meshes.detailed();
         let mesh_vertices = device.create_buffer_init(&BufferInitDescriptor {
             label: Some("mesh vertices"),
             contents: bytemuck::cast_slice(&meshes.vertices),
@@ -1052,6 +1060,7 @@ impl Renderer {
             mesh_indices,
             shape_indices: meshes.ranges,
             far_indices: meshes.far_ranges,
+            detailed,
             mid_indices: meshes.mid_ranges,
             terrain_index_buffer,
             block_plan: BlockPlan::default(),
@@ -1276,7 +1285,8 @@ impl Renderer {
             let has_far = self.far_indices[shape as usize] != self.shape_indices[shape as usize] && !drawn_own_way;
             let has_mid = self.mid_indices[shape as usize] != self.shape_indices[shape as usize] && !drawn_own_way;
             let far = |part: &UnitInstanceRaw| has_far && is_small(part);
-            let mid = |part: &UnitInstanceRaw| has_mid && !far(part) && is_middling(part);
+            let mid_ratio = if self.detailed[shape as usize] { LOD_DETAIL_RATIO } else { LOD_MID_RATIO };
+            let mid = |part: &UnitInstanceRaw| has_mid && !far(part) && is_middling(part, mid_ratio);
             let seen = || scene.instances.shape(shape).iter().filter(|part| sight.sees(part, presence, ground));
             let start = self.flat_instances.len() as u32;
             self.flat_instances.extend(seen().filter(|part| !far(part) && !mid(part)));

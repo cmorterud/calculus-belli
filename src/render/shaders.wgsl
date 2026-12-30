@@ -2330,8 +2330,9 @@ fn caustics(world: vec2<f32>, time: f32) -> f32 {
     return pow(1.0 - abs(a - b), 10.0);
 }
 
-// What is in sight gets a pale wash, fullest when zoomed out, so that the viewer's vision reads
-// as bright bubbles over the darker land it cannot see. Without fog of war there is nothing to show.
+// What is in sight is lit up, fullest when zoomed out, so that the viewer's vision reads as bright
+// bubbles over the darker land it cannot see. The light is mostly of the ground's own hue, so that
+// grass stays green and the sea blue. Without fog of war there is nothing to show.
 fn strategic_sight(color: vec3<f32>, fog: f32, coordinates: vec2<f32>) -> vec3<f32> {
     let has_fog = select(0.0, 1.0, globals.terrain_scale.z > 0.0);
     var wash = 0.0;
@@ -2348,7 +2349,10 @@ fn strategic_sight(color: vec3<f32>, fog: f32, coordinates: vec2<f32>) -> vec3<f
         wash = globals.water.z * smoothstep(0.72, 0.8, total / 12.0);
     }
     let dimmed = color * mix(1.0, 0.82, globals.water.z * has_fog * (1.0 - wash));
-    return mix(dimmed, dimmed * 0.74 + vec3<f32>(0.25, 0.24, 0.12), wash * 0.85);
+    let hue = color / max(max(color.r, max(color.g, color.b)), 0.02);
+    // Gentler still up close, where the ground's own colors matter more than the bubble's edge.
+    let lift = wash * (0.5 + 0.5 * wash);
+    return dimmed * (1.0 + 0.35 * lift) + (hue * 0.075 + vec3<f32>(0.015, 0.015, 0.01)) * lift;
 }
 
 // ---- Water ----

@@ -241,6 +241,20 @@ pub fn storage(mesh: &mut MeshBuilder) {
         let angle = (step as f32 / 3.0 + 0.25) * std::f32::consts::TAU;
         mesh.survey_capsule([angle.cos() * 0.235, angle.sin() * 0.235], [-0.38, top], 0.19);
     }
+    mesh.detail(|mesh| {
+        // Gold hoops about each capsule, a black-glass gauge down each, and pipes joining their feet.
+        for (step, top) in [(0, 0.4_f32), (1, 0.18), (2, 0.18)] {
+            let (sin, cos) = ((step as f32 / 3.0 + 0.25) * std::f32::consts::TAU).sin_cos();
+            let center = [cos * 0.235, sin * 0.235];
+            mesh.paint(Material::Panel);
+            for share in [0.16_f32, 0.42] {
+                let z = -0.38 + (top + 0.38) * share;
+                mesh.frustum(center, [z, z + 0.022], [0.196, 0.196], 16);
+            }
+            mesh.paint(Material::Glass);
+            mesh.rod([center[0] + cos * 0.188, center[1] + sin * 0.188, -0.32], [center[0] + cos * 0.188, center[1] + sin * 0.188, -0.38 + (top + 0.38) * 0.55], 0.02);
+        }
+    });
 }
 
 /// A ring of lit cells about a gold spine, under one ceramic crown.
