@@ -170,6 +170,8 @@ fn every_structure_is_built_at_its_builders_rate() {
         checked += 1;
         let name = format!("{} building {}", builder_def.key, structure.key);
         let mut world = world();
+        // One faction's own, such as T4 artillery, is built by that faction.
+        fielding(&mut world, structure);
         headquarters_for(&mut world, &structure.key, structure.on_water);
         let (cell_x, cell_y, at): (u32, u32, Vec2Fp) = if structure.on_water { (LAKE_X as u32 / 20 + 30, 200, Vec2Fp::new(fp_int(LAKE_X - 100), fp_int(4_000))) } else { (100, 200, Vec2Fp::new(fp_int(1_800), fp_int(4_000))) };
         let builder = world.spawn_mobile(world.blueprints.id(&builder_def.key), Team::Blue, at);
