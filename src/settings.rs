@@ -113,6 +113,9 @@ pub struct Settings {
     pub world_tally: bool,
     /// Whose chat and pings show in online matches (`crate::chat`).
     pub chat_from: ChatFrom,
+    /// Whether what opponents from Quick Match type shows, and can be answered. Off unless the
+    /// player turns it on; their pings are not typed, so they show either way.
+    pub chat_with_strangers: bool,
     /// Whether a crash in the browser is reported (assets/web/crash-reports.js, which reads this
     /// from the saved settings itself).
     pub crash_reports: bool,
@@ -131,7 +134,7 @@ pub struct Settings {
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { volume: 60, muted: false, ambience: 100, effects: 100, interface: 70, alerts: 80, music: 50, quality: QualityChoice::Automatic, bloom: false, ui_scale: 1.0, pan_speed: 1.0, edge_scroll: false, screen_shake: true, world_tally: true, chat_from: ChatFrom::Everyone, crash_reports: true, player_counts: true, announcements: false, lessons_done: Vec::new(), keys: std::collections::BTreeMap::new() }
+        Self { volume: 60, muted: false, ambience: 100, effects: 100, interface: 70, alerts: 80, music: 50, quality: QualityChoice::Automatic, bloom: false, ui_scale: 1.0, pan_speed: 1.0, edge_scroll: false, screen_shake: true, world_tally: true, chat_from: ChatFrom::Everyone, chat_with_strangers: false, crash_reports: true, player_counts: true, announcements: false, lessons_done: Vec::new(), keys: std::collections::BTreeMap::new() }
     }
 }
 
@@ -313,7 +316,7 @@ mod tests {
 
     #[test]
     fn settings_survive_saving_and_reading_back() {
-        let settings = Settings { volume: 35, muted: true, ambience: 20, effects: 80, interface: 45, alerts: 15, music: 0, quality: QualityChoice::Low, bloom: true, ui_scale: 1.25, pan_speed: 1.5, edge_scroll: true, screen_shake: false, world_tally: false, chat_from: ChatFrom::Team, crash_reports: false, player_counts: false, announcements: true, lessons_done: vec!["fight".to_string()], keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
+        let settings = Settings { volume: 35, muted: true, ambience: 20, effects: 80, interface: 45, alerts: 15, music: 0, quality: QualityChoice::Low, bloom: true, ui_scale: 1.25, pan_speed: 1.5, edge_scroll: true, screen_shake: false, world_tally: false, chat_from: ChatFrom::Team, chat_with_strangers: true, crash_reports: false, player_counts: false, announcements: true, lessons_done: vec!["fight".to_string()], keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
         assert_eq!(Settings::from_text(&settings.to_text()), settings);
         // The page reads this line itself, so that no crash can stop it (assets/web/crash-reports.js).
         assert!(settings.to_text().lines().any(|line| line == "crash_reports = false"));

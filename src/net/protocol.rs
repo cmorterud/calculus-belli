@@ -20,6 +20,10 @@ pub struct MatchSettings {
     pub map: MapRef,
     pub per_team: usize,
     pub fog: bool,
+    /// The players met through Quick Match: what they type to each other shows only for those who
+    /// turned that on (`Settings::chat_with_strangers`). Set by the relay, never by a host.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub strangers: bool,
     /// The build every player must run (`build_version`): another build would play another match.
     pub version: String,
 }

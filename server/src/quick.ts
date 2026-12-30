@@ -16,6 +16,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { matchIdFor, type Env } from "./match";
 import { addressOf } from "./lobby";
+import { anyWords, nameOf, wordsOf, type Words } from "./names";
 import { factionOf, type MatchSettings } from "./protocol";
 
 /** How long two players have to accept a match. */
@@ -42,20 +43,24 @@ interface Waiting {
   /** Roughly where they are, as Cloudflare names places to run a match (`placeOf`). */
   place: DurableObjectLocationHint;
   since: number;
-  /** None until they say they are searching. */
-  name?: string;
+  /** Their name (src/names.ts). None until they say they are searching. */
+  words?: Words;
   /** The faction they will play. Their opponent is not told until both have accepted. */
   faction?: string;
   offer?: { with: string; map: unknown; until: number; accepted: boolean };
 }
 
 export type QuickClientMessage =
-  /** Starts the search, or changes the name or the faction during it. */
-  | { t: "search"; name: string; faction?: string }
+  /** Starts the search, or changes the faction during it. `words` is the name this page had before. */
+  | { t: "search"; words?: Words; faction?: string }
+  /** Asks for another name. */
+  | { t: "rename" }
   | { t: "accept" }
   | { t: "decline" };
 
 export type QuickServerMessage =
+  /** This player's name, when it is given and when it changes, and its words, for the page to keep. */
+  | { t: "name"; name: string; words: Words }
   /** In the queue: at first, and again when an offer came to nothing through the other player. */
   | { t: "searching"; again: boolean }
   /** Someone to play. Both have to accept within `seconds`. */
@@ -128,12 +133,21 @@ export class QuickMatch extends DurableObject<Env> {
     }
     switch (message?.t) {
       case "search": {
-        const first = player.name === undefined;
-        this.keep(socket, { ...player, name: nameOf(message.name), faction: factionOf(message.faction) });
+        const first = player.words === undefined;
+        const words = player.words ?? wordsOf(message.words) ?? anyWords();
+        this.keep(socket, { ...player, words, faction: factionOf(message.faction) });
         if (first) {
+          this.send(socket, { t: "name", name: nameOf(words), words });
           this.send(socket, { t: "searching", again: false });
           await this.pair();
         }
+        return;
+      }
+      case "rename": {
+        if (!player.words || player.offer?.accepted) return;
+        const words = anyWords(player.words);
+        this.keep(socket, { ...player, words });
+        this.send(socket, { t: "name", name: nameOf(words), words });
         return;
       }
       case "accept":
@@ -182,7 +196,7 @@ export class QuickMatch extends DurableObject<Env> {
     if (!maps) return;
     const now = Date.now();
     const free = this.waiting().filter(([socket, player]) => {
-      if (player.name === undefined || player.offer) return false;
+      if (player.words === undefined || player.offer) return false;
       const heard = this.ctx.getWebSocketAutoResponseTimestamp(socket)?.getTime() ?? player.since;
       return now - Math.max(heard, player.since) < SILENT_MS;
     });
@@ -233,8 +247,11 @@ export class QuickMatch extends DurableObject<Env> {
     // Either may be Blue.
     if (random(2)) players.reverse();
     const id = matchIdFor();
-    const settings: MatchSettings = { seed: random(2 ** 31), map: players[0][1].offer!.map, per_team: 1, fog: true, version: pool.version };
-    const seats = players.map(([, player], slot) => ({ slot, name: player.name!, token: crypto.randomUUID(), faction: player.faction, left: false }));
+    const settings: MatchSettings = { seed: random(2 ** 31), map: players[0][1].offer!.map, per_team: 1, fog: true, version: pool.version, strangers: true };
+    const words = players.map(([, player]) => player.words!);
+    // Two of the same name could not tell each other apart.
+    if (nameOf(words[0]) === nameOf(words[1])) words[1] = anyWords(words[0]);
+    const seats = players.map(([, player], slot) => ({ slot, name: nameOf(words[slot]), token: crypto.randomUUID(), faction: player.faction, left: false }));
     const match = this.env.MATCH.get(this.env.MATCH.idFromName(id), { locationHint: players[random(2)][1].place });
     const made = await match.fetch(new Request("https://match/init", { method: "POST", body: JSON.stringify({ id, name: "Quick Match", settings, seats, quick: true }) })).then((response) => response.ok, () => false);
     for (const [slot, [socket]] of players.entries()) {
@@ -301,12 +318,6 @@ export class QuickMatch extends DurableObject<Env> {
       socket.close(1000, why);
     } catch {}
   }
-}
-
-/** A name as others see it: without control characters or the marks that turn text round. */
-function nameOf(name: unknown): string {
-  const clean = String(name ?? "").replace(/[\p{Cc}\u2028\u2029\u202a-\u202e\u2066-\u2069]/gu, " ").trim();
-  return [...clean].slice(0, 32).join("") || "Commander";
 }
 
 /** A whole number under `below`, for a map, a seed or a side: nothing secret. */

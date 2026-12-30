@@ -6,7 +6,7 @@
 // the screen. And once both players accept, the online match's own page (also with &quick=1) shows
 // its waiting room as one for two strangers, and searches again if the other never comes.
 //
-// It loads after the page's own script, and uses its mapLabel, storage, nameKey, countCarry and
+// It loads after the page's own script, and uses its mapLabel, storage, countCarry and
 // what it has for factions: factionNames, factionKey, myFaction, showMyFaction and
 // syncChoices.
 // data/site.toml's [quick_match] switches it all on; while that is off the site leaves this file out.
@@ -16,6 +16,8 @@
   const inMatch = playing && options.has('quick');
   const waitingRoom = inMatch && options.has('online');
   const SEAT = 'calculus-belli-online-seat';
+  // This player's name against strangers: the server's, two words from its lists (server/src/names.ts).
+  const NAME = 'calculus-belli-quick-name';
   // The game needs a mouse and keyboard, as the home page's buttons know too.
   const noMouse = matchMedia('(hover: none) and (pointer: coarse)').matches && !matchMedia('(any-pointer: fine)').matches;
   const at = (id) => document.getElementById(id);
@@ -65,8 +67,9 @@
   let faction = myFaction();
 
   const here = () => !playing && /^#quick\b/.test(location.hash);
-  const name = () => ((playing ? storage.get(nameKey) : at('quick-name').value) ?? '').trim() || 'Commander';
-  const search = () => ({ t: 'search', name: name(), faction });
+  /** {name, words} as the server last gave them. */
+  let named = (() => { try { return JSON.parse(storage.get(NAME)) ?? {}; } catch { return {}; } })();
+  const search = () => ({ t: 'search', words: named.words, faction });
   const clock = (ms) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
   const say = (message) => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message)); };
 
@@ -126,6 +129,9 @@
       at('quick-stop').hidden = !busy;
       at('quick-ai').hidden = !busy;
       const settled = state === 'accepted' || state === 'found';
+      at('quick-name').textContent = named.name ?? 'You get one when you search';
+      at('quick-rename').hidden = !named.name;
+      at('quick-rename').disabled = !busy && state !== 'offered';
       if (at('quick-faction').disabled !== settled) {
         at('quick-faction').disabled = settled;
         syncChoices();
@@ -187,6 +193,10 @@
   };
   const heard = (message) => {
     switch (message.t) {
+      case 'name':
+        named = { name: message.name, words: message.words };
+        storage.set(NAME, JSON.stringify(named));
+        return draw();
       case 'searching':
         note = message.again ? 'The other player did not accept. Still looking.' : tries > 0 ? '' : note;
         tries = 0;
@@ -211,7 +221,7 @@
         storage.set(SEAT, seat);
         // Leaving a match against the AI for this one was the player's choice: do not ask again.
         addEventListener('beforeunload', (event) => event.stopImmediatePropagation(), { capture: true });
-        const params = new URLSearchParams({ online: location.origin, join: message.match_id, name: name(), quick: '1', ready: '1' });
+        const params = new URLSearchParams({ online: location.origin, join: message.match_id, name: named.name ?? '', quick: '1', ready: '1' });
         location.assign(countCarry(`/?${params}`));
         return;
       }
@@ -264,7 +274,6 @@
 
   const arrive = () => {
     if (!here()) return draw();
-    at('quick-name').value ||= storage.get(nameKey) || '';
     const again = location.hash === '#quick=again';
     if (again) history.replaceState(history.state, '', '#quick');
     start(again ? 'The other player did not arrive. Looking for someone else.' : '');
@@ -276,10 +285,7 @@
   }
   at('quick-start').addEventListener('click', () => start());
   at('quick-stop').addEventListener('click', stop);
-  at('quick-name').addEventListener('change', () => {
-    storage.set(nameKey, name());
-    if (state === 'searching') say(search());
-  });
+  at('quick-rename').addEventListener('click', () => say({ t: 'rename' }));
   at('quick-faction').addEventListener('change', () => pick(at('quick-faction').value));
   // The AI to play meanwhile: the last match set up here again, or a first one with its guide.
   const last = (() => { try { return JSON.parse(storage.get(lastMatchKey) || 'null')?.query; } catch { return null; } })();

@@ -143,7 +143,7 @@ impl Session {
     pub fn start_online(scenario: Scenario, online: OnlineMatch, viewer: Option<Team>) -> Self {
         let status = online.status();
         let online_end = OnlineEnd { seat: online.seat(), slot: online.player.0, name: online.name().to_string(), rematch: online.rematch_switch(), joining: std::cell::Cell::new(false) };
-        let chat = sim_engine::chat::Chat::new(online.talk(), online.player, online.settings.per_team);
+        let chat = sim_engine::chat::Chat::new(online.talk(), online.player, online.settings.per_team, online.settings.strangers);
         Self {
             online_end: Some(online_end),
             chat: Some(chat),

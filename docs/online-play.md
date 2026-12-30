@@ -123,6 +123,14 @@ without which the server answers that there is no Quick Match.
    when both are in. If one is not there within 90 s (`ARRIVE_MS`), or leaves, the match ends and the
    other's page searches again.
 
+**Names.** Players who meet here never typed their names: the server gives each two words from its own
+lists (`server/src/names.ts`), such as "Quiet Heron", so there is nothing to filter. The page shows it,
+asks for another when the player clicks New name (`rename`), and keeps it as the two words' places in
+the lists. The server takes no typed name from a page or a game, and never gives both players the
+same. The match is marked `strangers` in its settings, which only Quick Match can do and a rematch
+keeps, and in such a match typed chat is off until a player turns it on (see below). In a match with
+friends, names are still typed.
+
 The search goes on during a match against the AI opened from it (`&quick=1` in the address), so nobody
 has to sit and wait. The match's version is the published site's own (`quick-match.json`), not the
 page's: both players load the game afresh, so both get that one. It is for the website only; the
@@ -139,6 +147,11 @@ the minimap: "Look here", with Alt "Attack here", and with Shift "Help here". In
 go to the player's team; Shift+Enter, or Tab while typing, writes to everyone instead. In a 1v1 both
 go to the opponent. A ping shows for 6 s on the ground and the minimap in its player's color, plays
 the alert chime, and is where Tab jumps next.
+
+Against an opponent from Quick Match only pings work at first: what the other types does not show, and
+Enter says that chat is off. "Chat with opponents from Quick Match" under Settings, Sharing turns it
+on, and each player sees the other's lines only with their own switch on. The game does this, not the
+relay, which passes lines on as ever.
 
 They go through the relay beside the match (`chat` and `mark`, `net::talk`), in no turn, checksum,
 replay or storage, so they cannot affect how a match plays. The relay sends a team's lines only to

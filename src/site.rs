@@ -398,7 +398,12 @@ mod tests {
         let maps: Vec<crate::replay::MapRef> = serde_json::from_value(json["maps"].clone()).unwrap();
         assert!(!maps.is_empty());
         for map in maps {
-            map.resolve(1).unwrap_or_else(|error| panic!("{error}"));
+            let source = map.resolve(1).unwrap_or_else(|error| panic!("{error}"));
+            let across = match &source {
+                crate::sim::scenario::MapSource::Map(map) => map.map_units,
+                _ => source.scenario_teams(1, 1).expect("a 1v1").world.config.map_units,
+            };
+            assert!(across <= 10_240, "{map:?} is over 10 km across, too big for a 1v1 between strangers");
         }
     }
 

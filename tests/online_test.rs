@@ -147,7 +147,7 @@ fn start_pair_across(servers: [&str; 2], seed: u64) -> (OnlineMatch, OnlineMatch
 /// `start_pair_across`, with the factions the host and the guest ask for.
 fn start_pair_as([server, guests]: [&str; 2], seed: u64, factions: [Option<&str>; 2]) -> (OnlineMatch, OnlineMatch) {
     let units_hash = sim_engine::sim::blueprints::BlueprintDb::standard().content_hash();
-    let settings = MatchSettings { seed, map: MapRef::Skirmish, per_team: 1, fog: true, version: build_version(units_hash) };
+    let settings = MatchSettings { seed, map: MapRef::Skirmish, per_team: 1, fog: true, strangers: false, version: build_version(units_hash) };
     let mut host = Connecting::start(server, &Join::Host(settings), "Host", factions[0], units_hash, None).expect("host connects");
     host.set_ready(true);
     loop {

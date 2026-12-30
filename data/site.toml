@@ -36,6 +36,6 @@ counter = "https://calculusbelli.goatcounter.com/count"
 [quick_match]
 on = true
 # The maps it plays 1v1, one picked at random for each match: "skirmish", or a map of the game's by
-# name. These are the ones up to 15 km across where armies can meet on land, so that a match with a
+# name. These are the ones up to 10 km across where armies can meet on land, so that a match with a
 # stranger gets going, and needs no fleet.
-maps = ["skirmish", "highland", "saddleback", "stillwater", "caldera", "sunken_road", "whetstone", "dovetail"]
+maps = ["skirmish", "highland", "saddleback", "stillwater", "caldera", "whetstone", "dovetail"]

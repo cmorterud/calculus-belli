@@ -149,7 +149,8 @@ impl Game {
         if let (Some(chat), Some(status)) = (self.session.chat.as_mut(), self.session.online.as_ref()) {
             chat.age(dt);
             let status = status.lock().map(|status| status.clone()).unwrap_or_default();
-            let news = chat.listen(&status, self.preferences.settings.chat_from, self.map.map_units);
+            let settings = &self.preferences.settings;
+            let news = chat.listen(&status, settings.chat_from, settings.chat_with_strangers, self.map.map_units);
             for at in news.places {
                 self.hearing.alerts.note_place(at);
             }
