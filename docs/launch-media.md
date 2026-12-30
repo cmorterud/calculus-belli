@@ -54,8 +54,10 @@ It keeps 80 beats a minute, so a bar is 3 seconds: cut on those.
 
 ## Cut it
 
-`scripts/trailer_cut.py` holds the timeline of the trailer, the short cut and the clips, and
-makes them from the footage and the score. Its first comment says how.
+`scripts/trailer_cut.py` holds the timeline of the trailer, the short cut, the clips and a
+30-second film for Discord, and makes them from the footage and the score. Its first comment says
+how. The Discord film stays under 10 MB, so that anyone can attach it, and opens on its first
+picture without a fade, because that is the one shown before it plays.
 
 ## Screenshots and still art
 

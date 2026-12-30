@@ -436,6 +436,179 @@ camera = [
 ]
 
 [[piece]]
+name = "war"
+title = "From the thick of a fight to the whole war in one move of the wheel"
+map = "caldera"
+blue_faction = "breakers"
+red_faction = "directorate"
+blue = [
+    { unit = "t3_maul", count = 14, at = [4950, 6200], columns = 14 },
+    { unit = "t3_shear", count = 10, at = [4900, 6200], columns = 10 },
+    { unit = "t2_heavy_tank", count = 54, at = [4850, 6200], columns = 18 },
+    { unit = "t2_mobile_flak", count = 6, at = [4700, 6200], columns = 6 },
+    { unit = "t1_medium_tank", count = 75, at = [4950, 8000], columns = 15 },
+    { unit = "t2_assault_hovercraft", count = 40, at = [4950, 2500], columns = 10 },
+    { unit = "t2_mobile_missile_launcher", count = 12, at = [4600, 2500], columns = 6 },
+    { unit = "t2_gunship", count = 24, at = [3300, 4600], columns = 8 },
+    { unit = "t3_strategic_bomber", count = 10, at = [2300, 7500], columns = 5 },
+    { unit = "land_factory_t3", cell = [90, 120] },
+    { unit = "land_factory_t2", cell = [90, 132] },
+    { unit = "air_factory_t3", cell = [90, 108] },
+    { unit = "power_generator_t3", cell = [80, 120] },
+    { unit = "power_generator_t3", cell = [80, 128] },
+    { unit = "power_generator_t3", cell = [80, 112] },
+    { unit = "mass_fabricator_t3", cell = [72, 120] },
+    { unit = "mass_fabricator_t3", cell = [72, 128] },
+    { unit = "t3_heavy_shield", cell = [85, 116] },
+    { unit = "t3_sam", cell = [98, 128] },
+    { unit = "t3_heavy_point_defense", cell = [102, 120] },
+    { unit = "t3_heavy_point_defense", cell = [102, 130] },
+    { unit = "land_factory_t3", cell = [90, 310] },
+    { unit = "land_factory_t2", cell = [90, 322] },
+    { unit = "air_factory_t3", cell = [90, 298] },
+    { unit = "power_generator_t3", cell = [80, 310] },
+    { unit = "power_generator_t3", cell = [80, 318] },
+    { unit = "power_generator_t3", cell = [80, 302] },
+    { unit = "mass_fabricator_t3", cell = [72, 310] },
+    { unit = "mass_fabricator_t3", cell = [72, 318] },
+    { unit = "t3_heavy_shield", cell = [85, 306] },
+    { unit = "t3_sam", cell = [98, 318] },
+    { unit = "t3_heavy_point_defense", cell = [102, 310] },
+    { unit = "t3_heavy_point_defense", cell = [102, 320] },
+    { unit = "land_factory_t3", cell = [90, 410] },
+    { unit = "land_factory_t2", cell = [90, 422] },
+    { unit = "air_factory_t3", cell = [90, 398] },
+    { unit = "power_generator_t3", cell = [80, 410] },
+    { unit = "power_generator_t3", cell = [80, 418] },
+    { unit = "power_generator_t3", cell = [80, 402] },
+    { unit = "mass_fabricator_t3", cell = [72, 410] },
+    { unit = "mass_fabricator_t3", cell = [72, 418] },
+    { unit = "t3_heavy_shield", cell = [85, 406] },
+    { unit = "t3_sam", cell = [98, 418] },
+    { unit = "t3_heavy_point_defense", cell = [102, 410] },
+    { unit = "t3_heavy_point_defense", cell = [102, 420] },
+]
+red = [
+    { unit = "t3_siege_walker", count = 6, at = [5390, 6200], columns = 6 },
+    { unit = "t3_heavy_walker", count = 15, at = [5420, 6200], columns = 15 },
+    { unit = "t2_heavy_tank", count = 54, at = [5500, 6200], columns = 18 },
+    { unit = "t2_mobile_shield", count = 3, at = [5560, 6200], columns = 3 },
+    { unit = "t2_mobile_flak", count = 4, at = [5650, 6200], columns = 4 },
+    { unit = "t1_medium_tank", count = 75, at = [5290, 8000], columns = 15 },
+    { unit = "t2_assault_hovercraft", count = 40, at = [5290, 2500], columns = 10 },
+    { unit = "t3_mobile_artillery", count = 8, at = [5700, 2500], columns = 4 },
+    { unit = "t3_heavy_gunship", count = 14, at = [7000, 4600], columns = 7 },
+    { unit = "t3_air_superiority", count = 18, at = [7600, 7500], columns = 9 },
+    { unit = "land_factory_t3", cell = [420, 120] },
+    { unit = "land_factory_t2", cell = [420, 132] },
+    { unit = "air_factory_t3", cell = [420, 108] },
+    { unit = "power_generator_t3", cell = [430, 120] },
+    { unit = "power_generator_t3", cell = [430, 128] },
+    { unit = "power_generator_t3", cell = [430, 112] },
+    { unit = "mass_fabricator_t3", cell = [438, 120] },
+    { unit = "mass_fabricator_t3", cell = [438, 128] },
+    { unit = "t3_heavy_shield", cell = [425, 116] },
+    { unit = "t3_sam", cell = [412, 128] },
+    { unit = "t3_heavy_point_defense", cell = [408, 120] },
+    { unit = "t3_heavy_point_defense", cell = [408, 130] },
+    { unit = "land_factory_t3", cell = [420, 310] },
+    { unit = "land_factory_t2", cell = [420, 322] },
+    { unit = "air_factory_t3", cell = [420, 298] },
+    { unit = "power_generator_t3", cell = [430, 310] },
+    { unit = "power_generator_t3", cell = [430, 318] },
+    { unit = "power_generator_t3", cell = [430, 302] },
+    { unit = "mass_fabricator_t3", cell = [438, 310] },
+    { unit = "mass_fabricator_t3", cell = [438, 318] },
+    { unit = "t3_heavy_shield", cell = [425, 306] },
+    { unit = "t3_sam", cell = [412, 318] },
+    { unit = "t3_heavy_point_defense", cell = [408, 310] },
+    { unit = "t3_heavy_point_defense", cell = [408, 320] },
+    { unit = "land_factory_t3", cell = [420, 410] },
+    { unit = "land_factory_t2", cell = [420, 422] },
+    { unit = "air_factory_t3", cell = [420, 398] },
+    { unit = "power_generator_t3", cell = [430, 410] },
+    { unit = "power_generator_t3", cell = [430, 418] },
+    { unit = "power_generator_t3", cell = [430, 402] },
+    { unit = "mass_fabricator_t3", cell = [438, 410] },
+    { unit = "mass_fabricator_t3", cell = [438, 418] },
+    { unit = "t3_heavy_shield", cell = [425, 406] },
+    { unit = "t3_sam", cell = [412, 418] },
+    { unit = "t3_heavy_point_defense", cell = [408, 410] },
+    { unit = "t3_heavy_point_defense", cell = [408, 420] },
+]
+order = [
+    { tick = 0, side = "blue", units = ["t3_maul", "t3_shear", "t2_heavy_tank", "t2_mobile_flak"], kind = "spread_attack", at = [5400, 6200] },
+    { tick = 0, side = "red", units = ["t3_siege_walker", "t3_heavy_walker", "t2_heavy_tank", "t2_mobile_shield", "t2_mobile_flak"], kind = "spread_attack", at = [4900, 6200] },
+    { tick = 0, side = "blue", units = ["t1_medium_tank"], kind = "spread_attack", at = [5400, 8000] },
+    { tick = 0, side = "red", units = ["t1_medium_tank"], kind = "spread_attack", at = [4900, 8000] },
+    { tick = 0, side = "blue", units = ["t2_assault_hovercraft"], kind = "spread_attack", at = [5400, 2500] },
+    { tick = 0, side = "red", units = ["t2_assault_hovercraft"], kind = "spread_attack", at = [4900, 2500] },
+    { tick = 0, side = "blue", units = ["t2_gunship"], kind = "attack_move", at = [7000, 4600] },
+    { tick = 0, side = "red", units = ["t3_heavy_gunship"], kind = "attack_move", at = [3300, 4600] },
+    { tick = 0, side = "blue", units = ["t3_strategic_bomber"], kind = "attack_move", at = [8400, 6200] },
+    { tick = 0, side = "red", units = ["t3_air_superiority"], kind = "attack_move", at = [4000, 7500] },
+]
+icons = true
+start = 28
+end = 106
+camera = [
+    { tick = 28, look_at = [5180, 6130, 135], yaw = 292, pitch = 15 },
+    { tick = 54, look_at = [5170, 6150, 175], yaw = 285, pitch = 17 },
+    { tick = 66, look_at = [5150, 6000, 1300], yaw = 300, pitch = 45 },
+    { tick = 88, look_at = [5120, 5180, 7900], yaw = 360, pitch = 79 },
+    { tick = 106, look_at = [5120, 5180, 8100], yaw = 360, pitch = 80 },
+]
+
+[[piece]]
+name = "dodge"
+title = "A commander turns back and walks out from under the shells of six battleships"
+map = "lantern_atoll"
+red_faction = "garrison"
+blue = [{ unit = "command_rig", count = 1, at = [4760, 4800] }]
+red = [
+    { unit = "t3_battleship", count = 6, at = [7700, 4850], columns = 6 },
+    { unit = "t1_air_scout", count = 1, at = [5600, 4900] },
+]
+# The shells take two seconds to land. The ships' second broadside starts at tick 140, and the turn
+# at 143 is a player's answer to it, as the turn at 7 is to their first.
+order = [
+    { tick = 0, side = "blue", kind = "move", at = [4760, 5600] },
+    { tick = 7, side = "blue", kind = "move", at = [4760, 4000] },
+    { tick = 70, side = "blue", kind = "move", at = [4760, 5600] },
+    { tick = 143, side = "blue", kind = "move", at = [4760, 4000] },
+]
+start = 138
+end = 190
+camera = [
+    { tick = 138, look_at = [4760, 4845, 58], yaw = 83, pitch = 10 },
+    { tick = 190, look_at = [4760, 4835, 62], yaw = 92, pitch = 11 },
+]
+
+[[piece]]
+name = "broadside"
+title = "Six battleships fire a broadside at a commander on the shore"
+map = "lantern_atoll"
+red_faction = "garrison"
+# The same fight as `dodge`, seen from the ships.
+blue = [{ unit = "command_rig", count = 1, at = [4760, 4800] }]
+red = [
+    { unit = "t3_battleship", count = 6, at = [7700, 4850], columns = 6 },
+    { unit = "t1_air_scout", count = 1, at = [5600, 4900] },
+]
+order = [
+    { tick = 0, side = "blue", kind = "move", at = [4760, 5600] },
+    { tick = 7, side = "blue", kind = "move", at = [4760, 4000] },
+    { tick = 70, side = "blue", kind = "move", at = [4760, 5600] },
+    { tick = 143, side = "blue", kind = "move", at = [4760, 4000] },
+]
+start = 136
+end = 158
+camera = [
+    { tick = 136, look_at = [115, 40, 132], follow = { side = "red", units = ["t3_battleship"] }, yaw = 62, pitch = 17 },
+    { tick = 158, look_at = [115, 40, 132], follow = { side = "red", units = ["t3_battleship"] }, yaw = 68, pitch = 17 },
+]
+
+[[piece]]
 name = "title"
 title = "The Rampart fires with room for the game's name on the left: a still, for the link preview"
 map = "sunken_road"
