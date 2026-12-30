@@ -64,6 +64,11 @@ export interface MatchSettings {
   map: unknown;
   per_team: number;
   fog: boolean;
+  /**
+   * The players met through Quick Match, so what they type to each other shows only for those who
+   * turned that on, and their names are the server's (src/names.ts). In a rematch too.
+   */
+  strangers?: boolean;
   /** The build both players must run: the units data hash and the engine's version. */
   version: string;
 }

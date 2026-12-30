@@ -5,6 +5,9 @@
 //!
 //! In a team match, pings go to the player's team, and so does chat unless they choose everyone.
 //! In a 1v1 both go to the opponent, who is the only one there to hear.
+//!
+//! Opponents from Quick Match are strangers: nothing they type shows, and nothing can be typed to
+//! them, unless the player turns that on. Pings hold no words of theirs, so those always work.
 #![allow(clippy::disallowed_types)]
 
 use egui::{Align2, Color32, Pos2, Stroke, Vec2};
@@ -96,6 +99,11 @@ pub struct Chat {
     talk: Talk,
     player: PlayerId,
     per_team: usize,
+    /// The players met through Quick Match.
+    strangers: bool,
+    /// Whether typed chat is off: against strangers, until the player turns it on. None before
+    /// the first `listen`, which brings the setting.
+    off: Option<bool>,
     lines: Vec<Line>,
     marks: Vec<Mark>,
     draft: Option<Draft>,
@@ -113,18 +121,38 @@ const fn says(kind: MarkKind) -> &'static str {
 }
 
 impl Chat {
-    pub fn new(talk: Talk, player: PlayerId, per_team: usize) -> Self {
-        let mut chat = Self { talk, player, per_team: per_team.max(1), lines: Vec::new(), marks: Vec::new(), draft: None, sent: Vec::new(), since_sound: SOUND_GAP };
-        chat.note(crate::input::hotkeys::relabel("[Enter] to chat, [H] to ping the map"));
-        chat
+    pub fn new(talk: Talk, player: PlayerId, per_team: usize, strangers: bool) -> Self {
+        Self { talk, player, per_team: per_team.max(1), strangers, off: None, lines: Vec::new(), marks: Vec::new(), draft: None, sent: Vec::new(), since_sound: SOUND_GAP }
+    }
+
+    /// Takes in whether chat with strangers is on, and says how to talk as the match opens and
+    /// whenever that changes.
+    fn set_with_strangers(&mut self, on: bool) {
+        let off = self.strangers && !on;
+        if self.off == Some(off) {
+            return;
+        }
+        self.off = Some(off);
+        if off {
+            self.draft = None;
+        }
+        self.note(crate::input::hotkeys::relabel(match (self.strangers, off) {
+            (false, _) => "[Enter] to chat, [H] to ping the map",
+            (true, true) => "[H] to ping the map. Chat with Quick Match opponents is off",
+            (true, false) => "[Enter] to chat, if your opponent has it on too. [H] to ping the map",
+        }));
     }
 
     pub const fn is_open(&self) -> bool {
         self.draft.is_some()
     }
 
-    /// Opens the box, to the team if asked and there are allies.
+    /// Opens the box, to the team if asked and there are allies, or says why it stays shut.
     pub fn open(&mut self, team: bool) {
+        if self.off.unwrap_or(self.strangers) {
+            self.note_once("Chat with Quick Match opponents is off. Turn it on in Settings, Sharing");
+            return;
+        }
         self.draft = Some(Draft { text: String::new(), team: team && self.has_allies(), fresh: true });
     }
 
@@ -186,11 +214,15 @@ impl Chat {
             self.talk.say(team, said);
             return true;
         };
-        // Once, however often it is tried.
+        self.note_once(refusal);
+        false
+    }
+
+    /// Says why something was refused: once, however often it is tried.
+    fn note_once(&mut self, refusal: &str) {
         if self.lines.last().is_none_or(|line| line.text != refusal || line.age > 2.0) {
             self.note(refusal.to_string());
         }
-        false
     }
 
     /// Pings a place, to the team, or with no allies, to the opponent.
@@ -199,7 +231,8 @@ impl Chat {
     }
 
     /// Takes in what the relay has passed on, from those the player listens to.
-    pub fn listen(&mut self, status: &OnlineStatus, from: ChatFrom, map_units: f64) -> News {
+    pub fn listen(&mut self, status: &OnlineStatus, from: ChatFrom, with_strangers: bool, map_units: f64) -> News {
+        self.set_with_strangers(with_strangers);
         let mut news = News::default();
         for Heard { slot, team, said } in self.talk.take_heard() {
             let player = PlayerId(slot);
@@ -210,7 +243,7 @@ impl Chat {
                 ChatFrom::Team => ally,
                 ChatFrom::Nobody => own,
             };
-            if !wanted {
+            if !wanted || (self.off == Some(true) && matches!(said, Said::Text(_))) {
                 continue;
             }
             let name = status.players.iter().find(|info| info.slot == slot).map_or_else(|| format!("Player {}", slot + 1), |info| info.name.clone());
@@ -411,7 +444,10 @@ mod tests {
 
     fn chat(player: u8, per_team: usize) -> (Chat, Talk) {
         let talk = Talk::default();
-        (Chat::new(talk.clone(), PlayerId(player), per_team), talk)
+        let mut chat = Chat::new(talk.clone(), PlayerId(player), per_team, false);
+        // As a match opens: it says how to talk.
+        chat.listen(&status(), ChatFrom::Everyone, false, 1_000.0);
+        (chat, talk)
     }
 
     fn sent(talk: &Talk) -> Vec<ClientMessage> {
@@ -486,18 +522,18 @@ mod tests {
     fn a_ping_shows_sounds_and_is_somewhere_to_jump_to() {
         let (mut chat, talk) = chat(0, 1);
         hear(&talk, 1, Said::Mark { kind: MarkKind::Attack, at: [100.0, 5_000.0] });
-        let news = chat.listen(&status(), ChatFrom::Everyone, 1_000.0);
+        let news = chat.listen(&status(), ChatFrom::Everyone, false, 1_000.0);
         assert_eq!(news, News { cue: Some(Cue::Ping), places: vec![[100.0, 1_000.0]], lines: vec!["Ben: Attack here (A1)".to_string()] });
         assert_eq!(chat.marks.len(), 1);
         // Another of the same moves it, quietly so soon after.
         hear(&talk, 1, Said::Mark { kind: MarkKind::Attack, at: [900.0, 0.0] });
-        assert_eq!(chat.listen(&status(), ChatFrom::Everyone, 1_000.0).cue, None);
+        assert_eq!(chat.listen(&status(), ChatFrom::Everyone, false, 1_000.0).cue, None);
         assert_eq!(chat.marks.iter().map(|mark| mark.at).collect::<Vec<_>>(), [[900.0, 0.0]]);
         chat.age(MARK_SECONDS);
         assert!(chat.marks.is_empty());
         // One's own makes no sound.
         hear(&talk, 0, text("mine"));
-        assert_eq!(chat.listen(&status(), ChatFrom::Everyone, 1_000.0), News::default());
+        assert_eq!(chat.listen(&status(), ChatFrom::Everyone, false, 1_000.0), News::default());
     }
 
     #[test]
@@ -507,10 +543,37 @@ mod tests {
             for slot in 0..3 {
                 hear(&talk, slot, text("hello"));
             }
-            chat.listen(&status(), from, 1_000.0);
+            chat.listen(&status(), from, false, 1_000.0);
             let names: Vec<String> = chat.lines.iter().filter_map(|line| line.from.as_ref().map(|(_, name)| name.clone())).collect();
             assert_eq!(names, expected, "{from:?}");
         }
+    }
+
+    #[test]
+    fn strangers_only_ping_until_the_player_turns_chat_on() {
+        let talk = Talk::default();
+        let mut chat = Chat::new(talk.clone(), PlayerId(0), 1, true);
+        chat.open(false);
+        assert!(!chat.is_open(), "shut before the setting is known");
+        hear(&talk, 1, text("rude words"));
+        hear(&talk, 1, Said::Mark { kind: MarkKind::Look, at: [10.0, 10.0] });
+        let news = chat.listen(&status(), ChatFrom::Everyone, false, 1_000.0);
+        assert_eq!(news.lines, ["Ben: Look here (A8)"]);
+        assert!(!chat.lines.iter().any(|line| line.text.contains("rude")));
+        chat.open(false);
+        chat.open(false);
+        assert!(!chat.is_open());
+        assert_eq!(chat.lines.iter().rev().take_while(|line| line.text.contains("Settings")).count(), 1);
+        chat.ping(MarkKind::Look, [0.0; 2], &status());
+        assert_eq!(sent(&talk).len(), 1);
+
+        hear(&talk, 1, text("hello"));
+        assert_eq!(chat.listen(&status(), ChatFrom::Everyone, true, 1_000.0).lines, ["Ben: hello"]);
+        chat.open(false);
+        assert!(chat.is_open());
+        // Off again closes the box.
+        chat.listen(&status(), ChatFrom::Everyone, false, 1_000.0);
+        assert!(!chat.is_open());
     }
 
     #[test]

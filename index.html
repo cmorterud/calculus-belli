@@ -1133,9 +1133,9 @@
           <div class="loading-bar" id="quick-bar" aria-hidden="true" hidden></div>
           <p class="hint" id="quick-note" role="status"></p>
           <div class="field">
-            <label for="quick-name">Your name</label>
-            <input class="text" id="quick-name" maxlength="32" autocomplete="nickname" placeholder="Commander">
-            <span class="hint">Your opponent sees it. It doesn't have to be your real one.</span>
+            <span class="label" id="quick-name-label">Your name</span>
+            <p class="quick-name"><output id="quick-name" aria-labelledby="quick-name-label"></output> <button class="button ghost small" type="button" id="quick-rename" hidden>New name</button></p>
+            <span class="hint">Your opponent sees it. Names here are picked for you, so nobody meets a rude one.</span>
           </div>
           <div class="field quick-faction">
             <label for="quick-faction">Your faction</label>
@@ -2473,6 +2473,8 @@
     #quick-time { color: var(--brass-strong); font-variant-numeric: tabular-nums; }
     .quick-search #quick-note:empty { display: none; }
     .quick-search #quick-note { margin: 0 0 18px; color: var(--text-strong); font-size: 16px; }
+    .quick-search .quick-name { display: flex; align-items: center; gap: 14px; margin: 4px 0 6px; min-height: 40px; }
+    .quick-search .quick-name output { color: var(--text-strong); font-size: 20px; }
     .quick-search .quick-faction { margin-top: 20px; }
     .quick-search .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0 16px; }
     .quick-search [hidden], .quick-offer [hidden], .quick-corner [hidden], .lobby [hidden] { display: none; }

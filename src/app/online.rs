@@ -25,7 +25,7 @@ pub fn online_join(seed: u64, options: &Options) -> Result<Join, String> {
                 return Err("an online match's seed must be at most 2^53".into());
             }
             let units_hash = BlueprintDb::standard().content_hash();
-            Ok(Join::Host(MatchSettings { seed, map: map_ref_of(options), per_team: options.per_team.max(1), fog: !options.no_fog, version: build_version(units_hash) }))
+            Ok(Join::Host(MatchSettings { seed, map: map_ref_of(options), per_team: options.per_team.max(1), fog: !options.no_fog, strangers: false, version: build_version(units_hash) }))
         }
         _ => Err("--online needs either --host, to make a match, or --join <id>, to join one".into()),
     }

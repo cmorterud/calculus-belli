@@ -427,6 +427,7 @@ pub fn reset(settings: &mut Settings, tab: Tab) {
         Tab::Sharing => {
             settings.world_tally = defaults.world_tally;
             settings.chat_from = defaults.chat_from;
+            settings.chat_with_strangers = defaults.chat_with_strangers;
             settings.crash_reports = defaults.crash_reports;
             settings.player_counts = defaults.player_counts;
         }
@@ -551,6 +552,10 @@ fn sharing_settings(ui: &mut egui::Ui, settings: &mut Settings) {
         }
     });
     ui.end_row();
+    ui.label("");
+    ui.checkbox(&mut settings.chat_with_strangers, "Chat with opponents from Quick Match")
+        .on_hover_text("Off, you don't see what they type, and can't type to them. Their pings still show. Chat with friends you invited is always on.");
+    ui.end_row();
     #[cfg(target_arch = "wasm32")]
     {
         ui.label("Crash reports");
@@ -631,7 +636,7 @@ mod tests {
 
     #[test]
     fn reset_puts_back_only_its_own_page() {
-        let mut settings = Settings { volume: 10, muted: true, ambience: 5, effects: 7, interface: 3, alerts: 4, music: 9, quality: QualityChoice::Low, bloom: true, ui_scale: 1.3, pan_speed: 1.7, edge_scroll: true, screen_shake: false, world_tally: false, chat_from: ChatFrom::Nobody, crash_reports: false, player_counts: false, announcements: true, lessons_done: Vec::new(), keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
+        let mut settings = Settings { volume: 10, muted: true, ambience: 5, effects: 7, interface: 3, alerts: 4, music: 9, quality: QualityChoice::Low, bloom: true, ui_scale: 1.3, pan_speed: 1.7, edge_scroll: true, screen_shake: false, world_tally: false, chat_from: ChatFrom::Nobody, chat_with_strangers: true, crash_reports: false, player_counts: false, announcements: true, lessons_done: Vec::new(), keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
         reset(&mut settings, Tab::Sound);
         assert_eq!((settings.volume, settings.muted, settings.ambience, settings.effects, settings.music), (60, false, 100, 100, 50));
         assert_eq!(settings.quality, QualityChoice::Low);

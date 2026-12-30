@@ -6,6 +6,7 @@
 // out, or whose game cannot keep up, does hold the clock up, for a while (`waitForPlayers`).
 
 import { DurableObject } from "cloudflare:workers";
+import { anyWords, nameOf } from "./names";
 import {
   CAUGHT_UP,
   DEAD_MS,
@@ -304,7 +305,7 @@ export class Match extends DurableObject<Env> {
       // The lowest free seat: one freed by a player who left the waiting room is taken again.
       let slot = 0;
       while (meta.seats.some((s) => s.slot === slot)) slot++;
-      seat = { slot, name: String(hello.name || "Player").slice(0, 32), token: crypto.randomUUID(), faction: factionOf(hello.faction), left: false, ready: false };
+      seat = { slot, name: meta.settings.strangers ? nameOf(anyWords()) : String(hello.name || "Player").slice(0, 32), token: crypto.randomUUID(), faction: factionOf(hello.faction), left: false, ready: false };
       meta.seats.push(seat);
       meta.seats.sort((a, b) => a.slot - b.slot);
       await this.save();
