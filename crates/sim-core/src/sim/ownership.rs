@@ -34,7 +34,9 @@ impl SimWorld {
             | SimCommand::RemoveQueued { factory, .. }
             | SimCommand::RemoveQueuedBefore { factory, .. }
             | SimCommand::SetRepeat { factory, .. }
-            | SimCommand::SetRally { factory, .. } => one(*factory)?,
+            | SimCommand::SetRally { factory, .. }
+            | SimCommand::AddRally { factory, .. }
+            | SimCommand::MoveRally { factory, .. } => one(*factory)?,
             SimCommand::SetFerry { factory, transport } => {
                 one(*factory)?;
                 one(*transport)?;

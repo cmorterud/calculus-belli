@@ -1,5 +1,5 @@
 use super::blueprints::{BlueprintId, EnhancementId};
-use super::components::{BuildTask, PlayerId, SimId};
+use super::components::{BuildTask, PlayerId, RallyStop, SimId};
 use crate::math::fp::Vec2Fp;
 
 /// Player input. Every instance must apply the same commands on the same tick, in the same order.
@@ -124,6 +124,11 @@ pub enum SimCommand {
     /// entries, and this takes from the one pointed at. Counted from the end, because the queue may
     /// have moved on since it was shown. Last, so that replays saved before it still read.
     RemoveQueuedBefore { factory: SimId, blueprint: BlueprintId, later: u32, count: u32 },
+    /// Send what a factory makes to a stop: after its other stops with `queued`, or else in place
+    /// of them. `SetRally` is one plain move. Last, so that replays saved before it still read.
+    AddRally { factory: SimId, stop: RallyStop, queued: bool },
+    /// Move one of a factory's rally stops, by its place in their order, somewhere else.
+    MoveRally { factory: SimId, index: u32, point: Vec2Fp },
 }
 
 impl SimCommand {
@@ -175,6 +180,8 @@ impl SimCommand {
             | Self::RemoveQueuedBefore { .. }
             | Self::SetRepeat { .. }
             | Self::SetRally { .. }
+            | Self::AddRally { .. }
+            | Self::MoveRally { .. }
             | Self::SetFerry { .. } => None,
         }
     }

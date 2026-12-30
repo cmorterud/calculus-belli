@@ -216,6 +216,10 @@ Controls:
   Shift + a factory unit  Queue 5 at a time, by button or key. Right-click takes
                        one off the queue, and with Shift, 5
   Shift + drag an icon Move an order or rally point somewhere else
+  Shift + T            With builders selected, take up a build template, or the next; click to
+                       place it, R turns it. With only buildings selected, save them as one
+  With a factory       Right-click sets its rally point, Shift adds a stop, Alt has new units
+                       attack-move there, and P then a click has them patrol
   Shift + right-click  Queue the order after what the selection is already doing
   Hold right-click     On a move, hold the button: after a moment each unit's end spot shows,
                        lightly shaded. Drag the way the group should face there; it lines

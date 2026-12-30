@@ -130,11 +130,13 @@ pub struct Settings {
     /// Letter keys moved to other keys: each of the game's letters to the key the player
     /// presses for it, only those not on their own (`hotkeys::Keymap`).
     pub keys: std::collections::BTreeMap<String, String>,
+    /// Groups of buildings to place at once (`crate::templates`).
+    pub templates: Vec<crate::templates::Template>,
 }
 
 impl Default for Settings {
     fn default() -> Self {
-        Self { volume: 60, muted: false, ambience: 100, effects: 100, interface: 70, alerts: 80, music: 50, quality: QualityChoice::Automatic, bloom: false, ui_scale: 1.0, pan_speed: 1.0, edge_scroll: false, screen_shake: true, world_tally: true, chat_from: ChatFrom::Everyone, chat_with_strangers: false, crash_reports: true, player_counts: true, announcements: false, lessons_done: Vec::new(), keys: std::collections::BTreeMap::new() }
+        Self { volume: 60, muted: false, ambience: 100, effects: 100, interface: 70, alerts: 80, music: 50, quality: QualityChoice::Automatic, bloom: false, ui_scale: 1.0, pan_speed: 1.0, edge_scroll: false, screen_shake: true, world_tally: true, chat_from: ChatFrom::Everyone, chat_with_strangers: false, crash_reports: true, player_counts: true, announcements: false, lessons_done: Vec::new(), keys: std::collections::BTreeMap::new(), templates: crate::templates::starters() }
     }
 }
 
@@ -149,6 +151,8 @@ impl Settings {
         self.music = self.music.min(100);
         self.ui_scale = finite_or(self.ui_scale, 1.0).clamp(UI_SCALE_RANGE.0, UI_SCALE_RANGE.1);
         self.pan_speed = finite_or(self.pan_speed, 1.0).clamp(PAN_SPEED_RANGE.0, PAN_SPEED_RANGE.1);
+        self.templates.truncate(crate::templates::MAX_TEMPLATES);
+        self.templates.iter_mut().for_each(|template| template.parts.truncate(crate::templates::MAX_PARTS));
         self
     }
 
@@ -316,7 +320,7 @@ mod tests {
 
     #[test]
     fn settings_survive_saving_and_reading_back() {
-        let settings = Settings { volume: 35, muted: true, ambience: 20, effects: 80, interface: 45, alerts: 15, music: 0, quality: QualityChoice::Low, bloom: true, ui_scale: 1.25, pan_speed: 1.5, edge_scroll: true, screen_shake: false, world_tally: false, chat_from: ChatFrom::Team, chat_with_strangers: true, crash_reports: false, player_counts: false, announcements: true, lessons_done: vec!["fight".to_string()], keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect() };
+        let settings = Settings { volume: 35, muted: true, ambience: 20, effects: 80, interface: 45, alerts: 15, music: 0, quality: QualityChoice::Low, bloom: true, ui_scale: 1.25, pan_speed: 1.5, edge_scroll: true, screen_shake: false, world_tally: false, chat_from: ChatFrom::Team, chat_with_strangers: true, crash_reports: false, player_counts: false, announcements: true, lessons_done: vec!["fight".to_string()], keys: [("M".to_string(), "H".to_string()), ("H".to_string(), "M".to_string())].into_iter().collect(), templates: vec![crate::templates::starters()[0].clone(), crate::templates::Template::default()] };
         assert_eq!(Settings::from_text(&settings.to_text()), settings);
         // The page reads this line itself, so that no crash can stop it (assets/web/crash-reports.js).
         assert!(settings.to_text().lines().any(|line| line == "crash_reports = false"));

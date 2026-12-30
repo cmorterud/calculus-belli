@@ -360,6 +360,15 @@ impl Game {
                 }
             }
         }
+        // The template in hand: what is there already is left out.
+        for spot in shown.template_spots.iter().filter(|spot| spot.fit != sim_engine::templates::Fit::Standing) {
+            let unit = self.map.blueprints.get(spot.blueprint);
+            let cell = f64::from(TERRAIN_CELL_UNITS);
+            let width = f64::from(unit.footprint) * cell;
+            let (x, y) = (f64::from(spot.cell.0) * cell + width * 0.5, f64::from(spot.cell.1) * cell + width * 0.5);
+            let ground = [x, y, self.map.heights.height_at(x, y)];
+            instances::push_ghost(&mut self.scene_instances, &unit.key, ui::team_faction(current, player_team()), ground, width, spot.fit == sim_engine::templates::Fit::Open, eye);
+        }
         drawn_units_and_shells
     }
 

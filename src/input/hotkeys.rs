@@ -336,8 +336,11 @@ pub fn uses_of(letter: char) -> Vec<String> {
 
 /// The mouse and the keys that cannot be moved, for the Keys page: what to press, and what it
 /// does. Letters in brackets show as the player has them set (`relabel`).
-pub const OTHER_CONTROLS: [(&str, &str); 28] = [
+pub const OTHER_CONTROLS: [(&str, &str); 31] = [
     ("Middle-drag", "Move the view"),
+    ("Shift+T", "Build templates: place one, or save the selected buildings"),
+    ("Factory: Shift+right-click", "Add a rally stop"),
+    ("Factory: Alt+right-click", "New units attack-move there"),
     ("Scroll", "Zoom towards the pointer"),
     ("Hold Space, move the mouse", "Turn and tilt the view"),
     ("Space, or ,", "Go to the commander"),

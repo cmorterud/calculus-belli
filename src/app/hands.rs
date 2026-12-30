@@ -17,6 +17,7 @@ use sim_engine::sim::blueprints::BlueprintId;
 use sim_engine::sim::commands::SimCommand;
 use sim_engine::sim::components::{BuildTask, SimId, Team};
 use sim_engine::driver::SimDriver;
+use sim_engine::templates::Held;
 use sim_engine::ui::{self, ArmedOrder, DraggableOrder, OrderHandle, UiAction};
 use web_time::Instant;
 use winit::event::MouseButton;
@@ -24,7 +25,7 @@ use winit::keyboard::KeyCode;
 
 use super::map_info::MapInfo;
 use super::orders::{
-    ClickPlan, HeldMove, commander_of, drop_order, ground_point, issue_planned_orders, patrol_to_cursor, place_structures, right_click_refusal, spare_enhancing, start_load,
+    ClickPlan, HeldMove, commander_of, drop_order, ground_point, issue_planned_orders, patrol_to_cursor, place_structures, place_template, right_click_refusal, spare_enhancing, start_load,
 };
 use super::session::{Session, player_team, toggle_pause};
 
@@ -63,6 +64,8 @@ pub struct Key {
 pub struct Hands {
     pub selection: Selection,
     pub placing: Option<BlueprintId>,
+    /// A build template taken up, to place with the next click.
+    pub template: Option<Held>,
     pub armed: Option<ArmedOrder>,
     /// Where a Shift-drag row of structures began, while the button is held.
     pub line_start: Option<(u32, u32)>,
@@ -111,6 +114,7 @@ impl Hands {
         Self {
             selection,
             placing: None,
+            template: None,
             armed: None,
             line_start: None,
             feedback: OrderFeedback::default(),
@@ -142,6 +146,7 @@ impl Hands {
     pub fn let_go(&mut self) {
         self.armed = None;
         self.placing = None;
+        self.template = None;
         self.line_start = None;
         self.patrol_points.clear();
     }
@@ -156,6 +161,12 @@ impl Hands {
     pub fn begin_placing(&mut self, blueprint: BlueprintId) {
         self.let_go();
         self.placing = Some(blueprint);
+    }
+
+    /// Takes a build template up, to place with the next click.
+    pub fn hold_template(&mut self, held: Held) {
+        self.let_go();
+        self.template = Some(held);
     }
 
     /// Lets go of every key held, Space and the view it turns too: they come up where it is not
@@ -242,6 +253,10 @@ impl Hands {
     pub fn press_left(&mut self, field: &mut Field<'_>) {
         if let Some(order) = self.armed {
             self.give_armed(field, order);
+        } else if let Some(held) = &self.template {
+            if place_template(field.session, &self.selection, field.camera, field.map, &mut self.feedback, &held.template, self.shift_held) && !self.shift_held {
+                self.template = None;
+            }
         } else if let Some(blueprint) = self.placing {
             let ground = field.camera.screen_to_ground(self.selection.cursor(), &field.map.heights);
             let pending = pending_builds(&field.session.current);
@@ -290,7 +305,7 @@ impl Hands {
         } else if self.order_drag.take().is_some() {
             // Right-click cancels the drag, and the order stays where it was.
             self.placing = None;
-        } else if self.armed.take().is_some() || self.placing.take().is_some() {
+        } else if self.armed.take().is_some() || self.placing.take().is_some() || self.template.take().is_some() {
             // Right-click only cancels what was armed.
             self.patrol_points.clear();
         } else if self.patrol_held {
@@ -576,7 +591,7 @@ impl Hands {
             // and with nothing left to let go of, opens the menu.
             KeyCode::Escape if key.pressed => {
                 self.line_start = None;
-                let was_armed = self.armed.take().is_some();
+                let was_armed = self.armed.take().is_some() | self.template.take().is_some();
                 self.patrol_points.clear();
                 if self.placing.take().is_none() && !was_armed {
                     if self.selection.selected().is_empty() {
@@ -611,7 +626,7 @@ impl Hands {
                     if !self.patrol_points.is_empty() {
                         // Points were placed while it was held: the patrol is already under way.
                         self.patrol_points.clear();
-                    } else if ui::has_mobile_units(&field.session.current, self.selection.selected()) {
+                    } else if ui::has_mobile_units(&field.session.current, self.selection.selected()) || ui::factory_menu(&field.session.current, self.selection.selected(), &field.map.blueprints).is_some() {
                         // A tap, with no points placed while holding it.
                         self.arm(ArmedOrder::Patrol);
                     } else if self.selection.selected().is_empty() {
@@ -684,6 +699,18 @@ impl Hands {
             KeyCode::Comma if key.pressed && !key.repeat && field.is_match => self.go_to_commander(field),
             KeyCode::Period if key.pressed && !key.repeat && field.is_match => self.go_to_idle(field, IdleKind::Engineers),
             KeyCode::Slash if key.pressed && !key.repeat && field.is_match => self.go_to_idle(field, IdleKind::Factories),
+            // Shift+T takes up a build template, or with buildings selected saves them as one. R
+            // turns the one in hand.
+            KeyCode::KeyT if key.pressed && self.shift_held && !self.command_held && field.is_match => {
+                if !key.repeat {
+                    self.actions.push(UiAction::NextTemplate);
+                }
+            }
+            KeyCode::KeyR if key.pressed && !self.alt_held && !self.command_held && self.template.is_some() => {
+                if let Some(held) = self.template.as_mut().filter(|_| !key.repeat) {
+                    held.template = held.template.turned(&field.map.blueprints);
+                }
+            }
             // Alt+R shows or hides what is worth reclaiming.
             KeyCode::KeyR if key.pressed && self.alt_held && field.is_match => {
                 if !key.repeat {

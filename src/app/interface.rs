@@ -13,12 +13,13 @@ use sim_engine::render::pipeline::UiFrame;
 use sim_engine::sim::components::SimId;
 use sim_engine::sim::config::TERRAIN_CELL_UNITS;
 use sim_engine::sim::world::SimSnapshot;
+use sim_engine::templates::Spot;
 use sim_engine::tutorial::{Seen, TutorialAction, View};
 use sim_engine::ui::{ArmedOrder, OrderHandle, UiAction};
 
 use super::game::Game;
 use super::online::{online_banner, online_match_end_window};
-use super::orders::pending_without;
+use super::orders::{pending_without, template_spots};
 use super::session::player_team;
 
 /// How long the Shift view of everyone's orders takes to fade after letting go, in seconds.
@@ -39,6 +40,8 @@ pub struct Shown {
     hovered_handle: Option<usize>,
     /// Where the structure being placed would go.
     pub placement_spot: Option<(u32, u32)>,
+    /// Where the buildings of the template in hand would go.
+    pub template_spots: Vec<Spot>,
     grid_lines: Vec<([f64; 3], [f64; 3])>,
     open_deposits: Vec<[f64; 3]>,
     snapped_deposit: Option<[f64; 3]>,
@@ -100,7 +103,7 @@ impl Game {
         };
         // Icons for moving orders, while Shift shows them.
         let handles = if self.plan.is_match && self.orders_view_strength > 0.0 { ui::order_handles(&snapshot) } else { Vec::new() };
-        let can_grab = self.hands.shift_held && self.hands.armed.is_none() && self.hands.placing.is_none() && self.hands.order_drag.is_none();
+        let can_grab = self.hands.shift_held && self.hands.armed.is_none() && self.hands.placing.is_none() && self.hands.template.is_none() && self.hands.order_drag.is_none();
         let hovered_handle = if can_grab { ui::handle_under_cursor(&handles, &self.camera, self.hands.selection.cursor(), self.window.scale_factor()) } else { None };
         let cursor_ground = self.camera.screen_to_ground(self.hands.selection.cursor(), &self.map.heights);
         let placement_spot = self.hands.placing.and_then(|blueprint| {
@@ -112,6 +115,10 @@ impl Game {
                 ui::placement_grid_lines(cell, f64::from(TERRAIN_CELL_UNITS), height, self.map.cells_per_side)
             })
             .unwrap_or_default();
+        let template_spots = match (&self.hands.template, cursor_ground) {
+            (Some(held), Some(ground)) => template_spots(&snapshot, &selected, &self.map, ground, &held.template),
+            _ => Vec::new(),
+        };
         // While placing an extractor, mark the deposits it can go on.
         // A geothermal plant marks the free vents the same way.
         let extractor = self.hands.placing.filter(|blueprint| {
@@ -132,7 +139,7 @@ impl Game {
         }
         let nuclear_missiles = ui::nuclear_missiles(&self.session.previous.projectiles, &snapshot.projectiles, alpha);
         let palette = self.session.colors.shown(self.ally_colors);
-        Shown { snapshot, alpha, selected, trails, beams, beam_time, pending, handles, hovered_handle, placement_spot, grid_lines, open_deposits, snapped_deposit, group_rows, game_paused, nuclear_missiles, palette, pixels_per_point }
+        Shown { snapshot, alpha, selected, trails, beams, beam_time, pending, handles, hovered_handle, placement_spot, template_spots, grid_lines, open_deposits, snapped_deposit, group_rows, game_paused, nuclear_missiles, palette, pixels_per_point }
     }
 
     /// Runs the interface, and hands back what to draw of it. What the player asks for goes in
@@ -290,7 +297,7 @@ impl Game {
         if let Some(order) = self.hands.armed {
             ui::armed_order_hint(ctx, order);
         }
-        if (self.hands.armed.is_some() || self.hands.placing.is_some()) && self.hands.order_drag.is_none() {
+        if (self.hands.armed.is_some() || self.hands.placing.is_some() || self.hands.template.is_some()) && self.hands.order_drag.is_none() {
             ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
         }
         if self.hands.armed == Some(ArmedOrder::Repair) && self.hands.order_drag.is_none() && !ctx.is_pointer_over_egui() {
@@ -302,7 +309,7 @@ impl Game {
         // Over an enemy, in sight or on radar, the pointer says what a right-click
         // does: an attack or a launch, if it gives one, or not allowed, if nothing
         // selected can reach it or hit it.
-        if self.hands.armed.is_none() && self.hands.placing.is_none() && self.hands.order_drag.is_none() && shown.hovered_handle.is_none() && !shown.selected.is_empty() && !self.plan.watching && !ctx.is_pointer_over_egui() {
+        if self.hands.armed.is_none() && self.hands.placing.is_none() && self.hands.template.is_none() && self.hands.order_drag.is_none() && shown.hovered_handle.is_none() && !shown.selected.is_empty() && !self.plan.watching && !ctx.is_pointer_over_egui() {
             let click = RightClick {
                 selected: &shown.selected,
                 units: &shown.snapshot.units,
@@ -398,7 +405,10 @@ impl Game {
         }
         ui::control_group_bar(ctx, &shown.group_rows, &shown.snapshot, player_team(), &self.map.blueprints, &shown.selected, &mut asked.actions);
         ui::quick_select_bar(ctx, &shown.snapshot, player_team(), &self.map.blueprints, &shown.selected, self.camera.focus(), &mut self.quick_select, &mut asked.actions);
-        ui::command_panel(ctx, &shown.snapshot, &shown.selected, &self.map.blueprints, self.hands.armed, &mut asked.actions);
+        ui::command_panel(ctx, &shown.snapshot, &shown.selected, &self.map.blueprints, self.hands.armed, (&self.preferences.settings.templates, self.hands.template.as_ref().map(|held| held.index)), &mut asked.actions);
+        if self.hands.template.is_some() {
+            ui::template_hint(ctx);
+        }
         if let Some(blueprint) = self.hands.placing.filter(|_| self.hands.order_drag.is_none()) {
             ui::placement_hint(ctx, &self.map.blueprints, blueprint);
         }
