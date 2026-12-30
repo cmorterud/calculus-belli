@@ -54,6 +54,12 @@ great one, and its Attack Bomber drops a stick of four bombs for one (`own` in `
 balance of it is in `docs/how-balance-works.md`). Its Gunship hovers closer in and hits harder,
 and its Frigate has a quick twin gun that scatters.
 
+Its two T4 land units are opposites, and look it. The Courser hovers low and wide and rolls out bursting
+shells from four guns; the Cleaver stands tall on two legs, a rail gun for each arm, and lands two great
+blows every three seconds. A direct shot that does more than 600 damage, as the Cleaver's do, is drawn
+bigger the more it does, goes off with a blast, strikes with a fire of its own, and is heard as an
+installation's (`great_shot` in `src/render/instances.rs`). That holds for any faction's.
+
 At sea, two have a T4 ship. The Garrison Corps' Dreadnought fires eight heavy shells as one blow; the
 Survey Directorate's Meridian dives, and comes up to fire two lasers. The Breakers' Union has none.
 

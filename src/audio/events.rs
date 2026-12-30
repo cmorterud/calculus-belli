@@ -4,7 +4,7 @@
 
 use super::{closeness, Listener, OneShot, SoundEvent};
 use crate::render::domes::{fallen, risen, strike_weight};
-use crate::render::instances::{Gunnery, ShotLook};
+use crate::render::instances::{great_shot, Gunnery, ShotLook};
 use crate::sim::blueprints::{BlueprintDb, BlueprintId};
 use crate::sim::components::{SimId, WreckKind};
 use crate::sim::world::{DetonationKind, ProjectileKind, ShieldView, SimSnapshot, UnitView};
@@ -100,8 +100,9 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
             .filter(|unit| unit.blueprint != u16::MAX)
             .map(|unit| blueprints.fielded(unit.blueprint, unit.faction));
         let look = shooter.and_then(|shooter| ShotLook::fired(shooter, projectile.splash, f64::from(units_of(z)) < listener.sea));
-        // A T4 unit's howitzers are as big as an installation's, and are heard as one's.
-        let installation = shooter.filter(|blueprint| (blueprint.is_structure() && blueprint.weapon.is_some_and(|weapon| weapon.artillery)) || (blueprint.tier >= 4 && look == Some(ShotLook::Artillery)));
+        // A T4 unit's howitzers, and a great gun's shots, are as big as an installation's, and are
+        // heard as one's.
+        let installation = shooter.filter(|blueprint| (blueprint.is_structure() && blueprint.weapon.is_some_and(|weapon| weapon.artillery)) || (blueprint.tier >= 4 && (look == Some(ShotLook::Artillery) || great_shot(projectile.damage) > 1.0)));
         if let Some(blueprint) = installation {
             let distance = (f64::from(units_of(x)) - listener.focus[0]).hypot(f64::from(units_of(y)) - listener.focus[1]);
             let carries = (1.0 / (1.0 + ((distance - ARTILLERY_NEAR).max(0.0) / ARTILLERY_NEAR).powi(2))) * ((ARTILLERY_HEARD - distance) / (ARTILLERY_HEARD - ARTILLERY_NEAR)).clamp(0.0, 1.0);

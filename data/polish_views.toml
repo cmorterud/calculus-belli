@@ -403,3 +403,13 @@ tick = 284
 frames = 4
 every = 3
 look_at = [1780, 2560, 190]
+
+# The Breakers' two T4 land units side by side: the Courser with its four wide guns, and the Cleaver
+# with a rail gun for each arm.
+[[view]]
+name = "breakers_t4"
+scenario = "t4_breakers_up_close"
+factions = ["breakers", "garrison"]
+tick = 20
+look_at = [2590, 720, 240]
+orbit = [200, 28]

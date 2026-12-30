@@ -333,6 +333,34 @@ camera = [
 ]
 
 [[piece]]
+name = "cleaver"
+title = "Breakers' Union T4: the Cleaver walks at a column of heavy walkers, its rail guns going through one at a time"
+map = "lantern_atoll"
+blue_faction = "breakers"
+red_faction = "garrison"
+blue = [
+    { unit = "cleaver", count = 1, at = [5250, 4900] },
+    { unit = "t2_heavy_tank", count = 12, at = [5420, 4900], columns = 6 },
+]
+red = [
+    { unit = "t3_heavy_walker", count = 12, at = [4350, 4900], columns = 6 },
+    { unit = "t2_heavy_tank", count = 16, at = [4250, 4900], columns = 8 },
+]
+order = [
+    { tick = 0, side = "blue", kind = "attack_move", at = [4300, 4900] },
+    { tick = 0, side = "red", kind = "attack_move", at = [5250, 4900] },
+]
+start = 20
+end = 220
+speed = 0.8
+camera = [
+    { tick = 20, look_at = [70, 0, 180], follow = { side = "blue", units = ["cleaver"] }, yaw = 125, pitch = 14 },
+    { tick = 110, look_at = [70, 0, 180], follow = { side = "blue", units = ["cleaver"] }, yaw = 65, pitch = 14 },
+    { tick = 111, look_at = [-60, 0, 150], follow = { side = "blue", units = ["cleaver"] }, yaw = 295, pitch = 16, cut = true },
+    { tick = 220, look_at = [-60, 0, 150], follow = { side = "blue", units = ["cleaver"] }, yaw = 255, pitch = 18 },
+]
+
+[[piece]]
 name = "ecliptic"
 title = "Survey Directorate T4: the Ecliptic lays its stick of bombs across a base"
 map = "hoarfrost_sound"

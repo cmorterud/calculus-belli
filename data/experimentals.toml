@@ -20,9 +20,11 @@
 #     { job = "surface", kind = "gun", share = 0.8 },   # gun, laser or artillery
 #     { job = "air", kind = "gun", share = 0.2 },       # gun or flak
 # ]
-#     An artillery weapon may also set `guns`, how many carry it, each shell the heavier for
-#     fewer, and `blast`, how far its shells' blast reaches; the T3 artillery's shell and blast
-#     otherwise.
+#     An artillery weapon or a gun at the surface may also set `guns`, how many carry it, each shell
+#     the heavier for fewer, and `blast`, how far its shells' blast reaches; artillery has the T3
+#     artillery's shell and blast otherwise, and a gun shots of a Medium Tank's health and no blast.
+#     A gun at the surface may set `reload_seconds`, between its shots, and `reach_over_rule`, its
+#     reach over the one its speed gives it.
 #     A ship's gun may fire in volleys: `guns` turrets of `volley` barrels each, with the shell of
 #     the ship named in `shell_of` (its flight, blast and spread, and its broadside's damage a
 #     volley).
@@ -111,8 +113,12 @@ weapons = [
 factions = ["directorate"]
 
 # The Breakers' raider writ large (2026-12-22, the design owner's pick): a hovercraft, half as fast
-# again as the T3 line, that crosses water to reach what stands undefended. It is lasers with a few
-# guns at aircraft, too few to hold off gunships, which bring it down at equal cost.
+# again as the T3 line, that crosses water to reach what stands undefended. Its lasers beat an equal
+# cost of Battleships as well as of land units, too much for one unit (the design owner, 2026-12-30),
+# so four guns whose shells burst took their place (their pick, 2026-12-30). Against a mass of tanks each
+# shell hits many, so it needs less strength to beat the T3 line, and what is big, a Battleship or
+# another T4 unit, takes one shell at a time and beats it. Its few guns at aircraft do not hold off
+# gunships, which bring it down at equal cost.
 [[experimental]]
 id = "courser"
 name = "Courser"
@@ -123,7 +129,27 @@ cost = 7200
 speed_over_line = 1.5
 answer = "t3_heavy_gunship"
 weapons = [
-    { job = "surface", kind = "laser", share = 0.85 },
+    { job = "surface", kind = "gun", share = 0.85, guns = 4, blast = 30, reload_seconds = 1, reach_over_rule = 0.8 },
+    { job = "air", kind = "gun", share = 0.15 },
+]
+factions = ["breakers"]
+
+# The Breakers' giant killer (2026-12-30, the design owner's ask for a T4 bot, and their pick): it walks,
+# on land alone, with a rail gun for each arm that fires one great shot every three seconds. A shot
+# kills any T3 land unit but the largest, and is wasted on a small one, so it beats the T3 line and
+# every other T4 unit on land, and massed cheap tanks at equal cost bring it down. The Courser is its
+# opposite.
+[[experimental]]
+id = "cleaver"
+name = "Cleaver"
+domain = "land"
+movement = "land"
+role = "line"
+cost = 8000
+speed_over_line = 1.0
+answer = "t2_heavy_tank"
+weapons = [
+    { job = "surface", kind = "gun", share = 0.85, guns = 2, reload_seconds = 3, reach_over_rule = 1.3 },
     { job = "air", kind = "gun", share = 0.15 },
 ]
 factions = ["breakers"]
