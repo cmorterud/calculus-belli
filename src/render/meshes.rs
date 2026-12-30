@@ -3590,6 +3590,25 @@ pub(super) mod tests {
         }
     }
 
+    /// A faction's second color, and a hull's dark sides, are darker than any player's color as painted,
+    /// so that nobody takes a Garrison unit's copper for an orange player's (2026-12-30).
+    #[test]
+    fn liveries_are_darker_than_every_players_color() {
+        let shader = include_str!("shaders.wgsl");
+        let number = |text: &str| text.trim().parse::<f32>().expect("a number");
+        let after = |name: &str| shader.split_once(&format!("const {name}")).unwrap_or_else(|| panic!("no {name}")).1.split_once(';').expect("it ends").0;
+        let light = |[red, green, blue]: [f32; 3]| red * 0.2126 + green * 0.7152 + blue * 0.0722;
+        let deeper = number(after("TEAM_PAINT_DEEPER: f32 = "));
+        let linear = |channel: f32| if channel <= 0.04045 { channel / 12.92 } else { ((channel + 0.055) / 1.055).powf(2.4) };
+        let players = crate::player_colors::BLUE_SIDE.iter().chain(&crate::player_colors::RED_SIDE);
+        let darkest = players.map(|player| light(player.trim.map(linear)) * deeper).fold(f32::MAX, f32::min);
+        for name in ["GARRISON_SIDE", "GARRISON_COPPER", "BREAKERS_SIDE", "BREAKERS_PLUM"] {
+            let inside = after(&format!("{name}: vec3<f32> = vec3<f32>(")).trim_end_matches(')').split(',').map(number).collect::<Vec<_>>();
+            assert!(light([inside[0], inside[1], inside[2]]) < darkest, "{name} is as light as a player's color ({darkest})");
+        }
+        assert!(shader.contains(&format!("const STYLE_BREAKERS: u32 = {}u;", super::super::instances::STYLE_BREAKERS)));
+    }
+
     #[test]
     fn leg_lengths_match_the_legs() {
         let set = MeshSet::build();

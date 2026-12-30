@@ -221,7 +221,7 @@ fn road_wheels(mesh: &mut MeshBuilder, x: f32, along: &[f32], z: f32, radius: f3
     };
     for side in [-1.0_f32, 1.0] {
         for &y in along {
-            disc(Material::Panel, side * x, y, radius);
+            disc(Material::Metal, side * x, y, radius);
             disc(Material::Hull, side * (x + 0.006), y, radius * 0.55);
         }
     }

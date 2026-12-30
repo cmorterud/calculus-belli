@@ -100,6 +100,12 @@ const LOBE_COOL: [f32; 3] = [0.62, 0.14, 0.04];
 const TORPEDO_SPOUT: f32 = 16.0;
 /// Fireballs this wide or wider billow in lobes about a white-hot core; smaller ones are one ball.
 const LOBED_FIREBALL: f32 = 4.0;
+/// How many lobes of fire a big powder blast rolls up in, and how many of them are low about its foot.
+const LOBES: u64 = 11;
+const LOBES_LOW: u64 = 7;
+/// The most the glow over a big blast's own fire shines, as a share of a small one's: any brighter, and
+/// the fire was lost behind a flat disc of yellow (2026-12-30).
+const BIG_GLOW: f32 = 0.45;
 /// Earth thrown up by a shell, and the dust it settles into.
 const DIRT: [f32; 3] = [0.36, 0.28, 0.19];
 const DUST: [f32; 3] = [0.58, 0.50, 0.38];
@@ -395,7 +401,13 @@ const BURNING_EVERY: f64 = 0.07;
 const PYRE_PUFFS: u64 = 6;
 const PYRE_EVERY: f64 = 0.28;
 /// How wide a unit blows up, over its radius.
-const UNIT_BLAST: f64 = 3.4;
+const UNIT_BLAST: f64 = 5.6;
+/// The widest a small unit's is, in world units, and the least a great one's is over its radius: a T4
+/// needs no help to be seen, and its fire would cover the field.
+const UNIT_BLAST_MOST: f64 = 50.0;
+const UNIT_BLAST_LEAST: f64 = 3.4;
+/// How large the smoke of a unit blowing up is, as a share of its fire.
+const DEATH_SMOKE: f32 = 0.55;
 /// A burnt piece's color.
 const CHARRED_PIECE: [f32; 3] = [0.09, 0.085, 0.08];
 
@@ -627,6 +639,12 @@ const RAIL_BURN: Burn = Burn {
     motor_smoke: [RAIL_SMOKE, RAIL_SMOKE_OLD],
     motor_flash: RAIL_FLASH,
 };
+
+/// The glow of a blast `size` across, held down over a big one (`BIG_GLOW`).
+fn dimmed(light: [f32; 3], size: f32) -> [f32; 3] {
+    let big = ((size / LOBED_FIREBALL - 1.0) / 3.0).clamp(0.0, 1.0);
+    light.map(|channel| channel * (1.0 - (1.0 - BIG_GLOW) * big))
+}
 
 impl Gunnery {
     fn burn(self) -> &'static Burn {
@@ -1006,8 +1024,8 @@ impl Effects {
         // A flash of light as it goes off, wider than the fire and gone in a moment, a glow
         // about the fire while it burns, and burning bits thrown out, arcing down as they cool.
         let glow = if gunnery == Gunnery::Rail { CUT_GLOW } else { 1.0 };
-        self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: BLAST_FLASH_LIFE, size: size * BLAST_FLASH * glow, growth: 0.3, height_share: 1.0, color: burn.flash, fade_to: burn.light, dense: false });
-        self.add(Puff { shape: Shape::Flare, at, rise: f64::from(size) * 0.1, born: time, life: life * 1.3, size: size * FIRE_GLOW * glow, growth: 0.25, height_share: 0.9, color: burn.light, fade_to: burn.light_cool, dense: false });
+        self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: BLAST_FLASH_LIFE, size: size * BLAST_FLASH * glow, growth: 0.3, height_share: 1.0, color: dimmed(burn.flash, size), fade_to: dimmed(burn.light, size), dense: false });
+        self.add(Puff { shape: Shape::Flare, at, rise: f64::from(size) * 0.1, born: time, life: life * 1.3, size: size * FIRE_GLOW * glow, growth: 0.25, height_share: 0.9, color: dimmed(burn.light, size), fade_to: dimmed(burn.light_cool, size), dense: false });
         match gunnery {
             Gunnery::Powder => self.throw_embers(gunnery, at, size, time, seed),
             Gunnery::Field => {
@@ -1047,19 +1065,23 @@ impl Effects {
             self.add(Puff { shape: Shape::Fireball, at, rise: 0.0, born: time, life, size: size / FIREBALL_PEAK, growth: FIREBALL_GROWTH, height_share: 1.0, color: FIRE_HOT, fade_to: FIRE_COOL, dense: false });
             return life;
         }
-        self.add(Puff { shape: Shape::Fireball, at, rise: 0.0, born: time, life: life * 0.6, size: size * 0.5 / FIREBALL_PEAK, growth: FIREBALL_GROWTH, height_share: 1.0, color: FLASH_WHITE, fade_to: FIRE_HOT, dense: false });
-        for index in 0..4 {
-            let angle = (index as f64 + noise(seed ^ (index * 17 + 1)) * 0.6) / 4.0 * std::f64::consts::TAU;
-            let reach = f64::from(size) * 0.22 * (0.7 + 0.6 * noise(seed ^ (index * 17 + 2)));
-            let spot = [at[0] + angle.cos() * reach, at[1] + angle.sin() * reach, at[2] + f64::from(size) * 0.08 * noise(seed ^ (index * 17 + 3))];
-            let lobe_life = life * (0.8 + 0.4 * noise(seed ^ (index * 17 + 4)));
+        self.add(Puff { shape: Shape::Fireball, at, rise: f64::from(size) * 0.1, born: time, life: life * 0.6, size: size * 0.56 / FIREBALL_PEAK, growth: FIREBALL_GROWTH, height_share: 1.0, color: FLASH_WHITE, fade_to: FIRE_HOT, dense: false });
+        // A ring of lobes low about the core, then a second, smaller, climbing out of the middle of
+        // them, each burning longer than the last, so that the fire rolls up rather than going out.
+        for index in 0..LOBES {
+            let low = index < LOBES_LOW;
+            let (slot, of) = if low { (index, LOBES_LOW) } else { (index - LOBES_LOW, LOBES - LOBES_LOW) };
+            let vary = |salt: u64| noise(seed ^ (index * 17 + salt));
+            let angle = (slot as f64 + vary(1) * 0.6) / of as f64 * std::f64::consts::TAU;
+            let reach = f64::from(size) * if low { 0.26 } else { 0.1 } * (0.75 + 0.5 * vary(2));
+            let lift = f64::from(size) * if low { 0.06 + 0.1 * vary(3) } else { 0.26 + 0.16 * vary(3) };
             self.add(Puff {
                 shape: Shape::Fireball,
-                at: spot,
-                rise: f64::from(size) * 0.15,
-                born: time + 0.03 * index as f64,
-                life: lobe_life,
-                size: size * 0.55 / FIREBALL_PEAK,
+                at: [at[0] + angle.cos() * reach, at[1] + angle.sin() * reach, at[2] + lift],
+                rise: f64::from(size) * if low { 0.16 } else { 0.42 },
+                born: time + if low { 0.02 } else { 0.07 } * slot as f64,
+                life: life * if low { 1.2 + 0.5 * vary(4) } else { 1.35 + 0.5 * vary(4) },
+                size: size * if low { 0.44 } else { 0.48 } * (0.8 + 0.4 * vary(5) as f32) / FIREBALL_PEAK,
                 growth: FIREBALL_GROWTH,
                 height_share: 1.0,
                 color: LOBE_HOT,
@@ -1106,7 +1128,7 @@ impl Effects {
     fn ground_flash_of(&mut self, gunnery: Gunnery, spot: [f64; 3], size: f32, time: f64) {
         let burn = gunnery.burn();
         let size = if gunnery == Gunnery::Rail { size * CUT_GLOW } else { size };
-        self.add(Puff { shape: Shape::Flare, at: [spot[0], spot[1], spot[2] + 0.4], rise: 0.0, born: time, life: GROUND_FLASH_LIFE, size: size * GROUND_FLASH, growth: 0.4, height_share: 0.04, color: burn.ground, fade_to: burn.light_cool, dense: false });
+        self.add(Puff { shape: Shape::Flare, at: [spot[0], spot[1], spot[2] + 0.4], rise: 0.0, born: time, life: GROUND_FLASH_LIFE, size: size * GROUND_FLASH, growth: 0.4, height_share: 0.04, color: dimmed(burn.ground, size), fade_to: dimmed(burn.light_cool, size), dense: false });
     }
 
     /// A column thrown up where a shell lands: earth on the ground, spray on the water.
@@ -1735,10 +1757,13 @@ impl Effects {
         });
         for unit in blasts {
             let radius = f64::from(unit.radius) * RAW_TO_WORLD;
-            let size = (radius * UNIT_BLAST) as f32;
+            let size = (radius * UNIT_BLAST).min(UNIT_BLAST_MOST).max(radius * UNIT_BLAST_LEAST) as f32;
             let at = raw_point(unit.x, unit.y, unit.z);
             let gunnery = Gunnery::of(unit.faction);
-            self.explode(at, size, gunnery, time, u64::from(unit.id.0) << 1);
+            let seed = u64::from(unit.id.0) << 1;
+            let life = self.fireball_of(gunnery, at, size, time, seed);
+            // Less smoke than fire: more hid the units still fighting round it.
+            self.smoke_of(gunnery, at, size * DEATH_SMOKE, life * 0.8, if size < 4.0 { 1 } else { 2 }, time, seed);
             let floor = ground(at[0], at[1]).max(water.unwrap_or(f64::MIN));
             self.scatter_debris(&unit, at, radius, floor, time);
             if gunnery == Gunnery::Powder && at[2] - floor < radius * 2.0 && !water.is_some_and(|water| ground(at[0], at[1]) < water) {
