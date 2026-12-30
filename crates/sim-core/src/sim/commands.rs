@@ -119,6 +119,11 @@ pub enum SimCommand {
     /// transport of its team, which comes for it, while it has room; the rest go to the rally
     /// point. A new rally point ends it. Last, so that replays saved before it still read.
     SetFerry { factory: SimId, transport: SimId },
+    /// Remove up to `count` of an item from the middle of a factory's queue, leaving alone the
+    /// last `later` of them: a queue of tanks, an engineer, then tanks again shows as three
+    /// entries, and this takes from the one pointed at. Counted from the end, because the queue may
+    /// have moved on since it was shown. Last, so that replays saved before it still read.
+    RemoveQueuedBefore { factory: SimId, blueprint: BlueprintId, later: u32, count: u32 },
 }
 
 impl SimCommand {
@@ -167,6 +172,7 @@ impl SimCommand {
             | Self::QueueUnit { .. }
             | Self::ClearQueue { .. }
             | Self::RemoveQueued { .. }
+            | Self::RemoveQueuedBefore { .. }
             | Self::SetRepeat { .. }
             | Self::SetRally { .. }
             | Self::SetFerry { .. } => None,

@@ -1155,6 +1155,27 @@ fn removing_an_order_only_affects_the_builders_named() {
     assert_eq!(tasks(&world, engineer), [orders[0], orders[2]]);
 }
 
+/// Taking from one entry of a queue leaves the same item further back alone, and takes no more
+/// than there are.
+#[test]
+fn removing_from_the_middle_of_a_queue_leaves_what_is_behind_it() {
+    let mut world = test_world();
+    let (factory_blueprint, bot, artillery) = (id(&world, "land_factory_t1"), id(&world, "t1_light_walker"), id(&world, "t1_light_artillery"));
+    let factory = world.spawn_finished_structure(factory_blueprint, Team::Blue, 50, 50).unwrap();
+    world.advance_tick(&[
+        SimCommand::QueueUnit { factory, blueprint: bot, count: 3 },
+        SimCommand::QueueUnit { factory, blueprint: artillery, count: 1 },
+        SimCommand::QueueUnit { factory, blueprint: bot, count: 2 },
+    ]);
+    let queue = |world: &SimWorld| world.ecs.get::<&Factory>(entity(world, factory)).unwrap().queue.clone();
+    world.advance_tick(&[SimCommand::RemoveQueuedBefore { factory, blueprint: bot, later: 2, count: 1 }]);
+    assert_eq!(queue(&world), [bot, bot, artillery, bot, bot]);
+    world.advance_tick(&[SimCommand::RemoveQueuedBefore { factory, blueprint: bot, later: 2, count: 5 }]);
+    assert_eq!(queue(&world), [artillery, bot, bot], "both in front, and neither behind");
+    world.advance_tick(&[SimCommand::RemoveQueuedBefore { factory, blueprint: bot, later: 2, count: 5 }]);
+    assert_eq!(queue(&world), [artillery, bot, bot], "none left in front");
+}
+
 #[test]
 fn removing_a_factory_item_takes_the_last_one_and_keeps_work_under_way() {
     let mut world = test_world();

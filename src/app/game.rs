@@ -482,6 +482,9 @@ impl Game {
                 let anchor = self.camera.screen_to_ground(self.hands.selection.cursor(), &self.map.heights);
                 self.camera.zoom(steps, anchor);
             }
+            // The middle button takes hold of the map, for a watcher too.
+            WindowEvent::MouseInput { state: ElementState::Released, button: MouseButton::Middle, .. } => self.hands.dragging_map = false,
+            WindowEvent::MouseInput { state: ElementState::Pressed, button: MouseButton::Middle, .. } if !response.consumed => self.hands.dragging_map = true,
             // A watcher selects nothing and gives no orders.
             WindowEvent::MouseInput { .. } if self.plan.watching => {}
             WindowEvent::MouseInput { state: ElementState::Released, button, .. } => self.with_hands(|hands, field| hands.release(field, *button)),

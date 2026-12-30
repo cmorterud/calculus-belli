@@ -1712,7 +1712,7 @@ impl SimWorld {
                 on_a_cell(cell_x, cell_y)?;
             }
             SimCommand::MoveBuild { cell_x, cell_y, .. } => on_a_cell(cell_x, cell_y)?,
-            SimCommand::QueueUnit { blueprint, .. } | SimCommand::RemoveQueued { blueprint, .. } => made(blueprint)?,
+            SimCommand::QueueUnit { blueprint, .. } | SimCommand::RemoveQueued { blueprint, .. } | SimCommand::RemoveQueuedBefore { blueprint, .. } => made(blueprint)?,
             SimCommand::Enhance { enhancement, .. } => (usize::from(enhancement.0) < self.blueprints.enhancements().count()).then_some(())?,
             // Builds and walks have orders of their own, which look at what the builder can build,
             // and make the route.

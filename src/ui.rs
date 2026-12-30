@@ -202,6 +202,12 @@ pub enum UiAction {
     QuickSelect { units: Vec<SimId>, add: bool },
     /// Remove one order from these builders' queues.
     CancelTask { units: Vec<SimId>, task: BuildTask },
+    /// Leave these units out of the selection.
+    Deselect(Vec<SimId>),
+    /// Show or hide what debris is worth, on the map.
+    ToggleReclaimValues,
+    /// Remove some of an item from one entry of a factory's queue (`SimCommand::RemoveQueuedBefore`).
+    RemoveQueuedBefore { factory: SimId, blueprint: BlueprintId, later: u32, count: u32 },
     /// Remove one of an item from each of these factories' queues.
     RemoveQueued { factories: Vec<SimId>, blueprint: BlueprintId },
     /// Upgrade these commanders or structures in place.
@@ -544,6 +550,8 @@ fn draw_unit_art(painter: &egui::Painter, rect: Rect, db: &BlueprintDb, key: &st
 
 /// The size of a build bar's buttons, in points.
 const BAR_BUTTON: f32 = 46.0;
+/// And of a kind of unit in the selection, so that two rows fit.
+const KIND_BUTTON: f32 = 40.0;
 
 /// A build bar's button: the item's picture (`unit_art`), its key in the bottom right corner, and
 /// `suffix`, such as "auto", in the bottom left.
@@ -1754,6 +1762,8 @@ pub struct QueueChip {
     pub progress: Option<u16>,
     /// What right-clicking it does: remove one.
     pub remove: UiAction,
+    /// What right-clicking it with Shift does: remove `SHIFT_QUEUE_COUNT`, or all there are.
+    pub remove_several: UiAction,
     /// What left-clicking it does, if anything: queue one more.
     pub add: Option<UiAction>,
 }
@@ -1822,7 +1832,7 @@ pub fn queue_chips(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintDb)
                 _ => None,
             };
             let built = progress.map_or(String::new(), |permille| format!(" {}%", permille / 10));
-            QueueChip { label: format!("{}. {}{built}", position + 1, task_name(&task, db)), icon: task_icon(&task), count: 1, progress, remove: UiAction::CancelTask { units, task }, add: None }
+            QueueChip { label: format!("{}. {}{built}", position + 1, task_name(&task, db)), icon: task_icon(&task), count: 1, progress, remove: UiAction::CancelTask { units: units.clone(), task }, remove_several: UiAction::CancelTask { units, task }, add: None }
         })
         .collect();
 
@@ -1830,10 +1840,17 @@ pub fn queue_chips(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintDb)
     if let Some(menu) = upgrade_menu(snapshot, selected, db) {
         for (level, units, permille) in menu.under_way {
             let label = format!("Upgrade to {} {}%", db.get(level).name, permille / 10);
-            chips.push(QueueChip { label, icon: ChipIcon::Item(level), count: units.len() as u32, progress: Some(permille), remove: UiAction::CancelUpgrade { units }, add: None });
+            chips.push(QueueChip { label, icon: ChipIcon::Item(level), count: units.len() as u32, progress: Some(permille), remove: UiAction::CancelUpgrade { units: units.clone() }, remove_several: UiAction::CancelUpgrade { units }, add: None });
         }
     }
     if let Some(menu) = factory_menu(snapshot, selected, db) {
+        // One factory's queue shows in the order it builds, each run of the same item an entry:
+        // tanks, an engineer, then tanks again. Several factories' are added up by item.
+        if let [only] = menu.factories.as_slice() {
+            let queue = snapshot.factories.iter().find(|factory| factory.id == *only).map_or(&[][..], |factory| factory.queue.as_slice());
+            chips.extend(factory_runs(*only, queue, menu.progress_permille, db));
+            return chips;
+        }
         for (index, &(item, count)) in menu.queue.iter().enumerate() {
             // The selected factories with this item queued, with how many of it, and how long
             // their queues are.
@@ -1855,11 +1872,50 @@ pub fn queue_chips(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintDb)
             let most = holding.iter().max_by_key(|&&(_, held, _)| held).map(|&(id, ..)| id);
             let shortest = holding.iter().min_by_key(|&&(_, _, length)| length).map(|&(id, ..)| id);
             let remove = UiAction::RemoveQueued { factories: most.into_iter().collect(), blueprint: item };
+            // Several come off evenly: each from whichever factory then has the most left.
+            let mut left: Vec<(SimId, usize)> = holding.iter().map(|&(id, held, _)| (id, held)).collect();
+            let mut several = Vec::new();
+            for _ in 0..SHIFT_QUEUE_COUNT.min(count) {
+                if let Some((id, held)) = left.iter_mut().filter(|(_, held)| *held > 0).max_by_key(|(_, held)| *held) {
+                    *held -= 1;
+                    several.push(UiAction::RemoveQueued { factories: vec![*id], blueprint: item });
+                }
+            }
+            let remove_several = UiAction::Batch(several);
             let add = shortest.filter(|_| !db.get(item).is_factory_upgrade()).map(|id| UiAction::Queue { factories: vec![id], blueprint: item, selected_count: 1, count: 1 });
-            chips.push(QueueChip { label, icon: ChipIcon::Item(item), count, progress, remove, add });
+            chips.push(QueueChip { label, icon: ChipIcon::Item(item), count, progress, remove, remove_several, add });
         }
     }
     chips
+}
+
+/// One factory's queue, in the order it builds, with each run of the same item as one entry.
+fn factory_runs(factory: SimId, queue: &[u16], progress: Option<u16>, db: &BlueprintDb) -> Vec<QueueChip> {
+    let mut start = 0;
+    queue
+        .chunk_by(|a, b| a == b)
+        .map(|run| {
+            let item = BlueprintId(run[0]);
+            let count = run.len() as u32;
+            let first = start == 0;
+            start += run.len();
+            // The same item further back, which removing from this entry leaves alone.
+            let later = queue[start..].iter().filter(|&&other| other == item.0).count() as u32;
+            let name = &db.get(item).name;
+            let label = if count > 1 { format!("{name} x{count}") } else { name.clone() };
+            let remove = |count| UiAction::RemoveQueuedBefore { factory, blueprint: item, later, count };
+            QueueChip {
+                label,
+                icon: ChipIcon::Item(item),
+                count,
+                progress: progress.filter(|_| first),
+                remove: remove(1),
+                remove_several: remove(count.min(SHIFT_QUEUE_COUNT)),
+                // Not another upgrade, which a factory takes only once.
+                add: (!db.get(item).is_factory_upgrade()).then(|| UiAction::Queue { factories: vec![factory], blueprint: item, selected_count: 1, count: 1 }),
+            }
+        })
+        .collect()
 }
 
 /// The size of a queue entry's button, in points.
@@ -1891,12 +1947,13 @@ fn queue_chip_row(ui: &mut egui::Ui, chips: &[QueueChip], db: &BlueprintDb, acti
                             hud::meter(painter, bar, f32::from(progress) / 1000.0, BUILDING);
                         }
                     });
-                    let hint = if chip.add.is_some() { "Left-click to queue one more, right-click to remove one" } else { "Right-click to remove" };
+                    let hint = if chip.add.is_some() { format!("Left-click to queue one more, at the end. Right-click to remove one. Hold Shift for {SHIFT_QUEUE_COUNT}.") } else { "Right-click to remove".to_string() };
                     let button = button.on_hover_text(format!("{}\n{hint}", chip.label));
+                    let shift = ui.input(|input| input.modifiers.shift);
                     if button.secondary_clicked() {
-                        actions.push(chip.remove.clone());
+                        actions.push(if shift { chip.remove_several.clone() } else { chip.remove.clone() });
                     } else if button.clicked() {
-                        actions.extend(chip.add.clone());
+                        actions.extend(chip.add.clone().map(|add| with_shift(add, shift, db)));
                     }
                 }
             });
@@ -1959,6 +2016,13 @@ pub fn quick_select_groups(snapshot: &SimSnapshot, team: Team, db: &BlueprintDb)
         })
         .collect();
     groups
+}
+
+/// The player's own finished engineers, whatever they are doing: every unit that builds
+/// structures, but the commander.
+pub fn engineers(snapshot: &SimSnapshot, team: Team, db: &BlueprintDb) -> Vec<SimId> {
+    let builds = |blueprint: &crate::sim::blueprints::Blueprint| !blueprint.is_commander() && !blueprint.is_structure() && blueprint.builds.iter().any(|&built| db.get(built).is_placed());
+    snapshot.units.iter().filter(|unit| unit.team == team && !unit.ally && unit.blueprint != u16::MAX && unit.built_permille == 1000 && builds(db.get(BlueprintId(unit.blueprint)))).map(|unit| unit.id).collect()
 }
 
 /// The one of these units closest to a point on the map, with the lowest id winning a tie.
@@ -2065,7 +2129,7 @@ fn quick_rows(
         let hint = if idle.is_empty() {
             format!("{}: {total}. Click to {shown} the tech levels.", family.name)
         } else {
-            format!("{}: {total}, {} with nothing to build. Click the red tag to select those, or elsewhere to {shown} the tech levels.", family.name, idle.len())
+            format!("{}: {total}, {} with nothing to build. Click the red tag to select those ([/] for the next one), or elsewhere to {shown} the tech levels.", family.name, idle.len())
         };
         let square = quick_square(ui, db, &key, Some(total), open, None, idle.len());
         let on_badge = !idle.is_empty() && square.interact_pointer_pos().is_some_and(|at| idle_badge_rect(square.rect, idle.len()).expand(2.0).contains(at));
@@ -2105,7 +2169,7 @@ fn quick_rows(
         let tier_of = |id: SimId| find_unit(snapshot, id).filter(|unit| unit.blueprint != u16::MAX).map_or(u8::MAX, |unit| db.get(BlueprintId(unit.blueprint)).tier);
         let key = engineers.iter().min_by_key(|&&id| tier_of(id)).map_or_else(String::new, |&id| key_of(id));
         let any_selected = engineers.iter().any(|id| selected.contains(id));
-        let hint = format!("Engineers with nothing to do: {}. Click for the closest to your view. Double-click for all.", engineers.len());
+        let hint = format!("Engineers with nothing to do: {}. [.] goes to the next one. Click for the closest to your view. Double-click for all.", engineers.len());
         if quick_square(ui, db, &key, None, any_selected, None, engineers.len()).on_hover_text(hint).clicked() {
             let units = if state.register_click(IDLE_ENGINEERS_ROW, now) { engineers } else { closest_unit(snapshot, &engineers, view_center).into_iter().collect() };
             actions.push(UiAction::QuickSelect { units, add: shift });
@@ -2806,7 +2870,7 @@ const CONTROLS_WIDTH: &str = "game controls width";
 /// `you` is the team the person plays, and online, `seat` which player. `names` are what an online match's players are called, by
 /// player, and empty against the AI.
 #[allow(clippy::too_many_arguments)]
-pub fn resource_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, map: &str, sound: Option<&str>, paused: bool, you: Team, seat: Option<PlayerId>, names: &[String], ranges: &mut RangeToggles, actions: &mut Vec<UiAction>) {
+pub fn resource_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, map: &str, sound: Option<&str>, paused: bool, speed: u32, you: Team, seat: Option<PlayerId>, names: &[String], ranges: &mut RangeToggles, actions: &mut Vec<UiAction>) {
     if paused {
         paused_banner(ctx);
     }
@@ -2825,6 +2889,15 @@ pub fn resource_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintD
             }
             if glyph_button(ui, glyph, "", paused, hint).clicked() {
                 actions.push(UiAction::TogglePause);
+            }
+            // Sped up, how much, and a click back to the usual.
+            if speed > 1 {
+                let button = hud::square_button(ui, Vec2::splat(ORDER_BUTTON), true, true, |painter, rect| {
+                    painter.text(rect.center(), Align2::CENTER_CENTER, format!("{speed}\u{d7}"), hud::strong(hud::LEAD), hud::TEXT);
+                });
+                if button.on_hover_text(bold_keys("[Alt+-] Slower, [Alt+=] faster\nThe match runs this many times as fast. Click for the usual speed.")).clicked() {
+                    actions.push(UiAction::SetSpeed(1));
+                }
             }
             if let Some(sound) = sound {
                 hud::square_button(ui, Vec2::splat(ORDER_BUTTON), false, true, |painter, rect| hud::draw_glyph(painter, rect.shrink(2.0), Glyph::Sound)).on_hover_text(sound);
@@ -3132,19 +3205,23 @@ fn toggle_buttons(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId],
 
 /// The selection's kinds, as icons with how many of each: clicking one selects only those.
 fn selection_group_bar(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintDb, actions: &mut Vec<UiAction>) {
-    ui.horizontal(|ui| {
-        ui.spacing_mut().item_spacing.x = 4.0;
+    // On as many rows as it takes: an army of every kind ran off the end of one.
+    egui::ScrollArea::vertical().id_salt("selection kinds").max_height(2.0 * KIND_BUTTON + 4.0).show(ui, |ui| ui.horizontal_wrapped(|ui| {
+        ui.spacing_mut().item_spacing = Vec2::splat(4.0);
         for (blueprint, units) in selection_groups(snapshot, selected) {
             let unit = db.get(BlueprintId(blueprint));
-            let button = hud::square_button(ui, Vec2::splat(BAR_BUTTON), false, true, |painter, rect| {
+            let button = hud::square_button(ui, Vec2::splat(KIND_BUTTON), false, true, |painter, rect| {
                 unit_art(painter, rect, db, &unit.key);
-                hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-2.0, 1.0), Align2::RIGHT_BOTTOM, &units.len().to_string(), hud::strong(hud::LEAD), Color32::WHITE);
+                hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-2.0, 1.0), Align2::RIGHT_BOTTOM, &units.len().to_string(), hud::strong(hud::BODY), Color32::WHITE);
             });
-            if button.on_hover_text(format!("{} \u{d7}{}\nClick to select only these.", unit.name, units.len())).clicked() {
+            let button = button.on_hover_text(format!("{} \u{d7}{}\nClick to select only these. Right-click to leave them out.", unit.name, units.len()));
+            if button.secondary_clicked() {
+                actions.push(UiAction::Deselect(units));
+            } else if button.clicked() {
                 actions.push(UiAction::QuickSelect { units, add: false });
             }
         }
-    });
+    }));
 }
 
 /// Which kinds of unit are selected, as one number that changes when they do.
@@ -3223,7 +3300,7 @@ pub fn command_panel(ctx: &egui::Context, snapshot: &SimSnapshot, selected: &[Si
                     for &each in &tabs {
                         let (glyph, hint) = match each {
                             CommandTab::Build => (Glyph::Repair, "Build: what the selection can build"),
-                            CommandTab::Selection => (Glyph::Formation, "Selection: what is selected, by kind. Click a kind to select only those."),
+                            CommandTab::Selection => (Glyph::Formation, "Selection: what is selected, by kind. Click a kind to select only those, or right-click it to leave them out."),
                             CommandTab::Enhance => (Glyph::Upgrade, "Enhance: the commander's enhancements"),
                         };
                         let button = hud::square_button(ui, Vec2::new(TAB_WIDTH, TAB_HEIGHT), each == tab, true, |painter, rect| hud::draw_glyph(painter, rect.shrink(1.0), glyph));
@@ -3234,10 +3311,11 @@ pub fn command_panel(ctx: &egui::Context, snapshot: &SimSnapshot, selected: &[Si
                 });
                 ui.vertical(|ui| {
                     ui.spacing_mut().item_spacing.y = 4.0;
+                    let chips = queue_chips(snapshot, selected, db);
                     match tab {
                         // One bar: a factory's, if one is selected, else the builders'.
                         CommandTab::Build => match (&menu, &upgrades) {
-                            (Some(menu), _) => factory_controls(ui, menu, db, actions),
+                            (Some(menu), _) => factory_controls(ui, menu, &chips, db, actions),
                             (None, Some(upgrades)) => upgrade_controls(ui, upgrades, db, actions),
                             (None, None) => {
                                 if let Some(BarClick::Left(option)) = build_bar(ui, BUILDER_TIER_MEMORY, &options, db, |_| String::new(), |_| String::new()) {
@@ -3248,7 +3326,6 @@ pub fn command_panel(ctx: &egui::Context, snapshot: &SimSnapshot, selected: &[Si
                         CommandTab::Selection => selection_group_bar(ui, snapshot, selected, db, actions),
                         CommandTab::Enhance => enhancement_bar(ui, snapshot, selected, db, actions),
                     }
-                    let chips = queue_chips(snapshot, selected, db);
                     if menu.is_some() || !options.is_empty() || upgrades.is_some() || !chips.is_empty() {
                         queue_chip_row(ui, &chips, db, actions);
                     }
@@ -3391,15 +3468,22 @@ pub fn queue_label(name: &str, given: usize, selected: usize) -> String {
     }
 }
 
-fn factory_controls(ui: &mut egui::Ui, menu: &FactoryMenu, db: &BlueprintDb, actions: &mut Vec<UiAction>) {
+fn factory_controls(ui: &mut egui::Ui, menu: &FactoryMenu, chips: &[QueueChip], db: &BlueprintDb, actions: &mut Vec<UiAction>) {
     let total = menu.factories.len();
     let partial = |able: usize| if able < total { format!("{able} of {total} factories can build this.\n") } else { String::new() };
     let shift = ui.input(|input| input.modifiers.shift);
     let options: Vec<BlueprintId> = menu.options.iter().map(|(option, _)| *option).collect();
     let able = |option: BlueprintId| menu.options.iter().find(|(existing, _)| *existing == option).map_or(&[][..], |(_, able)| able.as_slice());
-    let hint = |option: BlueprintId| format!("{}Hold Shift to queue {SHIFT_QUEUE_COUNT}.", partial(able(option).len()));
-    if let Some(BarClick::Left(option)) = build_bar(ui, FACTORY_TIER_MEMORY, &options, db, hint, |_| String::new()) {
-        actions.push(with_shift(queue_action(menu, able(option), option), shift, db));
+    let hint = |option: BlueprintId| format!("{}Right-click to take one off the queue. Hold Shift for {SHIFT_QUEUE_COUNT}.", partial(able(option).len()));
+    match build_bar(ui, FACTORY_TIER_MEMORY, &options, db, hint, |_| String::new()) {
+        Some(BarClick::Left(option)) => actions.push(with_shift(queue_action(menu, able(option), option), shift, db)),
+        // Off the end of the queue, where a click by mistake put it.
+        Some(BarClick::Right(option)) => {
+            if let Some(chip) = chips.iter().rev().find(|chip| chip.icon == ChipIcon::Item(option)) {
+                actions.push(if shift { chip.remove_several.clone() } else { chip.remove.clone() });
+            }
+        }
+        None => {}
     }
 }
 
@@ -3447,6 +3531,15 @@ pub fn step_watch_speed(speed: u32, faster: bool) -> u32 {
     let index = WATCH_SPEEDS.iter().position(|&candidate| candidate >= speed).unwrap_or(WATCH_SPEEDS.len() - 1);
     let index = if faster { (index + 1).min(WATCH_SPEEDS.len() - 1) } else { index.saturating_sub(1) };
     WATCH_SPEEDS[index]
+}
+
+/// The speeds a match against the AI can be played at.
+pub const MATCH_SPEEDS: [u32; 3] = [1, 2, 4];
+
+/// The speed one step faster (`faster`) or slower than `speed`, for a match being played.
+pub fn step_match_speed(speed: u32, faster: bool) -> u32 {
+    let index = MATCH_SPEEDS.iter().rposition(|&candidate| candidate <= speed).unwrap_or(0);
+    MATCH_SPEEDS[if faster { (index + 1).min(MATCH_SPEEDS.len() - 1) } else { index.saturating_sub(1) }]
 }
 
 fn view_name(view: Option<Team>) -> &'static str {
@@ -4119,17 +4212,22 @@ pub fn order_trails(ctx: &egui::Context, camera: &Camera, legs: &[TrailLeg], pix
         camera.world_to_screen(world).map(|pixels| Pos2::new(pixels[0] as f32 / pixels_per_point, pixels[1] as f32 / pixels_per_point))
     };
     let bounds = ctx.content_rect().expand(16.0);
-    // The ribbons first, under everything else.
-    for leg in legs.iter().filter(|leg| leg.opacity == TRAIL_OPACITY && is_walk(leg.kind)) {
+    // The ribbons first, under everything else. An army's lie over each other, and full strength
+    // each would hide the ground they cross.
+    let walks = legs.iter().filter(|leg| leg.opacity == TRAIL_OPACITY && is_walk(leg.kind));
+    let crowd = crowd_strength(walks.clone().count());
+    for leg in walks {
         if let (Some(from), Some(to)) = (to_points(leg.from), to_points(leg.to)) {
             if let Some((start, end)) = clip_segment(from, to, bounds) {
-                painter.line_segment([start, end], Stroke::new(RIBBON_POINTS, marker_color(leg.kind).gamma_multiply(RIBBON_OPACITY)));
+                painter.line_segment([start, end], Stroke::new(RIBBON_POINTS, marker_color(leg.kind).gamma_multiply(RIBBON_OPACITY * crowd)));
             }
         }
     }
-    let mut arrivals: BTreeMap<(i64, i64), (Pos2, f64)> = BTreeMap::new();
+    let mut arrivals: Vec<(Pos2, f64)> = Vec::new();
+    let mut numbers: Vec<(Pos2, usize)> = Vec::new();
     for leg in legs {
-        let color = marker_color(leg.kind).gamma_multiply(leg.opacity);
+        let own = if leg.opacity == TRAIL_OPACITY && is_walk(leg.kind) { crowd.max(CROWD_FAINTEST_LINE) } else { 1.0 };
+        let color = marker_color(leg.kind).gamma_multiply(leg.opacity * own);
         let stroke = Stroke::new(2.0_f32, color);
         if let (Some(from), Some(to)) = (to_points(leg.from), to_points(leg.to)) {
             if let Some((start, end)) = clip_segment(from, to, bounds) {
@@ -4150,21 +4248,42 @@ pub fn order_trails(ctx: &egui::Context, camera: &Camera, legs: &[TrailLeg], pix
             continue;
         }
         painter.circle_filled(end, 2.5, color);
-        if leg.number > 0 {
+        // A formation's spots each have the same number: once is enough where they are close.
+        if leg.number > 0 && !numbers.iter().any(|&(at, number)| number == leg.number && (at - end).length() < NUMBER_SPACING) {
+            numbers.push((end, leg.number));
             painter.text(end + Vec2::new(6.0, -6.0), Align2::LEFT_BOTTOM, leg.number.to_string(), hud::regular(hud::LEAD), Color32::WHITE.gamma_multiply(leg.opacity));
         }
         if let Some(eta) = leg.eta {
-            // Stops within a few points of each other on screen count as one.
-            let key = ((end.x / 24.0).round() as i64, (end.y / 24.0).round() as i64);
-            let slowest = arrivals.entry(key).or_insert((end, eta));
-            slowest.1 = slowest.1.max(eta);
+            note_arrival(&mut arrivals, end, eta);
         }
     }
-    for (end, eta) in arrivals.into_values() {
+    for (end, eta) in arrivals {
         hud::outlined_text(&painter, end + Vec2::new(8.0, 4.0), Align2::LEFT_TOP, &eta_text(eta), hud::regular(hud::SMALL), Color32::WHITE);
     }
 }
 
+/// Counts an arrival with one whose time would be written over it, showing the slower of the
+/// two, or on its own.
+fn note_arrival(arrivals: &mut Vec<(Pos2, f64)>, at: Pos2, eta: f64) {
+    match arrivals.iter_mut().find(|(other, _)| (other.x - at.x).abs() < ETA_SPACING.x && (other.y - at.y).abs() < ETA_SPACING.y) {
+        Some((_, slowest)) => *slowest = slowest.max(eta),
+        None => arrivals.push((at, eta)),
+    }
+}
+
+/// How much of its usual strength each of `walks` ribbons is drawn at.
+fn crowd_strength(walks: usize) -> f32 {
+    (CROWD / walks.max(1) as f32).min(1.0)
+}
+
+/// How many walks are drawn at full strength; past it, each is fainter.
+const CROWD: f32 = 8.0;
+/// The faintest an army's dashed lines get, as a share of the usual.
+const CROWD_FAINTEST_LINE: f32 = 0.45;
+/// How far apart, in points, an arrival time is from the next, so that none is written over
+/// another, and the same number at two stops.
+const ETA_SPACING: Vec2 = Vec2::new(64.0, 18.0);
+const NUMBER_SPACING: f32 = 28.0;
 /// How wide a walk's ribbon is, in points, and how strong.
 const RIBBON_POINTS: f32 = 12.0;
 const RIBBON_OPACITY: f32 = 0.22;
@@ -4317,24 +4436,28 @@ impl RangeKind {
 /// Which kinds of range are outlined for all the viewer's units, selected or not. Radar and sonar
 /// are, to begin with, so that what the army can see is always on the map.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
-pub struct RangeToggles([bool; RangeKind::ALL.len()]);
+pub struct RangeToggles {
+    kinds: [bool; RangeKind::ALL.len()],
+    /// Whether what debris is worth shows too, in the same menu (`draw_reclaim_values`).
+    pub reclaim: bool,
+}
 
 impl Default for RangeToggles {
     fn default() -> Self {
         let mut shown = [false; RangeKind::ALL.len()];
         shown[RangeKind::Radar.index()] = true;
         shown[RangeKind::Sonar.index()] = true;
-        Self(shown)
+        Self { kinds: shown, reclaim: false }
     }
 }
 
 impl RangeToggles {
     pub const fn shown(&self, kind: RangeKind) -> bool {
-        self.0[kind.index()]
+        self.kinds[kind.index()]
     }
 
     pub fn set(&mut self, kind: RangeKind, shown: bool) {
-        self.0[kind.index()] = shown;
+        self.kinds[kind.index()] = shown;
     }
 }
 
@@ -4528,7 +4651,7 @@ fn ally_colors_button(ui: &mut egui::Ui, snapshot: &SimSnapshot, actions: &mut V
 fn range_menu(ui: &mut egui::Ui, toggles: &mut RangeToggles) {
     let id = ui.make_persistent_id("range menu");
     let open = ui.memory(|memory| memory.data.get_temp::<bool>(id).unwrap_or(false));
-    let button = glyph_button(ui, Glyph::Ranges, "", open, "Ranges\nChoose which ranges to outline for all your units. What is selected always shows all of its own.");
+    let button = glyph_button(ui, Glyph::Ranges, "", open, "Ranges and reclaim\nChoose which ranges to outline for all your units, and whether to show what debris is worth. What is selected always shows all of its own.");
     if button.clicked() {
         ui.memory_mut(|memory| memory.data.insert_temp(id, !open));
     }
@@ -4548,11 +4671,53 @@ fn range_menu(ui: &mut egui::Ui, toggles: &mut RangeToggles) {
                     toggles.set(kind, shown);
                 }
             }
+            ui.checkbox(&mut toggles.reclaim, egui::RichText::new("Reclaim values (Alt+R)").color(RECLAIM_VALUE)).on_hover_text("The materiel in debris and rocks, for engineers to reclaim.");
         })
     });
     // A click anywhere else closes it.
     if ui.input(|input| input.pointer.any_click()) && !button.hovered() && !area.response.hovered() && !area.response.contains_pointer() {
         ui.memory_mut(|memory| memory.data.insert_temp(id, false));
+    }
+}
+
+const RECLAIM_VALUE: Color32 = Color32::from_rgb(190, 235, 110);
+/// How far apart reclaim values are, in points: debris closer than this on screen is added up.
+const RECLAIM_VALUE_SPACING: f32 = 64.0;
+
+/// The materiel in what lies about the map, added up by where it is on screen: one number for a
+/// wreck up close, and one for a whole battlefield's from far out. Where the numbers are, in
+/// points, with what each comes to. Trees, which hold energy, are left out.
+pub fn reclaim_values(camera: &Camera, wrecks: &[crate::sim::world::WreckView], bounds: Rect, pixels_per_point: f32) -> Vec<(Pos2, i64)> {
+    let raw = |value: i32| f64::from(value) / 4096.0;
+    // By square of the screen: the materiel, and where it is weighted by it.
+    let mut squares: BTreeMap<(i32, i32), (f64, Vec2)> = BTreeMap::new();
+    for wreck in wrecks.iter().filter(|wreck| wreck.mass > 0 && wreck.motion != crate::sim::world::WreckMotion::Falling) {
+        let Some(pixels) = camera.world_to_screen([raw(wreck.x), raw(wreck.y), raw(wreck.z)]) else {
+            continue;
+        };
+        let at = Pos2::new(pixels[0] as f32 / pixels_per_point, pixels[1] as f32 / pixels_per_point);
+        if !bounds.contains(at) {
+            continue;
+        }
+        let square = ((at.x / RECLAIM_VALUE_SPACING).floor() as i32, (at.y / RECLAIM_VALUE_SPACING).floor() as i32);
+        let (total, weighted) = squares.entry(square).or_default();
+        let mass = f64::from(wreck.mass);
+        *total += mass;
+        *weighted += at.to_vec2() * mass as f32;
+    }
+    squares.into_values().map(|(total, weighted)| ((weighted / total as f32).to_pos2(), total.round() as i64)).collect()
+}
+
+/// Draws `reclaim_values`, bigger for more, so that the rich spots stand out.
+pub fn draw_reclaim_values(ctx: &egui::Context, camera: &Camera, wrecks: &[crate::sim::world::WreckView], pixels_per_point: f32) {
+    let painter = ctx.layer_painter(egui::LayerId::background());
+    for (at, value) in reclaim_values(camera, wrecks, ctx.content_rect(), pixels_per_point) {
+        let (size, strength) = match value {
+            0..100 => (hud::CAPTION, 0.75),
+            100..1_000 => (hud::BODY, 0.9),
+            _ => (hud::SUBHEAD, 1.0),
+        };
+        hud::outlined_text(&painter, at, Align2::CENTER_CENTER, &value.to_string(), hud::strong(size), RECLAIM_VALUE.gamma_multiply(strength));
     }
 }
 
@@ -5903,12 +6068,73 @@ mod tests {
         assert_eq!(chips[1].add, Some(UiAction::Queue { factories: vec![SimId(2)], blueprint: tank, selected_count: 1, count: 1 }));
     }
 
+    /// One factory's queue is shown in the order it builds, and taking from an entry leaves the
+    /// same item elsewhere in the queue alone.
+    #[test]
+    fn one_factorys_queue_keeps_its_order_and_each_entry_removes_its_own() {
+        let db = BlueprintDb::standard();
+        let (bot, tank) = (db.id("t1_light_walker"), db.id("t1_medium_tank"));
+        let mut current = mixed_factories(&db);
+        current.factories[0] = factory_view(1, vec![tank.0, tank.0, bot.0, tank.0], false, 100);
+        let chips = queue_chips(&current, &[SimId(1)], &db);
+        let shown: Vec<(ChipIcon, u32, bool)> = chips.iter().map(|chip| (chip.icon, chip.count, chip.progress.is_some())).collect();
+        assert_eq!(shown, [(ChipIcon::Item(tank), 2, true), (ChipIcon::Item(bot), 1, false), (ChipIcon::Item(tank), 1, false)]);
+        let removes = |later, count| UiAction::RemoveQueuedBefore { factory: SimId(1), blueprint: tank, later, count };
+        assert_eq!((&chips[0].remove, &chips[0].remove_several), (&removes(1, 1), &removes(1, 2)));
+        assert_eq!((&chips[2].remove, &chips[2].remove_several), (&removes(0, 1), &removes(0, 1)));
+    }
+
+    /// With several factories selected, Shift takes five off, evenly, and no more than there are.
+    #[test]
+    fn several_come_off_the_factories_with_the_most() {
+        let db = BlueprintDb::standard();
+        let bot = db.id("t1_light_walker");
+        let mut current = mixed_factories(&db);
+        current.factories[0] = factory_view(1, vec![bot.0; 3], false, 0);
+        current.factories[1] = factory_view(2, vec![bot.0], false, 0);
+        let chips = queue_chips(&current, &[SimId(1), SimId(2)], &db);
+        let from: Vec<SimId> = chips[0].remove_several.clone().flatten().into_iter().map(|action| match action {
+            UiAction::RemoveQueued { factories, .. } => factories[0],
+            other => panic!("{other:?}"),
+        }).collect();
+        assert_eq!((from.iter().filter(|id| **id == SimId(1)).count(), from.len()), (3, 4));
+    }
+
+    /// An army's arrival times are never written over each other: close ones show the slowest.
+    #[test]
+    fn close_arrivals_show_one_time_the_slowest() {
+        let mut arrivals = Vec::new();
+        for (x, y, eta) in [(100.0, 100.0, 5.0), (150.0, 110.0, 9.0), (100.0, 130.0, 3.0), (200.0, 100.0, 4.0)] {
+            note_arrival(&mut arrivals, Pos2::new(x, y), eta);
+        }
+        assert_eq!(arrivals.iter().map(|(_, eta)| *eta).collect::<Vec<_>>(), [9.0, 3.0, 4.0]);
+        assert!(crowd_strength(1) == 1.0 && crowd_strength(64) < 0.2);
+    }
+
+    /// Debris close together on screen is one number, and trees and falling wrecks are none.
+    #[test]
+    fn reclaim_values_add_up_debris_that_is_close_together() {
+        use crate::sim::components::WreckKind;
+        use crate::sim::world::{WreckMotion, WreckView};
+        let mut camera = Camera::new(5_120.0, [1000.0, 800.0]);
+        camera.look_at(2_500.0, 2_500.0, 600.0);
+        let wreck = |id: u32, x: i32, mass: i32, motion: WreckMotion| WreckView { id: SimId(id), x: x << 12, y: 2_500 << 12, z: 0, radius: 10 << 12, mass, energy: 5, kind: WreckKind::Debris, motion };
+        let wrecks = [wreck(1, 2_500, 100, WreckMotion::Still), wreck(2, 2_503, 50, WreckMotion::Still), wreck(3, 2_800, 30, WreckMotion::Still), wreck(4, 2_800, 900, WreckMotion::Falling), wreck(5, 2_500, 0, WreckMotion::Still)];
+        let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 800.0));
+        let mut values: Vec<i64> = reclaim_values(&camera, &wrecks, screen, 1.0).into_iter().map(|(_, value)| value).collect();
+        values.sort_unstable();
+        assert_eq!(values.iter().sum::<i64>(), 180, "{values:?}");
+        assert!(values.contains(&30), "the far one is its own number: {values:?}");
+        camera.set_altitude(6_000.0);
+        assert_eq!(reclaim_values(&camera, &wrecks, screen, 1.0).iter().map(|(_, value)| value).sum::<i64>(), 180, "further out, still all of it");
+    }
+
     /// Runs real egui input through the queue row, and returns what came out.
     fn click_first_chip(button: egui::PointerButton) -> (Vec<UiAction>, bool) {
         let ctx = egui::Context::default();
         install_fonts(&ctx);
         let db = BlueprintDb::standard();
-        let chips = [QueueChip { label: "1. Materiel Extractor".to_string(), icon: ChipIcon::Item(db.id("mass_extractor")), count: 1, progress: None, remove: UiAction::Restart, add: Some(UiAction::TogglePause) }];
+        let chips = [QueueChip { label: "1. Materiel Extractor".to_string(), icon: ChipIcon::Item(db.id("mass_extractor")), count: 1, progress: None, remove: UiAction::Restart, remove_several: UiAction::OpenMenu, add: Some(UiAction::TogglePause) }];
         // On the first chip, which starts the row.
         let at = egui::pos2(24.0, 24.0);
         let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0));
@@ -6180,7 +6406,7 @@ mod tests {
         assert_eq!(centers, [100.0], "only the viewer's finished anti-air");
         let everyone = kinds(&toggles, None);
         assert_eq!(everyone.iter().find(|kind| kind.0 == RangeKind::AntiAir).unwrap().1.len(), 2, "with no viewer, both teams'");
-        assert!(kinds(&RangeToggles([false; RangeKind::ALL.len()]), Some(Team::Blue)).is_empty());
+        assert!(kinds(&RangeToggles { kinds: [false; RangeKind::ALL.len()], reclaim: false }, Some(Team::Blue)).is_empty());
     }
 
     /// A gun that fires at both the ground and aircraft rings as both, and a selection rings every
@@ -6741,7 +6967,7 @@ mod tests {
             for events in [vec![], vec![egui::Event::PointerMoved(at)], vec![press(true)], vec![press(false)], vec![]] {
                 let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 600.0))), events: [vec![egui::Event::ModifiersChanged(modifiers)], events].concat(), ..egui::RawInput::default() };
                 ctx.run_ui(input, |root| {
-                    egui::CentralPanel::default().show(root, |ui| factory_controls(ui, &menu, &db, &mut actions));
+                    egui::CentralPanel::default().show(root, |ui| factory_controls(ui, &menu, &[], &db, &mut actions));
                 }).drop_without_applying_deltas();
             }
             actions

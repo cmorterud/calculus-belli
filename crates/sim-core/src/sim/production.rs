@@ -957,19 +957,12 @@ impl SimWorld {
                 }
             }
             SimCommand::RemoveQueued { factory, blueprint } => {
-                if let Some(entity) = self.factory_entity(*factory) {
-                    let mut factory = self.ecs.get::<&mut Factory>(entity).expect("factory list only holds factories");
-                    if let Some(index) = factory.queue.iter().rposition(|item| item == blueprint) {
-                        factory.queue.remove(index);
-                        if index == 0 {
-                            factory.progress = Res::ZERO;
-                        }
-                        // Without its upgrade, a factory cannot build what was waiting for it.
-                        if self.blueprints.get(*blueprint).is_factory_upgrade() {
-                            let current = self.ecs.get::<&Blueprinted>(entity).expect("factories have blueprints").0;
-                            let builds = &self.blueprints.get(current).builds;
-                            factory.queue.retain(|item| builds.contains(item));
-                        }
+                self.remove_queued(*factory, *blueprint, 0);
+            }
+            SimCommand::RemoveQueuedBefore { factory, blueprint, later, count } => {
+                for _ in 0..*count {
+                    if !self.remove_queued(*factory, *blueprint, *later) {
+                        break;
                     }
                 }
             }
@@ -2913,6 +2906,29 @@ impl SimWorld {
             .filter(|&(_, (mass, energy))| mass > 0 || energy > 0)
             .map(|(id, (mass, energy))| UnitSpendingView { id, mass: i32::try_from(mass).unwrap_or(i32::MAX), energy: i32::try_from(energy).unwrap_or(i32::MAX) })
             .collect()
+    }
+
+    /// Takes one of an item off a factory's queue: the last, but for the `later` after it. Whether
+    /// there was one.
+    fn remove_queued(&mut self, factory: SimId, blueprint: BlueprintId, later: u32) -> bool {
+        let Some(entity) = self.factory_entity(factory) else {
+            return false;
+        };
+        let mut factory = self.ecs.get::<&mut Factory>(entity).expect("factory list only holds factories");
+        let Some(index) = factory.queue.iter().enumerate().rev().filter(|(_, item)| **item == blueprint).nth(later as usize).map(|(index, _)| index) else {
+            return false;
+        };
+        factory.queue.remove(index);
+        if index == 0 {
+            factory.progress = Res::ZERO;
+        }
+        // Without its upgrade, a factory cannot build what was waiting for it.
+        if self.blueprints.get(blueprint).is_factory_upgrade() {
+            let current = self.ecs.get::<&Blueprinted>(entity).expect("factories have blueprints").0;
+            let builds = &self.blueprints.get(current).builds;
+            factory.queue.retain(|item| builds.contains(item));
+        }
+        true
     }
 
     /// A team's mobile builders with nothing to do: no order, no work, nothing queued, not on

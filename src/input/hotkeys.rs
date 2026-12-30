@@ -334,6 +334,39 @@ pub fn uses_of(letter: char) -> Vec<String> {
     uses
 }
 
+/// The mouse and the keys that cannot be moved, for the Keys page: what to press, and what it
+/// does. Letters in brackets show as the player has them set (`relabel`).
+pub const OTHER_CONTROLS: [(&str, &str); 28] = [
+    ("Middle-drag", "Move the view"),
+    ("Scroll", "Zoom towards the pointer"),
+    ("Hold Space, move the mouse", "Turn and tilt the view"),
+    ("Space, or ,", "Go to the commander"),
+    (".", "Next idle engineer (Shift: all of them)"),
+    ("/", "Next idle factory (Shift: all of them)"),
+    ("Tab", "Look at the latest alert, then the one before"),
+    ("Double-click", "Select that type on screen"),
+    ("Ctrl + [Z]", "Select the selected types everywhere"),
+    ("Ctrl + [A]", "Select the whole army"),
+    ("Ctrl + [B]", "Select every engineer"),
+    ("Ctrl + 1 to 0", "Save the selection as a group"),
+    ("1 to 0", "Select it (Shift: add it. Twice: look at it)"),
+    ("Hold Shift", "See and drag orders, and queue new ones"),
+    ("Alt + right-click", "Attack-move"),
+    ("Ctrl + right-click", "Formation move (with Alt: attack-move)"),
+    ("Hold right-click, drag", "Choose which way a move ends up facing"),
+    ("Shift + left-drag", "Place a row of structures"),
+    ("Ctrl + [F]", "Spread attack"),
+    ("Ctrl + [C]", "Capture"),
+    ("Ctrl + [L], Ctrl + [U]", "Load and unload transports"),
+    ("Ctrl + [T]", "Teleport"),
+    ("Ctrl + [K]", "Self-destruct, or stop counting down"),
+    ("`", "Next tech level in the build bar"),
+    ("Alt + [R]", "Show what debris is worth"),
+    ("Alt + = and -", "Speed up and slow down, against the AI"),
+    ("Ctrl + [P]", "Pause the match"),
+    ("Ctrl + [S]", "Star the replay"),
+];
+
 /// The game's letter keys that do something, in the order the Controls page lists them: orders
 /// first, then building.
 pub fn rebindable() -> Vec<char> {

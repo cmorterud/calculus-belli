@@ -330,7 +330,8 @@ pub fn random_order(world: &SimWorld, player: PlayerId, rng: &mut SimRng) -> Opt
         790..=794 => SimCommand::CancelUpgrade { units: all_ids(&some_of(rng, &chosen, 4)) },
         795..=809 => {
             let factory = pick(rng, &factories)?;
-            match rng.below(5) {
+            match rng.below(6) {
+                4 => SimCommand::RemoveQueuedBefore { factory: factory.id, blueprint: pick(rng, &of(&factory).builds)?, later: rng.below(3), count: rng.below(6) },
                 0 => SimCommand::ClearQueue { factory: factory.id },
                 1 => SimCommand::RemoveQueued { factory: factory.id, blueprint: pick(rng, &of(&factory).builds)? },
                 2 => SimCommand::SetRepeat { factory: factory.id, repeat: rng.below(2) == 0 },
