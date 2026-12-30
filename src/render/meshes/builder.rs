@@ -82,6 +82,41 @@ impl MeshBuilder {
         self.pivot = before_pivot;
     }
 
+    /// Adds the parts `draw` makes as fine detail, drawn only close up (`motion::DETAIL`): what a
+    /// model has more of the nearer it is, and nothing that says whose it is or what it is doing.
+    pub(super) fn detail(&mut self, draw: impl FnOnce(&mut Self)) {
+        let first = self.vertices.len();
+        let subdivide = std::mem::take(&mut self.subdivide);
+        draw(self);
+        self.subdivide = subdivide;
+        for vertex in &mut self.vertices[first..] {
+            vertex.material |= motion::DETAIL;
+        }
+    }
+
+    /// A thin round bar, `tube`'s cheaper twin for fine detail: five sides and a cap on its far end.
+    pub(super) fn rod(&mut self, from: [f32; 3], to: [f32; 3], radius: f32) {
+        const SIDES: usize = 5;
+        let (from, to) = (Vec3::from(from), Vec3::from(to));
+        let side = (to - from).cross(Vec3::Z).normalize_or(Vec3::X);
+        let up = side.cross(to - from).normalize_or_zero();
+        let ring = |at: Vec3| -> [Vec3; SIDES] {
+            std::array::from_fn(|index| {
+                let (sin, cos) = (index as f32 / SIDES as f32 * std::f32::consts::TAU).sin_cos();
+                at + (side * cos + up * sin) * radius
+            })
+        };
+        let (start, end) = (ring(from), ring(to));
+        let middle = (from + to) * 0.5;
+        self.round = true;
+        for index in 0..SIDES {
+            let next = (index + 1) % SIDES;
+            self.face(&[start[index], start[next], end[next], end[index]], middle);
+        }
+        self.face(&end, middle);
+        self.round = false;
+    }
+
     /// A low-poly ball, from pole to pole in `rings` bands of `sides` faces.
     pub(super) fn ball(&mut self, center: [f32; 3], radius: f32, sides: usize, rings: usize) {
         let (sides, rings) = (round_sides(sides, radius), round_sides(rings * 2, radius) / 2);

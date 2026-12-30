@@ -31,6 +31,10 @@ from the eye (`src/render/pipeline.rs`):
 | Far model | ratio 0.006 | a few boxes of the shape's bulk and colors |
 | Dot | ratio 0.003 | the strategic icon |
 
+A model's richest detail is drawn closer still, from about 120 pixels across (ratio 0.09): add those
+parts inside `MeshBuilder::detail`, with nothing among them that says whose the unit is or what it
+is doing.
+
 Fine detail added to a model (panel parts, small fittings) is left out of the middle model on
 its own, so it costs triangles only on units close enough to show it. Keep new small parts as
 their own pieces (one builder call each) so that they are found as fine parts.
