@@ -377,10 +377,21 @@ struct Debris {
 
 /// How fast debris falls, in world units a second each second, how much of its speed it keeps
 /// as it bounces, and how long before the end it shrinks away.
-const DEBRIS_FALL: f64 = 14.0;
+const DEBRIS_FALL: f64 = 34.0;
 const DEBRIS_BOUNCE: f64 = 0.35;
 const DEBRIS_FADE: f64 = 0.5;
 const MAX_DEBRIS: usize = 800;
+/// How many pieces of a unit fly burning, off one at least how large (its radius), and how many puffs
+/// of smoke each draws behind it and how far apart in seconds.
+const BURNING_PIECES: u64 = 2;
+const BURNING_LEAST: f64 = 4.0;
+const BURNING_PUFFS: u64 = 7;
+const BURNING_EVERY: f64 = 0.07;
+/// The puffs of the smoke that stands over a burning unit, and how far apart in seconds.
+const PYRE_PUFFS: u64 = 6;
+const PYRE_EVERY: f64 = 0.28;
+/// How wide a unit blows up, over its radius.
+const UNIT_BLAST: f64 = 3.4;
 /// A burnt piece's color.
 const CHARRED_PIECE: [f32; 3] = [0.09, 0.085, 0.08];
 
@@ -657,8 +668,10 @@ struct LaserBeam {
 /// How long a laser's beam shows, in seconds, how wide it starts, in units, and how far its
 /// team's color is lifted towards white.
 const LASER_LIFE: f64 = 0.28;
-const LASER_WIDTH: f32 = 1.6;
-const LASER_WHITEN: f32 = 0.55;
+const LASER_WIDTH: f32 = 1.9;
+const LASER_WHITEN: f32 = 0.25;
+/// How wide the glow about a beam is, over the beam.
+const BEAM_GLOW: f32 = 6.0;
 /// How long a beam takes to reach what it hits, however far off that is.
 const LASER_REACH_SECONDS: f64 = 0.07;
 /// How far from its beam a laser may turn before the beam goes out, as the cosine of the angle:
@@ -750,10 +763,10 @@ impl Effects {
                             }
                             continue;
                         }
-                        ShotLook::Tracer => (3.5, 1.4, 1, 0.5, false, false),
-                        ShotLook::Cannon => (4.5, 2.0, 2, 1.1, false, false),
+                        ShotLook::Tracer => (5.0, 1.8, 1, 0.6, false, false),
+                        ShotLook::Cannon => (6.5, 2.7, 3, 1.4, false, false),
                         ShotLook::Flak => (4.5, 2.2, 2, 1.3, true, false),
-                        ShotLook::Artillery | ShotLook::HeavyGun => (5.5, 2.8, 4, 2.4, false, true),
+                        ShotLook::Artillery | ShotLook::HeavyGun => (7.5, 3.4, 5, 2.8, false, true),
                     };
                     let flash_life = 0.05 + 0.02 * f64::from(flash);
                     // An artillery installation's long gun goes off far bigger than its bore.
@@ -1718,12 +1731,15 @@ impl Effects {
         });
         for unit in blasts {
             let radius = f64::from(unit.radius) * RAW_TO_WORLD;
-            let size = (radius * 2.6) as f32;
+            let size = (radius * UNIT_BLAST) as f32;
             let at = raw_point(unit.x, unit.y, unit.z);
             let gunnery = Gunnery::of(unit.faction);
             self.explode(at, size, gunnery, time, u64::from(unit.id.0) << 1);
             let floor = ground(at[0], at[1]).max(water.unwrap_or(f64::MIN));
             self.scatter_debris(&unit, at, radius, floor, time);
+            if gunnery == Gunnery::Powder && at[2] - floor < radius * 2.0 && !water.is_some_and(|water| ground(at[0], at[1]) < water) {
+                self.pyre(at, radius, time, u64::from(unit.id.0) << 2);
+            }
             // Units that die on the ground light it up and scorch it.
             if let Some(spot) = marks(at, radius * 2.0 + SCAR_REACH) {
                 self.ground_flash_of(gunnery, spot, size, time);
@@ -1831,29 +1847,68 @@ impl Effects {
             let seed = (u64::from(unit.id.0) << 16) ^ (index * 31 + 7);
             let angle = noise(seed ^ 0x41) * std::f64::consts::TAU;
             let out = radius * (1.2 + 2.2 * noise(seed ^ 0x42));
-            let up = radius * (1.5 + 2.5 * noise(seed ^ 0x43)) + 4.0;
-            let side = (radius * (0.14 + 0.18 * noise(seed ^ 0x44))) as f32;
+            let up = radius * (2.0 + 3.2 * noise(seed ^ 0x43)) + 8.0;
+            let side = (radius * (0.1 + 0.16 * noise(seed ^ 0x44))) as f32;
             let tumble = [noise(seed ^ 0x45) as f32 - 0.5, noise(seed ^ 0x46) as f32 - 0.5, 0.3];
             let length = tumble.iter().map(|value| value * value).sum::<f32>().sqrt();
             let color = match index % 4 {
-                0 => team.map(|channel| channel * 0.7),
-                1 => super::instances::hull_color(unit.faction).map(|channel| channel * 0.8),
+                0 if index < 4 => team.map(|channel| channel * 0.55),
+                1 => super::instances::hull_color(unit.faction).map(|channel| channel * 0.45),
                 _ => CHARRED_PIECE,
             };
-            if self.debris.len() >= MAX_DEBRIS {
-                self.debris.pop_front();
-            }
-            self.debris.push_back(Debris {
+            let piece = Debris {
                 at: [at[0], at[1], at[2].max(floor) + radius * 0.3],
                 velocity: [angle.cos() * out, angle.sin() * out, up],
                 floor,
                 axis: tumble.map(|value| value / length),
                 spin: (6.0 + 8.0 * noise(seed ^ 0x47)) as f32,
-                size: [side, side * 0.8, side * 0.45],
+                // Torn plate and splinters, not boxes.
+                size: [side * (0.7 + 0.9 * noise(seed ^ 0x49) as f32), side * (0.35 + 0.4 * noise(seed ^ 0x4a) as f32), side * 0.16],
                 color,
                 born: time,
-                life: 2.5 + 1.5 * noise(seed ^ 0x48),
-            });
+                life: 1.5 + 0.9 * noise(seed ^ 0x48),
+            };
+            // The first few, off a unit that burns powder, are alight, and draw arcs of smoke behind them.
+            if index < BURNING_PIECES && Gunnery::of(unit.faction) == Gunnery::Powder && radius >= BURNING_LEAST {
+                self.burning_piece(&piece, radius, seed);
+            }
+            if self.debris.len() >= MAX_DEBRIS {
+                self.debris.pop_front();
+            }
+            self.debris.push_back(piece);
+        }
+    }
+
+    /// The arc of smoke, with fire at its root, that a burning piece of a unit `radius` across the middle
+    /// draws behind it as it flies: laid all at once, each puff due as the piece gets there.
+    fn burning_piece(&mut self, piece: &Debris, radius: f64, seed: u64) {
+        for step in 0..BURNING_PUFFS {
+            let age = 0.05 + BURNING_EVERY * step as f64;
+            let (at, _) = piece.at_age(age);
+            if at[2] <= piece.floor + 0.2 {
+                return;
+            }
+            let thinning = 1.0 - 0.6 * step as f32 / BURNING_PUFFS as f32;
+            let size = (radius * 0.26 * (0.8 + 0.4 * noise(seed ^ (0x90 + step)))) as f32 * thinning;
+            self.add_drift(Drift { at, velocity: [0.0; 3], rise: 1.5, born: piece.born + age, life: 1.1 + 0.5 * noise(seed ^ (0xa0 + step)), size, growth: 1.5, color: SMOKE_BLACK, fade_to: SMOKE_DARK, opacity: 0.6 * thinning });
+            if step < BURNING_PUFFS / 2 {
+                self.add(Puff { shape: Shape::Fireball, at, rise: 0.0, born: piece.born + age, life: 0.22, size: size * 0.7, growth: 0.3, height_share: 1.0, color: FIRE_HOT, fade_to: FIRE_COOL, dense: false });
+            }
+        }
+    }
+
+    /// The column of black smoke that stands over where a unit `radius` across the middle burned, for some
+    /// seconds after: it is what shows from afar where the fighting is.
+    fn pyre(&mut self, at: [f64; 3], radius: f64, time: f64, seed: u64) {
+        for index in 0..PYRE_PUFFS {
+            let vary = |salt: u64| noise(seed ^ (index * 43 + salt + 0x5000)) - 0.5;
+            let spot = [at[0] + vary(1) * radius * 0.7, at[1] + vary(2) * radius * 0.7, at[2] + radius * 0.3];
+            let born = time + 0.25 + PYRE_EVERY * index as f64;
+            let weaker = 1.0 - 0.5 * index as f64 / PYRE_PUFFS as f64;
+            self.add_drift(Drift { at: spot, velocity: [radius * 0.9, radius * 0.6, 0.0], rise: radius * 0.75 + 2.0, born, life: 2.6 + 0.8 * vary(3), size: (radius * 0.75 * weaker) as f32, growth: 2.0, color: SMOKE_BLACK, fade_to: SMOKE_DARK, opacity: (0.62 * weaker) as f32 });
+            if index < PYRE_PUFFS / 2 {
+                self.add(Puff { shape: Shape::Fireball, at: spot, rise: radius * 0.7, born, life: 0.45, size: (radius * 0.5 * weaker) as f32, growth: 0.4, height_share: 1.4, color: FIRE_BURNING, fade_to: FIRE_COOL, dense: false });
+            }
         }
     }
 
@@ -2006,7 +2061,7 @@ impl Effects {
                     let way: [f64; 3] = std::array::from_fn(|axis| f64::from(now[axis] - then[axis]));
                     let distance = way[0].hypot(way[1]).hypot(way[2]);
                     let along = if distance > 0.0 { way.map(|axis| (axis / distance) as f32) } else { [0.0, 1.0, 0.0] };
-                    self.missile_wake(gunnery, projectile.id, at, along, size, 1.6, time, &mut lay);
+                    self.missile_wake(gunnery, projectile.id, at, along, size, 2.8, time, &mut lay);
                     // A flame at its tail, brief, the way it has come: two for a Breakers' two motors.
                     if distance > 0.0 {
                         let tail: [f64; 3] = std::array::from_fn(|axis| at[axis] - way[axis] / distance * length * 0.5);
@@ -2048,10 +2103,10 @@ impl Effects {
                     // fast as a cruise missile, and a cruiser fires eight at once.
                     ShotStyle { look: ShotLook::AirMissile, gunnery, .. } => {
                         if gunnery == Gunnery::Powder {
-                            let smoke = Drift { at, velocity: [0.0; 3], rise: 1.0, born: time, life: 0.55, size: 3.2, growth: 1.0, color: ROCKET_SMOKE, fade_to: GUNSMOKE_OLD, opacity: 0.4 };
+                            let smoke = Drift { at, velocity: [0.0; 3], rise: 1.0, born: time, life: 1.1, size: 3.2, growth: 1.3, color: ROCKET_SMOKE, fade_to: GUNSMOKE_OLD, opacity: 0.4 };
                             lay(self, second, at, AIR_MISSILE_TRAIL_SPACING, Trail::Soft(smoke));
                         } else {
-                            self.missile_wake(gunnery, projectile.id, at, flown(then, now), 2.4, 0.55, time, &mut lay);
+                            self.missile_wake(gunnery, projectile.id, at, flown(then, now), 2.4, 1.0, time, &mut lay);
                         }
                     }
                     // A torpedo under the water shows by bubbles on the surface over it.
@@ -2211,9 +2266,9 @@ impl Effects {
                 lay(self, id, at, f64::from(size) * TRAIL_SPACING, Trail::Solid(puff));
             }
             Gunnery::Field => {
-                let ring = Ring { at, direction: LEVEL, born: time, life: life * 0.8, size: size * 1.2, growth: 1.1, strength: 0.9, color: SURVEY_TRACER_GLOW };
+                let ring = Ring { at, direction: LEVEL, born: time, life: life * 0.4, size: size * 1.2, growth: 1.1, strength: 0.9, color: SURVEY_TRACER_GLOW };
                 lay(self, id, at, f64::from(size) * 1.2 * WAKE_RING_APART * 2.0, Trail::Light(ring));
-                let mist = Drift { at, velocity: [0.0; 3], rise: 0.5, born: time, life: life * 0.6, size: size * 0.5, growth: 0.8, color: fresh, fade_to: old, opacity: 0.16 };
+                let mist = Drift { at, velocity: [0.0; 3], rise: 0.5, born: time, life, size: size * 0.6, growth: 1.4, color: fresh, fade_to: old, opacity: 0.34 };
                 lay(self, SimId(id.0 ^ PAIR_IDS[0]), at, f64::from(size) * 0.45, Trail::Soft(mist));
             }
             Gunnery::Rail => {
@@ -2486,6 +2541,16 @@ impl Effects {
                 if let Some(rod) = super::links::stretched(from, to, width * thick, width * thick, beam.color, beam.color, eye) {
                     out.push(Shape::Beam, rod);
                 }
+                if let Some(bar) = super::instances::light_bar(from, to, width * thick * BEAM_GLOW, beam.color, 1.0 - age * 0.5, false, eye) {
+                    out.push(Shape::Streak, bar);
+                }
+            }
+            // Light where it leaves its lens, and more where it burns in.
+            for (at, wide) in [(beam.from, 3.2), (tip, 6.5)] {
+                let size = LASER_WIDTH * beam.share * wide * (1.0 - age * 0.6);
+                let mut spot = painted(at, [size; 3], [0.0, 1.0], beam.color, beam.color, beam.color, 0.0, eye);
+                spot.hull[3] = ((1.0 - age * age) * 230.0) as u8;
+                out.push(Shape::Flare, spot);
             }
             if beam.gunnery == Gunnery::Field {
                 let length = glam::DVec3::from(tip).distance(glam::DVec3::from(beam.from));
@@ -2629,7 +2694,7 @@ mod tests {
 
     #[test]
     fn debris_flies_bounces_and_comes_to_rest_on_the_ground() {
-        let piece = Debris { at: [0.0, 0.0, 12.0], velocity: [3.0, 0.0, 8.0], floor: 10.0, axis: [0.0, 0.0, 1.0], spin: 6.0, size: [1.0; 3], color: [0.0; 3], born: 0.0, life: 3.0 };
+        let piece = Debris { at: [0.0, 0.0, 12.0], velocity: [3.0, 0.0, 14.0], floor: 10.0, axis: [0.0, 0.0, 1.0], spin: 6.0, size: [1.0; 3], color: [0.0; 3], born: 0.0, life: 3.0 };
         let mut highest = 0.0_f64;
         for step in 0..300 {
             let (at, _) = piece.at_age(f64::from(step) * 0.01);
@@ -2778,7 +2843,7 @@ mod tests {
                 assert!(effects.puffs.len() > bursts, "and bursts");
                 let mut drawn = InstanceBatches::default();
                 crate::render::instances::build_projectile_instances(&before.projectiles, &now.projectiles, &now.landed, 0.5, [0.0; 3], &|shot| effects.shot(shot), &|_| None, None, &mut drawn);
-                assert_eq!(drawn.total(), struck.len() * 2, "a streak and its glow for each, on the way");
+                assert_eq!(drawn.total(), struck.len() * 3, "a round, its glow and its streak for each, on the way");
             }
             fired += struck.len();
             before = now;

@@ -32,16 +32,16 @@ tell the colors apart. Everything here is drawing and sound only: no unit's numb
 
 | | Garrison Corps: one blow | Survey Directorate: rings | Breakers' Union: pairs |
 | --- | --- | --- | --- |
-| Gun's round | One orange streak | A pearl of light in a level ring | Two needles side by side |
+| Gun's round | One orange streak, a comet with a long tail | A pearl of light in a level ring, its tail short | Two needles side by side, a comet each |
 | Artillery, bombs, flak shells | One dark slug, its base alight | A glowing pearl in a ring, small rings behind | Two slugs side by side, two wakes of light |
 | Missiles | A finned dart on a rope of smoke | A smooth pod with a ring for a tail, a string of rings behind | Two darts braced together, two exhausts, two lines |
 | Torpedo's bubbles | One close line | Wide rings, far apart | Two lines |
-| Laser | One thick bar | A thread through a row of rings | Two thin bars |
+| Laser | One thick bar, aglow | A thread through a row of rings, aglow | Two thin bars, aglow |
 | At the muzzle | A burst of flame and gunsmoke | A thin lance and a ring opening | A lance and an arc off each rail |
 | A blast | Rolling fire, embers, black smoke, earth | One smooth ball of light, a ring running out to the edge of the damage | A cut: one line of white light slashed across the damage, shards flying out along it, no ball of fire |
 | Flak | A black puff | Two crossed rings | A star of shards about one long cut |
 | A nuclear blast | One mushroom cloud | One cloud, ringed up its column | One mushroom cloud, its cap pink |
-| A unit blowing up | As its blasts | As its blasts | As its blasts |
+| A unit blowing up | As its blasts, burning pieces trailing smoke, and a column of black smoke that stands over it | As its blasts | As its blasts |
 
 The Breakers' Union also fires more, smaller shots than the Garrison Corps does from the same unit: its
 Cruiser has flak guns where the others' has missiles, its Battleship fires four small shells for each

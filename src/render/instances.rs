@@ -30,7 +30,7 @@ pub(super) const RAW_TO_WORLD: f64 = 1.0 / 4096.0;
 /// A shell's tracer, in map units: as thick as this, and more for a shell with a blast, up to
 /// `TRACER_MAX_WIDTH`, and `TRACER_LENGTH_SHARE` times as long, so that a shell can be followed
 /// in flight close up. A medium tank is 18 across.
-const TRACER_WIDTH: f32 = 1.2;
+const TRACER_WIDTH: f32 = 1.4;
 const TRACER_MAX_WIDTH: f32 = 2.2;
 const TRACER_LENGTH_SHARE: f32 = 4.0;
 /// A gun's round in flight (`build_projectile_instances`): its streak is drawn this share of
@@ -39,6 +39,9 @@ const TRACER_LENGTH_SHARE: f32 = 4.0;
 const STREAK_SMEAR: f32 = 0.45;
 const STREAK_CORE: f32 = 0.45;
 const STREAK_HALO: f32 = 3.2;
+/// How long and wide a round's comet of light is, over its core.
+const COMET_LONG: f32 = 1.7;
+const COMET_WIDE: f32 = 7.0;
 /// A missile's motor flame: white-hot at the nozzle, orange behind.
 /// The glow about a round with no blast as it flies.
 const TRACER_GLOW: [f32; 3] = [0.85, 0.6, 0.28];
@@ -2688,6 +2691,9 @@ pub fn build_unit_instances(
                 // the hill on the high side, and its corner marks grew into posts.
                 if look.is_some_and(|look| look.apron) {
                     let ground = center[2] - f64::from(height) * 0.5;
+                    if slab.is_some() {
+                        out.push(Shape::Scar, contact_shade([center[0], center[1], ground], [footprint * STRUCTURE_CONTACT; 2], NORTH, 0.4 + 0.6 * built, eye));
+                    }
                     let width = footprint * APRON_WIDTH;
                     // The soil around a land factory follows the map, outside its level slab.
                     // Portraits have no map ground. Both exits use the factory's fixed east-west axis.
@@ -3004,6 +3010,10 @@ pub fn build_unit_instances(
                     }
                     out.push(Shape::Cube, top);
                 } else {
+                    // The dark close about its foot, for one that stands on the ground.
+                    if look.is_some_and(|look| matches!(look.moves, Moves::Drives | Moves::Walks)) && motion.ground.is_some() && motion.water.is_none_or(|water| center[2] - f64::from(drawn) * 0.5 > water - 1.0) {
+                        out.push(Shape::Scar, contact_shade(center, [drawn * UNIT_CONTACT[0], drawn * UNIT_CONTACT[1]], body, 1.0, eye));
+                    }
                     // A Directorate unit carries its halo above it, a ring of survey-white with a
                     // tick in its team's color, turning slowly, each unit a little apart from the next. Its
                     // commander and field rig have a ring of their own instead.
@@ -3220,6 +3230,26 @@ fn flight(from: [i32; 3], to: [i32; 3]) -> [f32; 3] {
     if length > 0.0 { delta.map(|axis| (axis / length) as f32) } else { [0.0, 1.0, 0.0] }
 }
 
+/// The shade on the ground close about something `size` across and along that stands on it, facing
+/// `heading`: the shader's seventh kind of scar, `strength` dark from 0 to 1.
+fn contact_shade(at: [f64; 3], size: [f32; 2], heading: [f32; 2], strength: f32, eye: [f64; 3]) -> UnitInstanceRaw {
+    instance(at, [size[0], size[1], 1.0], heading, [6.0, strength * CONTACT_DARKNESS, 0.0], NO_ICON, eye)
+}
+
+/// How dark the shade about a unit's or building's foot is, and how much wider than each it reaches:
+/// a unit's across and along.
+const CONTACT_DARKNESS: f32 = 0.72;
+const STRUCTURE_CONTACT: f32 = 1.3;
+const UNIT_CONTACT: [f32; 2] = [1.25, 1.45];
+
+/// A bar of light (`Shape::Streak`) from `from` to `to`, `width` across to the edge of its glow and
+/// `strength` bright from 0 to 1: a `comet` trails off towards `from`.
+pub(super) fn light_bar(from: [f64; 3], to: [f64; 3], width: f32, color: [f32; 3], strength: f32, comet: bool, eye: [f64; 3]) -> Option<UnitInstanceRaw> {
+    let mut bar = super::links::stretched(from, to, width, width, color, color, eye)?;
+    bar.hull = [0, 0, if comet { 255 } else { 0 }, byte(strength)];
+    Some(bar)
+}
+
 /// A shell's tracer, `length` along `direction` and `width` across. The shell's mesh lies along x.
 fn tracer_instance(center: [f64; 3], direction: [f32; 3], length: f32, width: f32, color: [f32; 3], icon_px: f32, eye: [f64; 3]) -> UnitInstanceRaw {
     let along = glam::Vec3::from(direction);
@@ -3392,6 +3422,13 @@ pub fn build_projectile_instances(
                     let mut bolt = |at: [f64; 3], length: f32, core_width: f32, halo: [f32; 2], color: [f32; 3]| {
                         solid.push((Shape::Shell, tracer_instance(at, direction, length, core_width, core, TRACER_ICON_PX, eye)));
                         glow(at, direction, halo[0], halo[1], color, 0.6);
+                        // Its streak of light, a comet from its nose back past its tail.
+                        let ahead = std::array::from_fn(|axis| at[axis] + f64::from(direction[axis] * length * 0.55));
+                        // A Directorate pearl's is short, so that its ring is what is seen.
+                        let long = if gunnery == Gunnery::Field { length * 2.2 } else { length * COMET_LONG };
+                        if let Some(bar) = light_bar(behind(ahead, direction, long), ahead, core_width * COMET_WIDE, color, 1.0, true, eye) {
+                            lights.borrow_mut().push((Shape::Streak, bar));
+                        }
                     };
                     match gunnery {
                         Gunnery::Powder => bolt(center, smeared, width * STREAK_CORE, [smeared * 1.3, width * STREAK_HALO], powder),
@@ -4904,11 +4941,14 @@ mod tests {
         motion.set_ground(crate::render::camera::HeightField::new(5, vec![0; 25], 20.0, 1.0));
         factory.built_permille = 0;
         draw(factory, &mut motion, &mut out);
-        let [site] = out.shape(Shape::Scar) else { panic!("only the land factory has rollout lanes") };
+        // Besides the shade at each one's foot.
+        let yards = |out: &InstanceBatches| out.shape(Shape::Scar).iter().filter(|scar| scar.color[0] < 0.0).copied().collect::<Vec<_>>();
+        assert_eq!(out.shape(Shape::Scar).len(), 3, "a yard, and shade under both");
+        let [site] = yards(&out)[..] else { panic!("only the land factory has rollout lanes") };
         let initial = site.color[1];
         factory.built_permille = 1000;
         draw(factory, &mut motion, &mut out);
-        let [yard] = out.shape(Shape::Scar) else { panic!("one factory yard") };
+        let [yard] = yards(&out)[..] else { panic!("one factory yard") };
         assert!(yard.model_matrix[0][0] > yard.model_matrix[1][1], "exits are on the east-west axis");
         assert!(yard.color[1] > initial, "traffic wear strengthens as the yard is completed");
     }
