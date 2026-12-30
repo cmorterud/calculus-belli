@@ -1,4 +1,4 @@
-//! The Breakers' Union's models, and the parts of its look: prongs, trusses, claws and rams
+//! The Breakers' Union's models, and the parts of its look: bows, trusses, claws and rams
 //! about a slot down the middle.
 
 use super::builder::MeshBuilder;
@@ -10,25 +10,6 @@ pub(super) mod ships;
 pub(super) mod structures;
 
 impl MeshBuilder {
-    /// One prong of a Breakers' vehicle, from `inner` to `outer` out on its `side` and along
-    /// `y`: a track, or a gunmetal runner if not `tracked`, under a raked hull whose outer edge
-    /// runs back from a point at the inside front, a plate of the team's color on its top, and a
-    /// line of drive light down the side that faces the gap.
-    pub(super) fn breakers_prong(&mut self, side: f32, [inner, outer]: [f32; 2], [back, front]: [f32; 2], top: f32, tracked: bool) {
-        let (wide, long) = (outer - inner, front - back);
-        self.paint(Material::Metal);
-        self.motion = if tracked { motion::TREAD } else { 0 };
-        self.half(side, &[[inner + wide * 0.12, back + long * 0.04], [outer - wide * 0.1, back + long * 0.02], [outer - wide * 0.1, front - long * 0.2], [inner + wide * 0.3, front - long * 0.07], [inner + wide * 0.12, front - long * 0.07]], [-0.5, -0.33], [0.97, 1.0]);
-        self.motion = 0;
-        self.paint(Material::Hull);
-        self.half(side, &[[inner, back + long * 0.02], [outer - wide * 0.3, back], [outer, back + long * 0.13], [outer - wide * 0.07, front - long * 0.27], [inner + wide * 0.22, front], [inner, front]], [-0.35, top], [1.0, 0.86]);
-        self.paint(Material::Trim);
-        self.half(side, &[[inner + wide * 0.4, back + long * 0.13], [outer - wide * 0.22, back + long * 0.16], [outer - wide * 0.27, front - long * 0.34], [inner + wide * 0.4, front - long * 0.2]], [top - 0.01, top + 0.016], [1.0, 0.94]);
-        self.paint(Material::Glow);
-        let at = inner * side;
-        self.beam([at, back + long * 0.46, top - 0.06], [at, front - long * 0.1, top - 0.06], 0.012, 0.018);
-    }
-
     /// One tracked or floating side of a Breakers' tank, from `inner` to `outer` out and along `y`,
     /// up to `top`: a slab with a blunt, raked front, so that the bow between the two leads
     /// (`breakers_bow`) and the hull never reads as a pair of claws (Cody, 2026-12-30).

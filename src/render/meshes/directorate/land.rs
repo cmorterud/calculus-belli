@@ -75,18 +75,22 @@ pub fn meridian_laser(mesh: &mut MeshBuilder) {
 /// Where Isobath's legs join it, about its middle: one either side forward and one behind.
 const ISOBATH_HIPS: [[f32; 2]; 3] = [[-0.83, 0.55], [0.83, 0.55], [0.0, -1.0]];
 
-/// The Directorate's T4 walker: a broad low disc in terraces, each edged with a line of light, as
-/// the lines of equal depth on a chart that it is named for, stepping up to one black-glass lens
-/// at its middle. A ring in the team's color runs round it, which its legs hang from
+/// The Directorate's T4 walker: a broad disc in steep terraces, each edged with a line of light, as
+/// the lines of equal depth on a chart that it is named for, stepping up to a crown
+/// with one great black-glass lens in a halo of its own, over a sounding bell hung beneath. A ring in the team's color runs round it, which its legs hang from
 /// (`isobath_legs`), and its lasers (`isobath_laser`) stand on the ring between them.
 pub fn isobath(mesh: &mut MeshBuilder) {
-    // Under it: a gunmetal belly drawn in to a lit sounding lens.
+    // Under it: a gunmetal belly, and the sounding bell hung from it, lit at its mouth.
     mesh.paint(Material::Metal);
-    mesh.frustum([0.0, 0.0], [-0.2, -0.14], [0.17, 0.29], 24);
+    mesh.frustum([0.0, 0.0], [-0.2, -0.14], [0.19, 0.29], 24);
+    mesh.paint(Material::Hull);
+    mesh.frustum([0.0, 0.0], [-0.265, -0.2], [0.125, 0.165], 18);
+    mesh.paint(Material::Panel);
+    mesh.frustum([0.0, 0.0], [-0.24, -0.226], [0.143, 0.152], 18);
     mesh.paint(Material::Glow);
-    mesh.frustum([0.0, 0.0], [-0.225, -0.2], [0.05, 0.1], 14);
+    mesh.frustum([0.0, 0.0], [-0.29, -0.265], [0.06, 0.105], 14);
     // The terraces, each a step in from the one below it.
-    for [out, foot, top] in [[0.3_f32, -0.14_f32, -0.085_f32], [0.225, -0.085, -0.045], [0.15, -0.045, -0.01]] {
+    for [out, foot, top] in [[0.3_f32, -0.14_f32, -0.075_f32], [0.232, -0.075, -0.02], [0.172, -0.02, 0.026]] {
         mesh.paint(Material::Hull);
         mesh.frustum([0.0, 0.0], [foot, top], [out, out * 0.95], 24);
         mesh.paint(Material::Glow);
@@ -94,11 +98,15 @@ pub fn isobath(mesh: &mut MeshBuilder) {
     }
     // Gold foil laid in the middle terrace, and the great eye at the top.
     mesh.paint(Material::Panel);
-    mesh.frustum([0.0, 0.0], [-0.072, -0.06], [0.2275, 0.227], 24);
-    mesh.paint(Material::Metal);
-    mesh.frustum([0.0, 0.0], [-0.01, 0.002], [0.112, 0.104], 20);
+    mesh.frustum([0.0, 0.0], [-0.055, -0.041], [0.2325, 0.231], 24);
+    // The crown: a waist of light, a drum, the great eye, and a halo of its own held round them.
+    mesh.paint(Material::Glow);
+    mesh.frustum([0.0, 0.0], [0.026, 0.044], [0.108, 0.108], 20);
+    mesh.paint(Material::Hull);
+    mesh.frustum([0.0, 0.0], [0.042, 0.072], [0.13, 0.118], 20);
     mesh.paint(Material::Glass);
-    mesh.lens_of([0.0, 0.0], 0.0, [0.1, 0.1], 0.038, 16);
+    mesh.lens_of([0.0, 0.0], 0.07, [0.108, 0.108], 0.046, 16);
+    mesh.survey_orbit([0.152, 0.176], [0.05, 0.066], 24, Material::Trim);
     // Soundings: black-glass listening ports let into the lowest terrace, two to each sixth of it,
     // and ribs over the middle one, as a compass's points are.
     let round = |angle: f32, out: f32, half: f32, z: [f32; 2], depth: f32, mesh: &mut MeshBuilder| {
@@ -111,12 +119,13 @@ pub fn isobath(mesh: &mut MeshBuilder) {
         let angle = (sixth as f32 + 0.5) / 6.0 * std::f32::consts::TAU;
         mesh.paint(Material::Glass);
         for off in [-0.17_f32, 0.17] {
-            round(angle + off, 0.275, 0.018, [-0.09, -0.078], 0.034, mesh);
+            round(angle + off, 0.281, 0.018, [-0.08, -0.068], 0.03, mesh);
         }
         mesh.paint(Material::Metal);
-        round(angle, 0.219, 0.009, [-0.05, -0.037], 0.056, mesh);
+        round(angle, 0.226, 0.009, [-0.025, -0.011], 0.05, mesh);
+        round(angle, 0.16, 0.006, [0.052, 0.062], 0.045, mesh);
         mesh.paint(Material::Panel);
-        round(angle, 0.146, 0.006, [-0.015, -0.005], 0.03, mesh);
+        round(angle, 0.167, 0.008, [0.02, 0.032], 0.03, mesh);
     }
     // The ring, held off the hull by spokes, with a line of light inside it.
     mesh.survey_orbit([0.315, 0.375], [-0.135, -0.075], 24, Material::Trim);
@@ -137,27 +146,27 @@ pub fn isobath_laser(mesh: &mut MeshBuilder) {
 /// shoulder ringed in gold, which an anti-air gun stands on.
 pub fn isobath_legs(mesh: &mut MeshBuilder) {
     for [x, y] in ISOBATH_HIPS {
-        let (hip, knee, foot) = ([x * 0.34, y * 0.34, -0.12], [x * 0.425, y * 0.425, -0.07], [x * 0.44, y * 0.44, -0.465]);
+        let (hip, knee, foot) = ([x * 0.34, y * 0.34, -0.12], [x * 0.42, y * 0.42, -0.07], [x * 0.425, y * 0.425, -0.465]);
         let shoulder = [x * 0.35, y * 0.35];
         mesh.paint(Material::Hull);
-        mesh.lens_of(shoulder, -0.1, [0.082, 0.082], 0.04, 12);
+        mesh.lens_of(shoulder, -0.1, [0.082, 0.082], 0.04, 10);
         mesh.paint(Material::Panel);
         mesh.frustum(shoulder, [-0.085, -0.074], [0.083, 0.082], 14);
         let along = |t: f32| -> [f32; 3] { std::array::from_fn(|axis| knee[axis] + (foot[axis] - knee[axis]) * t) };
         mesh.moving(motion::SWING | motion::TROT, hip, |mesh| {
             mesh.paint(Material::Metal);
-            mesh.beam(hip, knee, 0.034, 0.03);
+            mesh.beam(hip, knee, 0.05, 0.042);
             mesh.beam(along(0.0), along(0.98), 0.024, 0.024);
-            mesh.ball(knee, 0.05, 10, 5);
+            mesh.ball(knee, 0.062, 8, 4);
             // The shin's shell: broad at the knee, drawn in to the ankle, open at the light.
-            for (material, [from, to], [wide, narrow]) in [(Material::Hull, [0.1, 0.3], [0.04, 0.062]), (Material::Hull, [0.3, 0.48], [0.062, 0.056]), (Material::Glow, [0.49, 0.52], [0.05, 0.05]), (Material::Hull, [0.53, 0.88], [0.054, 0.034])] {
+            for (material, [from, to], [wide, narrow]) in [(Material::Hull, [0.1, 0.3], [0.05, 0.075]), (Material::Panel, [0.3, 0.33], [0.077, 0.077]), (Material::Hull, [0.33, 0.52], [0.075, 0.068]), (Material::Glow, [0.53, 0.56], [0.062, 0.062]), (Material::Hull, [0.57, 0.9], [0.068, 0.044])] {
                 mesh.paint(material);
                 let (top, bottom) = (along(from), along(to));
-                mesh.frustum([(top[0] + bottom[0]) * 0.5, (top[1] + bottom[1]) * 0.5], [bottom[2], top[2]], [narrow, wide], 12);
+                mesh.frustum([(top[0] + bottom[0]) * 0.5, (top[1] + bottom[1]) * 0.5], [bottom[2], top[2]], [narrow, wide], 8);
             }
             mesh.paint(Material::Metal);
-            mesh.frustum([foot[0], foot[1]], [-0.5, -0.475], [0.058, 0.054], 14);
-            mesh.frustum([foot[0], foot[1]], [-0.475, -0.44], [0.054, 0.026], 14);
+            mesh.frustum([foot[0], foot[1]], [-0.5, -0.47], [0.073, 0.068], 10);
+            mesh.frustum([foot[0], foot[1]], [-0.47, -0.425], [0.066, 0.034], 10);
         });
     }
 }

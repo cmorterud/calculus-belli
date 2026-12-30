@@ -575,57 +575,110 @@ pub fn pintle_gun(mesh: &mut MeshBuilder) {
     mesh.breakers_rails([0.0, -0.04, 0.12], [0.0, 0.49, 0.12], 0.05, 0.022);
 }
 
+/// A great armored hovercraft: two half hulls closed on one plated ram of a bow, on a skirt over
+/// plates of light, with its drive core lit in the trench between them from the stern to the
+/// bridge, which stands astride it. Four engines burn astern under two tall, swept fins.
 pub fn courser(mesh: &mut MeshBuilder) {
-    mesh.breakers_core([0.0, -0.25], [-0.42, 0.1], 0.078, 8);
-    mesh.halves(|mesh, side| {
-        // The plates of light it rides on.
-        mesh.paint(Material::Glow);
-        for y in [-0.36_f32, -0.19, -0.02, 0.15] {
-            mesh.half(side, &[[0.18, y - 0.05], [0.29, y - 0.065], [0.29, y + 0.045], [0.18, y + 0.06]], [-0.5, -0.48], [1.0, 1.0]);
-        }
-        mesh.breakers_prong(side, [0.14, 0.34], [-0.45, 0.5], -0.26, false);
-        // A raked upper deck on each prong, that the guns stand on.
-        mesh.paint(Material::Hull);
-        mesh.half(side, &[[0.165, -0.36], [0.25, -0.41], [0.315, -0.2], [0.285, 0.08], [0.17, 0.27]], [-0.27, -0.175], [1.0, 0.86]);
-        mesh.paint(Material::Trim);
-        mesh.half(side, &[[0.178, 0.02], [0.28, 0.02], [0.272, 0.085], [0.178, 0.215]], [-0.18, -0.163], [1.0, 0.94]);
-        mesh.half(side, &[[0.178, -0.33], [0.245, -0.365], [0.295, -0.2], [0.288, -0.115], [0.178, -0.115]], [-0.18, -0.165], [1.0, 0.96]);
-        // A tall vane swept back over each stern, its tip in the team's color.
-        mesh.paint(Material::Hull);
-        let vane = |x: f32| [Vec3::new((x + 0.29) * side, -0.14, -0.22), Vec3::new((x + 0.29) * side, -0.4, -0.22), Vec3::new((x + 0.38) * side, -0.5, 0.12), Vec3::new((x + 0.38) * side, -0.4, 0.12)];
-        mesh.cuboid(vane(0.0), vane(0.02));
-        mesh.paint(Material::Trim);
-        let tip = |x: f32| [Vec3::new((x + 0.335) * side, -0.27, -0.05), Vec3::new((x + 0.335) * side, -0.451, -0.05), Vec3::new((x + 0.3806) * side, -0.4995, 0.122), Vec3::new((x + 0.3806) * side, -0.399, 0.122)];
-        mesh.cuboid(tip(-0.004), tip(0.024));
-        // A canard swept forward off each bow.
-        mesh.paint(Material::Hull);
-        mesh.half(side, &[[0.28, 0.1], [0.33, 0.06], [0.45, 0.24], [0.44, 0.3]], [-0.33, -0.31], [1.0, 1.0]);
-        mesh.paint(Material::Trim);
-        mesh.half(side, &[[0.395, 0.185], [0.42, 0.195], [0.451, 0.24], [0.441, 0.301]], [-0.332, -0.307], [1.0, 1.0]);
-        // Two drive bells a side, burning astern.
-        for x in [0.19_f32, 0.275] {
-            mesh.paint(Material::Metal);
-            mesh.beam([x * side, -0.485, -0.3], [x * side, -0.38, -0.3], 0.036, 0.045);
-            mesh.paint(Material::Glow);
-            mesh.beam([x * side, -0.498, -0.3], [x * side, -0.484, -0.3], 0.026, 0.034);
-        }
-        // The arms that hold the bow gun out over the gap.
-        mesh.paint(Material::Metal);
-        mesh.beam([0.17 * side, 0.28, -0.32], [0.0, 0.2, -0.27], 0.018, 0.022);
-        mesh.beam([0.17 * side, 0.08, -0.32], [0.0, 0.2, -0.27], 0.018, 0.022);
-        // A bridge in two halves over the front of the core.
-        mesh.paint(Material::Hull);
-        mesh.half(side, &[[0.016, -0.1], [0.06, -0.13], [0.085, -0.04], [0.05, 0.06], [0.016, 0.08]], [-0.18, -0.09], [1.0, 0.72]);
-        mesh.paint(Material::Glass);
-        mesh.beam([0.018 * side, 0.066, -0.125], [0.056 * side, 0.032, -0.125], 0.008, 0.014);
-        mesh.paint(Material::Trim);
-        mesh.half(side, &[[0.02, -0.075], [0.045, -0.09], [0.06, -0.035], [0.02, 0.03]], [-0.094, -0.08], [1.0, 0.9]);
-    });
-    // The core is all that joins the prongs, but for the ribs that carry it.
+    mesh.breakers_core([0.0, -0.17], [-0.44, 0.02], 0.085, 6);
+    // The seam down the bow, lit, where the halves close.
+    mesh.paint(Material::Glow);
+    mesh.block([-0.012, 0.0, -0.38], [0.012, 0.46, -0.262]);
     mesh.paint(Material::Metal);
-    for y in [-0.33_f32, -0.17, -0.01] {
-        mesh.beam([-0.17, y, -0.36], [0.17, y, -0.36], 0.02, 0.024);
-        mesh.beam([-0.17, y - 0.03, -0.2], [0.17, y - 0.03, -0.2], 0.013, 0.016);
+    mesh.block([-0.09, -0.46, -0.44], [0.09, 0.3, -0.26]);
+    mesh.halves(|mesh, side| {
+        let at = |out: f32, y: f32, z: f32| Vec3::new(side * out, y, z);
+        // The plates of light it rides on, and the skirt over them.
+        mesh.paint(Material::Glow);
+        for y in [-0.4_f32, -0.24, -0.08, 0.08] {
+            mesh.half(side, &[[0.12, y - 0.055], [0.4, y - 0.07], [0.4, y + 0.045], [0.12, y + 0.06]], [-0.5, -0.475], [1.0, 1.0]);
+        }
+        mesh.paint(Material::Metal);
+        mesh.half(side, &[[0.02, -0.46], [0.38, -0.47], [0.455, -0.36], [0.43, 0.1], [0.2, 0.42], [0.02, 0.45]], [-0.475, -0.375], [1.0, 0.97]);
+        // The hull: a broad slab a side, raked in to one bow.
+        mesh.paint(Material::Hull);
+        mesh.half(side, &[[0.018, -0.47], [0.4, -0.48], [0.48, -0.36], [0.45, 0.12], [0.21, 0.46], [0.018, 0.497]], [-0.385, -0.33], [0.97, 1.0]);
+        mesh.half(side, &[[0.018, 0.0], [0.4, 0.0], [0.435, 0.11], [0.2, 0.44], [0.018, 0.47]], [-0.33, -0.27], [1.0, 0.9]);
+        mesh.half(side, &[[0.095, -0.46], [0.38, -0.47], [0.46, -0.35], [0.435, 0.03], [0.095, 0.03]], [-0.33, -0.25], [1.0, 0.93]);
+        // The ram: a thick plate folded over the nose on each side of the seam.
+        mesh.cuboid([at(0.018, 0.33, -0.3), at(0.22, 0.31, -0.3), at(0.15, 0.465, -0.34), at(0.018, 0.495, -0.34)], [at(0.018, 0.3, -0.225), at(0.17, 0.28, -0.225), at(0.13, 0.36, -0.245), at(0.018, 0.38, -0.245)]);
+        mesh.paint(Material::Trim);
+        mesh.cuboid([at(0.05, 0.385, -0.262), at(0.115, 0.37, -0.262), at(0.108, 0.45, -0.316), at(0.05, 0.468, -0.316)], [at(0.05, 0.387, -0.238), at(0.115, 0.372, -0.238), at(0.108, 0.456, -0.302), at(0.05, 0.474, -0.302)]);
+        // Plates of the team's color down the shoulders, hung over the hull's edge.
+        for [from, to, out, ahead] in [[-0.34_f32, -0.2_f32, 0.468_f32, 0.462_f32], [-0.18, -0.04, 0.461, 0.454], [-0.02, 0.1, 0.453, 0.446]] {
+            mesh.cuboid(
+                [at(out - 0.02, from, -0.4), at(out + 0.022, from, -0.4), at(ahead + 0.022, to, -0.4), at(ahead - 0.02, to, -0.4)],
+                [at(out - 0.05, from, -0.262), at(out - 0.022, from, -0.262), at(ahead - 0.022, to, -0.262), at(ahead - 0.05, to, -0.262)],
+            );
+        }
+        mesh.cuboid([at(0.41, 0.135, -0.34), at(0.45, 0.135, -0.34), at(0.255, 0.405, -0.34), at(0.225, 0.39, -0.34)], [at(0.36, 0.13, -0.262), at(0.395, 0.13, -0.262), at(0.225, 0.37, -0.262), at(0.2, 0.355, -0.262)]);
+        // The upper works along each side of the trench, stepped down fore and aft.
+        mesh.paint(Material::Hull);
+        mesh.half(side, &[[0.095, -0.43], [0.31, -0.45], [0.375, -0.33], [0.355, -0.06], [0.23, 0.13], [0.095, 0.13]], [-0.255, -0.165], [1.0, 0.88]);
+        mesh.half(side, &[[0.1, -0.4], [0.24, -0.42], [0.285, -0.33], [0.27, -0.17], [0.1, -0.15]], [-0.17, -0.1], [1.0, 0.86]);
+        mesh.paint(Material::Trim);
+        mesh.half(side, &[[0.115, -0.385], [0.225, -0.4], [0.262, -0.325], [0.25, -0.175], [0.115, -0.165]], [-0.105, -0.09], [1.0, 0.95]);
+        // The barbette its flank gun stands on.
+        mesh.paint(Material::Metal);
+        mesh.frustum([0.26 * side, -0.05], [-0.18, -0.145], [0.088, 0.078], 10);
+        // The team's color across the foredeck, either side of the bow gun.
+        mesh.paint(Material::Trim);
+        mesh.half(side, &[[0.13, 0.15], [0.27, 0.15], [0.19, 0.27], [0.13, 0.27]], [-0.272, -0.258], [1.0, 0.96]);
+        // The bridge's leg on this side, and its half of the bridge, leaning out over the bow.
+        mesh.paint(Material::Hull);
+        mesh.cuboid([at(0.095, -0.12, -0.17), at(0.17, -0.12, -0.17), at(0.17, 0.05, -0.17), at(0.095, 0.05, -0.17)], [at(0.05, -0.1, -0.02), at(0.11, -0.1, -0.02), at(0.1, 0.05, -0.02), at(0.05, 0.05, -0.02)]);
+        mesh.half(side, &[[0.012, -0.13], [0.12, -0.13], [0.145, -0.05], [0.09, 0.08], [0.012, 0.11]], [-0.025, 0.02], [0.92, 1.0]);
+        mesh.paint(Material::Glass);
+        mesh.half(side, &[[0.012, -0.12], [0.112, -0.12], [0.136, -0.05], [0.084, 0.074], [0.012, 0.102]], [0.02, 0.042], [1.0, 0.97]);
+        mesh.paint(Material::Hull);
+        mesh.half(side, &[[0.012, -0.14], [0.12, -0.14], [0.145, -0.05], [0.09, 0.085], [0.012, 0.115]], [0.042, 0.075], [1.0, 0.72]);
+        mesh.paint(Material::Trim);
+        mesh.half(side, &[[0.03, -0.095], [0.085, -0.095], [0.1, -0.045], [0.065, 0.03], [0.03, 0.045]], [0.07, 0.083], [1.0, 0.94]);
+        // Two great engines astern, one over the other's shoulder, burning.
+        for [x, z, wide] in [[0.17_f32, -0.2_f32, 0.062_f32], [0.32, -0.27, 0.056]] {
+            mesh.paint(Material::Metal);
+            mesh.body(x * side, &[[-0.488, wide * 0.86, wide * 0.86, z], [-0.44, wide, wide, z], [-0.34, wide * 0.94, wide * 0.94, z]], 8);
+            mesh.paint(Material::Glow);
+            mesh.body(x * side, &[[-0.497, wide * 0.6, wide * 0.6, z], [-0.486, wide * 0.7, wide * 0.7, z]], 8);
+        }
+        // A tall fin swept back over each stern, its upper half in the team's color.
+        mesh.paint(Material::Hull);
+        mesh.cuboid([at(0.3, -0.2, -0.19), at(0.335, -0.2, -0.19), at(0.335, -0.42, -0.19), at(0.3, -0.42, -0.19)], [at(0.36, -0.36, 0.05), at(0.378, -0.36, 0.05), at(0.378, -0.475, 0.05), at(0.36, -0.475, 0.05)]);
+        mesh.paint(Material::Trim);
+        mesh.cuboid([at(0.36, -0.36, 0.05), at(0.38, -0.36, 0.05), at(0.38, -0.478, 0.05), at(0.36, -0.478, 0.05)], [at(0.4, -0.455, 0.2), at(0.41, -0.455, 0.2), at(0.41, -0.499, 0.2), at(0.4, -0.499, 0.2)]);
+    });
+    // Arches over the core, from side to side.
+    mesh.paint(Material::Metal);
+    for y in [-0.36_f32, -0.22] {
+        mesh.beam([-0.12, y, -0.09], [0.12, y, -0.09], 0.016, 0.014);
     }
-    mesh.frustum([0.0, 0.2], [-0.3, -0.21], [0.07, 0.078], 10);
+    // The bow gun's barbette, astride the seam.
+    mesh.frustum([0.0, 0.22], [-0.28, -0.215], [0.1, 0.088], 10);
+    mesh.detail(|mesh| {
+        mesh.halves(|mesh, side| {
+            // Vents over the engines, hatches, and conduits from the core out to the guns.
+            mesh.paint(Material::Panel);
+            for y in [-0.3_f32, -0.26, -0.22] {
+                mesh.block([side * 0.316 - 0.024, y - 0.012, -0.168], [side * 0.316 + 0.024, y + 0.012, -0.158]);
+            }
+            mesh.block([side * 0.13 - 0.02, 0.06, -0.168], [side * 0.13 + 0.02, 0.1, -0.157]);
+            mesh.paint(Material::Metal);
+            mesh.rod([side * 0.06, -0.02, -0.12], [side * 0.2, -0.05, -0.155], 0.01);
+            mesh.rod([side * 0.12, 0.13, -0.24], [side * 0.05, 0.17, -0.245], 0.009);
+            // Rails along the deck, aerials on the bridge, and a rangefinder's eye at its corner.
+            for y in [-0.42_f32, -0.12, 0.04] {
+                mesh.rod([side * 0.4, y, -0.255], [side * 0.4, y, -0.215], 0.004);
+            }
+            mesh.rod([side * 0.4, -0.42, -0.216], [side * 0.4, 0.04, -0.216], 0.004);
+            mesh.rod([side * 0.05, -0.1, 0.07], [side * 0.06, -0.13, 0.22], 0.004);
+            mesh.bevel([side * 0.15 - 0.018, -0.07, 0.0], [side * 0.15 + 0.018, -0.02, 0.032], 0.006);
+            mesh.paint(Material::Glass);
+            mesh.block([side * 0.15 - 0.011, -0.02, 0.006], [side * 0.15 + 0.011, -0.015, 0.024]);
+            // Lamps in the bow, and lights down the hull's side.
+            mesh.paint(Material::Glow);
+            mesh.block([side * 0.17 - 0.016, 0.445, -0.366], [side * 0.17 + 0.016, 0.475, -0.35]);
+            for y in [-0.42_f32, 0.13] {
+                mesh.block([side * 0.448 - 0.012, y - 0.02, -0.36], [side * 0.448 + 0.012, y + 0.02, -0.348]);
+            }
+        });
+    });
 }
