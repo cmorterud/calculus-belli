@@ -158,6 +158,9 @@ impl WorldScene {
         wrecks::build_wreck_instances(&previous.wrecks, &current.wrecks, alpha, eye, effects, looks, map.water, map.flora, motion.time, out);
         if frame.ground_cover {
             super::cover::build_cover(eye, self.ground.graded(), map.water, map.flora, &current.units, out);
+            let middle = |&(x, y): &(u32, u32)| [(f64::from(x) + 0.5) * cell, (f64::from(y) + 0.5) * cell];
+            let deposits: Vec<_> = map.deposits.iter().map(|at| (middle(at), cell)).chain(map.vents.iter().map(|at| (middle(at), cell * 2.6))).collect();
+            super::cover::build_undergrowth(eye, self.ground.graded(), map.water, map.flora, &current.units, &deposits, out);
             super::life::build_gulls(eye, self.ground.graded(), map.water, motion.time, out);
         }
         self.domes.note(previous, current, motion.time);
