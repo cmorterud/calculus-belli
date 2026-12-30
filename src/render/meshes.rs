@@ -785,8 +785,6 @@ pub enum Shape {
     BreakersTorpedoBoat,
     /// The Cutter, a raider: a knife of a hull, two swept fins and one gun too big for it.
     BreakersCutter,
-    /// The Dreadnought (T4), twin cliffs of tower round a core as tall.
-    BreakersDreadnought,
     /// The Courser, the Breakers' T4 raider: a great hovercraft of two half hulls closed on
     /// one bow, the largest drive core of any unit lit in the trench between them.
     BreakersCourser,
@@ -798,8 +796,6 @@ pub enum Shape {
     BreakersCleaverLegs,
     /// One of its arms, a rail gun as long as its leg.
     BreakersCleaverGun,
-    /// The Dreadnought's turret, of four rail guns.
-    BreakersDreadnoughtTurret,
     /// The battleship's turret, of two rail guns.
     BreakersNavalTurret,
     /// A deck gun, of one.
@@ -928,7 +924,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 449] = [
+    pub const ALL: [Self; 447] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -1290,13 +1286,11 @@ impl Shape {
         Self::BreakersEscortCorvette,
         Self::BreakersTorpedoBoat,
         Self::BreakersCutter,
-        Self::BreakersDreadnought,
         Self::BreakersCourser,
         Self::BreakersCourserGun,
         Self::BreakersCleaver,
         Self::BreakersCleaverLegs,
         Self::BreakersCleaverGun,
-        Self::BreakersDreadnoughtTurret,
         Self::BreakersNavalTurret,
         Self::BreakersDeckGun,
         Self::BreakersShipAntiAir,
@@ -1657,7 +1651,7 @@ impl Shape {
             Self::Frigate | Self::Destroyer | Self::Cruiser | Self::Battleship | Self::Battlecruiser | Self::Submarine | Self::MissileSubmarine | Self::EscortCorvette | Self::TorpedoBoat
                 | Self::SurveyFrigate | Self::SurveyDestroyer | Self::SurveyCruiser | Self::SurveyBattleship | Self::SurveyBattlecruiser | Self::SurveySubmarine | Self::SurveyMissileSubmarine | Self::SurveyEscortCorvette | Self::SurveyTorpedoBoat | Self::SurveyFathom | Self::SurveyZenith
                 | Self::Dreadnought | Self::SurveyMeridian
-                | Self::BreakersFrigate | Self::BreakersDestroyer | Self::BreakersCruiser | Self::BreakersBattleship | Self::BreakersBattlecruiser | Self::BreakersSubmarine | Self::BreakersMissileSubmarine | Self::BreakersEscortCorvette | Self::BreakersTorpedoBoat | Self::BreakersCutter | Self::BreakersDreadnought
+                | Self::BreakersFrigate | Self::BreakersDestroyer | Self::BreakersCruiser | Self::BreakersBattleship | Self::BreakersBattlecruiser | Self::BreakersSubmarine | Self::BreakersMissileSubmarine | Self::BreakersEscortCorvette | Self::BreakersTorpedoBoat | Self::BreakersCutter
         )
     }
 
@@ -1881,8 +1875,6 @@ impl Shape {
             Self::MissileSubmarine => Self::BreakersMissileSubmarine,
             Self::EscortCorvette => Self::BreakersEscortCorvette,
             Self::TorpedoBoat => Self::BreakersTorpedoBoat,
-            Self::Dreadnought => Self::BreakersDreadnought,
-            Self::DreadnoughtTurret => Self::BreakersDreadnoughtTurret,
             Self::NavalTurret => Self::BreakersNavalTurret,
             Self::DeckGun => Self::BreakersDeckGun,
             Self::ShipAntiAir => Self::BreakersShipAntiAir,
@@ -2300,8 +2292,6 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::BreakersCleaver => mesh.shrunk(CLEAVER_SHARE, CLEAVER_FEET, breakers::land::cleaver),
         Shape::BreakersCleaverLegs => mesh.shrunk(CLEAVER_SHARE, CLEAVER_FEET, breakers::land::cleaver_legs),
         Shape::BreakersCleaverGun => mesh.shrunk(CLEAVER_GUN_SHARE, [0.0; 3], breakers::land::cleaver_gun),
-        Shape::BreakersDreadnought => breakers::ships::dreadnought(mesh),
-        Shape::BreakersDreadnoughtTurret => breakers::ships::dreadnought_turret(mesh),
         Shape::BreakersNavalTurret => breakers::ships::naval_turret(mesh),
         Shape::BreakersDeckGun => breakers::ships::deck_gun(mesh),
         Shape::BreakersShipAntiAir => breakers::ships::ship_anti_air(mesh),
@@ -2737,8 +2727,6 @@ const fn occlusion_ground(shape: Shape) -> Option<bool> {
         | Shape::BreakersEscortCorvette
         | Shape::BreakersTorpedoBoat
         | Shape::BreakersCutter
-        | Shape::BreakersDreadnought
-        | Shape::BreakersDreadnoughtTurret
         | Shape::BreakersCourserGun
         | Shape::BreakersCleaverGun
         | Shape::BreakersNavalTurret

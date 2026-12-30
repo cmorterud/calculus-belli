@@ -2698,11 +2698,11 @@ id = "dreadnought"
 name = "Dreadnought"
 class = "bot"
 tier = 4
-factions = ["garrison", "breakers"]
+factions = ["garrison"]
 mass = 9000
 energy = 45000
 build_time = 54000
-health = 110012
+health = 109122
 speed = 5
 turn_rate = 19
 turn_radius = 280
@@ -2710,10 +2710,10 @@ radius = 84
 field_built = true
 vision = 1000
 movement = "naval"
-weapon = { range = 3406, reload_ticks = 3, projectile_speed = 60, damage = "216.8", turn_rate = 124 }
+weapon = { range = 3406, reload_ticks = 92, projectile_speed = 150, damage = "1648.5", turn_rate = 124, splash_radius = 15, spread = 6, lobbed = true, salvo = { shots = 4, ticks = 4 } }
 extra_weapons = [
-    { range = 3406, reload_ticks = 3, projectile_speed = 60, damage = "216.8", turn_rate = 124 },
-    { range = 1640, reload_ticks = 3, projectile_speed = 40, damage = "108.4", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
+    { range = 3406, reload_ticks = 92, projectile_speed = 150, damage = "1648.5", turn_rate = 124, splash_radius = 15, spread = 6, lobbed = true, salvo = { shots = 4, ticks = 4 } },
+    { range = 1640, reload_ticks = 3, projectile_speed = 40, damage = "107.5", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
 ]
 # experimental end: dreadnought
 
