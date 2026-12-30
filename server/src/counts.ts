@@ -14,11 +14,19 @@
 //   POST /api/counts        { events: [{ event, mode?, nth?, detail? }, ...] }
 //   GET  /api/counts?days=  the sums, and who is playing now, for whoever has the private page's key
 //
+//   PUT  /api/counts/me     { counted: boolean }  whether whoever sends this is counted from now on;
+//                           with the key
+//
+// The owner can leave their own connection out. It is kept only as a hash made with the key, which says
+// whether an address is that one but not what it is. What it sent before is in the sums and stays:
+// nothing says which of them were its own.
+//
 // The key is made here the first time it is needed, so there is no secret to set. The owner reads
 // the private page's link in Cloudflare's dashboard (server/README.md says where).
 
 import { DurableObject } from "cloudflare:workers";
 import { browserOf, sameKey } from "./crashes";
+import { addressOf } from "./lobby";
 import type { Env } from "./match";
 
 /** What can happen, and what its detail may be. "visit" and "phone" carry the link's tag. */
@@ -71,6 +79,7 @@ export interface Playing {
 const MOST_EVENTS = 40;
 const MOST_BYTES = 8 * 1024;
 const POSTS_PER_MINUTE = 30;
+const MOST_LEFT_OUT = 100;
 /** Links' tags counted by name in a day. Anyone can make one up, so any more are "other". */
 const TAGS_PER_DAY = 60;
 /** Thirteen months, so that a month can be compared with the same one a year before. */
@@ -106,6 +115,8 @@ export class PlayerCounts extends DurableObject<Env> {
   private waiting = new Map<string, number>();
   /** Games that said they are open, not yet written: like `waiting`. */
   private waitingNow = new Map<string, number>();
+  /** Connections not counted, as `hashOf` has them. Read once from storage. */
+  private leftOut: Set<string>;
   private tags = { day: "", known: new Set<string>() };
 
   constructor(ctx: DurableObjectState, env: Env) {
@@ -113,6 +124,33 @@ export class PlayerCounts extends DurableObject<Env> {
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS counts (day TEXT, event TEXT, mode TEXT, nth INTEGER, detail TEXT, n INTEGER NOT NULL, PRIMARY KEY (day, event, mode, nth, detail)) WITHOUT ROWID");
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS playing (at INTEGER, mode TEXT, doing TEXT, n INTEGER NOT NULL, PRIMARY KEY (at, mode, doing)) WITHOUT ROWID");
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS private_page (link TEXT NOT NULL)");
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS left_out (hash TEXT PRIMARY KEY) WITHOUT ROWID");
+    this.leftOut = new Set(ctx.storage.sql.exec<{ hash: string }>("SELECT hash FROM left_out").toArray().map((row) => row.hash));
+  }
+
+  private async hashOf(from: string, origin: string): Promise<string> {
+    const key = await crypto.subtle.importKey("raw", new TextEncoder().encode(this.key(origin)), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    const hash = await crypto.subtle.sign("HMAC", key, new TextEncoder().encode(addressOf(from)));
+    return [...new Uint8Array(hash)].map((byte) => byte.toString(16).padStart(2, "0")).join("");
+  }
+
+  /** Whether this connection counts, and how many do not. */
+  async counted(from: string, origin: string): Promise<{ counted: boolean; leftOut: number }> {
+    return { counted: !this.leftOut.has(await this.hashOf(from, origin)), leftOut: this.leftOut.size };
+  }
+
+  /** Counts this connection from now on, or leaves it out. */
+  async setCounted(from: string, origin: string, counted: boolean): Promise<{ counted: boolean; leftOut: number } | { error: string }> {
+    const hash = await this.hashOf(from, origin);
+    if (counted) {
+      this.ctx.storage.sql.exec("DELETE FROM left_out WHERE hash = ?", hash);
+      this.leftOut.delete(hash);
+    } else if (!this.leftOut.has(hash)) {
+      if (this.leftOut.size >= MOST_LEFT_OUT) return { error: "too many connections left out" };
+      this.ctx.storage.sql.exec("INSERT INTO left_out (hash) VALUES (?)", hash);
+      this.leftOut.add(hash);
+    }
+    return { counted, leftOut: this.leftOut.size };
   }
 
   /** Adds what happened to today's sums. `origin` is the site's address, for the private page's link. */
@@ -125,6 +163,7 @@ export class PlayerCounts extends DurableObject<Env> {
     this.recent.posts.set(from, posts + 1);
 
     this.key(origin);
+    if (this.leftOut.size > 0 && this.leftOut.has(await this.hashOf(from, origin))) return { counted: 0 };
     const day = dayOf(now);
     if (this.waiting.size + this.waitingNow.size === 0) await this.ctx.storage.setAlarm(now + WRITE_AFTER_MS);
     let open = false;
@@ -224,11 +263,20 @@ const ROBOT = /bot\b|crawl|spider|preview|lighthouse/i;
 
 export async function countsRoute(request: Request, url: URL, env: Env, json: (body: unknown, status?: number) => Response): Promise<Response> {
   const counts = env.COUNTS.get(env.COUNTS.idFromName("counts"));
+  const from = request.headers.get("cf-connecting-ip") ?? "local";
+  if (url.pathname === "/api/counts/me") {
+    if (request.method !== "PUT") return json({ error: "PUT whether you are counted" }, 405);
+    if (!(await sameKey(request, await counts.key(url.origin)))) return json({ error: "the counts need their key" }, 401);
+    const { counted } = ((await request.json().catch(() => null)) ?? {}) as { counted?: unknown };
+    if (typeof counted !== "boolean") return json({ error: "counted is true or false" }, 400);
+    const answer = await counts.setCounted(from, url.origin, counted);
+    return json(answer, "error" in answer ? 409 : 200);
+  }
   if (request.method === "GET") {
     if (!(await sameKey(request, await counts.key(url.origin)))) return json({ error: "the counts need their key" }, 401);
     const days = Number(url.searchParams.get("days") ?? 30);
     if (!Number.isInteger(days) || days < 1 || days > KEPT_DAYS) return json({ error: `days is from 1 to ${KEPT_DAYS}` }, 400);
-    return json(await counts.read(days));
+    return json({ ...(await counts.read(days)), you: await counts.counted(from, url.origin) });
   }
   if (request.method !== "POST") return json({ error: "POST what happened" }, 405);
   if (Number(request.headers.get("content-length") ?? 0) > MOST_BYTES) return json({ error: "too long" }, 413);
@@ -250,6 +298,6 @@ export async function countsRoute(request: Request, url: URL, env: Env, json: (b
     if (each.event === "drawn") return [each, { ...each, event: "drawn_browser", detail: browser }];
     return [each];
   });
-  const answer = await counts.add(all, request.headers.get("cf-connecting-ip") ?? "local", url.origin);
+  const answer = await counts.add(all, from, url.origin);
   return json(answer, "error" in answer ? 429 : 200);
 }

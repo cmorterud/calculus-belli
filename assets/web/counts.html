@@ -1,5 +1,5 @@
 <!-- The owner's private page: who is playing now, whether people play or only look, and where they
-     drop out (server/src/counts.ts). It only reads. It has no numbers in it
+     drop out (server/src/counts.ts). All it can change is whether the owner's own connection counts. It has no numbers in it
      and shows none without the key in its link. examples/site.rs puts it in counts/, with the
      guide's steps. No other page links here. -->
 <main class="text wide">
@@ -9,6 +9,11 @@
 </div>
 <p id="problem" role="alert" hidden></p>
 <div id="shown" hidden>
+<section class="switch" aria-labelledby="me-title">
+<h2 id="me-title">Your own visits</h2>
+<label><input type="checkbox" id="me"> Leave this connection out of the counts</label>
+<p id="me-said" role="status"></p>
+</section>
 <h2>Right now</h2>
 <div class="columns">
 <section><div class="tiles" id="now"></div><p class="muted">Has the game open and in view, over the last 5 minutes. Updated every minute.</p></section>
@@ -195,6 +200,25 @@
     at('shown').hidden = false;
   };
 
+  // Everyone behind the same router or phone network is one connection.
+  const showMe = ({ counted, leftOut }) => {
+    at('me').checked = !counted;
+    const others = leftOut - (counted ? 0 : 1);
+    at('me-said').textContent = `${counted ? 'You and anyone else on this connection are counted.' : 'Nothing from this connection is counted, on any device that uses it. What it sent before stays in the numbers. If your IP address changes, tick this again.'} ${others > 0 ? `${others} other${others > 1 ? 's are' : ' is'} left out.` : ''}`;
+  };
+  at('me').addEventListener('change', async () => {
+    at('me').disabled = true;
+    try {
+      const response = await fetch('/api/counts/me', { method: 'PUT', headers: { authorization: `Bearer ${key()}`, 'content-type': 'application/json' }, body: JSON.stringify({ counted: !at('me').checked }) });
+      if (!response.ok) throw new Error(`the site answered ${response.status}`);
+      showMe(await response.json());
+    } catch (error) {
+      at('me').checked = !at('me').checked;
+      at('me-said').textContent = `That could not be saved: ${error.message}.`;
+    }
+    at('me').disabled = false;
+  });
+
   const load = async () => {
     at('problem').hidden = true;
     at('locked').hidden = !!key();
@@ -204,6 +228,7 @@
       if (response.status === 401) { at('locked').hidden = false; at('shown').hidden = true; return; }
       if (!response.ok) throw new Error(`the site answered ${response.status}`);
       data = await response.json();
+      if (!at('me').disabled) showMe(data.you);
       show();
     } catch (error) {
       at('problem').textContent = `The counts could not be read: ${error.message}.`;

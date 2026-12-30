@@ -23,6 +23,7 @@
 //                                     for whoever has its key
 //   POST /api/counts                  what players did, added to the day's sums (src/counts.ts)
 //   GET  /api/counts?days=            those sums, for the private page (/counts/) and its key
+//   PUT  /api/counts/me               leaves its owner's own connection out of them, or not
 //   POST /api/replays                 share a replay: its file's bytes  ->  { id, url }
 //   GET  /api/replays/upload          the same as one binary message on a WebSocket, for the desktop
 //   GET  /r/:id                       a shared replay's page, with its link preview
@@ -61,7 +62,7 @@ export default {
     if (parts[1] === "replays" && (parts.length === 2 || (parts.length === 3 && parts[2] === "upload"))) return shareRoute(request, env, ctx, url.origin, env.SITE_NAME ?? "Calculus Belli");
     if (parts[1] === "health") return json({ ok: true, protocol: PROTOCOL });
     if ((parts[1] === "crash" || parts[1] === "crashes") && parts.length === 2) return crashRoute(request, url, env, json);
-    if (parts[1] === "counts" && parts.length === 2) return countsRoute(request, url, env, json);
+    if (parts[1] === "counts" && (parts.length === 2 || (parts.length === 3 && parts[2] === "me"))) return countsRoute(request, url, env, json);
     if (parts[1] === "host" && parts.length === 2) return host(request, url, env);
     if (parts[1] === "quick" && parts.length === 2) return quick(request, env);
     if (parts[1] === "world" && parts.length === 2 && request.method === "GET") return world(url, env, ctx);

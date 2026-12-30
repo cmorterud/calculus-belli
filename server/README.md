@@ -138,7 +138,7 @@ player's device. Players can turn it off in the game's menu, under Sharing, or o
 which turns GoatCounter off too. Neither stops Cloudflare's Web Analytics, which Cloudflare adds to
 every page while it is on in the dashboard; the privacy page says so. Only the published site counts.
 
-The private page `/counts/` shows them, and only reads. Its link has a key, which the Worker made itself. To find
+The private page `/counts/` shows them. All it can change is whether your own connection counts. Its link has a key, which the Worker made itself. To find
 it, sign in to Cloudflare: **Durable Objects**, the `PlayerCounts` namespace, **Data Studio**, the
 object named `counts`, then
 
@@ -154,6 +154,11 @@ and the next count or look makes another.
 many are playing as said so in the last five. Whoever leaves stays in it for up to five minutes, and
 someone who opens a second page is in it twice. Matches count as "really played" once five minutes of
 them had an order in each.
+
+To leave yourself out, tick "Leave this connection out of the counts" there, from each network you
+play on, and again when its IP address changes. An IPv6 network counts as one by its first half. Only a
+hash made with the page's key is stored, so a new key needs it ticked again. It covers these counts
+alone: the switch on the privacy page also stops GoatCounter, for one browser.
 
 To tell where visitors come from, post links with a name each, such as
 `https://calculusbelli.com/?from=reddit` (letters, digits, `-` and `_`; `utm_source` and `ref` work too).
