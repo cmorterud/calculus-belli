@@ -111,11 +111,11 @@ impl Strategy {
         Self::all().iter().find(|strategy| strategy.id == id)
     }
 
-    /// The one "random" picks for this seed and side: any that may be picked, by the seed, so
-    /// that a match replays the same. `salt` tells sides apart.
-    pub fn random(seed: u64, salt: u64) -> &'static Strategy {
+    /// The one "random" picks for this seed and seat: any that may be picked, by the seed, so
+    /// that a match replays the same. The seat has its own pick.
+    pub fn random(seed: u64, seat: u64) -> &'static Strategy {
         let choices: Vec<&Strategy> = Self::all().iter().filter(|strategy| strategy.random).collect();
-        let mixed = (seed ^ salt.wrapping_mul(0x9E37_79B9_7F4A_7C15)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
+        let mixed = (seed ^ seat.wrapping_mul(0x9E37_79B9_7F4A_7C15)).wrapping_mul(0xBF58_476D_1CE4_E5B9);
         choices[(mixed >> 33) as usize % choices.len()]
     }
 
