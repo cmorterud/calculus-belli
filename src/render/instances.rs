@@ -148,6 +148,8 @@ const FOOTING_OVERLAP: f64 = 0.2;
 /// It takes on none of the team's color, so that Blue's trim stands as far from it as Red's does.
 /// Until 2026-12-12 it was a pale grey-blue (0.80, 0.86, 0.91), which read almost as white as
 /// the Survey Directorate's ceramic, so the two factions looked alike from the camera.
+/// Since 2026-12-30 a finished unit's is painted over in the shader, pale on top and dark down its
+/// sides (`GARRISON_TOP`, `shaders.wgsl`), and the Breakers' titanium with it.
 pub(super) const FACTION_HULL: [f32; 3] = [0.40, 0.44, 0.48];
 /// The Survey Directorate's sealed white ceramic (#E6E3DC), its body in place of the Garrison
 /// Corps' grey-blue armor: a warmer, brighter white with no plates or bolts showing (`fs_unit`).
@@ -170,6 +172,8 @@ pub const DIRECTORATE: FactionId = FactionId(2);
 /// `MARKS_STYLE_SHIFT` (`fs_unit`): 0 for the Garrison Corps' painted armor, 1 for the Survey
 /// Directorate's ceramic, gold foil and black glass.
 pub const STYLE_SURVEY: u32 = 1;
+/// 2 for the Breakers' Union's pale tops over plum sides.
+pub const STYLE_BREAKERS: u32 = 2;
 /// A halo over a Directorate unit: how wide, as a share of the unit's footprint, and at most in
 /// world units, so that a long ship's is no wider than a cruiser's turret ring; then how thick
 /// and how far above the unit's middle, as shares of its width, or of its drawn length if more,
@@ -289,6 +293,8 @@ pub const MARKS_STYLE_SHIFT: u32 = 24;
 pub(super) fn style(faction: FactionId) -> u32 {
     if faction == DIRECTORATE {
         STYLE_SURVEY
+    } else if faction == BREAKERS {
+        STYLE_BREAKERS
     } else {
         0
     }

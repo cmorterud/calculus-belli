@@ -9,10 +9,15 @@ tell the colors apart. Everything here is drawing and sound only: no unit's numb
 | **The idea** | **The block**: one hard, heavy thing | **The ring**: sealed, round, level, floating | **The pair**: two halves about a lit slot |
 | In a word | Blunt | Clean | Split |
 | Outline from above | Flat plates and square corners | Circles, eggs and domes | Two prongs, a gap, points raked forward |
-| Body | Dark gunmetal, seams and bolts | White ceramic, no seams, gold foil, black glass | Bare titanium, gunmetal trusses |
+| Body | Pale steel on top, dark gunmetal down the sides, seams and bolts | White ceramic, no seams, gold foil, black glass | Pale titanium on top, dark plum down the sides, gunmetal trusses |
+| Second color, on hatches, vents and insets | Copper | Gold | Plum |
 | Light | Little: lamps and vents | Survey-white halo over each unit | Pink drive cores and charged rails |
 | Color of its fire | Orange | Blue-white | Pink |
 | What its fire leaves | Thick black smoke, thrown earth | A thin pale mist | Sparks and a thin haze |
+
+The top of a hull is most of what the camera sees, so it is pale and the sides dark: a unit stands off
+the ground from far away. A second color is always darker than any player's, so that it never says
+whose a unit is (`liveries_are_darker_than_every_players_color`). They are in `shaders.wgsl`.
 
 ## Its units
 
@@ -38,7 +43,7 @@ tell the colors apart. Everything here is drawing and sound only: no unit's numb
 | Torpedo's bubbles | One close line | Wide rings, far apart | Two lines |
 | Laser | One thick bar, aglow | A thread through a row of rings, aglow | Two thin bars, aglow |
 | At the muzzle | A burst of flame and gunsmoke | A thin lance and a ring opening | A lance and an arc off each rail |
-| A blast | Rolling fire, embers, black smoke, earth | One smooth ball of light, a ring running out to the edge of the damage | A cut: one line of white light slashed across the damage, shards flying out along it, no ball of fire |
+| A blast | Fire rolling up taller than it is wide, embers, black smoke, earth | One smooth ball of light, a ring running out to the edge of the damage | A cut: one line of white light slashed across the damage, shards flying out along it, no ball of fire |
 | Flak | A black puff | Two crossed rings | A star of shards about one long cut |
 | A nuclear blast | One mushroom cloud | One cloud, ringed up its column | One mushroom cloud, its cap pink |
 | A unit blowing up | As its blasts, burning pieces trailing smoke, and a column of black smoke that stands over it | As its blasts | As its blasts |
