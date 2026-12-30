@@ -82,3 +82,22 @@ test("a match goes on when its turns can no longer be stored, and a player who d
   await again.hello("Ben");
   assert.deepEqual((await again.next((m) => m.t === "catchup")).turns, [{ turn, commands: [{ player: 0, command: "one" }] }]);
 });
+
+test("a match that falls over sends its players to connect again, and goes on", async () => {
+  const { match, players: [ann, ben], seats } = await started(full, 0);
+  await ann.next((m) => m.t === "turn" && m.turn > 5);
+  const closed = [ann, ben].map((player) => new Promise((resolve) => player.socket.addEventListener("close", resolve)));
+  ann.send({ t: "fall over" });
+  await sleep(300);
+  // Whatever became of the sockets: a ping wakes the match, if they are still open.
+  for (const player of [ann, ben]) if (player.socket.readyState === WebSocket.OPEN) player.send({ t: "ping", id: 2, tick: 6 });
+  await Promise.race([Promise.all(closed), sleep(5000).then(() => assert.fail("a player was left on a dead connection"))]);
+  const back = [];
+  for (const [n, seat] of seats.entries()) {
+    const player = full.client(match.id, seat.token);
+    await player.hello(["Ann", "Ben"][n], 6);
+    back.push(player);
+  }
+  for (const player of back) player.send({ t: "ping", id: 1, tick: 26 });
+  await back[0].next((m) => m.t === "turn");
+});

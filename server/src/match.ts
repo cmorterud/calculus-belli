@@ -205,6 +205,8 @@ export class Match extends DurableObject<Env> {
       this.meta = (await ctx.storage.get<Meta>("meta")) ?? null;
       this.wake();
       if (this.meta?.phase === "running" && !this.meta.resting) await this.restarted(this.meta);
+      // A countdown under way went with the memory it was in.
+      if (this.meta?.phase === "waiting") this.checkCountdown();
       // A stored match always has an alarm set, which in the end deletes it. Those from before
       // matches were deleted have none until they are next woken (`tidy`).
       if (this.meta && (await ctx.storage.getAlarm()) === null) await ctx.storage.setAlarm(this.deleteAt(this.meta));
@@ -228,6 +230,11 @@ export class Match extends DurableObject<Env> {
    * no orders. Everyone is away until they connect again.
    */
   private async restarted(meta: Meta) {
+    // Cloudflare may have kept their sockets, but what each game had been sent is not known here.
+    // A game that loses its connection comes back at once, and says how far it has got.
+    for (const socket of this.sockets.keys()) socket.close(4006, "the relay restarted");
+    this.sockets.clear();
+    this.links.clear();
     const logged = this.ctx.storage.sql.exec<{ last: number | null }>("SELECT MAX(turn) AS last FROM turns").one().last ?? -1;
     meta.nextTurn = Math.max(meta.nextTurn, logged + 1) + TURNS_PER_SAVE;
     for (const seat of meta.seats) if (!seat.left) this.absent.set(seat.slot, Date.now());
