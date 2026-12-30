@@ -296,7 +296,7 @@ A single 256 × 256 field gives cells 320 units wide on a maximum-size map, whic
   * **On a unit hit:** Deduct health from the target and delete the projectile. If health $\le 0$, despawn the unit entity.
   * **Friendly Fire:** `SimConfig::friendly_fire` controls whether allied units can be hit. It is off for the PoC scenarios and on for the game (see `GAME_SPECIFICATION.md` §7.1).
 
-### 4.6 Simulation World & State Hashing (`crates/sim-core/src/sim/world.rs`)
+### 4.6 Simulation World & State Hashing (`crates/sim-core/src/sim/world.rs`, `world/checksum.rs`)
 The central simulation container:
 
 ```rust
