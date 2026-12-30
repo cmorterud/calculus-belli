@@ -6,7 +6,9 @@
 // the screen. And once both players accept, the online match's own page (also with &quick=1) shows
 // its waiting room as one for two strangers, and searches again if the other never comes.
 //
-// It loads after the page's own script, and uses its mapLabel, storage, nameKey and countCarry.
+// It loads after the page's own script, and uses its mapLabel, storage, nameKey, countCarry and
+// what it has for factions: factionNames, factionKey, myFaction, showMyFaction and
+// syncChoices.
 // data/site.toml's [quick_match] switches it all on; while that is off the site leaves this file out.
 
 (() => {
@@ -39,6 +41,7 @@
       const other = state.players.find((player) => player.slot !== state.slot);
       document.querySelector('.lobby .invite').hidden = true;
       at('lobby-ready').hidden = true;
+      at('lobby-faction-field').hidden = true;
       at('lobby-leave').href = '/';
       for (const said of document.querySelectorAll('#lobby-seats .state')) if (said.textContent === 'Reconnecting') said.textContent = 'Loading';
       if (!state.reconnecting) at('lobby-about').textContent = !other?.connected ? `Waiting for ${other?.name ?? 'the other player'} to load the game. If they don't come, the search starts again.` : 'Everyone is here. The match starts in a moment.';
@@ -58,9 +61,12 @@
   let retry = 0;
   let sound = null;
   let title = '';
+  /** What this player plays, by its id: theirs to change until they accept a match. */
+  let faction = myFaction();
 
   const here = () => !playing && /^#quick\b/.test(location.hash);
   const name = () => ((playing ? storage.get(nameKey) : at('quick-name').value) ?? '').trim() || 'Commander';
+  const search = () => ({ t: 'search', name: name(), faction });
   const clock = (ms) => `${Math.floor(ms / 60_000)}:${String(Math.floor(ms / 1000) % 60).padStart(2, '0')}`;
   const say = (message) => { if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(message)); };
 
@@ -93,9 +99,11 @@
   // open. Neither takes the keyboard in a match: a key meant for the game must not answer the offer.
   const offerMap = make('p', { className: 'map' });
   const offerLeft = make('p', { className: 'left' });
+  // An opponent can turn up before anyone has had time to pick, so the offer has a choice of its own.
+  const offerFaction = make('select', { id: 'quick-offer-faction' }, ...Object.entries(factionNames).map(([value, textContent]) => make('option', { value, textContent })));
   const acceptButton = make('button', { type: 'button', className: 'button primary', textContent: 'Accept' });
   const declineButton = make('button', { type: 'button', className: 'button ghost', textContent: 'Decline' });
-  const offerPanel = make('section', { className: 'quick-offer', hidden: true }, make('h2', { id: 'quick-offer-title', textContent: 'Opponent found' }), offerMap, offerLeft, make('div', { className: 'actions' }, acceptButton, declineButton));
+  const offerPanel = make('section', { className: 'quick-offer', hidden: true }, make('h2', { id: 'quick-offer-title', textContent: 'Opponent found' }), offerMap, make('p', { className: 'faction' }, make('label', { htmlFor: offerFaction.id, textContent: 'You play' }), offerFaction), offerLeft, make('div', { className: 'actions' }, acceptButton, declineButton));
   offerPanel.setAttribute('role', 'alertdialog');
   offerPanel.setAttribute('aria-labelledby', 'quick-offer-title');
   const cornerText = make('span');
@@ -117,6 +125,11 @@
       at('quick-start').textContent = state === 'stopped' ? 'Search again' : 'Find an opponent';
       at('quick-stop').hidden = !busy;
       at('quick-ai').hidden = !busy;
+      const settled = state === 'accepted' || state === 'found';
+      if (at('quick-faction').disabled !== settled) {
+        at('quick-faction').disabled = settled;
+        syncChoices();
+      }
     }
     corner.hidden = here() || !(busy || state === 'stopped');
     cornerText.textContent = busy ? note || `Looking for an opponent ${waited}` : note;
@@ -127,6 +140,8 @@
     if (offered) {
       const left = Math.max(0, Math.ceil((offer.until - Date.now()) / 1000));
       offerLeft.textContent = state === 'accepted' ? `Waiting for the other player to accept (${left})` : `${left} seconds to accept${playing ? '. This leaves the match you are in.' : ''}`;
+      if (offerFaction.value !== faction) offerFaction.value = faction;
+      offerFaction.disabled = state === 'accepted';
       acceptButton.hidden = declineButton.hidden = state === 'accepted';
       document.title = state === 'accepted' ? title : 'Opponent found!';
       if (state === 'offered' && !offer.reminded && left <= 15) {
@@ -151,7 +166,7 @@
   const connect = () => {
     const mine = new WebSocket(`${location.origin.replace(/^http/, 'ws')}/api/quick`);
     socket = mine;
-    mine.addEventListener('open', () => say({ t: 'search', name: name() }));
+    mine.addEventListener('open', () => say(search()));
     mine.addEventListener('message', (event) => {
       if (mine === socket && event.data !== 'pong') heard(JSON.parse(event.data));
     });
@@ -227,6 +242,13 @@
     }
   };
 
+  const pick = (picked) => {
+    faction = picked;
+    storage.set(factionKey, faction);
+    showMyFaction();
+    if (state === 'searching' || state === 'offered') say(search());
+  };
+  offerFaction.addEventListener('change', () => pick(offerFaction.value));
   acceptButton.addEventListener('click', () => {
     say({ t: 'accept' });
     become('accepted');
@@ -256,13 +278,14 @@
   at('quick-stop').addEventListener('click', stop);
   at('quick-name').addEventListener('change', () => {
     storage.set(nameKey, name());
-    if (state === 'searching') say({ t: 'search', name: name() });
+    if (state === 'searching') say(search());
   });
+  at('quick-faction').addEventListener('change', () => pick(at('quick-faction').value));
   // The AI to play meanwhile: the last match set up here again, or a first one with its guide.
   const last = (() => { try { return JSON.parse(storage.get(lastMatchKey) || 'null')?.query; } catch { return null; } })();
   at('quick-ai').addEventListener('click', (event) => {
     event.preventDefault();
-    location.assign(countCarry(`${typeof last === 'string' && last.startsWith('?') ? last : '?map=skirmish&teams=1v1&ai=beginner&guide=on'}&quick=1`));
+    location.assign(countCarry(`${typeof last === 'string' && last.startsWith('?') ? last : `?map=skirmish&teams=1v1&ai=beginner&guide=on${faction === 'garrison' ? '' : `&factions=${faction},garrison`}`}&quick=1`));
   });
   addEventListener('hashchange', arrive);
   arrive();

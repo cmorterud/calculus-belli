@@ -94,13 +94,13 @@ Desktop, one player hosts and the other joins with the id the host's terminal pr
 
 ```sh
 sim-engine --online https://calculusbelli.com --host --map stillwater --name Cody
-sim-engine --online https://calculusbelli.com --join <id> --name Sam
+sim-engine --online https://calculusbelli.com --join <id> --name Sam --faction breakers
 ```
 
 The host's `--map`, `--seed`, `--teams` and `--fog` set the match. On the website, pick "Friends
 online" on the setup page: it opens a waiting room with an invite link (`/#join=<id>`) to send. The
 same as page parameters: `?online=<address>&host&map=stillwater&name=Cody` and
-`?online=<address>&join=<id>&name=Sam`. The first seats are Blue and the rest Red. The match starts
+`?online=<address>&join=<id>&name=Sam&faction=breakers`. The first seats are Blue and the rest Red. The match starts
 once every seat is taken and everyone is ready, after a 3 s countdown; see docs/online-play.md.
 
 Both players need the same build: the relay turns away a client whose game version or unit data

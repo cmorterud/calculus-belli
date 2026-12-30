@@ -511,14 +511,14 @@ fn art_faction(ctx: &egui::Context) -> FactionId {
     ctx.data(|data| data.get_temp::<FactionId>(egui::Id::unique(ART_FACTION))).unwrap_or_default()
 }
 
-/// The faction of the first of `units` in sight: a team's whole side is one faction.
+/// The faction of the first of `units` in sight: those selected are all one player's.
 fn faction_of<'a>(snapshot: &SimSnapshot, units: impl IntoIterator<Item = &'a SimId>) -> FactionId {
     units.into_iter().find_map(|id| find_unit(snapshot, *id)).map(|unit| unit.faction).unwrap_or_default()
 }
 
-/// The faction `team`'s own units in sight are.
+/// The faction the viewer's own units on `team` are: allies may be of another.
 pub fn team_faction(snapshot: &SimSnapshot, team: Team) -> FactionId {
-    snapshot.units.iter().find(|unit| unit.team == team && unit.blueprint != u16::MAX && !unit.remembered).map(|unit| unit.faction).unwrap_or_default()
+    snapshot.units.iter().find(|unit| unit.team == team && !unit.ally && unit.blueprint != u16::MAX && !unit.remembered).map(|unit| unit.faction).unwrap_or_default()
 }
 
 fn draw_unit_art(painter: &egui::Painter, rect: Rect, db: &BlueprintDb, key: &str, symbol: bool) {
@@ -6249,6 +6249,19 @@ mod tests {
         assert_eq!(tiers.len(), 2);
         assert_eq!((tiers[0].label.as_str(), tiers[0].units.as_slice()), ("T1  x2", [SimId(2), SimId(3)].as_slice()), "an unfinished one counts");
         assert_eq!((tiers[1].label.as_str(), tiers[1].units.as_slice()), ("T2  x2", [SimId(4), SimId(5)].as_slice()));
+    }
+
+    /// Online, each player of a team picks their own faction: what the viewer builds is drawn as
+    /// theirs, though an ally's units come first.
+    #[test]
+    fn the_viewers_faction_is_not_their_allys() {
+        let db = BlueprintDb::standard();
+        let mut current = base_with_factories(&db);
+        let mine = db.find_faction("breakers").unwrap();
+        let mut units = current.units.iter_mut().filter(|unit| unit.team == Team::Blue);
+        units.next().unwrap().ally = true;
+        units.for_each(|unit| unit.faction = mine);
+        assert_eq!(team_faction(&current, Team::Blue), mine);
     }
 
     #[test]

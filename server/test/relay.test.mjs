@@ -217,6 +217,41 @@ test("a waiting room frees a seat its player leaves, and counts down only while 
   c.send({ t: "leave" });
 });
 
+test("each player picks a faction until they are ready, and a rematch keeps it", async () => {
+  const match = await createMatch();
+  const a = client(match.id);
+  await a.hello("Ann", undefined, "breakers");
+  const welcome = await a.next((m) => m.t === "welcome");
+  assert.equal(welcome.players[0].faction, "breakers");
+  const b = client(match.id);
+  await b.hello("Ben", undefined, "no such faction");
+  assert.deepEqual((await b.next((m) => m.t === "welcome")).players.map((p) => p.faction), ["breakers", "garrison"]);
+  b.send({ t: "faction", faction: "directorate" });
+  await a.next((m) => m.t === "players" && m.players[1]?.faction === "directorate");
+  a.ready();
+  b.ready();
+  await a.next((m) => m.t === "countdown" && m.seconds > 0);
+  // Changing it as the match is about to start stops the count: the other must not be surprised.
+  b.send({ t: "faction", faction: "garrison" });
+  await a.next((m) => m.t === "countdown" && m.seconds === null);
+  await a.next((m) => m.t === "players" && m.players[1]?.faction === "garrison" && !m.players[1].ready);
+  b.send({ t: "faction", faction: "directorate" });
+  b.ready();
+  assert.deepEqual((await a.next((m) => m.t === "start")).players.map((p) => p.faction), ["breakers", "directorate"]);
+  // Too late now, and a seat taken again keeps its own.
+  b.send({ t: "faction", faction: "garrison" });
+  const again = client(match.id, welcome.token);
+  await again.hello("Ann", undefined, "garrison");
+  assert.deepEqual((await again.next((m) => m.t === "start")).players.map((p) => p.faction), ["breakers", "directorate"]);
+  const replay = await (await fetch(`${BASE}/api/matches/${match.id}/replay`)).json();
+  assert.deepEqual(replay.header.players.map((p) => p.faction), [1, 2]);
+  b.send({ t: "rematch" });
+  const { match_id } = await b.next((m) => m.t === "rematch");
+  const info = await (await fetch(`${BASE}/api/matches/${match_id}`)).json();
+  assert.deepEqual(info.players.map((p) => [p.name, p.faction]), [["Ben", "directorate"], ["Ann", "breakers"]]);
+  for (const c of [again, b]) c.send({ t: "leave" });
+});
+
 test("a rematch seats the same players on the other sides, with their tokens", async () => {
   const match = await createMatch();
   const a = client(match.id);

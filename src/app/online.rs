@@ -38,7 +38,7 @@ pub fn play_online(options: Options, join: &Join) {
     let name = options.name.clone().unwrap_or_else(|| "Player".into());
     let units_hash = BlueprintDb::standard().content_hash();
     println!("connecting to {server}");
-    let online = match sim_engine::net::connect_and_wait(&server, join, &name, units_hash, saved_token(&server, join)) {
+    let online = match sim_engine::net::connect_and_wait(&server, join, &name, options.faction.as_deref(), units_hash, saved_token(&server, join)) {
         Ok(online) => online,
         Err(message) => return cannot_start(&format!("the online match cannot start: {message}")),
     };
@@ -58,7 +58,7 @@ pub async fn play_online(options: Options, join: Join) {
     let server = options.online.clone().expect("checked by the caller");
     let name = options.name.clone().unwrap_or_else(|| "Player".into());
     show_status(&format!("Connecting to {server}…"));
-    let mut connecting = match Connecting::start(&server, &join, &name, BlueprintDb::standard().content_hash(), saved_token(&server, &join)) {
+    let mut connecting = match Connecting::start(&server, &join, &name, options.faction.as_deref(), BlueprintDb::standard().content_hash(), saved_token(&server, &join)) {
         Ok(connecting) => connecting,
         Err(message) => return cannot_start(&format!("the online match cannot start: {message}")),
     };
@@ -78,6 +78,7 @@ pub async fn play_online(options: Options, join: Join) {
         }
     });
     let mut told_ready = None;
+    let mut told_faction = None;
     let online = loop {
         connecting = match connecting.poll() {
             Err(message) => {
@@ -99,6 +100,14 @@ pub async fn play_online(options: Options, join: Join) {
                         let names: Vec<&str> = players.iter().map(|player| player.name.as_str()).collect();
                         show_status(&format!("Waiting for players: {} of {capacity} ({}). Send this link to your opponent: {}", players.len(), names.join(", "), join_link(&href, &match_id)));
                     }
+                }
+                // The faction, once the player picks another there: before whether they are ready.
+                let picked = js_sys::Reflect::get(&window, &"simOnlineFaction".into()).ok().and_then(|value| value.as_string());
+                if picked != told_faction {
+                    if let Some(faction) = &picked {
+                        connecting.set_faction(faction);
+                    }
+                    told_faction = picked;
                 }
                 let ready = js_sys::Reflect::get(&window, &"simOnlineReady".into()).ok().and_then(|value| value.as_bool()).unwrap_or(false);
                 // Without the page's waiting room, joining is being ready.
@@ -505,7 +514,7 @@ mod tests {
     #[test]
     fn the_banner_says_who_the_match_waits_for_and_who_the_ai_plays_for() {
         let now = Instant::now();
-        let player = |slot, name: &str| PlayerInfo { slot, name: name.into(), connected: true, ready: true, ai: false, left: false };
+        let player = |slot, name: &str| PlayerInfo { slot, name: name.into(), faction: String::new(), connected: true, ready: true, ai: false, left: false };
         let mut status = OnlineStatus { players: vec![player(0, "Ann"), player(1, "Ben")], ..OnlineStatus::default() };
         assert!(said(&status, 0, now).is_empty(), "nothing to say about a match that goes well");
 

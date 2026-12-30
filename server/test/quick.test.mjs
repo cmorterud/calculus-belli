@@ -74,6 +74,20 @@ test("two who search play each other once both accept", async () => {
   for (const game of games) game.send({ t: "leave" });
 });
 
+test("each plays the faction they had picked last, which the other learns only with the match", async () => {
+  const ann = await search("Ann");
+  ann.send({ t: "search", name: "Ann", faction: "breakers" });
+  ann.send({ t: "search", name: "Ann", faction: "garrison" });
+  const ben = await search("Ben");
+  for (const player of [ann, ben]) assert.deepEqual(Object.keys(await player.next(kind("offer"))).sort(), ["map", "seconds", "t"]);
+  // Ann still may change hers until she accepts.
+  ann.send({ t: "search", name: "Ann", faction: "directorate" });
+  for (const player of [ann, ben]) player.send({ t: "accept" });
+  const { match_id } = await ann.next(kind("found"));
+  const info = await (await fetch(`${relay.base}/api/matches/${match_id}`)).json();
+  assert.deepEqual(Object.fromEntries(info.players.map((p) => [p.name, p.faction])), { Ann: "directorate", Ben: "garrison" });
+});
+
 test("when one declines or goes, the other searches on and meets the next", async () => {
   const ann = await search("Ann");
   const ben = await search("Ben");

@@ -140,15 +140,20 @@ fn start_pair(server: &str, seed: u64) -> (OnlineMatch, OnlineMatch) {
 }
 
 /// `start_pair`, with the host and the guest each reaching the relay by an address of their own.
-fn start_pair_across([server, guests]: [&str; 2], seed: u64) -> (OnlineMatch, OnlineMatch) {
+fn start_pair_across(servers: [&str; 2], seed: u64) -> (OnlineMatch, OnlineMatch) {
+    start_pair_as(servers, seed, [None; 2])
+}
+
+/// `start_pair_across`, with the factions the host and the guest ask for.
+fn start_pair_as([server, guests]: [&str; 2], seed: u64, factions: [Option<&str>; 2]) -> (OnlineMatch, OnlineMatch) {
     let units_hash = sim_engine::sim::blueprints::BlueprintDb::standard().content_hash();
     let settings = MatchSettings { seed, map: MapRef::Skirmish, per_team: 1, fog: true, version: build_version(units_hash) };
-    let mut host = Connecting::start(server, &Join::Host(settings), "Host", units_hash, None).expect("host connects");
+    let mut host = Connecting::start(server, &Join::Host(settings), "Host", factions[0], units_hash, None).expect("host connects");
     host.set_ready(true);
     loop {
         host = match host.poll().expect("hosting works") {
             Step::Waiting(host, Some(Waiting::Joined { match_id, .. })) => {
-                let mut guest = Connecting::start(guests, &Join::Match(match_id), "Guest", units_hash, None).expect("guest connects");
+                let mut guest = Connecting::start(guests, &Join::Match(match_id), "Guest", factions[1], units_hash, None).expect("guest connects");
                 guest.set_ready(true);
                 let guest = std::thread::spawn(move || wait(guest, |_| {}));
                 let host = wait(host, |_| {});
@@ -344,9 +349,31 @@ fn the_ai_plays_for_one_who_leaves_and_hands_back_when_they_return() {
 
     // Back, from the start, as after starting the game again.
     let units_hash = sim_engine::sim::blueprints::BlueprintDb::standard().content_hash();
-    let back = Connecting::start(&server, &Join::Match(seat.match_id), "Guest", units_hash, Some(seat.token)).expect("connects");
+    let back = Connecting::start(&server, &Join::Match(seat.match_id), "Guest", None, units_hash, Some(seat.token)).expect("connects");
     players.push(player(wait(back, |_| {})));
     play_until(&mut players, 20, |p| p.iter().all(|player| !ai_plays_for(player, 1)));
+    in_step_after(&mut players, 120);
+    leave(players);
+}
+
+#[test]
+fn each_plays_the_faction_they_picked_and_keeps_it_on_coming_back() {
+    let Some(server) = relay() else { return };
+    let (host, guest) = start_pair_as([&server, &server], 25, [Some("breakers"), Some("directorate")]);
+    let seat = guest.seat();
+    let mut players = vec![player(host), player(guest)];
+    let factions = |world: &SimWorld| world.factions.iter().map(|&faction| world.blueprints.faction(faction).key.clone()).collect::<Vec<_>>();
+    for player in &players {
+        assert_eq!(factions(&player.world), ["breakers", "directorate"]);
+    }
+    in_step_after(&mut players, 120);
+
+    // The game started again: the seat has its faction, whatever this one asks for.
+    drop(players.pop());
+    let units_hash = sim_engine::sim::blueprints::BlueprintDb::standard().content_hash();
+    let back = Connecting::start(&server, &Join::Match(seat.match_id), "Guest", Some("garrison"), units_hash, Some(seat.token)).expect("connects");
+    players.push(player(wait(back, |_| {})));
+    assert_eq!(factions(&players[1].world), ["breakers", "directorate"]);
     in_step_after(&mut players, 120);
     leave(players);
 }

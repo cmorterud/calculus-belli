@@ -50,6 +50,14 @@ export const WAITING_SEAT_MS = 30_000;
 /** How often clients report a world checksum, in ticks, matching the replay file's cadence. */
 export const HASH_EVERY = 100;
 
+/** The factions' ids, by their number in a replay (data/factions.toml; a test in src/site.rs). */
+export const FACTION_IDS = ["garrison", "breakers", "directorate"];
+
+/** A faction a player asks for, if there is one of that name. Without one they play the first. */
+export function factionOf(asked: unknown): string | undefined {
+  return FACTION_IDS.find((id) => id === asked);
+}
+
 /** What a match is played on, chosen by whoever creates it. `map` is the replay format's MapRef. */
 export interface MatchSettings {
   seed: number;
@@ -63,6 +71,8 @@ export interface MatchSettings {
 export interface PlayerInfo {
   slot: number;
   name: string;
+  /** The faction they play, by its id: their pick, which is settled once the match starts. */
+  faction: string;
   connected: boolean;
   /** Ready to start: the match starts once every seat is taken and every player is ready. */
   ready: boolean;
@@ -104,7 +114,7 @@ export const MAX_TALK = 8;
 export const TALK_WINDOW_MS = 10_000;
 
 export type ClientMessage =
-  | { t: "hello"; protocol: number; version: string; name: string; token?: string; /** The first turn this game lacks: 0 for one starting afresh. */ from?: number }
+  | { t: "hello"; protocol: number; version: string; name: string; /** The faction to play, for a new seat; one taken again keeps its own. */ faction?: string; token?: string; /** The first turn this game lacks: 0 for one starting afresh. */ from?: number }
   /** `seq` counts the orders this game sent before these, so that any sent twice, around a drop, count once. */
   | { t: "orders"; commands: unknown[]; seq?: number }
   /** `round` is how many mismatches the game has gone back for (`desync`). */
@@ -112,6 +122,8 @@ export type ClientMessage =
   /** Asks for the turn log from this turn on (`catchup`). */
   | { t: "log"; from: number }
   | { t: "ready"; ready: boolean }
+  /** Picks another faction, before the match starts. The player is then not ready until they say so again. */
+  | { t: "faction"; faction: string }
   /** Asks for a rematch: the same players and map, sides swapped, a new seed. */
   | { t: "rematch" }
   /** A line of chat, to the sender's team or to everyone. */

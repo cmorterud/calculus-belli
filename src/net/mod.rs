@@ -99,6 +99,8 @@ pub struct Connecting {
     reconnecting: bool,
     /// Ready or not, to tell the relay once it has seated this player.
     ready: Option<bool>,
+    /// The faction picked in the waiting room, once one is, to tell it the same way.
+    picked: Option<String>,
 }
 
 /// The relay's WebSocket address for a join, from its base address (`https://…` or `http://…`).
@@ -123,15 +125,16 @@ fn percent_encode(text: &str) -> String {
 }
 
 impl Connecting {
-    /// Opens the connection and says hello. `units_hash` is this build's unit data; `token`,
-    /// from a saved `Seat`, takes that seat in a match again instead of a new one.
-    pub fn start(server: &str, join: &Join, name: &str, units_hash: u64, token: Option<String>) -> Result<Self, String> {
-        let link = Link::open(server, join, name, build_version(units_hash), token)?;
+    /// Opens the connection and says hello. `faction` is the id of the one to play, the Garrison
+    /// Corps unless given; `units_hash` is this build's unit data; `token`, from a saved `Seat`,
+    /// takes that seat in a match again, with its faction, instead of a new one.
+    pub fn start(server: &str, join: &Join, name: &str, faction: Option<&str>, units_hash: u64, token: Option<String>) -> Result<Self, String> {
+        let link = Link::open(server, join, name, faction, build_version(units_hash), token)?;
         let capacity = match join {
             Join::Host(settings) => settings.per_team.max(1) * 2,
             Join::Match(_) => 2,
         };
-        Ok(Self { link, slot: None, early: Vec::new(), capacity, players: Vec::new(), countdown: None, reconnecting: false, ready: None })
+        Ok(Self { link, slot: None, early: Vec::new(), capacity, players: Vec::new(), countdown: None, reconnecting: false, ready: None, picked: None })
     }
 
     /// Tells the relay this player is ready to start, or no longer is: now, or as soon as it
@@ -140,6 +143,16 @@ impl Connecting {
         self.ready = Some(ready);
         if self.slot.is_some() {
             self.link.send(&ClientMessage::Ready { ready });
+        }
+    }
+
+    /// Picks the faction to play, by its id. The relay takes a player who changes theirs for not
+    /// ready, so say whether they are after it.
+    pub fn set_faction(&mut self, faction: &str) {
+        self.picked = Some(faction.to_string());
+        self.link.faction.clone_from(&self.picked);
+        if self.slot.is_some() {
+            self.link.send(&ClientMessage::Faction { faction: faction.to_string() });
         }
     }
 
@@ -171,6 +184,10 @@ impl Connecting {
                     self.slot = Some(slot);
                     self.players = players;
                     progress = self.news();
+                    // Before `ready`, which picking another faction undoes.
+                    if let Some(faction) = self.picked.clone() {
+                        self.link.send(&ClientMessage::Faction { faction });
+                    }
                     if let Some(ready) = self.ready {
                         self.link.send(&ClientMessage::Ready { ready });
                     }
@@ -233,10 +250,18 @@ pub enum Step {
 }
 
 impl OnlineMatch {
-    /// The match's world, as every player builds it from the same settings.
+    /// The match's world, as every player builds it from the same settings and the factions the
+    /// players picked, which the relay settles as the match starts.
     pub fn scenario(&self) -> Result<Scenario, String> {
         let source = self.settings.map.resolve(self.settings.per_team)?;
-        Ok(source.scenario(self.settings.seed).with_fog_of_war(self.settings.fog))
+        let scenario = source.scenario(self.settings.seed).with_fog_of_war(self.settings.fog);
+        let mut factions = scenario.world.factions.clone();
+        for player in &self.lockstep.status.players {
+            if let (Some(faction), Some(picked)) = (factions.get_mut(usize::from(player.slot)), scenario.world.blueprints.find_faction(&player.faction)) {
+                *faction = picked;
+            }
+        }
+        Ok(scenario.with_player_factions(&factions))
     }
 
     /// What the interface shows of `world`: this player's own view, or everything for no viewer.
@@ -418,8 +443,8 @@ impl OnlineMatch {
 /// Waits, blocking, for a match to start, printing how it goes. For the desktop, before the
 /// window opens.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn connect_and_wait(server: &str, join: &Join, name: &str, units_hash: u64, token: Option<String>) -> Result<OnlineMatch, String> {
-    let mut connecting = Connecting::start(server, join, name, units_hash, token)?;
+pub fn connect_and_wait(server: &str, join: &Join, name: &str, faction: Option<&str>, units_hash: u64, token: Option<String>) -> Result<OnlineMatch, String> {
+    let mut connecting = Connecting::start(server, join, name, faction, units_hash, token)?;
     // Starting the game from the command line is being ready.
     connecting.set_ready(true);
     let mut last = None;

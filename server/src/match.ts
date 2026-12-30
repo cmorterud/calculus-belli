@@ -19,6 +19,7 @@ import {
   MAX_TALK,
   MAX_WAIT_MS,
   COUNTDOWN_MS,
+  FACTION_IDS,
   PAUSE_GRACE_MS,
   PROTOCOL,
   RECONNECT_WAIT_MS,
@@ -28,6 +29,7 @@ import {
   TALK_WINDOW_MS,
   WAITING_SEAT_MS,
   TURN_MS,
+  factionOf,
   type ClientMessage,
   type MatchSettings,
   type PlayerInfo,
@@ -71,6 +73,8 @@ interface Seat {
   slot: number;
   name: string;
   token: string;
+  /** None for a seat from before players picked one: the first faction. */
+  faction?: string;
   left: boolean;
   ready?: boolean;
   /** The AI commands this seat's units (`Handover`). */
@@ -208,7 +212,7 @@ export class Match extends DurableObject<Env> {
   /** Sets the match up, once, for whoever created it; a rematch comes with its seats taken. */
   private async init(body: { id: string; name: string; settings: MatchSettings; seats?: Seat[]; quick?: boolean }): Promise<Response> {
     if (this.meta) return json({ error: "match exists" }, 409);
-    const seats = (body.seats ?? []).map((s) => ({ slot: s.slot, name: s.name, token: s.token, left: false, ready: false })).sort((a, b) => a.slot - b.slot);
+    const seats = (body.seats ?? []).map((s) => ({ slot: s.slot, name: s.name, token: s.token, faction: factionOf(s.faction), left: false, ready: false })).sort((a, b) => a.slot - b.slot);
     this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS turns (turn INTEGER PRIMARY KEY, commands TEXT NOT NULL)");
     this.meta = { id: body.id, name: body.name, settings: body.settings, phase: "waiting", seats, nextTurn: 0, createdAt: Date.now(), ...(body.quick ? { quick: true } : {}) };
     await this.save();
@@ -227,7 +231,7 @@ export class Match extends DurableObject<Env> {
   }
 
   private players(): PlayerInfo[] {
-    return this.meta!.seats.map((seat) => ({ slot: seat.slot, name: seat.name, connected: this.isHere(seat.slot), ready: !!seat.ready, ai: !!seat.ai, left: seat.left }));
+    return this.meta!.seats.map((seat) => ({ slot: seat.slot, name: seat.name, faction: seat.faction ?? FACTION_IDS[0], connected: this.isHere(seat.slot), ready: !!seat.ready, ai: !!seat.ai, left: seat.left }));
   }
 
   private join(request: Request): Response {
@@ -269,6 +273,8 @@ export class Match extends DurableObject<Env> {
         return;
       case "ready":
         return this.ready(slot, !!message.ready);
+      case "faction":
+        return this.pickFaction(slot, message.faction);
       case "rematch":
         return this.askRematch(slot);
       case "chat":
@@ -298,7 +304,7 @@ export class Match extends DurableObject<Env> {
       // The lowest free seat: one freed by a player who left the waiting room is taken again.
       let slot = 0;
       while (meta.seats.some((s) => s.slot === slot)) slot++;
-      seat = { slot, name: String(hello.name || "Player").slice(0, 32), token: crypto.randomUUID(), left: false, ready: false };
+      seat = { slot, name: String(hello.name || "Player").slice(0, 32), token: crypto.randomUUID(), faction: factionOf(hello.faction), left: false, ready: false };
       meta.seats.push(seat);
       meta.seats.sort((a, b) => a.slot - b.slot);
       await this.save();
@@ -340,6 +346,18 @@ export class Match extends DurableObject<Env> {
     await this.save();
     this.broadcast({ t: "players", players: this.players() });
     this.checkCountdown();
+  }
+
+  /** Whoever changes their faction is no longer ready, so that nobody switches as the match starts. */
+  private async pickFaction(slot: number, asked: unknown) {
+    const seat = this.meta!.seats.find((s) => s.slot === slot);
+    const faction = factionOf(asked);
+    if (!seat || !faction || this.meta!.phase !== "waiting" || faction === (seat.faction ?? FACTION_IDS[0])) return;
+    seat.faction = faction;
+    seat.ready = false;
+    this.checkCountdown();
+    await this.save();
+    this.broadcast({ t: "players", players: this.players() });
   }
 
   /**
@@ -386,7 +404,7 @@ export class Match extends DurableObject<Env> {
     const id = matchIdFor();
     const per = Math.max(1, meta.settings.per_team);
     const other = (s: number) => (s < per ? s + per : s - per);
-    const seats = meta.seats.map((s) => ({ slot: other(s.slot), name: s.name, token: s.token, left: false }));
+    const seats = meta.seats.map((s) => ({ slot: other(s.slot), name: s.name, token: s.token, faction: s.faction, left: false }));
     const settings = { ...meta.settings, seed: (meta.settings.seed + 1) % 2 ** 53 };
     const made = this.env.MATCH.get(this.env.MATCH.idFromName(id));
     const response = await made.fetch(new Request("https://match/init", { method: "POST", body: JSON.stringify({ id, name: `${meta.name} (rematch)`, settings, seats }) }));
@@ -829,7 +847,7 @@ export class Match extends DurableObject<Env> {
   private replay() {
     const meta = this.meta!;
     return {
-      header: { seed: meta.settings.seed, map: meta.settings.map, per_team: meta.settings.per_team, fog: meta.settings.fog, version: meta.settings.version, players: meta.seats.map((s) => ({ slot: s.slot, name: s.name })) },
+      header: { seed: meta.settings.seed, map: meta.settings.map, per_team: meta.settings.per_team, fog: meta.settings.fog, version: meta.settings.version, players: meta.seats.map((s) => ({ slot: s.slot, name: s.name, faction: FACTION_IDS.indexOf(s.faction ?? FACTION_IDS[0]) })) },
       ticks: this.log().map((t) => ({ tick: t.turn, commands: t.commands.filter((entry) => "command" in entry) })).filter((t) => t.commands.length > 0),
       end_tick: meta.nextTurn,
     };

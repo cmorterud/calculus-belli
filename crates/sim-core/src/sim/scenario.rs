@@ -50,10 +50,17 @@ impl Scenario {
     /// (`data/factions.toml`). Units already on the map keep theirs; what they build from then on
     /// is their faction's.
     #[must_use]
-    pub fn with_team_factions(mut self, factions: [super::blueprints::FactionId; 2]) -> Self {
-        for player in 0..self.world.players.len() {
-            let team = self.world.players[player];
-            self.world.set_faction(super::components::PlayerId(player as u8), factions[team.index()]);
+    pub fn with_team_factions(self, factions: [super::blueprints::FactionId; 2]) -> Self {
+        let each: Vec<_> = self.world.players.iter().map(|team| factions[team.index()]).collect();
+        self.with_player_factions(&each)
+    }
+
+    /// The same, with a faction for each player, in player order: an online match's, where each
+    /// picks their own. Any player past the list's end keeps theirs.
+    #[must_use]
+    pub fn with_player_factions(mut self, factions: &[super::blueprints::FactionId]) -> Self {
+        for (player, &faction) in factions.iter().enumerate().take(self.world.players.len()) {
+            self.world.set_faction(super::components::PlayerId(player as u8), faction);
         }
         self
     }

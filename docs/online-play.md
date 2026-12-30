@@ -93,6 +93,18 @@ it joins.
 A player who leaves the waiting room gives up their seat at once; one whose connection drops keeps
 it for 30 s (`WAITING_SEAT_MS`), while the game reconnects. New players take the lowest free seat, so the host is always Blue.
 
+## Factions
+
+Each player picks their own: on the setup page or the invite's page, and again in the waiting room,
+where everyone sees who plays what. On the desktop it is `--faction <id>`. The pick goes to the relay
+with the game's `hello`, or as `faction` from the waiting room, and is kept with the player's seat, so
+it survives a reload, and a rematch starts with it. Whoever changes theirs is no longer ready, so
+nobody can switch as the match starts. The relay's `start` lists the players with their factions
+(`PlayerInfo`), and every game builds its world from that (`OnlineMatch::scenario`).
+
+The browser remembers the faction last picked. In Quick Match each player picks before or during the
+search or on the offer itself, and learns the other's only once both have accepted, so that nobody turns down a match over it.
+
 ## Quick Match
 
 One button finds an opponent: a 1v1 against whoever else is looking, on a map picked at random.
