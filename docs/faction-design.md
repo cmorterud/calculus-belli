@@ -18,7 +18,7 @@ tell the colors apart. Everything here is drawing and sound only: no unit's numb
 
 | Part | Garrison Corps | Survey Directorate | Breakers' Union |
 | --- | --- | --- | --- |
-| Vehicles | A slab on tracks | A pebble over hidden tracks, gliding, one band of team color round its waist | Two raked prongs joined by an open truss |
+| Vehicles | A slab on tracks | A pebble over hidden tracks, gliding, one band of team color round its waist | Two halves closed on one plated bow with a lit seam, open trusses astern; never two prongs in front, which look like pincers |
 | Turrets and guns | Plated gun house, one square tube | Dome, one round tube ringed with collars | Open cradle, two rails with the charge lit between |
 | Missile defense | An armored block on a column | An egg on a column, held in a level ring | Two blades on a column, leaning in on a lit core |
 | Radar and arrays | A flat panel | An oval of black glass in a ring | A panel split in two |

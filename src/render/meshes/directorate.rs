@@ -815,12 +815,12 @@ impl MeshBuilder {
     }
 
     /// A Survey Directorate generator of `tier` (0 to 2): a sealed disc floating over a ring of
-    /// light, and on it a tall column of light caged in ceramic ribs, wrapped in a stack of
-    /// floating rings that narrow toward its glowing crown and turn slowly, each with a gold node,
-    /// the nodes set round in a spiral.
+    /// light, and on it a tall column of light caged in ceramic ribs under a glowing crown. As
+    /// many floating rings as its tech level turn slowly round the column, narrowing toward the
+    /// crown, each with a gold node, the nodes set round in a spiral.
     pub(super) fn survey_generator(&mut self, tier: usize) {
         let base = [0.4_f32, 0.44, 0.47][tier];
-        let core = [0.1_f32, 0.12, 0.15][tier];
+        let core = [0.13_f32, 0.12, 0.15][tier];
         let top = [0.36_f32, 0.39, 0.41][tier];
         let outline = ellipse([0.0, 0.0], [base, base], 16);
         self.paint(Material::Glow);
@@ -844,11 +844,12 @@ impl MeshBuilder {
         self.frustum([0.0, 0.0], [top - 0.035, top], [core * 1.3, core * 1.3], 10);
         self.paint(Material::Glow);
         self.frustum([0.0, 0.0], [top + 0.05, top + 0.09], [core * 1.1, core * 0.45], 10);
-        let rings = [3, 4, 4][tier];
+        let rings = [1, 2, 3][tier];
         let widest = base * [0.86_f32, 0.78, 0.68][tier];
         let narrowest = core * 2.1;
         for ring in 0..rings {
-            let share = ring as f32 / (rings - 1) as f32;
+            // A ring alone hangs halfway up.
+            let share = if rings == 1 { 0.5 } else { ring as f32 / (rings - 1) as f32 };
             let z = -0.24 + (top - 0.14 + 0.24) * share;
             let outer = widest + (narrowest - widest) * share;
             self.moving(motion::SPIN, [0.0; 3], |mesh| {

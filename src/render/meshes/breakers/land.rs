@@ -2,13 +2,14 @@
 
 use super::super::*;
 
-/// The Breakers' Union's own land models (Cody, 2026-12-22): everything is two halves held
-/// apart round a lit drive core, on open trusses the ground shows through, raked forward,
-/// and every gun is a pair of rails with the charge lit between them. The Garrison's are
+/// The Breakers' Union's own land models (Cody, 2026-12-22): everything is two halves
+/// about a lit drive core, raked forward, with open trusses astern, and every gun is
+/// a pair of rails with the charge lit between them. A vehicle's halves close on one plated bow
+/// with a lit seam, never two prongs, which looked like pincers (Cody, 2026-12-30). The Garrison's are
 /// solid and sharp-edged, and the Directorate's solid and round.
 pub fn heavy_tank_hull(mesh: &mut MeshBuilder) {
     mesh.halves(|mesh, side| {
-        mesh.breakers_prong(side, [0.17, 0.44], [-0.5, 0.5], -0.2, true);
+        mesh.breakers_pod(side, [0.17, 0.44], [-0.5, 0.42], -0.2, true);
         // A drive block on each prong's stern, lit behind.
         mesh.paint(Material::Hull);
         mesh.half(side, &[[0.25, -0.47], [0.37, -0.48], [0.42, -0.38], [0.41, -0.24], [0.33, -0.12], [0.25, -0.12]], [-0.21, -0.07], [1.0, 0.8]);
@@ -16,9 +17,8 @@ pub fn heavy_tank_hull(mesh: &mut MeshBuilder) {
         mesh.block([0.32 * side - 0.05, -0.485, -0.18], [0.32 * side + 0.05, -0.45, -0.11]);
     });
     mesh.breakers_truss(0.2, [-0.42, -0.24], -0.27, 0.022);
-    for y in [-0.2_f32, 0.1] {
-        mesh.beam([-0.2, y, -0.27], [0.2, y, -0.27], 0.022, 0.03);
-    }
+    mesh.beam([-0.2, -0.2, -0.27], [0.2, -0.2, -0.27], 0.022, 0.03);
+    mesh.breakers_bow(0.19, [-0.1, 0.5], [-0.42, -0.215]);
 }
 
 pub fn heavy_tank(mesh: &mut MeshBuilder) {
@@ -30,10 +30,10 @@ pub fn heavy_tank(mesh: &mut MeshBuilder) {
 }
 
 pub fn maul_hull(mesh: &mut MeshBuilder) {
-    // Two broad prongs, low and wide apart, that stop well short of the gun over them, with a
+    // Two broad sides, low and wide apart, that stop well short of the gun over them, with a
     // second plate raked back along each and a drive block hung out behind.
     mesh.halves(|mesh, side| {
-        mesh.breakers_prong(side, [0.17, 0.46], [-0.44, 0.32], -0.26, true);
+        mesh.breakers_pod(side, [0.17, 0.46], [-0.44, 0.3], -0.26, true);
         mesh.paint(Material::Hull);
         mesh.half(side, &[[0.27, -0.4], [0.41, -0.5], [0.49, -0.38], [0.45, 0.02], [0.33, 0.16], [0.27, 0.06]], [-0.27, -0.16], [1.0, 0.86]);
         mesh.paint(Material::Trim);
@@ -42,9 +42,8 @@ pub fn maul_hull(mesh: &mut MeshBuilder) {
         mesh.block([0.36 * side - 0.05, -0.47, -0.25], [0.36 * side + 0.05, -0.43, -0.18]);
     });
     mesh.breakers_truss(0.2, [-0.38, -0.2], -0.31, 0.026);
-    for y in [-0.16_f32, 0.1] {
-        mesh.beam([-0.2, y, -0.31], [0.2, y, -0.31], 0.028, 0.036);
-    }
+    mesh.beam([-0.2, -0.16, -0.31], [0.2, -0.16, -0.31], 0.028, 0.036);
+    mesh.breakers_bow(0.19, [-0.06, 0.38], [-0.43, -0.27]);
 }
 
 pub fn maul(mesh: &mut MeshBuilder) {
@@ -60,10 +59,11 @@ pub fn maul(mesh: &mut MeshBuilder) {
 }
 
 pub fn tank_hull(mesh: &mut MeshBuilder) {
-    // Slimmer prongs than the heavy tank's, closer together.
-    mesh.halves(|mesh, side| mesh.breakers_prong(side, [0.12, 0.36], [-0.48, 0.44], -0.19, true));
+    // Slimmer sides than the heavy tank's, closer together.
+    mesh.halves(|mesh, side| mesh.breakers_pod(side, [0.12, 0.36], [-0.48, 0.36], -0.19, true));
+    mesh.breakers_bow(0.14, [-0.08, 0.45], [-0.42, -0.205]);
     mesh.paint(Material::Metal);
-    for y in [-0.34_f32, -0.16, 0.06] {
+    for y in [-0.34_f32, -0.18] {
         mesh.beam([-0.15, y, -0.27], [0.15, y, -0.27], 0.028, 0.035);
     }
 }
@@ -84,19 +84,18 @@ pub fn hover_hull(mesh: &mut MeshBuilder) {
         for y in [-0.36_f32, -0.12, 0.12] {
             mesh.half(side, &[[0.18, y - 0.08], [0.33, y - 0.1], [0.33, y + 0.06], [0.18, y + 0.08]], [-0.5, -0.47], [1.0, 1.0]);
         }
-        mesh.breakers_prong(side, [0.13, 0.4], [-0.5, 0.5], -0.16, false);
+        mesh.breakers_pod(side, [0.13, 0.4], [-0.5, 0.42], -0.16, false);
         mesh.paint(Material::Hull);
         let vane = |x: f32| [Vec3::new(0.3 * side + x, -0.46, -0.17), Vec3::new(0.3 * side + x, -0.24, -0.17), Vec3::new(0.36 * side + x, -0.42, 0.02), Vec3::new(0.36 * side + x, -0.5, 0.02)];
         mesh.cuboid(vane(-0.01), vane(0.01));
     });
     mesh.breakers_truss(0.16, [-0.42, -0.26], -0.24, 0.022);
-    for y in [-0.18_f32, 0.1] {
-        mesh.beam([-0.16, y, -0.24], [0.16, y, -0.24], 0.028, 0.035);
-    }
+    mesh.beam([-0.16, -0.18, -0.24], [0.16, -0.18, -0.24], 0.028, 0.035);
+    mesh.breakers_bow(0.15, [-0.08, 0.5], [-0.4, -0.175]);
 }
 
 pub fn artillery_hull(mesh: &mut MeshBuilder) {
-    // Artillery's plan narrows to the front: two prongs splayed astern, meeting at the bow.
+    // Artillery's plan narrows to the front: two sides splayed astern, closed by one bow.
     mesh.halves(|mesh, side| {
         mesh.paint(Material::Metal);
         mesh.motion = motion::TREAD;
@@ -111,6 +110,7 @@ pub fn artillery_hull(mesh: &mut MeshBuilder) {
         mesh.beam([0.2 * side, -0.42, -0.36], [0.27 * side, -0.465, -0.46], 0.025, 0.02);
     });
     mesh.breakers_truss(0.13, [-0.38, -0.2], -0.32, 0.018);
+    mesh.breakers_bow(0.13, [-0.14, 0.26], [-0.4, -0.25]);
 }
 
 pub fn artillery(mesh: &mut MeshBuilder) {
@@ -125,7 +125,7 @@ pub fn artillery(mesh: &mut MeshBuilder) {
 }
 
 pub fn casemate_hull(mesh: &mut MeshBuilder) {
-    // The heavy artillery's: longer prongs, wide apart astern, with a pair of spades each.
+    // The heavy artillery's: longer sides, wide apart astern, with a pair of spades each.
     mesh.halves(|mesh, side| {
         mesh.paint(Material::Metal);
         mesh.motion = motion::TREAD;
@@ -139,11 +139,9 @@ pub fn casemate_hull(mesh: &mut MeshBuilder) {
         for y in [-0.42_f32, -0.32] {
             mesh.beam([0.28 * side, y, -0.3], [0.37 * side, y - 0.05, -0.47], 0.022, 0.02);
         }
-        mesh.paint(Material::Glow);
-        mesh.beam([0.1 * side, -0.1, -0.24], [0.065 * side, 0.2, -0.24], 0.01, 0.016);
     });
     mesh.breakers_truss(0.15, [-0.4, -0.22], -0.28, 0.02);
-    mesh.beam([-0.12, 0.06, -0.28], [0.12, 0.06, -0.28], 0.024, 0.03);
+    mesh.breakers_bow(0.16, [-0.14, 0.36], [-0.4, -0.19]);
 }
 
 pub fn heavy_artillery(mesh: &mut MeshBuilder) {
@@ -166,9 +164,9 @@ pub fn wheeled_hull(mesh: &mut MeshBuilder) {
         mesh.breakers_crescent(side, [0.17, 0.35], 0.42, [-0.38, -0.25]);
     });
     mesh.paint(Material::Metal);
-    mesh.beam([-0.2, 0.2, -0.32], [0.2, 0.2, -0.32], 0.025, 0.03);
     mesh.beam([-0.2, -0.24, -0.32], [0.2, -0.24, -0.32], 0.025, 0.03);
     mesh.frustum([0.0, -0.07], [-0.36, -0.24], [0.2, 0.15], 8);
+    mesh.breakers_bow(0.19, [0.0, 0.44], [-0.4, -0.262]);
 }
 
 pub fn truck_anti_air(mesh: &mut MeshBuilder) {
@@ -194,7 +192,7 @@ pub fn flak_hull(mesh: &mut MeshBuilder) {
         mesh.breakers_crescent(side, [0.18, 0.43], 0.48, [-0.35, -0.2]);
     });
     mesh.breakers_truss(0.2, [-0.34, -0.18], -0.28, 0.022);
-    mesh.beam([-0.2, 0.3, -0.28], [0.2, 0.3, -0.28], 0.025, 0.03);
+    mesh.breakers_bow(0.21, [0.0, 0.5], [-0.42, -0.215]);
     mesh.frustum([0.0, 0.0], [-0.34, -0.2], [0.22, 0.18], 10);
 }
 
@@ -212,7 +210,8 @@ pub fn flak_turret(mesh: &mut MeshBuilder) {
 }
 
 pub fn missile_truck(mesh: &mut MeshBuilder) {
-    // Missiles' plan is long and slim: two runners the length of it, a cab split across them.
+    // Missiles' plan is long and slim: two runners the length of it, pressed together
+    // about a lit seam, with the cab across them.
     mesh.halves(|mesh, side| {
         mesh.paint(Material::Metal);
         mesh.motion = motion::TREAD;
@@ -221,14 +220,14 @@ pub fn missile_truck(mesh: &mut MeshBuilder) {
         }
         mesh.motion = 0;
         mesh.paint(Material::Hull);
-        mesh.half(side, &[[0.05, -0.48], [0.14, -0.5], [0.2, -0.4], [0.19, 0.26], [0.08, 0.5], [0.05, 0.5]], [-0.4, -0.29], [1.0, 0.9]);
-        mesh.half(side, &[[0.05, 0.22], [0.17, 0.22], [0.16, 0.3], [0.08, 0.45], [0.05, 0.45]], [-0.3, -0.17], [1.0, 0.75]);
+        mesh.half(side, &[[0.014, -0.48], [0.14, -0.5], [0.2, -0.4], [0.19, 0.26], [0.08, 0.5], [0.014, 0.5]], [-0.4, -0.29], [1.0, 0.9]);
+        mesh.half(side, &[[0.014, 0.22], [0.17, 0.22], [0.16, 0.3], [0.08, 0.45], [0.014, 0.45]], [-0.3, -0.17], [1.0, 0.75]);
         mesh.paint(Material::Trim);
         mesh.half(side, &[[0.125, -0.42], [0.17, -0.4], [0.165, 0.18], [0.125, 0.18]], [-0.3, -0.272], [1.0, 0.97]);
-        mesh.paint(Material::Glow);
-        mesh.beam([0.05 * side, 0.2, -0.3], [0.05 * side, 0.46, -0.3], 0.01, 0.02);
     });
-    mesh.breakers_truss(0.08, [-0.44, -0.3], -0.35, 0.016);
+    mesh.paint(Material::Glow);
+    mesh.block([-0.016, -0.46, -0.38], [0.016, 0.46, -0.31]);
+    mesh.block([-0.016, 0.22, -0.32], [0.016, 0.4, -0.19]);
 }
 
 pub fn missile_rack(mesh: &mut MeshBuilder) {
@@ -265,7 +264,7 @@ pub fn shield_carrier(mesh: &mut MeshBuilder) {
         mesh.breakers_crescent(side, [0.22, 0.42], 0.48, [-0.37, -0.21]);
     });
     mesh.breakers_truss(0.25, [-0.36, -0.12], -0.3, 0.025);
-    mesh.beam([-0.25, 0.26, -0.3], [0.25, 0.26, -0.3], 0.03, 0.035);
+    mesh.breakers_bow(0.23, [0.06, 0.5], [-0.42, -0.225]);
 }
 
 pub fn shield_emitter(mesh: &mut MeshBuilder) {
