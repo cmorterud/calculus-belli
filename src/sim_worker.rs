@@ -203,9 +203,9 @@ mod web {
             let worker_options = web_sys::WorkerOptions::new();
             worker_options.set_type(web_sys::WorkerType::Module);
             worker_options.set_name("simulation");
-            let worker = web_sys::Worker::new_with_options(&url, &worker_options);
-            let _ = web_sys::Url::revoke_object_url(&url);
-            let worker = worker.ok()?;
+            // Its address is never revoked: Firefox reads it only later, and the worker failed to
+            // start. It holds a few hundred bytes, until the page goes.
+            let worker = web_sys::Worker::new_with_options(&url, &worker_options).ok()?;
             let inbox = Rc::new(RefCell::new(Inbox::default()));
             let heard = Rc::clone(&inbox);
             let on_message = Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |event: web_sys::MessageEvent| {

@@ -442,7 +442,11 @@ impl Game {
                 self.renderer.backend(),
             ));
             #[cfg(target_arch = "wasm32")]
-            publish_frame_stats(fps, tick_ms, self.session.current.tick, self.renderer.backend());
+            {
+                let zoom = self.egui_context.zoom_factor();
+                let minimap = self.egui_context.data(|data| data.get_temp::<egui::Rect>(egui::Id::unique(sim_engine::minimap::MAP_RECT))).map(|map| map * zoom);
+                publish_frame_stats(fps, tick_ms, self.session.current.tick, self.renderer.backend(), minimap, self.session.current.match_result);
+            }
             #[cfg(target_arch = "wasm32")]
             ask_before_leaving(self.plan.counts_in_tally() && self.session.current.match_result.is_none() && self.session.current.tick >= LEAVING_MATTERS_AT);
             self.title_timer = Instant::now();

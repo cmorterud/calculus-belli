@@ -508,8 +508,10 @@ pub fn online_banner(ctx: &egui::Context, status: &OnlineStatus, slot: u8) {
     if lines.is_empty() {
         return;
     }
-    egui::Area::new(egui::Id::unique("online-banner")).anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 48.0)).interactable(false).show(ctx, |ui| {
+    egui::Area::new(egui::Id::unique(sim_engine::ui::ONLINE_BANNER)).anchor(egui::Align2::CENTER_TOP, egui::vec2(0.0, 48.0)).interactable(false).show(ctx, |ui| {
         egui::Frame::popup(ui.style()).show(ui, |ui| {
+            // An area keeps the width of what it said first, which would fold a longer line later.
+            ui.set_max_width((ctx.content_rect().width() * 0.6).min(560.0));
             for (text, bad) in lines {
                 ui.colored_label(if bad { egui::Color32::from_rgb(255, 120, 100) } else { egui::Color32::from_rgb(255, 200, 120) }, text);
             }

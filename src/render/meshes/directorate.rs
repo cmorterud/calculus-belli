@@ -282,6 +282,23 @@ impl MeshBuilder {
         let tail = body[0];
         self.paint(Material::Glow);
         self.block([-tail[1] * 0.8, tail[0], tail[3] - tail[2] * 0.5], [tail[1] * 0.8, tail[0] + 0.02, tail[3] + tail[2] * 0.5]);
+        self.detail(|mesh| {
+            // Black glass inlaid down its spine, a smooth intake at each wing's root, and a lamp at
+            // each tip.
+            mesh.paint(Material::Glass);
+            let spine: Vec<[f32; 4]> = body[..body.len() - 2].iter().map(|&[y, wide, tall, up]| [y, wide * 0.32, tall * 0.24, up + tall * 0.9]).collect();
+            mesh.body(0.0, &spine, 6);
+            let (x, front, thin) = (span[0] + 0.045, root_chord[1] - 0.05, thick[0]);
+            for side in [-1.0_f32, 1.0] {
+                mesh.paint(Material::Hull);
+                mesh.body(side * x, &[[front - 0.24, 0.01, 0.006, z + thin], [front - 0.12, 0.026, 0.02, z + thin], [front, 0.026, 0.02, z + thin]], 8);
+                mesh.paint(Material::Panel);
+                mesh.body(side * x, &[[front - 0.012, 0.029, 0.023, z + thin], [front + 0.003, 0.029, 0.023, z + thin]], 8);
+                mesh.paint(Material::Glow);
+                let (tip, middle) = (side * (span[1] - 0.008), (tip_chord[0] + tip_chord[1]) * 0.5);
+                mesh.block([tip - 0.006, middle - 0.02, z - 0.008], [tip + 0.006, middle + 0.02, z + 0.01]);
+            }
+        });
     }
 
     /// A Survey Directorate jet's wings: thin, and curving back through `stations`, each

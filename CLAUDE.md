@@ -8,7 +8,7 @@ details are in the documents it names.
 
 | Path | What it holds |
 | --- | --- |
-| `crates/sim-core/` | The simulation, the AI, replays and the campaign. No drawing, no clocks, no floats. |
+| `crates/sim-core/` | The simulation, the AI, replays and the campaign. No drawing, no clocks, no floats. `sim/world.rs` is the match and its tick, with each step in `sim/world/`; `sim/production/` is building and the economy; `ai/` is what the AI does, by subject. |
 | `crates/sim-balance/` | The balance model, the soak, the fuzz runs and the determinism tests. |
 | `src/` | The game: drawing (`render/`), input, sound, menus, online play (`net/`). `app/` is the program around them: options, the window, a match in it. |
 | `server/` | The Cloudflare Worker: the website, the online relay, shared replays. |

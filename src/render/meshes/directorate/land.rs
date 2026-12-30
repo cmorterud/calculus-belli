@@ -162,10 +162,42 @@ pub fn isobath_legs(mesh: &mut MeshBuilder) {
     }
 }
 
+/// What shows on a sealed hull's deck, flush with it and round: a rim of black glass about the
+/// turret at `center` with lights set in it, and a fan of slots at the stern.
+fn deck_ring(mesh: &mut MeshBuilder, center: [f32; 2], z: f32, inner: f32, stern: f32) {
+    mesh.paint(Material::Glass);
+    mesh.prism(&ellipse(center, [inner + 0.03, inner + 0.03], 24), [z - 0.02, z + 0.005], [1.0, 1.0]);
+    mesh.paint(Material::Glow);
+    for step in 0..8 {
+        let (sin, cos) = ((step as f32 + 0.5) / 8.0 * std::f32::consts::TAU).sin_cos();
+        mesh.frustum([center[0] + cos * (inner + 0.014), center[1] + sin * (inner + 0.014)], [z, z + 0.01], [0.011, 0.007], 4);
+    }
+    mesh.paint(Material::Metal);
+    for step in -2..=2 {
+        let (sin, cos) = (step as f32 * 0.26).sin_cos();
+        let at = |reach: f32| [center[0] + sin * reach, center[1] - cos * reach, z];
+        mesh.beam(at(inner + 0.045), at(stern), 0.011, 0.01);
+    }
+}
+
+/// Small round eyes of black glass in gold rims, on a sealed body.
+fn eyes(mesh: &mut MeshBuilder, at: &[[f32; 3]], radius: f32) {
+    for &[x, y, z] in at {
+        mesh.paint(Material::Panel);
+        mesh.frustum([x, y], [z - 0.012, z + 0.006], [radius * 1.35, radius * 1.25], 8);
+        mesh.paint(Material::Glass);
+        mesh.ball([x, y, z], radius, 6, 3);
+    }
+}
+
 pub fn heavy_tank_hull(mesh: &mut MeshBuilder) {
     mesh.survey_skirted_slab(0.49, [-0.47, 0.34], 0.2, [-0.46, -0.07]);
     mesh.paint(Material::Glass);
     mesh.block([-0.22, 0.27, -0.25], [0.22, 0.3, -0.14]);
+    mesh.detail(|mesh| {
+        deck_ring(mesh, [0.0, -0.08], -0.07, 0.262, 0.32);
+        eyes(mesh, &[[-0.33, 0.2, -0.085], [0.33, 0.2, -0.085]], 0.026);
+    });
 }
 
 pub fn tank_hull(mesh: &mut MeshBuilder) {
@@ -174,6 +206,10 @@ pub fn tank_hull(mesh: &mut MeshBuilder) {
     mesh.block([-0.2, 0.36, -0.3], [0.2, 0.385, -0.16]);
     mesh.paint(Material::Panel);
     mesh.prism(&ellipse([0.0, -0.36], [0.17, 0.07], 16), [-0.095, -0.08], [1.0, 1.0]);
+    mesh.detail(|mesh| {
+        deck_ring(mesh, [0.0, -0.05], -0.09, 0.2, 0.26);
+        eyes(mesh, &[[-0.25, 0.25, -0.1], [0.25, 0.25, -0.1]], 0.024);
+    });
 }
 
 pub fn tank(mesh: &mut MeshBuilder) {
@@ -196,6 +232,15 @@ fn tank_turret(mesh: &mut MeshBuilder) {
     mesh.block([0.05, 0.1, -0.04], [0.13, 0.13, 0.04]);
     mesh.paint(Material::Hull);
     mesh.body(0.0, &[[0.06, 0.06, 0.05, 0.01], [0.18, 0.04, 0.035, 0.015]], 10);
+    mesh.detail(|mesh| {
+        // A cap of black glass in a gold rim on the crown, an eye on its shoulder, and collars where the
+        // gun leaves it.
+        mesh.paint(Material::Panel);
+        mesh.frustum([0.0, -0.07], [0.07, 0.1], [0.075, 0.066], 16);
+        mesh.paint(Material::Glass);
+        mesh.lens([0.0, -0.07], 0.098, [0.058, 0.058], 0.026);
+        eyes(mesh, &[[-0.105, 0.03, 0.045]], 0.022);
+    });
 }
 
 pub fn bot_legs(mesh: &mut MeshBuilder) {
@@ -213,6 +258,19 @@ pub fn bot(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Hull);
     mesh.body(0.3, &[[-0.1, 0.02, 0.02, 0.18], [-0.04, 0.06, 0.06, 0.18], [0.14, 0.06, 0.06, 0.18], [0.2, 0.04, 0.04, 0.18]], 10);
     mesh.survey_gun([0.3, 0.18, 0.18], 0.5, 0.028, &[0.28, 0.36]);
+    mesh.detail(|mesh| {
+        // Gold round the crown and the gun's pod, eyes beside its face, and slots down its back.
+        mesh.paint(Material::Panel);
+        mesh.prism(&ellipse([0.0, 0.0], [0.22, 0.19], 20), [0.205, 0.222], [1.0, 0.995]);
+        mesh.body(0.3, &[[0.02, 0.065, 0.065, 0.18], [0.045, 0.065, 0.065, 0.18]], 10);
+        mesh.paint(Material::Glass);
+        mesh.lens([0.0, 0.0], 0.385, [0.06, 0.055], 0.03);
+        mesh.ball([0.13, 0.13, 0.26], 0.026, 8, 4);
+        mesh.paint(Material::Metal);
+        for x in [-0.08_f32, 0.0, 0.08] {
+            mesh.rod([x, -0.17, 0.08], [x, -0.165, 0.27], 0.014);
+        }
+    });
 }
 
 pub fn heavy_walker_legs(mesh: &mut MeshBuilder) {
@@ -237,6 +295,19 @@ pub fn heavy_walker(mesh: &mut MeshBuilder) {
     for x in [-0.22_f32, 0.22] {
         mesh.ball([x, -0.04, 0.33], 0.05, 6, 3);
     }
+    mesh.detail(|mesh| {
+        // A cap of black glass amidships in a gold rim, an eye beside each gun, and slots down its back.
+        mesh.paint(Material::Panel);
+        mesh.frustum([0.0, 0.0], [0.3, 0.335], [0.105, 0.085], 20);
+        mesh.paint(Material::Glass);
+        mesh.lens([0.0, 0.0], 0.33, [0.075, 0.07], 0.035);
+        mesh.ball([-0.27, 0.135, 0.2], 0.03, 8, 4);
+        mesh.ball([0.27, 0.135, 0.2], 0.03, 8, 4);
+        mesh.paint(Material::Metal);
+        for x in [-0.12_f32, -0.04, 0.04, 0.12] {
+            mesh.rod([x, -0.2, 0.06], [x, -0.195, 0.16], 0.014);
+        }
+    });
 }
 
 pub fn artillery_hull(mesh: &mut MeshBuilder) {
@@ -323,6 +394,16 @@ pub fn missile_truck(mesh: &mut MeshBuilder) {
     mesh.lens([0.0, 0.34], -0.27, [0.11, 0.1], 0.12);
     mesh.paint(Material::Glass);
     mesh.prism(&ellipse([0.0, 0.4], [0.07, 0.035], 12), [-0.2, -0.17], [1.0, 0.9]);
+    mesh.detail(|mesh| {
+        // An inlay of black glass along the deck under the drum, and lights down either side of it.
+        mesh.prism(&ellipse([0.0, -0.12], [0.1, 0.3], 24), [-0.275, -0.262], [1.0, 1.0]);
+        mesh.paint(Material::Glow);
+        for y in [-0.36_f32, -0.2, -0.04, 0.12] {
+            for x in [-0.125_f32, 0.125] {
+                mesh.ball([x, y, -0.268], 0.012, 5, 2);
+            }
+        }
+    });
 }
 
 pub fn missile_rack(mesh: &mut MeshBuilder) {
@@ -350,12 +431,25 @@ pub fn missile_rack(mesh: &mut MeshBuilder) {
         mesh.tube(mouth(0.195), mouth(0.215), 0.022);
         mesh.launcher_mouth(mouth(0.215), 0.025);
     }
+    mesh.detail(|mesh| {
+        // Its cradle, a level half hoop either side, and a rim of black glass round the tubes.
+        mesh.paint(Material::Glass);
+        drum(mesh, &[[0.165, 0.113], [0.185, 0.106]]);
+        mesh.paint(Material::Hull);
+        for x in [-0.112_f32, 0.112] {
+            mesh.body(x, &[[-0.32, 0.01, 0.01, height(-0.32) - 0.03], [-0.27, 0.026, 0.026, height(-0.27) - 0.03], [0.02, 0.026, 0.026, height(0.02) - 0.03], [0.07, 0.01, 0.01, height(0.07) - 0.03]], 8);
+        }
+    });
 }
 
 pub fn shield_carrier(mesh: &mut MeshBuilder) {
     mesh.survey_skirted_slab(0.4, [-0.46, 0.46], 0.16, [-0.46, -0.22]);
     mesh.paint(Material::Glass);
     mesh.block([-0.22, 0.44, -0.36], [0.22, 0.465, -0.26]);
+    mesh.detail(|mesh| {
+        deck_ring(mesh, [0.0, 0.0], -0.22, 0.29, 0.35);
+        eyes(mesh, &[[-0.26, 0.34, -0.23], [0.26, 0.34, -0.23], [-0.26, -0.34, -0.23], [0.26, -0.34, -0.23]], 0.024);
+    });
 }
 
 pub fn shield_emitter(mesh: &mut MeshBuilder) {
@@ -452,6 +546,10 @@ pub fn engineer_hull(mesh: &mut MeshBuilder) {
     mesh.survey_skirted_slab(0.47, [-0.46, 0.44], 0.16, [-0.46, -0.18]);
     mesh.paint(Material::Panel);
     mesh.prism(&ellipse([0.0, -0.3], [0.2, 0.12], 16), [-0.185, -0.17], [1.0, 1.0]);
+    mesh.detail(|mesh| {
+        deck_ring(mesh, [0.0, 0.02], -0.18, 0.245, 0.3);
+        eyes(mesh, &[[-0.3, 0.32, -0.19], [0.3, 0.32, -0.19], [-0.34, -0.3, -0.19], [0.34, -0.3, -0.19]], 0.026);
+    });
 }
 
 pub fn combat_engineer_hull(mesh: &mut MeshBuilder) {
@@ -672,6 +770,21 @@ pub fn heavy_tank(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Hull);
     mesh.body(-0.02, &[[0.1, 0.08, 0.06, 0.04], [0.24, 0.05, 0.045, 0.045]], 10);
     mesh.survey_laser([-0.02, 0.2, 0.045], 0.5, 0.036, &[0.27, 0.33, 0.39]);
+    mesh.detail(|mesh| {
+        // A crown in two steps under a cap of black glass, eyes about its shoulders, and a pod of the
+        // coils' coolant either side of the laser.
+        mesh.paint(Material::Panel);
+        mesh.frustum([0.0, -0.1], [0.095, 0.128], [0.115, 0.105], 20);
+        mesh.paint(Material::Hull);
+        mesh.frustum([0.0, -0.1], [0.12, 0.146], [0.095, 0.085], 20);
+        mesh.paint(Material::Glass);
+        mesh.lens([0.0, -0.1], 0.144, [0.07, 0.07], 0.03);
+        eyes(mesh, &[[-0.15, 0.04, 0.065], [-0.19, -0.1, 0.06], [0.19, -0.1, 0.06]], 0.024);
+        mesh.paint(Material::Hull);
+        for x in [-0.115_f32, 0.075] {
+            mesh.body(x, &[[0.08, 0.012, 0.012, 0.03], [0.11, 0.028, 0.028, 0.03], [0.21, 0.028, 0.028, 0.03], [0.24, 0.012, 0.012, 0.03]], 10);
+        }
+    });
 }
 
 pub fn engineer(mesh: &mut MeshBuilder) {
