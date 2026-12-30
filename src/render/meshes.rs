@@ -337,6 +337,8 @@ pub enum Shape {
     Slab,
     /// Ground cover (`render::cover`): a tuft of grass blades fanning out from the ground.
     GrassTuft,
+    /// Undergrowth (`render::cover`): a low bush of a few leafy lumps, simple enough for a thousand.
+    Bush,
     /// A few blades with blossoms on top, in the instance's hull color.
     Flower,
     /// A small stone.
@@ -918,7 +920,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 444] = [
+    pub const ALL: [Self; 445] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -1069,6 +1071,7 @@ impl Shape {
         Self::Boulder,
         Self::Slab,
         Self::GrassTuft,
+        Self::Bush,
         Self::Flower,
         Self::Pebble,
         Self::Reed,
@@ -1406,6 +1409,7 @@ impl Shape {
                 | Self::Wake
                 | Self::Scar
                 | Self::GrassTuft
+                | Self::Bush
                 | Self::Flower
                 | Self::Pebble
                 | Self::Reed
@@ -1458,6 +1462,7 @@ impl Shape {
             | Self::Boulder
             | Self::Slab
             | Self::GrassTuft
+            | Self::Bush
             | Self::Flower
             | Self::Pebble
             | Self::Reed
@@ -1543,7 +1548,7 @@ impl Shape {
     /// Whether it grew or lies there, rather than having been made.
     pub const fn is_nature(self) -> bool {
         self.is_stone()
-            || matches!(self, Self::Tree | Self::Broadleaf | Self::Palm | Self::Shrub | Self::Snag | Self::GrassTuft | Self::Flower | Self::Reed | Self::Gull | Self::Smoke | Self::Flare | Self::Fireball | Self::Dome)
+            || matches!(self, Self::Tree | Self::Broadleaf | Self::Palm | Self::Shrub | Self::Snag | Self::GrassTuft | Self::Bush | Self::Flower | Self::Reed | Self::Gull | Self::Smoke | Self::Flare | Self::Fireball | Self::Dome)
     }
 
     /// Whether its action is how far open its doors are, rather than recoil or work: the
@@ -2384,6 +2389,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::Snag => scenery::snag(mesh),
         Shape::Boulder => scenery::boulder(mesh),
         Shape::GrassTuft => scenery::grass_tuft(mesh),
+        Shape::Bush => scenery::bush(mesh),
         Shape::Flower => scenery::flower(mesh),
         Shape::Pebble => scenery::pebble(mesh),
         Shape::Reed => scenery::reed(mesh),

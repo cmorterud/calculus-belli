@@ -128,6 +128,10 @@ const SCAR_NEIGHBOURS: usize = 200;
 /// How long a scar lasts, in seconds, the last part of it fading away.
 const SCAR_LIFE: f64 = 240.0;
 const SCAR_FADE: f64 = 90.0;
+/// How long a scorch mark glows with embers, in seconds, dying away.
+const EMBERS_LIFE: f64 = 14.0;
+/// How wide the ground is burnt where a unit dies on it, as a share of the unit's width.
+const UNIT_SCORCH: f64 = 2.3;
 /// How quickly a scar appears, under the fireball that makes it.
 const SCAR_APPEAR: f64 = 0.3;
 /// How high over the ground a blast can be and still mark it.
@@ -139,10 +143,10 @@ const AIRBURST_HEIGHT: f64 = 40.0;
 const NUCLEAR_AIRBURST_SIZE: f32 = 70.0;
 /// The most track marks kept at once, apart from the scars, so that driving never wipes out
 /// the marks of a battle.
-const MAX_TRACKS: usize = 2_000;
+const MAX_TRACKS: usize = 4_000;
 /// How long track marks last, in seconds, the last part of it fading away.
-const TRACK_LIFE: f64 = 8.0;
-const TRACK_FADE: f64 = 5.0;
+const TRACK_LIFE: f64 = 50.0;
+const TRACK_FADE: f64 = 30.0;
 /// How far apart a vehicle's track marks are laid, as a share of its width.
 const TRACK_SPACING: f64 = 0.8;
 /// The side of the squares of ground in which only one fresh track mark is laid at a time, in
@@ -1743,7 +1747,7 @@ impl Effects {
             // Units that die on the ground light it up and scorch it.
             if let Some(spot) = marks(at, radius * 2.0 + SCAR_REACH) {
                 self.ground_flash_of(gunnery, spot, size, time);
-                self.scar(spot, (radius * 1.6) as f32, false, time, u64::from(unit.id.0) << 1);
+                self.scar(spot, (radius * UNIT_SCORCH) as f32, false, time, u64::from(unit.id.0) << 1);
             }
         }
     }
@@ -2582,8 +2586,10 @@ impl Effects {
             if strength <= 0.0 {
                 continue;
             }
-            // The shader reads a scar's look from its color: crater or not, strength, and seed.
-            let look = [if scar.crater { 1.0 } else { 0.0 }, strength, scar.seed];
+            // The shader reads a scar's look from its color: crater or not, strength, and seed. A
+            // scorch mark's embers are the fraction of its kind, up to 0.4.
+            let embers = (1.0 - (time - scar.born) / EMBERS_LIFE).clamp(0.0, 1.0) as f32 * 0.4;
+            let look = [if scar.crater { 1.0 } else { embers }, strength, scar.seed];
             let angle = scar.seed * std::f32::consts::TAU;
             let width = scar.radius * 2.0;
             out.push(Shape::Scar, painted(scar.at, [width, width, 1.0], [angle.cos(), angle.sin()], look, look, look, 0.0, eye));
