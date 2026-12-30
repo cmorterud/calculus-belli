@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, VecDeque};
 use super::instances::{
     merge_by_id, painted, Gunnery, InstanceBatches, Launch, Moves, ShotLook, ShotStyle, UnitLook, RAW_TO_WORLD, STRUCTURE_SHARE,
 };
-use super::instances::{light_ring_instance, LEVEL, BREAKERS_TRACER_GLOW, SURVEY_TRACER_GLOW};
+use super::instances::{great_shot, light_ring_instance, LEVEL, BREAKERS_TRACER_GLOW, SURVEY_TRACER_GLOW};
 use super::meshes::Shape;
 use crate::sim::blueprints::FactionId;
 use crate::sim::components::{SimId, WreckKind};
@@ -543,6 +543,8 @@ const SURVEY_LANCE: f32 = 1.0;
 const SURVEY_HAZE: [f32; 3] = [0.84, 0.88, 0.93];
 const SURVEY_SPARK: [f32; 3] = [0.72, 0.88, 1.0];
 const SURVEY_POP: f32 = 1.4;
+/// How much wider than its shot is thicker the burst where a great gun's shot strikes is (`great_shot`).
+const GREAT_SHOT_BURST: f32 = 2.2;
 /// A Breakers' rail gun's flash: near white, a lance this many times as long as a Garrison gun's
 /// flash, with arcs of its drive's pink off the ends of the rails; and its rounds' sparks.
 const RAIL_FLASH: [f32; 3] = [1.0, 0.90, 0.96];
@@ -776,6 +778,9 @@ impl Effects {
                     // An artillery installation's long gun goes off far bigger than its bore.
                     let installation = launch.blast.map_or(0.0, |(strength, _)| strength);
                     let flash = flash * (1.0 + 0.35 * installation);
+                    // A great gun's shot (`great_shot`) goes off with a blast, and the light guns beside it do not.
+                    let great = matches!(style.look, ShotLook::Tracer | ShotLook::Cannon) && style.scale > 1.0;
+                    let blown = launch.blast.filter(|_| great || style.look != ShotLook::Tracer);
                     if style.gunnery == Gunnery::Rail {
                         // A rail gun has no powder to burn: a short lance of light as the slug leaves,
                         // and an arc leaping off the end of each rail, up and out to either side.
@@ -788,8 +793,8 @@ impl Effects {
                             let root = std::array::from_fn(|axis| at[axis] + f64::from(side[axis] * across * bore * 0.45));
                             self.add_flash(Flash { at: root, direction: arc.to_array(), length: bore * flash * (0.4 + 0.3 * noise(seed ^ (0x91 + index as u64)) as f32), width: bore * flash * 0.11, born: time, life: flash_life * 1.6, color: RAIL_ARC });
                         }
-                        self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: flash_life * 1.8, size: bore * flash * 0.75, growth: 0.4, height_share: 1.0, color: RAIL_FLASH, fade_to: RAIL_ARC, dense: false });
-                        if let Some((strength, foot)) = launch.blast {
+                        self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: flash_life * 1.8, size: bore * flash * if great { 0.4 } else { 0.75 }, growth: 0.4, height_share: 1.0, color: RAIL_FLASH, fade_to: RAIL_ARC, dense: false });
+                        if let Some((strength, foot)) = blown {
                             self.muzzle_blast(at, along, bore, strength * 0.6, foot, style.gunnery, time, seed);
                         }
                         continue;
@@ -801,7 +806,7 @@ impl Effects {
                         self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: flash_life * 1.5, size: bore * flash * 0.7, growth: 0.6, height_share: 1.0, color: SURVEY_FLASH, fade_to: SURVEY_GLOW, dense: false });
                         // And its ring, opening round the muzzle.
                         self.add_ring(Ring { at, direction: LEVEL, born: time, life: 0.18 + flash_life, size: bore * flash * MUZZLE_RING * 0.4, growth: 1.5, strength: 1.0, color: SURVEY_TRACER_GLOW });
-                        if let Some((strength, foot)) = launch.blast {
+                        if let Some((strength, foot)) = blown {
                             self.muzzle_blast(at, along, bore, strength * 0.6, foot, style.gunnery, time, seed);
                         }
                         self.add_drift(Drift { at, velocity: along.map(|axis| axis * f64::from(bore) * 4.0), rise: f64::from(bore) * 0.8, born: time, life: life * 0.6, size: bore * smoke * 0.7, growth: 1.8, color: SURVEY_HAZE, fade_to: SURVEY_HAZE, opacity: 0.2 });
@@ -837,7 +842,7 @@ impl Effects {
                             dense: false,
                         });
                     }
-                    if let Some((strength, foot)) = launch.blast {
+                    if let Some((strength, foot)) = blown {
                         self.muzzle_blast(at, along, bore, strength, foot, style.gunnery, time, seed);
                     }
                     let (color, fade_to) = if dark {
@@ -1269,7 +1274,9 @@ impl Effects {
         if style.gunnery == Gunnery::Rail && matches!(style.look, ShotLook::Tracer | ShotLook::Cannon | ShotLook::HeavyGun) {
             self.sparks(at, glam::Vec3::NEG_Z, (size * 0.12).clamp(0.6, 2.2), Gunnery::Rail, time, seed ^ 0x5b);
         }
-        if style.look == ShotLook::Tracer && style.gunnery != Gunnery::Powder {
+        // A great gun's shot (`great_shot`) strikes with a fire of its own, whoever fired it.
+        let great = style.scale > 1.0;
+        if style.look == ShotLook::Tracer && style.gunnery != Gunnery::Powder && !great {
             let (flash, glow, wide) = if style.gunnery == Gunnery::Rail { (RAIL_FLASH, RAIL_ARC, 1.0) } else { (SURVEY_FLASH, SURVEY_GLOW, SURVEY_POP) };
             self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: BLAST_FLASH_LIFE * 1.4, size: size * BLAST_FLASH * wide, growth: 0.4, height_share: 1.0, color: flash, fade_to: glow, dense: false });
             if style.gunnery == Gunnery::Field {
@@ -1281,7 +1288,11 @@ impl Effects {
         }
         match style.look {
             ShotLook::Tracer => {
-                self.fireball_of(style.gunnery, at, size, time, seed);
+                let life = self.fireball_of(style.gunnery, at, size, time, seed);
+                if great {
+                    self.smoke_of(style.gunnery, at, size, life, 1, time, seed);
+                    self.ring(at, size, 0.5, time);
+                }
                 self.kick_up(at, size, on_water, time);
             }
             ShotLook::Cannon => {
@@ -1598,7 +1609,8 @@ impl Effects {
             // The fireball is as wide as the blast that does the damage, so that a bomb or a
             // heavy shell shows how far it reaches.
             let blast = (f64::from(projectile.splash) * RAW_TO_WORLD * 2.0) as f32;
-            let size = least.max(blast);
+            let great = if projectile.kind == ProjectileKind::Shell { great_shot(projectile.damage) } else { 1.0 };
+            let size = (least * if great > 1.0 { great * GREAT_SHOT_BURST } else { 1.0 }).max(blast);
             let at = raw_point(projectile.x, projectile.y, projectile.z);
             let seed = u64::from(projectile.id.0);
             // On the water, or just over it, a shell throws up spray rather than earth.
@@ -2347,7 +2359,7 @@ impl Effects {
             let look = looks.get(usize::from(unit.blueprint));
             let tracked = look.is_some_and(|look| look.base.is_some_and(Shape::leaves_tracks) || look.shape.leaves_tracks());
             // Heavy walkers leave footprints instead, a pair a stride, and kick up dust.
-            let stomps = look.and_then(|look| look.base).filter(|legs| matches!(legs, Shape::HeavyWalkerLegs | Shape::CommanderLegs | Shape::SurveyHeavyWalkerLegs | Shape::SurveyCommanderLegs | Shape::SurveyIsobathLegs | Shape::BreakersHeavyWalkerLegs | Shape::BreakersCommanderLegs));
+            let stomps = look.and_then(|look| look.base).filter(|legs| matches!(legs, Shape::HeavyWalkerLegs | Shape::CommanderLegs | Shape::SurveyHeavyWalkerLegs | Shape::SurveyCommanderLegs | Shape::SurveyIsobathLegs | Shape::BreakersHeavyWalkerLegs | Shape::BreakersCleaverLegs | Shape::BreakersCommanderLegs));
             if !(tracked || stomps.is_some()) || unit.built_permille < 1000 {
                 return;
             }
@@ -2651,7 +2663,7 @@ mod tests {
     }
 
     fn shell(id: u32, kind: ProjectileKind) -> ProjectileView {
-        ProjectileView { id: SimId(id), team: Team::Blue, x: 4096 * 100, y: 0, z: 4096 * 5, kind, source: SimId(1), from: None, splash: 0, faction: FactionId::GARRISON }
+        ProjectileView { id: SimId(id), team: Team::Blue, x: 4096 * 100, y: 0, z: 4096 * 5, kind, source: SimId(1), from: None, splash: 0, damage: 0, faction: FactionId::GARRISON }
     }
 
     fn unit(id: u32) -> UnitView {

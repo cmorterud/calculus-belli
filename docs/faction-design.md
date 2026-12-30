@@ -49,6 +49,12 @@ great one, and its Attack Bomber drops a stick of four bombs for one (`own` in `
 balance of it is in `docs/how-balance-works.md`). Its Gunship hovers closer in and hits harder,
 and its Frigate has a quick twin gun that scatters.
 
+Its two T4 land units are opposites, and look it. The Courser hovers low and wide and rolls out bursting
+shells from four guns; the Cleaver stands tall on two legs, a rail gun for each arm, and lands two great
+blows every three seconds. A direct shot that does more than 600 damage, as the Cleaver's do, is drawn
+bigger the more it does, goes off with a blast, strikes with a fire of its own, and is heard as an
+installation's (`great_shot` in `src/render/instances.rs`). That holds for any faction's.
+
 The Survey Directorate's Medium and Heavy Tanks fire lasers where the others' fire shells: thinner and
 softer than a ship's, from an emitter ringed with lit coils that never kicks. Its Plumb, in the place of the
 others' Fighter-Bomber, dives to put one bomb on one target.

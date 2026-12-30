@@ -362,6 +362,9 @@ pub struct ProjectileView {
     /// How far its blast reaches when it lands, as raw `Fp` bits: zero for a direct hit. For
     /// drawing an explosion of the right size.
     pub splash: i32,
+    /// What it does to what it hits, in whole points, so that a great gun's shot is drawn as one.
+    #[serde(default)]
+    pub damage: i32,
     /// The faction whose gun fired it, seen or not, so that a shell from a gun out of sight still
     /// looks its faction's. Drawing only: filled in as the snapshot is made (`SimWorld::shot_faction`).
     #[serde(default)]

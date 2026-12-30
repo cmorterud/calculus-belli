@@ -682,3 +682,204 @@ pub fn courser(mesh: &mut MeshBuilder) {
         });
     });
 }
+
+/// One of the Courser's four guns: a squat house about a drum of a breech, and two short, wide
+/// rails with a great charge between them, for a shell that bursts.
+pub fn courser_gun(mesh: &mut MeshBuilder) {
+    mesh.breakers_gun_house(0.056, 0.108, [0.0, 0.098]);
+    mesh.paint(Material::Metal);
+    mesh.body(0.0, &[[-0.085, 0.04, 0.036, 0.055], [-0.07, 0.054, 0.046, 0.055], [0.02, 0.054, 0.046, 0.055]], 10);
+    mesh.paint(Material::Glow);
+    mesh.body(0.0, &[[-0.095, 0.022, 0.02, 0.055], [-0.08, 0.03, 0.028, 0.055]], 8);
+    let (back, muzzle) = ([0.0, 0.0, 0.058], [0.0, 0.2, 0.078]);
+    let along = |t: f32, x: f32, up: f32| [x, muzzle[1] * t, back[2] + (muzzle[2] - back[2]) * t + up];
+    mesh.moving(motion::RECOIL, back, |mesh| {
+        for side in [-1.0_f32, 1.0] {
+            mesh.paint(Material::Hull);
+            mesh.beam(along(0.0, 0.04 * side, 0.0), along(0.7, 0.043 * side, 0.0), 0.014, 0.027);
+            mesh.beam(along(0.66, 0.045 * side, 0.0), along(1.0, 0.049 * side, 0.0), 0.017, 0.034);
+            mesh.paint(Material::Trim);
+            mesh.beam(along(0.12, 0.055 * side, 0.0), along(0.58, 0.058 * side, 0.0), 0.003, 0.017);
+        }
+        mesh.paint(Material::Glow);
+        mesh.beam(along(0.05, 0.0, 0.0), along(0.86, 0.0, 0.0), 0.021, 0.019);
+        mesh.paint(Material::Metal);
+        for t in [0.3_f32, 0.62, 0.9] {
+            for up in [-0.029_f32, 0.029] {
+                mesh.beam(along(t, -0.054, up), along(t, 0.054, up), 0.008, 0.006);
+            }
+        }
+    });
+    mesh.flash([0.0, 0.212, 0.079], 0.05);
+}
+
+/// The Breakers' T4 bot (the design owner's ask, 2026-12-30): a chest of two tall halves raked forward,
+/// parted down the front on the drive core that stands lit from its waist to its head, under a
+/// split helm. Four engines and two swept fins on its back; a pauldron over each gun arm.
+pub fn cleaver(mesh: &mut MeshBuilder) {
+    let q = |side: f32, pts: [[f32; 3]; 4]| pts.map(|[x, y, z]| Vec3::new(x * side, y, z));
+    // The waist it turns on, and the drive core standing open between its halves.
+    mesh.paint(Material::Metal);
+    mesh.frustum([0.0, -0.02], [-0.09, 0.0], [0.13, 0.17], 12);
+    mesh.frustum([0.0, -0.02], [0.0, 0.05], [0.17, 0.1], 12);
+    mesh.paint(Material::Glow);
+    mesh.frustum([0.0, -0.02], [0.05, 0.42], [0.062, 0.062], 12);
+    mesh.paint(Material::Metal);
+    for z in [0.09_f32, 0.17, 0.25, 0.33, 0.41] {
+        mesh.frustum([0.0, -0.02], [z - 0.013, z + 0.013], [0.085, 0.085], 12);
+    }
+    // Yokes that hold the halves together about it.
+    for [y, z] in [[-0.13_f32, 0.1_f32], [-0.15, 0.3], [0.1, 0.08]] {
+        mesh.beam([-0.2, y, z], [0.2, y, z], 0.022, 0.026);
+    }
+    mesh.beam([-0.19, -0.17, 0.08], [0.19, -0.17, 0.32], 0.012, 0.012);
+    mesh.beam([0.19, -0.17, 0.08], [-0.19, -0.17, 0.32], 0.012, 0.012);
+    mesh.halves(|mesh, side| {
+        // Its half of the chest: a tall slab raked forward, plated in steps.
+        mesh.paint(Material::Hull);
+        mesh.cuboid(q(side, [[0.1, -0.15, 0.03], [0.21, -0.17, 0.03], [0.2, 0.1, 0.03], [0.1, 0.16, 0.03]]), q(side, [[0.1, -0.2, 0.26], [0.27, -0.21, 0.26], [0.25, 0.14, 0.26], [0.1, 0.24, 0.26]]));
+        mesh.cuboid(q(side, [[0.1, -0.2, 0.26], [0.27, -0.21, 0.26], [0.25, 0.14, 0.26], [0.1, 0.24, 0.26]]), q(side, [[0.1, -0.17, 0.4], [0.22, -0.18, 0.4], [0.2, 0.06, 0.4], [0.1, 0.12, 0.4]]));
+        // The lit seam down the inside of each half's prow.
+        mesh.paint(Material::Glow);
+        mesh.beam([0.09 * side, 0.155, 0.06], [0.09 * side, 0.225, 0.25], 0.008, 0.012);
+        mesh.beam([0.09 * side, 0.225, 0.27], [0.09 * side, 0.12, 0.385], 0.008, 0.012);
+        // Plates of the team's color over the brow and the breast.
+        mesh.paint(Material::Trim);
+        mesh.cuboid(q(side, [[0.115, 0.215, 0.275], [0.225, 0.13, 0.275], [0.19, 0.065, 0.392], [0.115, 0.108, 0.392]]), q(side, [[0.115, 0.237, 0.285], [0.235, 0.15, 0.285], [0.198, 0.082, 0.406], [0.115, 0.126, 0.406]]));
+        mesh.cuboid(q(side, [[0.12, -0.16, 0.398], [0.21, -0.165, 0.398], [0.19, 0.035, 0.398], [0.12, 0.08, 0.398]]), q(side, [[0.125, -0.15, 0.414], [0.2, -0.155, 0.414], [0.18, 0.025, 0.414], [0.125, 0.065, 0.414]]));
+        // The head's half: a slit of glass under a raked blade.
+        mesh.paint(Material::Metal);
+        mesh.cuboid(q(side, [[0.015, 0.0, 0.4], [0.085, -0.02, 0.4], [0.075, 0.13, 0.4], [0.015, 0.17, 0.4]]), q(side, [[0.015, -0.01, 0.45], [0.075, -0.03, 0.45], [0.068, 0.12, 0.45], [0.015, 0.155, 0.45]]));
+        mesh.paint(Material::Glow);
+        mesh.beam([0.018 * side, 0.166, 0.43], [0.07 * side, 0.128, 0.43], 0.006, 0.009);
+        mesh.paint(Material::Hull);
+        mesh.cuboid(q(side, [[0.012, -0.05, 0.45], [0.085, -0.07, 0.45], [0.078, 0.13, 0.45], [0.012, 0.18, 0.45]]), q(side, [[0.012, -0.12, 0.5], [0.05, -0.13, 0.5], [0.045, 0.04, 0.5], [0.012, 0.07, 0.5]]));
+        // The shoulder: a bearing, and a great pauldron leaning out over the gun.
+        mesh.paint(Material::Metal);
+        mesh.beam([0.24 * side, -0.02, 0.24], [0.37 * side, -0.02, 0.24], 0.062, 0.062);
+        mesh.paint(Material::Hull);
+        mesh.cuboid(q(side, [[0.27, -0.24, 0.31], [0.47, -0.2, 0.25], [0.46, 0.14, 0.25], [0.28, 0.2, 0.31]]), q(side, [[0.29, -0.2, 0.4], [0.42, -0.17, 0.355], [0.41, 0.07, 0.355], [0.3, 0.12, 0.4]]));
+        mesh.paint(Material::Trim);
+        mesh.cuboid(q(side, [[0.305, -0.175, 0.393], [0.41, -0.15, 0.356], [0.4, 0.05, 0.356], [0.31, 0.09, 0.393]]), q(side, [[0.31, -0.165, 0.41], [0.405, -0.14, 0.375], [0.395, 0.04, 0.375], [0.315, 0.08, 0.41]]));
+        // The engines on its back, and a swept fin over each.
+        mesh.paint(Material::Metal);
+        for [x, z, r] in [[0.15_f32, 0.27_f32, 0.052_f32], [0.17, 0.14, 0.045]] {
+            mesh.body(x * side, &[[-0.33, r * 0.85, r * 0.85, z], [-0.29, r, r, z], [-0.17, r, r, z]], 10);
+            mesh.paint(Material::Glow);
+            mesh.body(x * side, &[[-0.337, r * 0.55, r * 0.55, z], [-0.328, r * 0.7, r * 0.7, z]], 10);
+            mesh.paint(Material::Metal);
+        }
+        mesh.paint(Material::Hull);
+        mesh.cuboid(q(side, [[0.18, -0.18, 0.36], [0.21, -0.18, 0.36], [0.21, -0.06, 0.4], [0.18, -0.06, 0.4]]), q(side, [[0.27, -0.42, 0.6], [0.285, -0.42, 0.6], [0.285, -0.35, 0.62], [0.27, -0.35, 0.62]]));
+        mesh.paint(Material::Trim);
+        mesh.cuboid(q(side, [[0.235, -0.31, 0.5], [0.26, -0.31, 0.5], [0.26, -0.21, 0.53], [0.235, -0.21, 0.53]]), q(side, [[0.268, -0.425, 0.605], [0.29, -0.425, 0.605], [0.29, -0.345, 0.625], [0.268, -0.345, 0.625]]));
+    });
+    mesh.detail(|mesh| {
+        mesh.halves(|mesh, side| {
+            // Conduits from the core out to each gun, louvers down the ribs, grab rails, and lamps.
+            mesh.paint(Material::Metal);
+            mesh.rod([0.07 * side, -0.02, 0.33], [0.25 * side, -0.05, 0.27], 0.013);
+            mesh.rod([0.07 * side, -0.05, 0.13], [0.25 * side, -0.08, 0.2], 0.011);
+            mesh.rod([0.2 * side, -0.215, 0.2], [0.2 * side, -0.215, 0.36], 0.009);
+            mesh.paint(Material::Panel);
+            for z in [0.09_f32, 0.12, 0.15, 0.18] {
+                mesh.block([side * 0.228 - 0.012, -0.12, z - 0.007], [side * 0.228 + 0.012, 0.03, z + 0.007]);
+            }
+            for y in [-0.12_f32, -0.09, -0.06] {
+                mesh.block([side * 0.165 - 0.026, y - 0.008, 0.408], [side * 0.165 + 0.026, y + 0.008, 0.42]);
+            }
+            mesh.paint(Material::Glass);
+            mesh.block([side * 0.16 - 0.022, 0.176, 0.17], [side * 0.16 + 0.022, 0.196, 0.195]);
+            mesh.paint(Material::Glow);
+            mesh.block([side * 0.455 - 0.008, 0.02, 0.27], [side * 0.455 + 0.008, 0.08, 0.284]);
+            mesh.paint(Material::Metal);
+            mesh.rod([side * 0.05, -0.1, 0.48], [side * 0.07, -0.17, 0.66], 0.004);
+        });
+    });
+}
+
+/// Its legs, bent back at the knee as every Breakers' walker's are, plated down the thigh and shin.
+pub fn cleaver_legs(mesh: &mut MeshBuilder) {
+    // The hips, and a great leg a side, bent back at the knee, plated down the thigh and shin.
+    mesh.paint(Material::Metal);
+    mesh.beam([-0.22, 0.0, -0.09], [0.22, 0.0, -0.09], 0.07, 0.05);
+    mesh.paint(Material::Hull);
+    mesh.bevel([-0.11, -0.11, -0.15], [0.11, 0.11, -0.05], 0.03);
+    mesh.halves(|mesh, side| {
+        let hip = [0.22 * side, 0.0, -0.08];
+        let (knee, ankle) = ([0.31 * side, -0.13, -0.26], [0.33 * side, 0.03, -0.45]);
+        mesh.moving(motion::SWING, hip, |mesh| {
+            mesh.paint(Material::Metal);
+            mesh.ball(hip, 0.075, 10, 6);
+            mesh.beam(hip, knee, 0.045, 0.05);
+            mesh.beam(knee, ankle, 0.036, 0.04);
+            mesh.rod([0.28 * side, -0.02, -0.14], [0.33 * side, -0.02, -0.41], 0.014);
+            mesh.paint(Material::Hull);
+            mesh.beam([0.235 * side, 0.035, -0.075], [0.3 * side, -0.085, -0.225], 0.07, 0.062);
+            mesh.beam([0.315 * side, -0.1, -0.3], [0.33 * side, 0.01, -0.42], 0.055, 0.052);
+            mesh.paint(Material::Trim);
+            mesh.beam([0.315 * side, 0.03, -0.09], [0.375 * side, -0.07, -0.21], 0.01, 0.04);
+            mesh.beam([0.375 * side, -0.095, -0.31], [0.388 * side, -0.02, -0.4], 0.008, 0.032);
+            mesh.paint(Material::Glow);
+            mesh.beam([knee[0] - 0.066, knee[1], knee[2]], [knee[0] + 0.066, knee[1], knee[2]], 0.026, 0.026);
+            mesh.paint(Material::Metal);
+            mesh.ball(ankle, 0.045, 8, 4);
+            mesh.paint(Material::Hull);
+            for toe in [-1.0_f32, 1.0] {
+                mesh.beam([ankle[0] + toe * 0.03, -0.01, -0.478], [ankle[0] + toe * 0.07, 0.17, -0.487], 0.034, 0.016);
+            }
+            mesh.beam([ankle[0], 0.0, -0.478], [ankle[0], -0.1, -0.486], 0.03, 0.014);
+        });
+    });
+}
+
+/// One of its arms, about the bearing in its shoulder: a rail gun as long as its leg.
+pub fn cleaver_gun(mesh: &mut MeshBuilder) {
+    // The breech behind the shoulder's bearing, its charge lit at its back.
+    mesh.paint(Material::Metal);
+    mesh.bevel([-0.075, -0.22, -0.08], [0.075, 0.07, 0.08], 0.025);
+    mesh.paint(Material::Hull);
+    mesh.bevel([-0.092, -0.18, -0.06], [0.092, 0.0, 0.06], 0.025);
+    mesh.paint(Material::Glow);
+    mesh.body(0.0, &[[-0.28, 0.035, 0.035, 0.0], [-0.24, 0.05, 0.05, 0.0], [-0.215, 0.05, 0.05, 0.0]], 8);
+    for x in [-0.094_f32, 0.094] {
+        mesh.block([x - 0.004, -0.15, -0.012], [x + 0.004, -0.03, 0.012]);
+    }
+    mesh.moving(motion::RECOIL, [0.0; 3], |mesh| {
+        // Two rails as long as its leg, stepped down toward the muzzle, and shod there.
+        mesh.paint(Material::Hull);
+        for side in [-1.0_f32, 1.0] {
+            mesh.beam([0.062 * side, 0.0, 0.0], [0.062 * side, 0.36, 0.0], 0.034, 0.05);
+            mesh.beam([0.058 * side, 0.34, 0.0], [0.056 * side, 0.73, 0.0], 0.027, 0.038);
+        }
+        mesh.paint(Material::Trim);
+        for side in [-1.0_f32, 1.0] {
+            mesh.beam([0.099 * side, 0.1, 0.0], [0.099 * side, 0.3, 0.0], 0.005, 0.03);
+        }
+        // The charge between them, open to the muzzle.
+        mesh.paint(Material::Glow);
+        mesh.beam([0.0, 0.05, 0.0], [0.0, 0.7, 0.0], 0.019, 0.02);
+        // Yokes over and under it, which leave the light between them to be seen from ahead.
+        mesh.paint(Material::Metal);
+        for (y, out, up) in [(0.12_f32, 0.104_f32, 0.054_f32), (0.24, 0.104, 0.054), (0.36, 0.1, 0.05), (0.48, 0.09, 0.043), (0.6, 0.09, 0.043), (0.71, 0.092, 0.045)] {
+            for over in [-1.0_f32, 1.0] {
+                mesh.beam([-out, y, up * over], [out, y, up * over], 0.017, 0.009);
+                mesh.beam([out * over, y, -up], [out * over, y, up], 0.017, 0.008);
+            }
+        }
+    });
+    mesh.flash([0.0, 0.745, 0.0], 0.085);
+    mesh.detail(|mesh| {
+        mesh.moving(motion::RECOIL, [0.0; 3], |mesh| {
+            mesh.paint(Material::Metal);
+            mesh.rod([0.0, 0.0, 0.066], [0.0, 0.34, 0.066], 0.012);
+            mesh.rod([0.0, 0.0, -0.066], [0.0, 0.34, -0.066], 0.012);
+            mesh.paint(Material::Panel);
+            for side in [-1.0_f32, 1.0] {
+                for y in [0.42_f32, 0.54, 0.66] {
+                    mesh.block([0.057 * side - 0.018, y - 0.02, 0.034], [0.057 * side + 0.018, y + 0.02, 0.043]);
+                }
+            }
+        });
+    });
+}

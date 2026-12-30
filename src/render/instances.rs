@@ -484,7 +484,7 @@ pub struct Launch {
     pub bore: f32,
     /// The unit that fired it, as a raw blueprint id.
     pub blueprint: u16,
-    /// For an artillery installation's long gun, its muzzle blast (`UnitLook::muzzle_blast`) and
+    /// For an artillery installation's long gun, or a Cleaver's, its muzzle blast (`UnitLook::muzzle_blast`) and
     /// the ground at the gun's foot, which the blast scours; `None` for any other gun.
     pub blast: Option<(f32, [f64; 3])>,
 }
@@ -1276,7 +1276,7 @@ pub struct UnitLook {
     /// long barrels overhang their plots, as a real gun's does its emplacement, so that they look
     /// as heavy as they hit. The gun stands where it did; it is only drawn bigger.
     pub gun_reach: [f32; 2],
-    /// How big a structure's muzzle blast is, from 0, a gun's usual flash and smoke, to 1, the
+    /// How big a structure's or a T4 unit's muzzle blast is, from 0, a gun's usual flash and smoke, to 1, the
     /// T3 artillery's: a ball of fire, a cloud of smoke, and dust scoured off the ground round it.
     pub muzzle_blast: f32,
     /// Whether it stands on a concrete foundation: structures on land, but walls. False from
@@ -1542,6 +1542,17 @@ pub struct ShotStyle {
     pub gunnery: Gunnery,
 }
 
+/// A direct shot that does more damage than this is a great gun's, such as a Cleaver's: drawn, and
+/// heard, as much bigger than a tank's as its damage is (`great_shot`), up to so many times.
+const GREAT_SHOT_DAMAGE: i32 = 600;
+const GREAT_SHOT_MOST: f32 = 3.5;
+
+/// How many times a common gun's shot a direct one that does `damage` is drawn: 1 for all but a
+/// great gun's.
+pub fn great_shot(damage: i32) -> f32 {
+    (damage as f32 / GREAT_SHOT_DAMAGE as f32).sqrt().clamp(1.0, GREAT_SHOT_MOST)
+}
+
 /// Shells with a blast reaching at least this far, in units, from a gun out of sight, are taken
 /// for artillery.
 const GUESSED_ARTILLERY_SPLASH: i32 = 60;
@@ -1568,6 +1579,7 @@ impl ShotStyle {
         let Some(look) = found else { return Self::guess(projectile, under_water) };
         let scale = match look {
             ShotLook::Artillery | ShotLook::Bomb => shooter.map_or(1.0, |shooter| shooter.shot_scale),
+            ShotLook::Tracer | ShotLook::Cannon => great_shot(projectile.damage),
             _ => 1.0,
         };
         Self { look, scale, gunnery: Gunnery::of(projectile.faction) }
@@ -1584,7 +1596,8 @@ impl ShotStyle {
         } else {
             ShotLook::Cannon
         };
-        Self { look, scale: 1.0, gunnery: Gunnery::of(projectile.faction) }
+        let scale = if matches!(look, ShotLook::Tracer | ShotLook::Cannon) { great_shot(projectile.damage) } else { 1.0 };
+        Self { look, scale, gunnery: Gunnery::of(projectile.faction) }
     }
 }
 
@@ -2049,18 +2062,32 @@ pub fn unit_look(key: &str) -> UnitLook {
             ]),
             ..look(Shape::SurveyMeridian, Some([0.55, 0.85, 1.00]), 0.6)
         },
-        // Courser: a laser over its bow and one on each flank, and an anti-air gun behind each. It is
-        // drawn larger than it stands, as the T3 units are, so that it towers over them (Cody, 2026-12-30).
+        // Courser: two guns abreast over its bow and one on each flank, and an anti-air gun behind
+        // each of those. It is drawn larger than it stands, as the T3 units are, so that it towers over them (Cody, 2026-12-30).
         "courser" => UnitLook {
             length: 146.0,
             turrets: mounts([
-                mount(Shape::LaserTurret, 0, [0.0, 0.22, -0.215], false, 0.8),
-                mount(Shape::LaserTurret, 1, [-0.26, -0.05, -0.145], false, 0.8),
-                mount(Shape::LaserTurret, 2, [0.26, -0.05, -0.145], false, 0.8),
-                ship_mount(Shape::ShipAntiAir, 3, [-0.185, -0.28, -0.09], 146.0),
-                ship_mount(Shape::ShipAntiAir, 3, [0.185, -0.28, -0.09], 146.0),
+                mount(Shape::BreakersCourserGun, 0, [-0.145, 0.23, -0.262], false, 1.0),
+                mount(Shape::BreakersCourserGun, 1, [0.145, 0.23, -0.262], false, 1.0),
+                mount(Shape::BreakersCourserGun, 2, [-0.275, -0.05, -0.155], false, 1.0),
+                mount(Shape::BreakersCourserGun, 3, [0.275, -0.05, -0.155], false, 1.0),
+                ship_mount(Shape::ShipAntiAir, 4, [-0.185, -0.28, -0.09], 146.0),
+                ship_mount(Shape::ShipAntiAir, 4, [0.185, -0.28, -0.09], 146.0),
             ]),
             ..look(Shape::BreakersCourser, Some([1.00, 0.55, 0.80]), 1.0)
+        },
+        // Cleaver: a rail gun for each arm, and an anti-air gun on each shoulder.
+        "cleaver" => UnitLook {
+            base: Some(Shape::BreakersCleaverLegs),
+            length: 140.0,
+            muzzle_blast: 0.4,
+            turrets: mounts([
+                mount(Shape::BreakersCleaverGun, 0, [-0.37, -0.02, 0.2], false, 1.0),
+                mount(Shape::BreakersCleaverGun, 1, [0.37, -0.02, 0.2], false, 1.0),
+                ship_mount(Shape::ShipAntiAir, 2, [-0.16, -0.06, 0.412], 140.0),
+                ship_mount(Shape::ShipAntiAir, 2, [0.16, -0.06, 0.412], 140.0),
+            ]),
+            ..look(Shape::BreakersCleaver, Some([1.00, 0.55, 0.80]), 1.0)
         },
         // Isobath: a laser between each two legs, and an anti-air gun over each leg.
         "isobath" => UnitLook {
@@ -2935,6 +2962,11 @@ pub fn build_unit_instances(
                     .map(|look| look.length)
                     .filter(|&length| length > 0.0)
                     .unwrap_or(size);
+                // One drawn taller than it stands in the simulation, as Cleaver is, keeps its feet on the
+                // ground.
+                if look.and_then(|look| look.base).is_some_and(Shape::walks) {
+                    center[2] += f64::from((drawn - size).max(0.0)) * 0.5;
+                }
                 // A vehicle's hull lies along the ground under it and rocks on its tracks or
                 // wheels, and everything on it with it.
                 // A walker's legs swing through their stride as it goes.
@@ -3099,7 +3131,9 @@ pub fn build_unit_instances(
                             };
                         }
                         let aim = |weapon: u8| aims[usize::from(weapon).min(GUNS - 1)];
-                        let parts: Vec<_> = mounted_turrets(look, center, [drawn; 3], body, aim)
+                        // Turrets stand on the hull, but for Cleaver's arms, which turn with its chest.
+                        let carrier = if look.shape == Shape::BreakersCleaver { upper } else { body };
+                        let parts: Vec<_> = mounted_turrets(look, center, [drawn; 3], carrier, aim)
                             .zip(look.turrets.into_iter().flatten())
                             .collect();
                         for ((turret, at, facing, extent), mount) in parts {
@@ -3130,7 +3164,7 @@ pub fn build_unit_instances(
                             );
                             out.push(turret, part);
                         }
-                        motion.fire_from(unit, &muzzles, 0.0);
+                        motion.fire_from(unit, &muzzles, look.muzzle_blast);
                     } else {
                         out.push(shape, top);
                     }
@@ -3447,10 +3481,10 @@ pub fn build_projectile_instances(
                     }
                 };
                 match shot.look {
-                    ShotLook::Tracer => streak(TRACER_WIDTH * 0.75, TRACER_GLOW, &mut solid),
+                    ShotLook::Tracer => streak(TRACER_WIDTH * 0.75 * shot.scale, TRACER_GLOW, &mut solid),
                     ShotLook::Cannon => {
                         let splash = (f64::from(projectile.splash) * RAW_TO_WORLD) as f32;
-                        streak((TRACER_WIDTH + splash * 0.03).min(TRACER_MAX_WIDTH), SHELL, &mut solid);
+                        streak((TRACER_WIDTH + splash * 0.03).min(TRACER_MAX_WIDTH) * shot.scale, SHELL, &mut solid);
                     }
                     // The bigger the gun the bigger the round.
                     ShotLook::Artillery | ShotLook::HeavyGun => {
@@ -4549,7 +4583,7 @@ mod tests {
     }
 
     fn shell(id: u32, source: u32) -> ProjectileView {
-        ProjectileView { id: SimId(id), team: Team::Blue, x: 0, y: 0, z: 0, kind: ProjectileKind::Shell, source: SimId(source), from: None, splash: 0, faction: FactionId::GARRISON }
+        ProjectileView { id: SimId(id), team: Team::Blue, x: 0, y: 0, z: 0, kind: ProjectileKind::Shell, source: SimId(source), from: None, splash: 0, damage: 0, faction: FactionId::GARRISON }
     }
 
     /// A unit kicks back as a new shell of its own appears, and settles again after.
@@ -5273,21 +5307,21 @@ mod tests {
     fn a_t4_units_beams_leave_the_turrets_aimed_where_they_went() {
         let db = BlueprintDb::standard();
         let looks = unit_looks(&db);
-        let key = db.id("courser");
+        let key = db.id("isobath");
         let look = &looks[usize::from(key.0)];
-        let mut courser = unit(1, 0);
-        courser.blueprint = key.0;
-        courser.facing = [0, 4096];
-        courser.aim = [0, 4096];
-        courser.extra_aims[..2].copy_from_slice(&[[0, 4096], [0, 4096]]);
-        let fired = |courser: &UnitView, beam: u32, to: [f64; 2]| laser_turret(look, courser, SimId(beam), [0.0, 0.0, 50.0], to).expect("it has lasers").0.weapon;
-        let mut weapons = [7, 8, 9].map(|beam| fired(&courser, beam, [0.0, 500.0]));
+        let mut isobath = unit(1, 0);
+        isobath.blueprint = key.0;
+        isobath.facing = [0, 4096];
+        isobath.aim = [0, 4096];
+        isobath.extra_aims[..2].copy_from_slice(&[[0, 4096], [0, 4096]]);
+        let fired = |isobath: &UnitView, beam: u32, to: [f64; 2]| laser_turret(look, isobath, SimId(beam), [0.0, 0.0, 50.0], to).expect("it has lasers").0.weapon;
+        let mut weapons = [7, 8, 9].map(|beam| fired(&isobath, beam, [0.0, 500.0]));
         weapons.sort_unstable();
         assert_eq!(weapons, [0, 1, 2], "three beams fired together leave three turrets");
-        courser.extra_aims[1] = [4096, 0];
+        isobath.extra_aims[1] = [4096, 0];
         for beam in 7..10 {
-            assert_eq!(fired(&courser, beam, [500.0, 0.0]), 2, "only the starboard turret is aimed east");
-            assert_ne!(fired(&courser, beam, [0.0, 500.0]), 2, "and it did not fire north");
+            assert_eq!(fired(&isobath, beam, [500.0, 0.0]), 2, "only the starboard turret is aimed east");
+            assert_ne!(fired(&isobath, beam, [0.0, 500.0]), 2, "and it did not fire north");
         }
     }
 
@@ -5312,7 +5346,7 @@ mod tests {
         assert!((muzzle[0] - lens[0]).abs() < 0.01 && (muzzle[1] + 31.0).abs() < 0.01, "the lens is out from the aft mount towards the target: {muzzle:?}");
         assert!((muzzle[2] - (f64::from(-0.2 * look.size) + lens[1])).abs() < 0.01 && muzzle[2] < 0.0, "at the turret's height on the quarterdeck: {muzzle:?}");
 
-        let beam = ProjectileView { id: SimId(9), team: Team::Blue, x: raw(to[0]), y: raw(to[1]), z: 0, kind: ProjectileKind::Beam, source: SimId(1), from: Some(from.map(raw)), splash: 0, faction: FactionId::GARRISON };
+        let beam = ProjectileView { id: SimId(9), team: Team::Blue, x: raw(to[0]), y: raw(to[1]), z: 0, kind: ProjectileKind::Beam, source: SimId(1), from: Some(from.map(raw)), splash: 0, damage: 0, faction: FactionId::GARRISON };
         let mut motion = Motion::new();
         motion.time = 1.0;
         motion.note_beams(&[beam], &[ship], &looks);
@@ -5348,7 +5382,7 @@ mod tests {
             ship.aim = [4096, 0];
             ship.extra_aims = [[4096, 0]; 3];
             let to = [400.0, 0.0, 0.0];
-            let beam = ProjectileView { id: SimId(9), team: Team::Blue, x: raw(to[0]), y: raw(to[1]), z: raw(to[2]), kind: ProjectileKind::Beam, source: SimId(1), from: Some([0, 0, raw(40.0)]), splash: 0, faction };
+            let beam = ProjectileView { id: SimId(9), team: Team::Blue, x: raw(to[0]), y: raw(to[1]), z: raw(to[2]), kind: ProjectileKind::Beam, source: SimId(1), from: Some([0, 0, raw(40.0)]), splash: 0, damage: 0, faction };
             let fired = |units: Vec<UnitView>| {
                 let before = SimSnapshot { tick: 1, units: units.clone(), ..SimSnapshot::default() };
                 let after = SimSnapshot { tick: 2, units, landed: vec![beam], ..SimSnapshot::default() };
@@ -5539,6 +5573,22 @@ mod tests {
         let sam = fired_by("t3_sam", false);
         assert_eq!((sam.0.look, sam.1), (ShotLook::AirMissile, Shape::Missile), "a missile that steers itself is drawn as one");
         assert_eq!(fired_by("t1_bomber", false).0.look, ShotLook::Bomb);
+    }
+
+    /// A Cleaver's rail guns' shots are drawn as many times a tank's as they are heavier, and its
+    /// anti-air gun's, a tank's and a Courser's as any gun's.
+    #[test]
+    fn only_a_great_guns_shots_are_drawn_great() {
+        let db = BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let scale = |key: &str, weapon: usize| {
+            let blueprint = db.get(db.id(key));
+            let fired = blueprint.weapon.iter().chain(&blueprint.extra_weapons).nth(weapon).expect("it has that weapon");
+            let shot = ProjectileView { splash: fired.splash_radius.to_bits(), damage: fired.damage.to_num(), ..shell(1, 1) };
+            ShotStyle::resolve(&shot, Some(&looks[db.id(key).0 as usize]), false).scale
+        };
+        assert!(scale("cleaver", 0) > 3.0 && scale("cleaver", 1) > 3.0);
+        assert_eq!([scale("cleaver", 2), scale("courser", 0), scale("t2_heavy_tank", 0), scale("t3_heavy_point_defense", 0)], [1.0; 4]);
     }
 
     /// A destroyer's anti-air gun and its torpedoes both have no blast: a shot that starts under
