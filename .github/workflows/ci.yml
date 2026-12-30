@@ -493,7 +493,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-${{ env.RUST_VERSION }}-wasm-check-${{ hashFiles('Cargo.lock') }}
+          key: ${{ runner.os }}-${{ env.RUST_VERSION }}-wasm-check-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-${{ env.RUST_VERSION }}-wasm-check-
 
@@ -512,6 +512,14 @@ jobs:
 
       - name: Bundle the browser game
         run: trunk build --release --locked
+
+      # Cloudflare takes no file over 25 MiB, so past that the site could not be published. This
+      # fails 256 KB before that, on the pull request rather than on main.
+      - name: Check that the site can be published
+        run: |
+          ls -l dist/*.wasm
+          big=$(find dist -type f -size +25952256c)
+          if [ -n "$big" ]; then echo "::error::Within 256 KB of the 25 MiB that Cloudflare takes at most: $big"; exit 1; fi
 
       - name: Install headless Chromium and WebKit
         run: |
@@ -902,7 +910,7 @@ jobs:
             ~/.cargo/registry
             ~/.cargo/git
             target
-          key: ${{ runner.os }}-${{ env.RUST_VERSION }}-pages-${{ hashFiles('Cargo.lock') }}
+          key: ${{ runner.os }}-${{ env.RUST_VERSION }}-pages-${{ hashFiles('Cargo.lock', 'Cargo.toml') }}
           restore-keys: |
             ${{ runner.os }}-${{ env.RUST_VERSION }}-pages-
             ${{ runner.os }}-${{ env.RUST_VERSION }}-wasm-check-
