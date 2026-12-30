@@ -682,8 +682,8 @@ pub enum Shape {
     SurveyIsobathLegs,
     /// Its laser, on its pad.
     SurveyIsobathLaser,
-    /// The Directorate's T4 bomber, Ecliptic: a great jet whose crescent wings sweep out of a
-    /// halo about its body, laying a stick of bombs from a bay along its keel.
+    /// The Directorate's T4 bomber, Ecliptic: a scythe of a wing about a black sun ringed with
+    /// light, which its stick of bombs falls from.
     SurveyEcliptic,
     /// The Bombard's fortress, the Garrison's T4 artillery: a stepped keep of plate between four
     /// bastions, with a turntable on its roof.
@@ -3557,7 +3557,8 @@ pub(super) mod tests {
     /// The most one shape of a T4 unit may have. A match sees one or two of them at a time, never a
     /// crowd, and each stands as large on the screen as a base's building (2026-12-30).
     const T4_TRIANGLE_BUDGET: u32 = 3_000;
-    const T4_SHAPES: [Shape; 13] = [
+    const T4_SHAPES: [Shape; 14] = [
+        Shape::SurveyEcliptic,
         Shape::RampartHull,
         Shape::RampartCitadel,
         Shape::BreakersCourser,
