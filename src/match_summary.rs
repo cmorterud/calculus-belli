@@ -146,7 +146,7 @@ pub fn window(ctx: &egui::Context, summary: &Summary, state: &mut SummaryState, 
             ui.vertical_centered(|ui| {
                 ui.label(RichText::new(title).size(hud::TITLE).strong().family(hud::strong_family()).color(color));
                 ui.label(line);
-                ui.label(RichText::new(format!("{} · {}", crate::ui::short_map_name(summary.map), match_length(summary.snapshot.tick))).color(hud::DIM_TEXT));
+                ui.label(RichText::new(format!("{} · {}", crate::ui::short_map_name(summary.map, |name| name.chars().count() <= 20), match_length(summary.snapshot.tick))).color(hud::DIM_TEXT));
             });
             ui.add_space(8.0);
             table(ui, summary, &palette);

@@ -562,6 +562,9 @@ fn draw_unit_art(painter: &egui::Painter, rect: Rect, db: &BlueprintDb, key: &st
     }
 }
 
+/// The panel that says how an online match's connection is (`app::online::online_banner`).
+pub const ONLINE_BANNER: &str = "online-banner";
+
 /// The size of a build bar's buttons, in points.
 const BAR_BUTTON: f32 = 46.0;
 /// And of a kind of unit in the selection, so that two rows fit.
@@ -2797,16 +2800,16 @@ const SLIM_WIDTH: f32 = 236.0;
 /// Where the income and the army end in a line of the slim score panel, from its left.
 const SLIM_COLUMNS: [f32; 2] = [176.0, SLIM_WIDTH];
 
-/// The most characters of a map's name the slim score panel shows before cutting it short.
-const MAP_NAME_CHARACTERS: usize = 20;
+/// Where the clock's figures start in the score panel's first line, from its left.
+const SCORE_CLOCK_LEFT: f32 = 16.0;
 
-/// A map's name, cut short with an ellipsis if it would crowd the clock in the score panel.
-pub fn short_map_name(name: &str) -> String {
-    if name.chars().count() <= MAP_NAME_CHARACTERS {
+/// A map's name, cut short with an ellipsis until it `fits` beside the clock in the score panel.
+pub fn short_map_name(name: &str, fits: impl Fn(&str) -> bool) -> String {
+    if fits(name) {
         return name.to_string();
     }
-    let kept: String = name.chars().take(MAP_NAME_CHARACTERS - 1).collect();
-    format!("{}…", kept.trim_end())
+    let cut = |kept: usize| format!("{}…", name.chars().take(kept).collect::<String>().trim_end());
+    (1..name.chars().count()).rev().map(cut).find(|name| fits(name)).unwrap_or_else(|| "…".to_string())
 }
 
 /// The income of a score line as the slim panel shows it: "+12/s", or "?" when unknown.
@@ -2874,7 +2877,7 @@ fn score_header(ui: &mut egui::Ui, width: f32, tick: u32, right: &str) {
     let painter = ui.painter();
     painter.circle_stroke(Pos2::new(rect.left() + 6.0, rect.center().y), 5.5, Stroke::new(1.4_f32, hud::CLOCK));
     painter.line_segment([Pos2::new(rect.left() + 6.0, rect.center().y), Pos2::new(rect.left() + 6.0, rect.center().y - 3.5)], Stroke::new(1.4_f32, hud::CLOCK));
-    painter.text(Pos2::new(rect.left() + 16.0, rect.center().y), Align2::LEFT_CENTER, clock_text(tick), hud::regular(hud::BODY), hud::CLOCK);
+    painter.text(Pos2::new(rect.left() + SCORE_CLOCK_LEFT, rect.center().y), Align2::LEFT_CENTER, clock_text(tick), hud::regular(hud::BODY), hud::CLOCK);
     painter.text(Pos2::new(rect.right(), rect.center().y), Align2::RIGHT_CENTER, right, hud::regular(hud::BODY), hud::DIM_TEXT);
 }
 
@@ -2951,7 +2954,11 @@ pub fn resource_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintD
         ui.spacing_mut().item_spacing.y = 2.0;
         // The person's own units: in a team match, not their allies'.
         let mine = seat.map_or_else(|| snapshot.players.iter().find(|player| player.team == you), |seat| snapshot.players.get(seat.index())).map_or_else(|| snapshot.units.iter().filter(|unit| unit.team == you && unit.blueprint != u16::MAX).count(), |player| player.units as usize);
-        score_header(ui, SLIM_WIDTH, snapshot.tick, &format!("{} · {mine} {}", short_map_name(map), if mine == 1 { "unit" } else { "units" }));
+        let count = format!(" · {mine} {}", if mine == 1 { "unit" } else { "units" });
+        let wide = |text: &str| ui.painter().layout_no_wrap(text.to_string(), hud::regular(hud::BODY), hud::DIM_TEXT).size().x;
+        let room = SLIM_WIDTH - SCORE_CLOCK_LEFT - wide(&clock_text(snapshot.tick)) - 8.0;
+        let name = short_map_name(map, |name| wide(&format!("{name}{count}")) <= room);
+        score_header(ui, SLIM_WIDTH, snapshot.tick, &format!("{name}{count}"));
         panel_rule(ui, SLIM_WIDTH);
         let lines = if snapshot.players.len() > 2 {
             let mut lines = team_match_lines(&snapshot.players, snapshot.match_result, false, &crate::player_colors::Palette::of(ui.ctx()));
@@ -2983,6 +2990,8 @@ pub fn resource_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintD
 pub const COMMAND_BAR_HEIGHT: f32 = 108.0;
 /// The width of the order box at the command bar's left, for eight buttons a row.
 const ORDER_BOX_WIDTH: f32 = 8.0 * ORDER_BUTTON + 7.0 * 4.0 + 20.0;
+/// How many more columns it gets at most.
+const MOST_MORE_ORDER_COLUMNS: u8 = 4;
 /// The size of a tab at the left of the command bar's main area: three stack in its height.
 /// A template's plan on its button.
 const TEMPLATE_BUTTON: f32 = 52.0;
@@ -3246,9 +3255,12 @@ fn toggle_buttons(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId],
 }
 
 /// The selection's kinds, as icons with how many of each: clicking one selects only those.
-fn selection_group_bar(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintDb, actions: &mut Vec<UiAction>) {
-    // On as many rows as it takes: an army of every kind ran off the end of one.
-    egui::ScrollArea::vertical().id_salt("selection kinds").max_height(2.0 * KIND_BUTTON + 4.0).show(ui, |ui| ui.horizontal_wrapped(|ui| {
+fn selection_group_bar(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintDb, queued: bool, actions: &mut Vec<UiAction>) {
+    // On as many rows as it takes: an army of every kind ran off the end of one. Over a queue
+    // (`queued`) there is only room for one, which scrolls sideways.
+    let layout = if queued { egui::Layout::left_to_right(egui::Align::Min) } else { egui::Layout::left_to_right(egui::Align::Min).with_main_wrap(true) };
+    let area = if queued { egui::ScrollArea::horizontal() } else { egui::ScrollArea::vertical() };
+    egui::ScrollArea::id_salt(area, ("selection kinds", queued)).max_height(2.0 * KIND_BUTTON + 4.0).show(ui, |ui| ui.with_layout(layout, |ui| {
         ui.spacing_mut().item_spacing = Vec2::splat(4.0);
         for (blueprint, units) in selection_groups(snapshot, selected) {
             let unit = db.get(BlueprintId(blueprint));
@@ -3289,14 +3301,19 @@ pub fn command_panel(ctx: &egui::Context, snapshot: &SimSnapshot, selected: &[Si
     }
     ctx.root_ui(|root| egui::Panel::bottom("commands").frame(egui::Frame::NONE).show_separator_line(false).resizable(false).exact_size(COMMAND_BAR_HEIGHT).show(root, |ui| {
         let full = ui.max_rect();
-        let orders = Rect::from_min_size(full.min + Vec2::new(4.0, 2.0), Vec2::new(ORDER_BOX_WIDTH, full.height() - 6.0));
+        // An army of every kind has more orders than two rows of eight: its box is wider by as many
+        // columns as it took to fit them, found a frame at a time.
+        let kinds = selection_kinds(snapshot, selected);
+        let widened = egui::Id::unique("order box columns");
+        let more = ctx.data(|data| data.get_temp::<(u64, u8)>(widened)).filter(|(of, _)| *of == kinds).map_or(0, |(_, more)| more);
+        let orders = Rect::from_min_size(full.min + Vec2::new(4.0, 2.0), Vec2::new(ORDER_BOX_WIDTH + f32::from(more) * (ORDER_BUTTON + 4.0), full.height() - 6.0));
         let main = Rect::from_min_max(Pos2::new(orders.right() + 6.0, orders.top()), Pos2::new(full.right() - 4.0, orders.bottom()));
         for shape in hud::panel_shapes(orders).into_iter().chain(hud::panel_shapes(main)) {
             ui.painter().add(shape);
         }
         // What is on the bar fades in afresh whenever the kinds of unit selected change.
-        hud::arrival_of(ctx, ui.scope_id(), selection_kinds(snapshot, selected)).fade(ui);
-        ui.scope_builder(egui::UiBuilder::new().max_rect(orders.shrink2(Vec2::new(10.0, 10.0))), |ui| {
+        hud::arrival_of(ctx, ui.scope_id(), kinds).fade(ui);
+        let given = ui.scope_builder(egui::UiBuilder::new().max_rect(orders.shrink2(Vec2::new(10.0, 10.0))), |ui| {
             ui.horizontal_wrapped(|ui| {
                 ui.spacing_mut().item_spacing = Vec2::splat(4.0);
                 let launching = launchers(snapshot, selected, db);
@@ -3331,6 +3348,9 @@ pub fn command_panel(ctx: &egui::Context, snapshot: &SimSnapshot, selected: &[Si
                 }
             });
         });
+        if given.response.rect.bottom() > orders.bottom() && more < MOST_MORE_ORDER_COLUMNS {
+            ctx.data_mut(|data| data.insert_temp(widened, (kinds, more + 1)));
+        }
         ui.scope_builder(egui::UiBuilder::new().max_rect(main.shrink2(Vec2::new(10.0, 8.0))), |ui| {
             ui.spacing_mut().item_spacing.y = 4.0;
             if !known {
@@ -3378,11 +3398,12 @@ pub fn command_panel(ctx: &egui::Context, snapshot: &SimSnapshot, selected: &[Si
                                 }
                             }
                         },
-                        CommandTab::Selection => selection_group_bar(ui, snapshot, selected, db, actions),
+                        CommandTab::Selection => selection_group_bar(ui, snapshot, selected, db, !chips.is_empty(), actions),
                         CommandTab::Enhance => enhancement_bar(ui, snapshot, selected, db, actions),
                         CommandTab::Templates => template_bar(ui, templates, held, &options, db, actions),
                     }
-                    if menu.is_some() || !options.is_empty() || upgrades.is_some() || !chips.is_empty() {
+                    // Beside what is selected, only a queue with something in it.
+                    if !chips.is_empty() || (tab != CommandTab::Selection && (menu.is_some() || !options.is_empty() || upgrades.is_some())) {
                         queue_chip_row(ui, &chips, db, actions);
                     }
                 });
@@ -3970,8 +3991,11 @@ pub fn order_feedback(ctx: &egui::Context, camera: &Camera, snapshot: &SimSnapsh
         // Stay solid for most of the time, then fade.
         let remaining = (1.0 - label.age / LABEL_SECONDS) as f32;
         let color = marker_color(label.kind).gamma_multiply((remaining * 3.0).min(1.0));
+        // Below what an online match says about its connection, however many lines that has.
+        let banner = egui::LayerId::new(egui::Order::Middle, egui::Id::unique(ONLINE_BANNER));
+        let banner_bottom = ctx.memory(|memory| memory.areas().visible_last_frame(&banner).then(|| memory.area_rect(banner.id)).flatten()).map_or(0.0, |rect| rect.bottom() + 6.0);
         egui::Area::new(egui::Id::unique("order feedback"))
-            .anchor(Align2::CENTER_TOP, Vec2::new(0.0, 100.0))
+            .anchor(Align2::CENTER_TOP, Vec2::new(0.0, banner_bottom.max(100.0)))
             .interactable(false)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).multiply_with_opacity((remaining * 3.0).min(1.0)).show(ui, |ui| {
@@ -5141,7 +5165,7 @@ pub fn template_hint(ctx: &egui::Context) {
     area.interactable(false).show(ctx, |ui| {
         arrival.fade(ui);
         egui::Frame::popup(ui.style()).show(ui, |ui| {
-            one_line_label(ui, format!("Placing a template: left-click to build, Shift-click to place more, {} to turn it, Shift+T for the next, right-click to cancel", hotkeys::key_name('R')));
+            one_line_label(ui, format!("Template: click to build, Shift-click to place more, {} to turn it, Shift+T for the next, right-click to cancel", hotkeys::key_name('R')));
         });
     });
 }
@@ -5425,9 +5449,10 @@ mod tests {
     fn the_slim_score_panel_shows_income_a_second() {
         assert_eq!(slim_income("+12"), "+12/s");
         assert_eq!(slim_income("?"), "?");
-        assert_eq!(short_map_name("Highland"), "Highland");
-        let long = short_map_name("Nuclear: a full Strategic Missile Launcher against a large undefended base");
-        assert!(long.ends_with('…') && long.chars().count() <= MAP_NAME_CHARACTERS, "{long}");
+        let fits = |name: &str| name.chars().count() <= 9;
+        assert_eq!(short_map_name("Highland", fits), "Highland");
+        assert_eq!(short_map_name("Nuclear: a full Strategic Missile Launcher against a large undefended base", fits), "Nuclear:…");
+        assert_eq!(short_map_name("Highland", |_| false), "…");
     }
 
     use super::*;
@@ -6241,6 +6266,47 @@ mod tests {
         assert!(values.contains(&30), "the far one is its own number: {values:?}");
         camera.set_altitude(6_000.0);
         assert_eq!(reclaim_values(&camera, &wrecks, screen, 1.0).iter().map(|(_, value)| value).sum::<i64>(), 180, "further out, still all of it");
+    }
+
+    /// With an army of every kind selected and builders among it at work, the queue is still there to
+    /// click under the kinds, and the orders all fit in their box.
+    #[test]
+    fn an_army_of_every_kind_leaves_room_for_the_queue_and_every_order() {
+        let db = BlueprintDb::standard();
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        let kinds: Vec<&crate::sim::blueprints::Blueprint> = db.iter().filter(|kind| !kind.is_structure()).collect();
+        let units: Vec<UnitView> = kinds.iter().zip(1..).map(|(kind, id)| UnitView { blueprint: kind.id.0, ..unit(id, 0.0) }).collect();
+        let builder = SimId(kinds.iter().position(|kind| kind.key == "t1_engineer").unwrap() as u32 + 1);
+        let selected: Vec<SimId> = units.iter().map(|unit| unit.id).collect();
+        let mut current = snapshot(units, vec![]);
+        let task = BuildTask::Build { blueprint: db.id("mass_extractor"), cell_x: 5, cell_y: 5, site: None };
+        current.build_queues = vec![crate::sim::world::BuildQueueView { id: builder, tasks: vec![task] }];
+        assert_eq!(queue_chips(&current, &selected, &db).len(), 1);
+        ctx.data_mut(|data| data.insert_temp(egui::Id::unique(COMMAND_TAB_MEMORY), CommandTab::Selection));
+
+        let screen = Rect::from_min_size(Pos2::ZERO, Vec2::new(1280.0, 800.0));
+        let mut actions = Vec::new();
+        let mut run = |events: Vec<egui::Event>| {
+            ctx.run_pass(egui::RawInput { screen_rect: Some(screen), events, ..egui::RawInput::default() }, |ctx| command_panel(ctx, &current, &selected, &db, None, (&[], None), &mut actions)).drop_without_applying_deltas();
+        };
+        for _ in 0..8 {
+            run(vec![]);
+        }
+        let columns = || ctx.data(|data| data.get_temp::<(u64, u8)>(egui::Id::unique("order box columns"))).map_or(0, |(_, more)| more);
+        let settled = columns();
+        assert!((1..MOST_MORE_ORDER_COLUMNS).contains(&settled), "{settled} more columns of orders");
+        // Along the bottom of the main area, past its tabs, until it meets the queue's one entry.
+        let left = 4.0 + ORDER_BOX_WIDTH + f32::from(settled) * (ORDER_BUTTON + 4.0) + 6.0 + 10.0;
+        for step in 1..=3 {
+            let at = Pos2::new(left + step as f32 * (TAB_WIDTH + 6.0) + QUEUE_BUTTON * 0.5, 800.0 - 4.0 - 8.0 - QUEUE_BUTTON * 0.5);
+            let press = |pressed: bool| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Secondary, pressed, modifiers: egui::Modifiers::NONE };
+            for events in [vec![egui::Event::PointerMoved(at)], vec![], vec![press(true)], vec![press(false)], vec![]] {
+                run(events);
+            }
+        }
+        assert_eq!(columns(), settled);
+        assert_eq!(actions, [UiAction::CancelTask { units: vec![builder], task }]);
     }
 
     /// Runs real egui input through the queue row, and returns what came out.
