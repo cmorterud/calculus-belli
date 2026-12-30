@@ -135,7 +135,8 @@ Usage: sim-engine [options]
   --online <address>   Play another person through the relay at this address
                        (server/README.md), with --host to make a match on --map,
                        --seed, --teams and --fog and wait for them, or --join <id>
-                       to join theirs. --name <name> is what they see you as
+                       to join theirs. --name <name> is what they see you as, and
+                       --faction <id> the faction you play (default garrison)
   --replay <file>      Watch a saved replay (.simreplay). Every match you play is kept in
                        replays/ (Esc, Replays lists them); Ctrl+S stars it, or keeps a
                        watched match. With --headless, play it without a window and
@@ -327,6 +328,8 @@ pub struct Options {
     /// Blue's and Red's factions (`--factions`, `?factions=`), by their keys in
     /// data/factions.toml: for a match against the AI, a watched match, or a soak.
     pub factions: Option<[String; 2]>,
+    /// The faction this player is in an online match (`--faction`, `?faction=`), by its key.
+    pub faction: Option<String>,
     /// Players a side: 1, a 1v1, unless asked for a team match on a map with the starts for it.
     pub per_team: usize,
     /// Watch the soak's AI-vs-AI match for the map and seed instead of playing.
@@ -477,6 +480,7 @@ fn options_from(get: impl Fn(&str) -> Option<String>) -> Options {
         [blue, red] if resolve_factions(Some(&[blue.to_string(), red.to_string()])).is_ok() => Some([blue.to_string(), red.to_string()]),
         _ => None,
     });
+    options.faction = get("faction").filter(|key| BlueprintDb::standard().find_faction(key).is_some());
     options.watch = has("watch");
     options.online = get("online").filter(|address| !address.is_empty());
     options.host = has("host");
@@ -584,6 +588,13 @@ fn parse_arguments(mut args: impl Iterator<Item = String>) -> Result<Options, St
                     [blue, red] => options.factions = Some([blue.to_string(), red.to_string()]),
                     _ => return Err("--factions needs two factions from data/factions.toml, with a comma between, such as breakers,garrison".to_string()),
                 }
+            }
+            "--faction" => {
+                let key = value("--faction")?;
+                if BlueprintDb::standard().find_faction(&key).is_none() {
+                    return Err(format!("--faction: no faction {key:?} in data/factions.toml"));
+                }
+                options.faction = Some(key);
             }
             "--strategy" => {
                 let name = value("--strategy")?;

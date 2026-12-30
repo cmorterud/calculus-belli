@@ -16,7 +16,7 @@
 import { DurableObject } from "cloudflare:workers";
 import { matchIdFor, type Env } from "./match";
 import { addressOf } from "./lobby";
-import type { MatchSettings } from "./protocol";
+import { factionOf, type MatchSettings } from "./protocol";
 
 /** How long two players have to accept a match. */
 const OFFER_MS = 30_000;
@@ -44,12 +44,14 @@ interface Waiting {
   since: number;
   /** None until they say they are searching. */
   name?: string;
+  /** The faction they will play. Their opponent is not told until both have accepted. */
+  faction?: string;
   offer?: { with: string; map: unknown; until: number; accepted: boolean };
 }
 
 export type QuickClientMessage =
-  /** Starts the search, or changes the name during it. */
-  | { t: "search"; name: string }
+  /** Starts the search, or changes the name or the faction during it. */
+  | { t: "search"; name: string; faction?: string }
   | { t: "accept" }
   | { t: "decline" };
 
@@ -127,7 +129,7 @@ export class QuickMatch extends DurableObject<Env> {
     switch (message?.t) {
       case "search": {
         const first = player.name === undefined;
-        this.keep(socket, { ...player, name: nameOf(message.name) });
+        this.keep(socket, { ...player, name: nameOf(message.name), faction: factionOf(message.faction) });
         if (first) {
           this.send(socket, { t: "searching", again: false });
           await this.pair();
@@ -232,7 +234,7 @@ export class QuickMatch extends DurableObject<Env> {
     if (random(2)) players.reverse();
     const id = matchIdFor();
     const settings: MatchSettings = { seed: random(2 ** 31), map: players[0][1].offer!.map, per_team: 1, fog: true, version: pool.version };
-    const seats = players.map(([, player], slot) => ({ slot, name: player.name!, token: crypto.randomUUID(), left: false }));
+    const seats = players.map(([, player], slot) => ({ slot, name: player.name!, token: crypto.randomUUID(), faction: player.faction, left: false }));
     const match = this.env.MATCH.get(this.env.MATCH.idFromName(id), { locationHint: players[random(2)][1].place });
     const made = await match.fetch(new Request("https://match/init", { method: "POST", body: JSON.stringify({ id, name: "Quick Match", settings, seats, quick: true }) })).then((response) => response.ok, () => false);
     for (const [slot, [socket]] of players.entries()) {

@@ -331,6 +331,8 @@ mod tests {
         }
         let names: Vec<String> = crate::sim::blueprints::BlueprintDb::standard().factions().iter().map(|faction| format!("\"{}\"", faction.name)).collect();
         assert!(worker.contains(&format!("const FACTIONS = [{}];", names.join(", "))), "FACTIONS in server/src/replays.ts needs {names:?}");
+        let ids: Vec<String> = crate::sim::blueprints::BlueprintDb::standard().factions().iter().map(|faction| format!("\"{}\"", faction.key)).collect();
+        assert!(include_str!("../server/src/protocol.ts").contains(&format!("const FACTION_IDS = [{}];", ids.join(", "))), "FACTION_IDS in server/src/protocol.ts needs {ids:?}");
     }
 
     #[test]

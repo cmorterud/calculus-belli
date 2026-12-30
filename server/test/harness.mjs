@@ -81,9 +81,9 @@ export class Relay {
       socket,
       inbox,
       /** `from` is for a game that pings: the first turn it lacks. */
-      async hello(name, from) {
+      async hello(name, from, faction) {
         await opened;
-        socket.send(JSON.stringify({ t: "hello", protocol: 3, version: VERSION, name, token, from }));
+        socket.send(JSON.stringify({ t: "hello", protocol: 3, version: VERSION, name, faction, token, from }));
       },
       send(message) {
         socket.send(JSON.stringify(message));
