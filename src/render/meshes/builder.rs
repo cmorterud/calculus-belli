@@ -82,6 +82,28 @@ impl MeshBuilder {
         self.pivot = before_pivot;
     }
 
+    /// Draws parts at `share` of the size they are given, about `about`, for a model whose fins or
+    /// barrel would leave its box at the scale the rest of it is written in.
+    pub(super) fn shrunk(&mut self, share: f32, about: [f32; 3], draw: impl FnOnce(&mut Self)) {
+        let (vertices, faces, muzzles) = (self.vertices.len(), self.faces.len(), self.muzzles.len());
+        draw(self);
+        let about = Vec3::from(about);
+        let moved = |at: Vec3| about + (at - about) * share;
+        for vertex in &mut self.vertices[vertices..] {
+            vertex.position = moved(vertex.position.into()).into();
+            vertex.pivot = moved(vertex.pivot.into()).into();
+        }
+        for face in &mut self.faces[faces..] {
+            face.corners.iter_mut().for_each(|corner| *corner = moved(*corner));
+            face.pivot = moved(face.pivot);
+        }
+        for muzzle in &mut self.muzzles[muzzles..] {
+            muzzle.at = moved(muzzle.at.into()).into();
+            muzzle.hinge = moved(muzzle.hinge.into()).into();
+            muzzle.bore *= share;
+        }
+    }
+
     /// Adds the parts `draw` makes as fine detail, drawn only close up (`motion::DETAIL`): what a
     /// model has more of the nearer it is, and nothing that says whose it is or what it is doing.
     pub(super) fn detail(&mut self, draw: impl FnOnce(&mut Self)) {

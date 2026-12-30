@@ -790,7 +790,15 @@ pub enum Shape {
     /// The Courser, the Breakers' T4 raider: a great hovercraft of two half hulls closed on
     /// one bow, the largest drive core of any unit lit in the trench between them.
     BreakersCourser,
-    /// Its turret, of four rail guns.
+    /// One of the Courser's four guns, squat and wide.
+    BreakersCourserGun,
+    /// The Cleaver, the Breakers' T4 bot, above its waist: two halves parted on its drive core.
+    BreakersCleaver,
+    /// Its legs.
+    BreakersCleaverLegs,
+    /// One of its arms, a rail gun as long as its leg.
+    BreakersCleaverGun,
+    /// The Dreadnought's turret, of four rail guns.
     BreakersDreadnoughtTurret,
     /// The battleship's turret, of two rail guns.
     BreakersNavalTurret,
@@ -920,7 +928,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 445] = [
+    pub const ALL: [Self; 449] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -1284,6 +1292,10 @@ impl Shape {
         Self::BreakersCutter,
         Self::BreakersDreadnought,
         Self::BreakersCourser,
+        Self::BreakersCourserGun,
+        Self::BreakersCleaver,
+        Self::BreakersCleaverLegs,
+        Self::BreakersCleaverGun,
         Self::BreakersDreadnoughtTurret,
         Self::BreakersNavalTurret,
         Self::BreakersDeckGun,
@@ -1658,7 +1670,7 @@ impl Shape {
     /// Whether the shape is a pair of legs, which swing as the unit walks.
     pub const fn walks(self) -> bool {
         matches!(self, Self::CommanderLegs | Self::BotLegs | Self::HeavyWalkerLegs | Self::FieldRigLegs | Self::SurveyBotLegs | Self::SurveyHeavyWalkerLegs | Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs | Self::SurveyIsobathLegs
-            | Self::BreakersBotLegs | Self::BreakersHeavyWalkerLegs | Self::BreakersShearLegs | Self::BreakersCommanderLegs | Self::BreakersFieldRigLegs)
+            | Self::BreakersBotLegs | Self::BreakersHeavyWalkerLegs | Self::BreakersShearLegs | Self::BreakersCleaverLegs | Self::BreakersCommanderLegs | Self::BreakersFieldRigLegs)
     }
 
     /// Whether the shape is a rig's three or four legs, spread wide, which lean from the knee or
@@ -1681,6 +1693,7 @@ impl Shape {
             Self::SurveyCommanderLegs => 0.48,
             Self::SurveyFieldRigLegs => 0.44,
             Self::SurveyIsobathLegs => 0.38,
+            Self::BreakersCleaverLegs => 0.42 * CLEAVER_SHARE,
             // From the knee, for legs that step from there.
             Self::BreakersCommanderLegs => 0.52,
             Self::BreakersFieldRigLegs => 0.74,
@@ -2191,6 +2204,13 @@ impl Muzzle {
 }
 
 /// Draws `shape` with `mesh`. Each has a function of its own, by faction and kind.
+/// The Cleaver's models are written with its chest and legs a box tall between them, and its fins
+/// and guns past that: each is shrunk to fit its own box by so much, the body about its feet, and
+/// its look (`unit_look`) draws them as much larger.
+pub(super) const CLEAVER_SHARE: f32 = 0.86;
+pub(super) const CLEAVER_GUN_SHARE: f32 = 0.6;
+const CLEAVER_FEET: [f32; 3] = [0.0, 0.0, -0.5];
+
 fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
     match shape {
         Shape::Cube => scenery::cube(mesh),
@@ -2276,6 +2296,10 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::BreakersTorpedoBoat => breakers::ships::torpedo_boat(mesh),
         Shape::BreakersCutter => breakers::ships::cutter(mesh),
         Shape::BreakersCourser => breakers::land::courser(mesh),
+        Shape::BreakersCourserGun => breakers::land::courser_gun(mesh),
+        Shape::BreakersCleaver => mesh.shrunk(CLEAVER_SHARE, CLEAVER_FEET, breakers::land::cleaver),
+        Shape::BreakersCleaverLegs => mesh.shrunk(CLEAVER_SHARE, CLEAVER_FEET, breakers::land::cleaver_legs),
+        Shape::BreakersCleaverGun => mesh.shrunk(CLEAVER_GUN_SHARE, [0.0; 3], breakers::land::cleaver_gun),
         Shape::BreakersDreadnought => breakers::ships::dreadnought(mesh),
         Shape::BreakersDreadnoughtTurret => breakers::ships::dreadnought_turret(mesh),
         Shape::BreakersNavalTurret => breakers::ships::naval_turret(mesh),
@@ -2715,6 +2739,8 @@ const fn occlusion_ground(shape: Shape) -> Option<bool> {
         | Shape::BreakersCutter
         | Shape::BreakersDreadnought
         | Shape::BreakersDreadnoughtTurret
+        | Shape::BreakersCourserGun
+        | Shape::BreakersCleaverGun
         | Shape::BreakersNavalTurret
         | Shape::BreakersDeckGun
         | Shape::BreakersShipAntiAir
@@ -3516,7 +3542,7 @@ pub(super) mod tests {
     /// The most one shape of a T4 unit may have. A match sees one or two of them at a time, never a
     /// crowd, and each stands as large on the screen as a base's building (2026-12-30).
     const T4_TRIANGLE_BUDGET: u32 = 3_000;
-    const T4_SHAPES: [Shape; 5] = [Shape::RampartHull, Shape::RampartCitadel, Shape::BreakersCourser, Shape::SurveyIsobath, Shape::SurveyIsobathLegs];
+    const T4_SHAPES: [Shape; 7] = [Shape::RampartHull, Shape::RampartCitadel, Shape::BreakersCourser, Shape::BreakersCleaver, Shape::BreakersCleaverLegs, Shape::SurveyIsobath, Shape::SurveyIsobathLegs];
 
     #[test]
     fn every_shape_keeps_to_its_triangle_budget() {
