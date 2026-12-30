@@ -566,12 +566,12 @@ pub enum Shape {
     SurveyExtractorT2,
     /// The Directorate's T3 extractor: four legs, and two rings floating round the spindle.
     SurveyExtractorT3,
-    /// The Directorate's generator: a tall caged column of light wrapped in a stack of floating
-    /// rings that taper toward its crown. Tall, closed, and lit from inside.
+    /// The Directorate's generator: a tall caged column of light under a glowing crown, with one
+    /// ring floating round it. Tall, closed, and lit from inside.
     SurveyGenerator,
-    /// The Directorate's T2 generator: a thicker column and four rings.
+    /// The Directorate's T2 generator: a thicker column and two rings.
     SurveyGeneratorT2,
-    /// The Directorate's T3 generator: the thickest, tallest column in four wide rings.
+    /// The Directorate's T3 generator: the thickest, tallest column in three wide rings.
     SurveyGeneratorT3,
     /// A Directorate structure being raised: a flat ring of light round it, with four ceramic
     /// emitters on its rim that turn about it. Its sites have no scaffolding.
@@ -689,12 +689,12 @@ pub enum Shape {
     /// on the low side: as tall as it needs, with nothing on it to stretch.
     Footing,
     /// The Breakers' Union's own models (`breakers_shape`), each two halves held apart round a lit
-    /// drive core, in place of the shared shape of the same name: the heavy tank's hull, a fork of
-    /// two tracked prongs.
+    /// drive core, in place of the shared shape of the same name: the heavy tank's hull, two
+    /// tracked sides closed by a plated bow with a lit seam.
     BreakersHeavyTankHull,
     /// Its turret: two cheeks about the core, and a gun of two rails.
     BreakersHeavyTank,
-    /// The medium tank's hull, a slimmer fork.
+    /// The medium tank's hull, slimmer.
     BreakersTankHull,
     /// The medium tank's and the assault hovercraft's turret.
     BreakersTank,

@@ -29,6 +29,40 @@ impl MeshBuilder {
         self.beam([at, back + long * 0.46, top - 0.06], [at, front - long * 0.1, top - 0.06], 0.012, 0.018);
     }
 
+    /// One tracked or floating side of a Breakers' tank, from `inner` to `outer` out and along `y`,
+    /// up to `top`: a slab with a blunt, raked front, so that the bow between the two leads
+    /// (`breakers_bow`) and the hull never reads as a pair of claws (Cody, 2026-12-30).
+    pub(super) fn breakers_pod(&mut self, side: f32, [inner, outer]: [f32; 2], [back, front]: [f32; 2], top: f32, tracked: bool) {
+        let (wide, long) = (outer - inner, front - back);
+        self.paint(Material::Metal);
+        self.motion = if tracked { motion::TREAD } else { 0 };
+        self.half(side, &[[inner + wide * 0.12, back + long * 0.04], [outer - wide * 0.08, back + long * 0.02], [outer - wide * 0.08, front - long * 0.05], [inner + wide * 0.12, front - long * 0.02]], [-0.5, -0.33], [0.97, 1.0]);
+        self.motion = 0;
+        self.paint(Material::Hull);
+        self.half(side, &[[inner, back + long * 0.02], [outer - wide * 0.3, back], [outer, back + long * 0.13], [outer, front - long * 0.12], [outer - wide * 0.3, front], [inner, front]], [-0.35, top], [1.0, 0.88]);
+        self.paint(Material::Trim);
+        self.half(side, &[[inner + wide * 0.42, back + long * 0.13], [outer - wide * 0.2, back + long * 0.17], [outer - wide * 0.2, front - long * 0.2], [inner + wide * 0.42, front - long * 0.12]], [top - 0.01, top + 0.016], [1.0, 0.94]);
+    }
+
+    /// The bow that closes a Breakers' hull between its sides: two plates pressed together, `half`
+    /// out either way, from `root` forward to a blunt nose at `front`, sloping up to `top`, with
+    /// the drive's light in the thin seam between them.
+    pub(super) fn breakers_bow(&mut self, half: f32, [root, front]: [f32; 2], [low, top]: [f32; 2]) {
+        let shoulder = front - (front - root) * 0.42;
+        self.paint(Material::Glow);
+        self.block([-0.014, root, low + 0.03], [0.014, front - 0.05, top - 0.012]);
+        self.halves(|mesh, side| {
+            mesh.paint(Material::Hull);
+            let plate = |x: f32, y: f32, z: f32| Vec3::new(x * side, y, z);
+            // The nose slopes from its foot up to the deck.
+            mesh.cuboid(
+                [plate(0.012, root, low), plate(half, root, low), plate(half * 0.84, front, low + (top - low) * 0.3), plate(0.012, front, low + (top - low) * 0.3)],
+                [plate(0.012, root, top), plate(half, root, top), plate(half * 0.96, shoulder, top), plate(0.012, shoulder, top)],
+            );
+            mesh.half(side, &[[0.012, root], [half, root], [half * 0.84, front], [0.012, front]], [low, low + (top - low) * 0.3], [0.94, 1.0]);
+        });
+    }
+
     /// One crescent of a Breakers' round hull, on its `side`: from `inner` to `outer` out at its
     /// middle and `half` long either way, bending in to its ends, with a plate of the team's color.
     pub(super) fn breakers_crescent(&mut self, side: f32, [inner, outer]: [f32; 2], half: f32, z: [f32; 2]) {
