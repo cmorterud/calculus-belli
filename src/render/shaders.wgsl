@@ -215,9 +215,9 @@ fn tone(color: vec3<f32>) -> vec3<f32> {
 
 // The print: a little more contrast about a middle grey, so that shade is properly dark and sunlit
 // ground bright, and richer colors.
-const GRADE_CONTRAST: f32 = 1.18;
+const GRADE_CONTRAST: f32 = 1.26;
 const GRADE_MIDDLE: f32 = 0.2;
-const GRADE_RICHER: f32 = 1.16;
+const GRADE_RICHER: f32 = 1.14;
 
 fn graded(color: vec3<f32>) -> vec3<f32> {
     let contrasted = pow(max(color, vec3<f32>(0.0)) / GRADE_MIDDLE, vec3<f32>(GRADE_CONTRAST)) * GRADE_MIDDLE;
@@ -313,6 +313,7 @@ const SURVEY_GOLD: vec3<f32> = vec3<f32>(0.584, 0.356, 0.077);
 const SURVEY_GLASS: vec3<f32> = vec3<f32>(0.0044, 0.0060, 0.0080);
 const SURVEY_DOTS: vec3<f32> = vec3<f32>(0.10, 0.12, 0.15);
 const SURVEY_DOT_PITCH: f32 = 9.0;
+const CERAMIC_WHITE: f32 = 0.8;
 // The inset light line: how far up the body's box, its half height there, and its light.
 const SURVEY_LINE_RISE: f32 = 0.44;
 const SURVEY_LINE_HALF: f32 = 0.012;
@@ -576,6 +577,9 @@ fn vs_unit(
         linear = select(GLASS_COLOR, SURVEY_GLASS, survey);
     } else if (kind == PANEL && survey) {
         linear = SURVEY_GOLD;
+    } else if (kind == HULL && survey) {
+        // Ceramic a little short of white, so that light and shade show on it.
+        linear = linear * CERAMIC_WHITE;
     }
     if ((material & FLASH) != 0u) {
         linear = FLASH_COLOR;
@@ -587,7 +591,6 @@ fn vs_unit(
     out.clip = mix(cube_clip, dot_clip, morph);
     // A dot is all team color.
     out.albedo = mix(linear, to_linear(instance.color.rgb), morph);
-    out.normal = (model * vec4<f32>(moved.normal, 0.0)).xyz;
     out.relative = relative;
     // The material, how it weathers, and for a vehicle's or ship's hull its number and the row
     // of plates on its top that the number is painted in: a ship's foredeck, a vehicle's rear deck.
@@ -600,6 +603,8 @@ fn vs_unit(
     }
     out.morph = morph;
     let size = vec3<f32>(length(instance.m0.xyz), length(instance.m1.xyz), length(instance.m2.xyz));
+    // Shapes are drawn stretched, which leans what is square to a slope or a dome the other way.
+    out.normal = (model * vec4<f32>(moved.normal / max(size * size, vec3<f32>(0.000001)), 0.0)).xyz * size.z;
     let plate = clamp(max(size.x, size.y) * PLATE_SHARE, PLATE_LEAST, PLATE_MOST);
     out.body = vec4<f32>(moved.position * size / plate, moved.position.z + 0.5);
     if ((instance.marks & MARKS_MOBILE) != 0u && kind == HULL && (wear == WEAR_GROUND || wear == WEAR_SEA) && !survey) {
@@ -642,10 +647,14 @@ const PLATE_LEAST: f32 = 0.8;
 const PLATE_MOST: f32 = 6.0;
 const PLATE: vec2<f32> = vec2<f32>(1.0, 0.7);
 const SEAM_WIDTH: f32 = 0.018;
-const SEAM_SHADE: f32 = 0.78;
+const SEAM_SHADE: f32 = 0.55;
 const BOLT_INSET: f32 = 0.07;
 const BOLT_RADIUS: f32 = 0.02;
 const BOLT_SHADE: f32 = 0.85;
+// How far apart the lightest and darkest plates are, how many slots a vent has, and how dark they are.
+const PLATE_VARIES: f32 = 0.34;
+const VENT_SLOTS: f32 = 5.0;
+const VENT_SHADE: f32 = 0.3;
 // Beyond this distance seams and chips are far too small to see, and are not worked out.
 const WEAR_FAR: f32 = 600.0;
 // Dust and mud up a land unit's lower hull: how far up its box, and how much of the color at most.
@@ -749,6 +758,17 @@ fn weathered(albedo: vec3<f32>, input: UnitOutput, kind: u32, plate_rate: vec3<f
             let seam = 1.0 - smoothstep(width, width + blur, min(in_from.x, in_from.y));
             let bolt = (1.0 - smoothstep(BOLT_RADIUS, BOLT_RADIUS + blur, length(in_from - vec2<f32>(BOLT_INSET)))) * (1.0 - smoothstep(BOLT_RADIUS, BOLT_RADIUS * 3.0, blur));
             color = color * mix(1.0, SEAM_SHADE, seam * shown) * mix(1.0, BOLT_SHADE, bolt);
+            // Each plate a shade lighter or darker than the next, and here and there one is a
+            // louvred vent: dark slots across its middle.
+            let which = hash_u32(bitcast<u32>(i32(floor(plane.x / PLATE.x + 0.5))) * 1973u + bitcast<u32>(i32(floor(plane.y / PLATE.y + 0.5))) * 9277u + select(0u, 26699u, top));
+            let plate_shown = 1.0 - smoothstep(PLATE.y * 0.25, PLATE.y * 0.5, blur);
+            color = color * (1.0 + (f32(which & 255u) / 255.0 - 0.5) * PLATE_VARIES * plate_shown);
+            if (kind != TRIM && ((which >> 8u) & 7u) == 0u) {
+                let slot = abs(fract(cell.y * VENT_SLOTS) - 0.5) * 2.0;
+                let slot_blur = min(blur / PLATE.y * VENT_SLOTS * 2.0, 1.0);
+                let within = step(0.2, min(cell.x, 1.0 - cell.x)) * step(0.16, min(cell.y, 1.0 - cell.y));
+                color = color * mix(1.0, VENT_SHADE, within * smoothstep(0.45 - slot_blur, 0.45 + slot_blur, slot) * plate_shown);
+            }
         }
         let number = (input.material >> 15u) & 0x7fu;
         // A ship's number, on plates far larger than a vehicle's, is painted larger for its size.
@@ -825,6 +845,7 @@ fn fs_unit(input: UnitOutput) -> @location(0) vec4<f32> {
     let down = dpdy(input.relative);
     let edge_across = dpdx(input.edge);
     let edge_down = dpdy(input.edge);
+    let curved = length(fwidth(input.normal)) / max(length(across) + length(down), 0.00001);
     let kind = input.material & MATERIAL_MASK;
     if (kind == GLOW || input.morph >= 1.0) {
         // With bloom on, glowing parts shine past white and glow, until they turn into dots.
@@ -834,8 +855,16 @@ fn fs_unit(input: UnitOutput) -> @location(0) vec4<f32> {
         let gain = select(1.0, mix(globals.post.y, 1.0, input.morph), globals.post.x > 0.5);
         // Brightest at its heart and dimmer towards its rim, as a lamp behind glass is.
         let out_from_middle = max(abs(input.edge.x), abs(input.edge.y));
-        let lamp = 1.08 - LAMP_RIM * out_from_middle * out_from_middle;
-        return vec4<f32>(input.albedo * (gain * lamp), 1.0);
+        var lamp = input.albedo * (1.08 - LAMP_RIM * out_from_middle * out_from_middle);
+        if (curved > ORB_CURVE) {
+            // A round one is a ball of light: white at its heart, deepening to its own color and
+            // then into shade round its rim, so that it is a ball and not a disc.
+            let facing = clamp(dot(normalize(input.normal), normalize(-input.relative)), 0.0, 1.0);
+            let deep = input.albedo * input.albedo;
+            lamp = mix(deep * 0.35, input.albedo * 0.9, smoothstep(0.1, 0.75, facing));
+            lamp = lamp + vec3<f32>(0.45) * smoothstep(0.72, 1.0, facing);
+        }
+        return vec4<f32>(lamp * gain, 1.0);
     }
     let flat_normal = normalize(input.normal);
     let to_eye = normalize(-input.relative);
@@ -852,7 +881,10 @@ fn fs_unit(input: UnitOutput) -> @location(0) vec4<f32> {
     if (sun > 0.0) {
         sun = sun * sun_reaches(input.relative, flat_normal);
     }
-    let ambient = mix(climate.ground_bounce.rgb, climate.sky.rgb, normal.z * 0.5 + 0.5) * input.land.y * UNIT_FILL;
+    // Low on its sides a unit or building sees more ground than sky, and stands in its own shade: darker
+    // from its middle down to its foot, so that it looks heavy and planted.
+    let planted = 1.0 - FOOT_SHADE * (1.0 - smoothstep(0.0, FOOT_REACH, input.body.w)) * (1.0 - max(flat_normal.z, 0.0) * 0.6);
+    let ambient = mix(climate.ground_bounce.rgb, climate.sky.rgb, normal.z * 0.5 + 0.5) * input.land.y * UNIT_FILL * planted;
     // Crowded corners lose most of the sky's light and some of the sun's, which sets parts
     // apart where they meet, as a stylized contact shadow.
     let open = input.openness;
@@ -909,7 +941,7 @@ fn fs_unit(input: UnitOutput) -> @location(0) vec4<f32> {
         albedo = mix(albedo, albedo * 1.35 + EDGE_WEAR, worn * 0.6);
     }
 
-    let sunlit = climate.sun.rgb * sun * mix(1.0, open, SUN_OCCLUSION);
+    let sunlit = climate.sun.rgb * sun * mix(1.0, open, SUN_OCCLUSION) * (0.4 + 0.6 * planted);
     var lit = albedo * (ambient * open + sunlit + blast_light(input.relative, normal));
     // What it mirrors: more of it at a glancing angle, and the sky, the horizon or the ground by
     // which way it looks. And the sun, as a highlight as broad as the surface is rough.
@@ -941,9 +973,14 @@ fn fs_unit(input: UnitOutput) -> @location(0) vec4<f32> {
 }
 
 // How much more of the sky's light units get than the ground does, so that they read in shade.
-const UNIT_FILL: f32 = 1.35;
+const UNIT_FILL: f32 = 1.15;
+// How much light the foot of a unit loses, and how far up its box that reaches.
+const FOOT_SHADE: f32 = 0.62;
+const FOOT_REACH: f32 = 0.55;
 // How much dimmer a lamp is at its rim.
 const LAMP_RIM: f32 = 0.55;
+// How sharply a lamp's surface must curve, in radians a world unit, to be drawn as a ball.
+const ORB_CURVE: f32 = 0.004;
 // What bare metal reflects straight on, and the metal showing where paint is worn off an edge.
 const METAL_MIRROR: vec3<f32> = vec3<f32>(0.30, 0.31, 0.33);
 const EDGE_WEAR: vec3<f32> = vec3<f32>(0.10, 0.10, 0.105);
@@ -1249,6 +1286,11 @@ fn shock_ring(input: ScarOutput) -> f32 {
     return trail * (1.0 - smoothstep(0.88, 0.95, front)) * (0.6 + 0.4 * billows) * RING_OPACITY * input.look.y;
 }
 
+// The shade where something heavy meets the ground, which the sky's light hardly reaches: its color,
+// and how far out, as a share of its square, it is still full.
+const CONTACT_SHADE: vec3<f32> = vec3<f32>(0.012, 0.014, 0.018);
+const CONTACT_FROM: f32 = 0.5;
+
 @fragment
 fn fs_scar(input: ScarOutput) -> @location(0) vec4<f32> {
     let sight = 0.18 + 0.82 * textureSample(fog_texture, fog_sampler, input.fog_coordinates).r;
@@ -1266,6 +1308,13 @@ fn fs_scar(input: ScarOutput) -> @location(0) vec4<f32> {
         let weight = max(shoulder * 0.66, lane * 0.78) * input.look.y;
         let dry = 1.0 - smoothstep(-4.0, 0.0, shore_distance(input.world));
         return vec4<f32>(soil * (0.86 + 0.18 * grain - 0.37 * contact - 0.30 * wheel) * sight, weight * dry);
+    }
+    if (input.look.x > 5.5) {
+        // The dark under and close about something standing on the ground, square with soft corners.
+        let square = input.across * input.across;
+        let reach = sqrt(sqrt(dot(square, square)));
+        let under = 1.0 - smoothstep(CONTACT_FROM, 1.0, reach);
+        return vec4<f32>(CONTACT_SHADE * sight, under * input.look.y);
     }
     if (input.look.x > 4.5) {
         let dry = 1.0 - smoothstep(-4.0, 0.0, shore_distance(input.world));
@@ -1481,6 +1530,54 @@ fn fs_flare(input: SmokeOutput) -> @location(0) vec4<f32> {
     let glow = facing * facing * facing;
     let gain = select(1.0, globals.post.y, globals.post.x > 0.5);
     return vec4<f32>(input.albedo * (input.opacity * glow * FLARE_GAIN * gain), 0.0);
+}
+
+// A bar of light (`Shape::Streak`), such as a laser's beam: a flat square laid along the instance's
+// x, as long as that, and turned about it to face the eye, as wide as its y.
+struct StreakOutput {
+    @builtin(position) clip: vec4<f32>,
+    // Along it from -1 at its tail to 1 at its head, and across it.
+    @location(0) at: vec2<f32>,
+    @location(1) albedo: vec3<f32>,
+    // How bright it is, from 0 to 1, and whether it trails off towards its tail, as a shot's does,
+    // or is as bright all along, as a beam is.
+    @location(2) @interpolate(flat) look: vec2<f32>,
+};
+
+@vertex
+fn vs_streak(
+    @location(0) position: vec3<f32>,
+    @location(1) normal: vec3<f32>,
+    instance: InstanceInput,
+) -> StreakOutput {
+    var out: StreakOutput;
+    let middle = instance.m3.xyz + instance.m0.xyz * position.x;
+    let across = cross(instance.m0.xyz, middle);
+    let side = across / max(length(across), 0.0001) * length(instance.m1.xyz);
+    out.clip = globals.view_proj * vec4<f32>(middle + side * position.y, 1.0);
+    out.at = position.xy * 2.0;
+    out.albedo = to_linear(instance.color.rgb);
+    out.look = vec2<f32>(instance.hull.a, instance.hull.b);
+    return out;
+}
+
+// How much of its width is white-hot, and how bright that and the glow about it are.
+const STREAK_HEART: f32 = 0.2;
+const STREAK_WHITE: f32 = 1.9;
+const STREAK_GLOW: f32 = 1.5;
+@fragment
+fn fs_streak(input: StreakOutput) -> @location(0) vec4<f32> {
+    let along = input.at.x * 0.5 + 0.5;
+    // A shot's is a comet: full at its head, and thinning and dimming behind it.
+    let tail = mix(1.0, along * along, input.look.y);
+    let ends = smoothstep(0.0, 0.03, along) * (1.0 - smoothstep(0.96, 1.0, along));
+    let out_from_middle = abs(input.at.y) / max(mix(1.0, 0.35 + 0.65 * along, input.look.y), 0.01);
+    let soft = max(1.0 - out_from_middle, 0.0);
+    let glow = soft * soft * soft;
+    let heart = 1.0 - smoothstep(STREAK_HEART * 0.4, STREAK_HEART, out_from_middle);
+    let gain = select(1.0, globals.post.y, globals.post.x > 0.5);
+    let light = input.albedo * glow * STREAK_GLOW + mix(input.albedo, vec3<f32>(1.0), 0.72) * heart * STREAK_WHITE;
+    return vec4<f32>(light * (tail * ends * input.look.x * gain), 0.0);
 }
 
 // ---- Shield domes ----

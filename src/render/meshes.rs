@@ -359,6 +359,10 @@ pub enum Shape {
     /// a `Flare` is: the Survey Directorate's mark in its fire (docs/faction-design.md), round a
     /// round in flight, at a muzzle, in a missile's trail, and opening out of a blast.
     LightRing,
+    /// A bar of light along X, turned to face the eye and added over what is behind it
+    /// (`fs_streak`): a laser's beam, or a shot's streak, white-hot down its middle in a soft glow of
+    /// its color.
+    Streak,
     /// The Survey Directorate's missile (`instances::own_missile`): a smooth pod with a ring for a tail.
     SurveyMissile,
     /// The Breakers' Union's missile: two darts side by side, braced together, lit between.
@@ -914,7 +918,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 443] = [
+    pub const ALL: [Self; 444] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -1073,6 +1077,7 @@ impl Shape {
         Self::Gull,
         Self::Flare,
         Self::LightRing,
+        Self::Streak,
         Self::SurveyMissile,
         Self::BreakersMissile,
         Self::SurveyRound,
@@ -1407,6 +1412,7 @@ impl Shape {
                 | Self::Gull
                 | Self::Flare
                 | Self::LightRing
+                | Self::Streak
                 | Self::SurveyRound
                 | Self::BreakersRound
                 | Self::Halo
@@ -1458,6 +1464,7 @@ impl Shape {
             | Self::Gull
             | Self::Flare
             | Self::LightRing
+            | Self::Streak
             | Self::SurveyMissile
             | Self::BreakersMissile
             | Self::SurveyRound
@@ -2402,6 +2409,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::Fireball => scenery::fireball(mesh),
         Shape::Flare => scenery::flare(mesh),
         Shape::LightRing => scenery::light_ring(mesh),
+        Shape::Streak => scenery::streak(mesh),
         Shape::SurveyMissile => scenery::survey_missile(mesh),
         Shape::BreakersMissile => scenery::breakers_missile(mesh),
         Shape::SurveyRound => scenery::survey_round(mesh),
@@ -2639,6 +2647,7 @@ const fn occlusion_ground(shape: Shape) -> Option<bool> {
         | Shape::Smoke
         | Shape::Flare
         | Shape::LightRing
+        | Shape::Streak
         | Shape::SurveyMissile
         | Shape::BreakersMissile
         | Shape::SurveyRound

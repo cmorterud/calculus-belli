@@ -49,12 +49,12 @@ const fn rgb(r: f32, g: f32, b: f32) -> [f32; 4] {
 
 /// Green fields and blue water: how every map looked before climates.
 pub const TEMPERATE: Climate = Climate {
-    grass_low: rgb(0.10, 0.17, 0.09),
-    grass_high: rgb(0.24, 0.27, 0.14),
-    grass_dry: rgb(0.31, 0.29, 0.15),
-    grass_lush: rgb(0.07, 0.15, 0.07),
-    dirt: rgb(0.25, 0.21, 0.14),
-    dirt_damp: rgb(0.15, 0.12, 0.08),
+    grass_low: rgb(0.070, 0.128, 0.058),
+    grass_high: rgb(0.145, 0.190, 0.085),
+    grass_dry: rgb(0.215, 0.205, 0.095),
+    grass_lush: rgb(0.045, 0.105, 0.047),
+    dirt: rgb(0.185, 0.135, 0.085),
+    dirt_damp: rgb(0.11, 0.08, 0.05),
     rock: rgb(0.30, 0.28, 0.26),
     rock_warm: rgb(0.33, 0.29, 0.24),
     sand: rgb(0.44, 0.40, 0.29),
@@ -71,12 +71,12 @@ pub const TEMPERATE: Climate = Climate {
 
 /// Dry scrub on red earth and ochre rock, under a hot, pale sky.
 pub const ARID: Climate = Climate {
-    grass_low: rgb(0.19, 0.18, 0.08),
-    grass_high: rgb(0.31, 0.27, 0.14),
-    grass_dry: rgb(0.40, 0.33, 0.18),
-    grass_lush: rgb(0.12, 0.15, 0.06),
-    dirt: [0.36, 0.23, 0.13, 0.2],
-    dirt_damp: rgb(0.21, 0.13, 0.08),
+    grass_low: rgb(0.155, 0.155, 0.075),
+    grass_high: rgb(0.255, 0.215, 0.115),
+    grass_dry: rgb(0.33, 0.265, 0.145),
+    grass_lush: rgb(0.09, 0.125, 0.05),
+    dirt: [0.30, 0.185, 0.105, 0.2],
+    dirt_damp: rgb(0.17, 0.105, 0.065),
     rock: rgb(0.40, 0.27, 0.18),
     rock_warm: rgb(0.46, 0.29, 0.17),
     sand: rgb(0.53, 0.41, 0.26),

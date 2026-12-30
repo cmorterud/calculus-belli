@@ -380,6 +380,12 @@ pub fn flare(mesh: &mut MeshBuilder) {
     mesh.ball([0.0; 3], 0.5, 10, 6);
 }
 
+/// One flat square, which the shader turns to face the eye.
+pub fn streak(mesh: &mut MeshBuilder) {
+    mesh.paint(Material::Glow);
+    mesh.face(&[Vec3::new(-0.5, -0.5, 0.0), Vec3::new(0.5, -0.5, 0.0), Vec3::new(0.5, 0.5, 0.0), Vec3::new(-0.5, 0.5, 0.0)], Vec3::new(0.0, 0.0, -1.0));
+}
+
 pub fn smoke(mesh: &mut MeshBuilder) {
     mesh.ball([-0.15, -0.12, -0.1], 0.3, 7, 5);
     mesh.ball([0.18, -0.05, -0.05], 0.3, 7, 5);
