@@ -2005,19 +2005,19 @@ pub fn unit_look(key: &str) -> UnitLook {
         "t1_mobile_aa" => UnitLook { base: Some(Shape::WheeledHull), length: 19.0, ..look(Shape::TruckAntiAir, Some([0.30, 0.78, 0.98]), 1.0) },
         "t1_point_defense" => UnitLook { base: Some(Shape::PointDefenseBase), ..look(Shape::PointDefense, Some([0.75, 0.25, 0.85]), 0.9) },
         // The T4 units (data/experimentals.toml), each its own model, as large as it stands.
-        // Rampart: six huge howitzers on barbettes about its citadel, the rear pair raised, and
-        // flak on its engine deck.
+        // Rampart: six huge howitzers on its bastions (`RAMPART_BASTIONS`) about its keep, the rear
+        // pair high, and flak on the redoubt over its engines.
         "rampart" => UnitLook {
             base: Some(Shape::RampartHull),
             turrets: mounts([
-                mount(Shape::RampartGun, 0, [-0.24, 0.27, -0.21], false, 1.0),
-                mount(Shape::RampartGun, 1, [0.24, 0.27, -0.21], false, 1.0),
-                mount(Shape::RampartGun, 2, [-0.33, -0.02, -0.21], false, 1.0),
-                mount(Shape::RampartGun, 3, [0.33, -0.02, -0.21], false, 1.0),
-                mount(Shape::RampartGun, 4, [-0.24, -0.3, -0.17], false, 1.0),
-                mount(Shape::RampartGun, 5, [0.24, -0.3, -0.17], false, 1.0),
-                ship_mount(Shape::ShipAntiAir, 6, [-0.1, -0.38, -0.25], 70.0),
-                ship_mount(Shape::ShipAntiAir, 6, [0.1, -0.38, -0.25], 70.0),
+                mount(Shape::RampartGun, 0, [-0.24, 0.27, -0.2], false, 1.0),
+                mount(Shape::RampartGun, 1, [0.24, 0.27, -0.2], false, 1.0),
+                mount(Shape::RampartGun, 2, [-0.33, -0.02, -0.165], false, 1.0),
+                mount(Shape::RampartGun, 3, [0.33, -0.02, -0.165], false, 1.0),
+                mount(Shape::RampartGun, 4, [-0.24, -0.3, -0.105], false, 1.0),
+                mount(Shape::RampartGun, 5, [0.24, -0.3, -0.105], false, 1.0),
+                ship_mount(Shape::ShipAntiAir, 6, [-0.1, -0.38, -0.14], 70.0),
+                ship_mount(Shape::ShipAntiAir, 6, [0.1, -0.38, -0.14], 70.0),
             ]),
             ..look(Shape::RampartCitadel, Some([1.00, 0.55, 0.15]), 1.0)
         },
@@ -2049,15 +2049,16 @@ pub fn unit_look(key: &str) -> UnitLook {
             ]),
             ..look(Shape::SurveyMeridian, Some([0.55, 0.85, 1.00]), 0.6)
         },
-        // Courser: a laser at its bow and one on each prong, and an anti-air gun behind each.
+        // Courser: a laser over its bow and one on each flank, and an anti-air gun behind each. It is
+        // drawn larger than it stands, as the T3 units are, so that it towers over them (Cody, 2026-12-30).
         "courser" => UnitLook {
-            length: 126.0,
+            length: 146.0,
             turrets: mounts([
-                mount(Shape::LaserTurret, 0, [0.0, 0.2, -0.21], false, 0.8),
-                mount(Shape::LaserTurret, 1, [-0.235, -0.04, -0.165], false, 0.8),
-                mount(Shape::LaserTurret, 2, [0.235, -0.04, -0.165], false, 0.8),
-                ship_mount(Shape::ShipAntiAir, 3, [-0.235, -0.27, -0.165], 126.0),
-                ship_mount(Shape::ShipAntiAir, 3, [0.235, -0.27, -0.165], 126.0),
+                mount(Shape::LaserTurret, 0, [0.0, 0.22, -0.215], false, 0.8),
+                mount(Shape::LaserTurret, 1, [-0.26, -0.05, -0.145], false, 0.8),
+                mount(Shape::LaserTurret, 2, [0.26, -0.05, -0.145], false, 0.8),
+                ship_mount(Shape::ShipAntiAir, 3, [-0.185, -0.28, -0.09], 146.0),
+                ship_mount(Shape::ShipAntiAir, 3, [0.185, -0.28, -0.09], 146.0),
             ]),
             ..look(Shape::BreakersCourser, Some([1.00, 0.55, 0.80]), 1.0)
         },

@@ -618,172 +618,308 @@ pub fn artillery(mesh: &mut MeshBuilder) {
     );
 }
 
-/// The Garrison's siege T4 (data/experimentals.toml): a plated gun platform on four
-/// track units, two a side, fore and aft, under faceted skirts, wider than it is long,
-/// its deck a field of barbettes for six huge howitzers (`Shape::RampartGun`), with
-/// stowed siege jacks at its corners, a ram across its nose and its engines aft.
+/// Where Rampart's six howitzers stand, and the height of the bastion each turns on: the front
+/// pair low, the middle pair out over the tracks, the rear pair high enough to fire over them all.
+/// The mounts in `render::instances` are the same.
+pub const RAMPART_BASTIONS: [[f32; 3]; 6] = [[-0.24, 0.27, -0.2], [0.24, 0.27, -0.2], [-0.33, -0.02, -0.165], [0.33, -0.02, -0.165], [-0.24, -0.3, -0.105], [0.24, -0.3, -0.105]];
+
+/// The Garrison's siege T4 (data/experimentals.toml): a fortress on four track units, two a
+/// side, fore and aft, wider than it is long. Its deck climbs in three steps from the bow to a
+/// redoubt over its engines, each step walled with battlements, and an eight-sided bastion
+/// stands out of its walls under each of six huge howitzers (`Shape::RampartGun`). A toothed
+/// ram crosses its nose, siege jacks stand at its corners, and four stacks at its stern.
 pub fn rampart_hull(mesh: &mut MeshBuilder) {
+    // The tracks: four units, each with its road wheels under a skirt of three hanging plates.
     mesh.paint(Material::Metal);
     mesh.motion = motion::TREAD;
-    for x in [-0.37_f32, 0.37] {
-        for y in [[-0.47_f32, -0.04_f32], [0.04, 0.46]] {
-            mesh.bevel([x - 0.085, y[0], -0.5], [x + 0.085, y[1], -0.37], 0.035);
+    for x in [-0.385_f32, 0.385] {
+        for y in [[-0.48_f32, -0.03_f32], [0.03, 0.47]] {
+            mesh.bevel([x - 0.09, y[0], -0.5], [x + 0.09, y[1], -0.36], 0.04);
         }
     }
     mesh.motion = 0;
-    for x in [-0.37_f32, 0.37] {
-        let out = x.signum();
-        for y in [[-0.49_f32, -0.03_f32], [0.03, 0.48]] {
+    for side in [-1.0_f32, 1.0] {
+        for y in [[-0.48_f32, -0.03_f32], [0.03, 0.47]] {
             mesh.paint(Material::Hull);
-            mesh.armor([x, 0.1], y, [-0.4, -0.33], 0.04, 0.07, 0.88);
-            // The team's stripe down each skirt.
-            mesh.paint(Material::Trim);
-            mesh.block([x + out * 0.097 - 0.007, y[0] + 0.05, -0.395], [x + out * 0.097 + 0.007, y[1] - 0.08, -0.34]);
-            // Road wheels showing under the skirt.
-            mesh.paint(Material::Metal);
-            for step in 0..3 {
-                let along = y[0] + 0.08 + (y[1] - y[0] - 0.16) * step as f32 / 2.0;
-                mesh.frustum([x + out * 0.088, along], [-0.47, -0.44], [0.04, 0.04], 6);
+            mesh.armor([side * 0.385, 0.1], y, [-0.385, -0.325], 0.03, 0.05, 0.9);
+            let long = (y[1] - y[0] - 0.05) / 3.0;
+            for plate in 0..3 {
+                let from = y[0] + 0.02 + long * plate as f32;
+                // The middle plate of each wears the team's color.
+                mesh.paint(if plate == 1 { Material::Trim } else { Material::Hull });
+                let at = |out: f32, y: f32, z: f32| Vec3::new(side * out, y, z);
+                mesh.cuboid(
+                    [at(0.478, from, -0.43), at(0.492, from, -0.43), at(0.492, from + long - 0.012, -0.43), at(0.478, from + long - 0.012, -0.43)],
+                    [at(0.468, from, -0.33), at(0.482, from, -0.33), at(0.482, from + long - 0.012, -0.33), at(0.468, from + long - 0.012, -0.33)],
+                );
             }
         }
     }
-    // A low hull between the tracks, and a broad deck over them with its corners cut.
+    // The hull between the tracks, and the wall round it, leaning in to the first deck.
     mesh.paint(Material::Hull);
-    mesh.prism(&[[-0.27, -0.47], [0.27, -0.47], [0.29, -0.4], [0.29, 0.36], [0.2, 0.46], [-0.2, 0.46], [-0.29, 0.36], [-0.29, -0.4]], [-0.46, -0.33], [0.9, 1.0]);
-    mesh.prism(&[[-0.4, -0.45], [0.4, -0.45], [0.47, -0.38], [0.47, 0.3], [0.36, 0.43], [-0.36, 0.43], [-0.47, 0.3], [-0.47, -0.38]], [-0.33, -0.25], [1.0, 0.97]);
-    // A sloped glacis from the deck down to the nose.
-    mesh.paint(Material::Hull);
-    mesh.cuboid(
-        [Vec3::new(-0.3, 0.36, -0.46), Vec3::new(0.3, 0.36, -0.46), Vec3::new(0.3, 0.47, -0.42), Vec3::new(-0.3, 0.47, -0.42)],
-        [Vec3::new(-0.3, 0.36, -0.28), Vec3::new(0.3, 0.36, -0.28), Vec3::new(0.3, 0.43, -0.3), Vec3::new(-0.3, 0.43, -0.3)],
-    );
-    // Its ram: a wedge of bare steel across the nose.
-    mesh.paint(Material::Metal);
-    mesh.prism(&[[-0.3, 0.41], [0.3, 0.41], [0.24, 0.5], [-0.24, 0.5]], [-0.49, -0.37], [1.0, 0.9]);
-    // Hazard chevrons in the team's color on the front corners, and a band round the deck.
-    mesh.paint(Material::Trim);
-    for side in [-1.0_f32, 1.0] {
-        mesh.prism(&[[side * 0.36, 0.43], [side * 0.47, 0.3], [side * 0.44, 0.28], [side * 0.34, 0.4]], [-0.25, -0.243], [1.0, 1.0]);
-    }
-    mesh.prism(&[[-0.39, -0.452], [0.39, -0.452], [0.39, -0.44], [-0.39, -0.44]], [-0.3, -0.26], [1.0, 1.0]);
-    // Armor plates in the team's color bolted over the deck, between the barbettes.
-    mesh.paint(Material::Trim);
-    for [x, y] in [[-0.41_f32, 0.13], [0.41, 0.13], [-0.41, -0.17], [0.41, -0.17], [0.0, 0.33], [0.0, -0.34]] {
-        mesh.block([x - 0.05, y - 0.06, -0.25], [x + 0.05, y + 0.06, -0.235]);
-    }
-    // The barbettes its guns turn on: the rear pair raised to fire over the middle.
-    mesh.paint(Material::Metal);
-    for [x, y, top] in [[-0.24_f32, 0.27, -0.21], [0.24, 0.27, -0.21], [-0.33, -0.02, -0.21], [0.33, -0.02, -0.21], [-0.24, -0.3, -0.17], [0.24, -0.3, -0.17]] {
-        mesh.frustum([x, y], [-0.25, top], [0.085, 0.08], 10);
-    }
-    // Vision slits and lamps in the nose.
-    mesh.paint(Material::Glass);
-    mesh.block([-0.22, 0.425, -0.31], [0.22, 0.436, -0.28]);
-    mesh.paint(Material::Glow);
-    for x in [-0.27_f32, 0.27] {
-        mesh.block([x - 0.025, 0.43, -0.36], [x + 0.025, 0.445, -0.34]);
-    }
-    // The engine deck aft: grilles, and four exhausts glowing from the heat.
-    mesh.paint(Material::Panel);
-    for x in [-0.16_f32, -0.05, 0.05, 0.16] {
-        mesh.block([x - 0.04, -0.44, -0.25], [x + 0.04, -0.38, -0.235]);
-    }
-    mesh.paint(Material::Glow);
-    for x in [-0.33_f32, -0.25, 0.25, 0.33] {
-        mesh.block([x - 0.025, -0.462, -0.31], [x + 0.025, -0.45, -0.27]);
-    }
-    // Siege jacks stowed up at the corners, their pads ready to drop.
-    for [x, y] in [[-1.0_f32, 1.0], [1.0, 1.0], [-1.0, -1.0], [1.0, -1.0]] {
+    mesh.prism(&[[-0.28, -0.47], [0.28, -0.47], [0.29, 0.36], [0.2, 0.46], [-0.2, 0.46], [-0.29, 0.36]], [-0.46, -0.33], [0.92, 1.0]);
+    mesh.prism(&[[-0.4, -0.46], [0.4, -0.46], [0.46, -0.4], [0.46, 0.3], [0.34, 0.42], [-0.34, 0.42], [-0.46, 0.3], [-0.46, -0.4]], [-0.335, -0.25], [1.0, 0.95]);
+    // The second deck, and the redoubt over the engines.
+    mesh.prism(&[[-0.36, -0.44], [0.36, -0.44], [0.4, -0.38], [0.4, 0.06], [0.33, 0.13], [-0.33, 0.13], [-0.4, 0.06], [-0.4, -0.38]], [-0.25, -0.205], [1.0, 0.97]);
+    mesh.prism(&[[-0.32, -0.44], [0.32, -0.44], [0.35, -0.4], [0.35, -0.2], [0.29, -0.14], [-0.29, -0.14], [-0.35, -0.2], [-0.35, -0.4]], [-0.205, -0.14], [1.0, 0.94]);
+    // The bastions, broad at the foot, each with a collar of steel its gun turns on.
+    for (index, [x, y, top]) in RAMPART_BASTIONS.into_iter().enumerate() {
+        let foot = [-0.33_f32, -0.33, -0.25][index / 2];
+        mesh.paint(Material::Hull);
+        mesh.frustum([x, y], [foot, top - 0.014], [0.128, 0.104], 8);
         mesh.paint(Material::Metal);
-        mesh.beam([x * 0.4, y * 0.36, -0.27], [x * 0.47, y * 0.43, -0.42], 0.018, 0.018);
-        mesh.paint(Material::Hull);
-        mesh.block([x * 0.47 - 0.03, y * 0.43 - 0.03, -0.46], [x * 0.47 + 0.03, y * 0.43 + 0.03, -0.42]);
+        mesh.frustum([x, y], [top - 0.014, top], [0.09, 0.084], 8);
     }
-}
-
-/// Rampart's command citadel, turning to its target: a stepped, plated tower with a
-/// bridge slit, the team's color on its roof, a rangefinder as wide as the tower across
-/// its crown, a radar dish and aerials.
-pub fn rampart_citadel(mesh: &mut MeshBuilder) {
+    // The glacis, down from the first deck to the nose, in the team's color down its middle.
+    let slope = |x: [f32; 2], lift: f32| {
+        let at = |x: f32, y: f32, z: f32| Vec3::new(x, y + lift * 0.6, z + lift);
+        ([at(x[0], 0.35, -0.44), at(x[1], 0.35, -0.44), at(x[1], 0.475, -0.41), at(x[0], 0.475, -0.41)], [at(x[0], 0.35, -0.265), at(x[1], 0.35, -0.265), at(x[1], 0.4, -0.265), at(x[0], 0.4, -0.265)])
+    };
     mesh.paint(Material::Hull);
-    mesh.prism(&[[-0.12, -0.22], [0.12, -0.22], [0.16, -0.17], [0.16, 0.09], [0.1, 0.17], [-0.1, 0.17], [-0.16, 0.09], [-0.16, -0.17]], [-0.25, -0.1], [1.0, 0.88]);
-    mesh.bevel([-0.11, -0.18, -0.1], [0.11, 0.1, 0.0], 0.03);
+    let (bottom, top) = slope([-0.15, 0.15], 0.0);
+    mesh.cuboid(bottom, top);
     mesh.paint(Material::Trim);
-    mesh.block([-0.09, -0.16, 0.0], [0.09, 0.06, 0.012]);
-    mesh.paint(Material::Hull);
-    mesh.bevel([-0.07, -0.08, 0.012], [0.07, 0.1, 0.09], 0.02);
-    mesh.paint(Material::Glass);
-    mesh.block([-0.085, 0.148, -0.08], [0.085, 0.17, -0.05]);
-    mesh.block([-0.062, 0.098, 0.04], [0.062, 0.106, 0.07]);
-    // Armored vision blocks down its flanks.
+    let (bottom, top) = slope([-0.055, 0.055], 0.008);
+    mesh.cuboid(bottom, top);
+    // The ram: a wedge of bare steel with five teeth.
     mesh.paint(Material::Metal);
+    mesh.prism(&[[-0.29, 0.4], [0.29, 0.4], [0.25, 0.47], [-0.25, 0.47]], [-0.49, -0.4], [1.0, 0.94]);
+    for x in [-0.2_f32, -0.1, 0.0, 0.1, 0.2] {
+        mesh.prism(&[[x - 0.034, 0.46], [x + 0.034, 0.46], [x, 0.499]], [-0.485, -0.42], [1.0, 0.8]);
+    }
+    // Four stacks at the stern, hot at the mouth, and the engines' light behind.
+    for x in [-0.38_f32, -0.32, 0.32, 0.38] {
+        let y = -0.435;
+        mesh.paint(Material::Metal);
+        mesh.frustum([x, y], [-0.3, -0.1], [0.024, 0.02], 6);
+        mesh.paint(Material::Glow);
+        mesh.frustum([x, y], [-0.1, -0.096], [0.014, 0.014], 6);
+    }
+    mesh.paint(Material::Glow);
+    for x in [-0.16_f32, 0.0, 0.16] {
+        mesh.block([x - 0.055, -0.475, -0.3], [x + 0.055, -0.458, -0.275]);
+    }
+    // The team's color along the edge of the redoubt, and on the wings of the first deck.
+    mesh.paint(Material::Trim);
+    mesh.block([-0.14, -0.196, -0.142], [0.14, -0.155, -0.132]);
+    mesh.block([-0.3, -0.466, -0.268], [0.3, -0.446, -0.244]);
+    mesh.block([-0.3, 0.392, -0.252], [0.3, 0.402, -0.236]);
     for side in [-1.0_f32, 1.0] {
-        for y in [-0.12_f32, -0.03, 0.06] {
-            mesh.block([side * 0.16 - 0.012, y - 0.02, -0.2], [side * 0.16 + 0.012, y + 0.02, -0.16]);
-        }
+        mesh.half(side, &[[0.34, 0.16], [0.43, 0.12], [0.43, 0.29], [0.34, 0.37]], [-0.25, -0.242], [1.0, 1.0]);
+        mesh.half(side, &[[0.375, -0.2], [0.44, -0.2], [0.44, -0.11], [0.375, -0.13]], [-0.25, -0.242], [1.0, 1.0]);
+        // The wall below the first deck, in the team's color from bow to stern.
+        let at = |out: f32, y: f32, z: f32| Vec3::new(side * out, y, z);
+        mesh.cuboid([at(0.45, -0.38, -0.317), at(0.464, -0.38, -0.317), at(0.464, 0.28, -0.317), at(0.45, 0.28, -0.317)], [at(0.43, -0.37, -0.262), at(0.446, -0.37, -0.262), at(0.446, 0.27, -0.262), at(0.43, 0.27, -0.262)]);
     }
-    // The rangefinder: a long arm across the crown, a lens at each end.
-    mesh.paint(Material::Metal);
-    mesh.beam([-0.25, 0.02, 0.105], [0.25, 0.02, 0.105], 0.016, 0.016);
-    for x in [-0.25_f32, 0.25] {
+    // The siege jacks: a great hydraulic leg at each corner, on a foot as broad as a tank's track.
+    for [x, y] in [[-1.0_f32, 1.0], [1.0, 1.0], [-1.0, -1.0], [1.0, -1.0]] {
         mesh.paint(Material::Hull);
-        mesh.bevel([x - 0.028, -0.012, 0.083], [x + 0.028, 0.052, 0.13], 0.01);
-        mesh.paint(Material::Glass);
-        mesh.block([x - 0.018, 0.052, 0.094], [x + 0.018, 0.058, 0.118]);
+        mesh.beam([x * 0.36, y * 0.4, -0.29], [x * 0.445, y * 0.455, -0.29], 0.028, 0.024);
+        mesh.paint(Material::Metal);
+        mesh.frustum([x * 0.455, y * 0.462], [-0.43, -0.25], [0.017, 0.024], 6);
+        mesh.paint(Material::Panel);
+        mesh.frustum([x * 0.455, y * 0.455], [-0.455, -0.425], [0.044, 0.03], 6);
     }
-    mesh.paint(Material::Hull);
-    mesh.frustum([0.0, 0.02], [0.09, 0.12], [0.04, 0.034], 8);
-    // A radar dish on a short mast aft, and two aerials.
-    mesh.paint(Material::Metal);
-    mesh.frustum([0.0, -0.13], [0.0, 0.18], [0.014, 0.009], 6);
-    mesh.paint(Material::Hull);
-    mesh.cuboid(
-        [Vec3::new(-0.08, -0.14, 0.15), Vec3::new(0.08, -0.14, 0.15), Vec3::new(0.08, -0.12, 0.15), Vec3::new(-0.08, -0.12, 0.15)],
-        [Vec3::new(-0.08, -0.12, 0.23), Vec3::new(0.08, -0.12, 0.23), Vec3::new(0.08, -0.1, 0.23), Vec3::new(-0.08, -0.1, 0.23)],
-    );
-    mesh.paint(Material::Metal);
-    for x in [-0.08_f32, 0.08] {
-        mesh.beam([x, -0.17, 0.0], [x, -0.18, 0.27], 0.005, 0.005);
-    }
+    mesh.detail(|mesh| {
+        // Battlements: a row of merlons along each deck's edge, between the bastions.
+        mesh.paint(Material::Hull);
+        for x in [-0.12_f32, -0.04, 0.04, 0.12] {
+            mesh.block([x - 0.024, 0.39, -0.25], [x + 0.024, 0.408, -0.215]);
+            mesh.block([x - 0.024, -0.445, -0.14], [x + 0.024, -0.428, -0.108]);
+        }
+        for side in [-1.0_f32, 1.0] {
+            for y in [0.17_f32, 0.25] {
+                mesh.block([side * 0.44 - 0.009, y - 0.02, -0.25], [side * 0.44 + 0.009, y + 0.02, -0.215]);
+            }
+            for y in [-0.33_f32, -0.24, -0.15] {
+                mesh.block([side * 0.435 - 0.009, y - 0.02, -0.25], [side * 0.435 + 0.009, y + 0.02, -0.215]);
+            }
+            // Shells in their racks beside the front guns, and hoists by the middle pair.
+            mesh.paint(Material::Panel);
+            mesh.block([side * 0.1 - 0.035, 0.19, -0.25], [side * 0.1 + 0.035, 0.33, -0.236]);
+            mesh.paint(Material::Metal);
+            for y in [0.22_f32, 0.26, 0.3] {
+                mesh.rod([side * 0.13, y, -0.225], [side * 0.075, y, -0.225], 0.012);
+            }
+            mesh.paint(Material::Hull);
+            mesh.bevel([side * 0.3 - 0.035, 0.09, -0.205], [side * 0.3 + 0.035, 0.12, -0.17], 0.008);
+            // A ladder up the bow, lamps, and a tow shackle.
+            mesh.paint(Material::Metal);
+            for x in [0.09_f32, 0.125] {
+                mesh.rod([side * x, 0.47, -0.4], [side * x, 0.41, -0.26], 0.005);
+            }
+            // Vision blocks in the bastions' faces.
+            mesh.paint(Material::Glass);
+            mesh.block([side * 0.24 - 0.04, 0.376, -0.245], [side * 0.24 + 0.04, 0.386, -0.225]);
+        }
+        headlamps(mesh, 0.2, 0.452, -0.355);
+        road_wheels(mesh, 0.476, &[-0.41, -0.31, -0.2, -0.1, 0.1, 0.2, 0.3, 0.4], -0.455, 0.042);
+        // The stern: buttresses, radiators between them, and a door with its ladder.
+        for x in [-0.27_f32, -0.09, 0.09, 0.27] {
+            let at = |x: f32, y: f32, z: f32| Vec3::new(x, y, z);
+            mesh.paint(Material::Hull);
+            mesh.cuboid(
+                [at(x - 0.016, -0.495, -0.42), at(x + 0.016, -0.495, -0.42), at(x + 0.016, -0.44, -0.42), at(x - 0.016, -0.44, -0.42)],
+                [at(x - 0.016, -0.452, -0.15), at(x + 0.016, -0.452, -0.15), at(x + 0.016, -0.43, -0.15), at(x - 0.016, -0.43, -0.15)],
+            );
+        }
+        mesh.paint(Material::Panel);
+        for x in [-0.18_f32, 0.18] {
+            for z in [-0.235_f32, -0.195] {
+                mesh.block([x - 0.06, -0.456, z - 0.008], [x + 0.06, -0.43, z + 0.008]);
+            }
+        }
+        mesh.block([-0.045, -0.455, -0.25], [0.045, -0.43, -0.17]);
+        // Louvers and hatches over the engines.
+        mesh.paint(Material::Panel);
+        for y in [-0.27_f32, -0.24, -0.21] {
+            mesh.block([-0.1, y - 0.01, -0.14], [0.1, y + 0.01, -0.13]);
+        }
+        mesh.block([-0.055, -0.41, -0.14], [0.055, -0.34, -0.13]);
+    });
 }
 
-/// A huge howitzer in an angular house, as wide as a heavy tank: a sloped face, the team's
-/// color on its roof, a sighting cupola, and one long barrel as thick as a tank's turret under
-/// a recoil cylinder, with a heavy muzzle brake, raised to lob, which kicks back as it fires.
+/// Rampart's keep, turning to its target: a buttressed tower that narrows and then steps out
+/// again into a walled gallery, a bridge with windows all round over that, a rangefinder as wide as the
+/// tower across its crown, and a mast of radars behind.
+pub fn rampart_citadel(mesh: &mut MeshBuilder) {
+    let eight = |half: f32, back: f32, front: f32, cut: f32| [[-half + cut, back], [half - cut, back], [half, back + cut], [half, front - cut], [half - cut, front], [-half + cut, front], [-half, front - cut], [-half, back + cut]];
+    mesh.paint(Material::Hull);
+    mesh.prism(&eight(0.15, -0.17, 0.16, 0.05), [-0.25, -0.02], [1.0, 0.74]);
+    // The gallery, out over the tower on all sides, with a wall round it.
+    mesh.prism(&eight(0.135, -0.15, 0.14, 0.045), [-0.045, -0.01], [0.84, 1.0]);
+    mesh.prism(&eight(0.135, -0.15, 0.14, 0.045), [-0.01, 0.008], [1.0, 1.0]);
+    mesh.paint(Material::Trim);
+    mesh.prism(&eight(0.138, -0.153, 0.143, 0.046), [-0.03, 0.0], [0.95, 1.0]);
+    // The bridge: windows all the way round under a heavy, sloping roof.
+    mesh.paint(Material::Hull);
+    mesh.prism(&eight(0.088, -0.09, 0.1, 0.03), [0.008, 0.05], [1.0, 0.96]);
+    mesh.paint(Material::Glass);
+    mesh.prism(&eight(0.086, -0.088, 0.098, 0.03), [0.05, 0.074], [0.98, 1.0]);
+    mesh.paint(Material::Hull);
+    mesh.prism(&eight(0.098, -0.1, 0.112, 0.034), [0.074, 0.1], [1.0, 0.74]);
+    mesh.paint(Material::Trim);
+    mesh.block([-0.06, -0.055, 0.098], [0.06, 0.06, 0.106]);
+    // The rangefinder: a long armored arm across the crown, a lens at each end.
+    mesh.paint(Material::Metal);
+    mesh.frustum([0.0, 0.01], [0.1, 0.13], [0.036, 0.03], 8);
+    mesh.beam([-0.2, 0.01, 0.142], [0.2, 0.01, 0.142], 0.018, 0.014);
+    for x in [-0.21_f32, 0.21] {
+        mesh.paint(Material::Hull);
+        mesh.bevel([x - 0.032, -0.03, 0.118], [x + 0.032, 0.045, 0.168], 0.012);
+        mesh.paint(Material::Glass);
+        mesh.block([x - 0.02, 0.045, 0.13], [x + 0.02, 0.052, 0.156]);
+    }
+    // The mast, with a broad radar panel on it, leaning back.
+    mesh.paint(Material::Metal);
+    mesh.frustum([0.0, -0.115], [0.0, 0.27], [0.018, 0.009], 6);
+    mesh.paint(Material::Panel);
+    mesh.cuboid(
+        [Vec3::new(-0.095, -0.105, 0.165), Vec3::new(0.095, -0.105, 0.165), Vec3::new(0.095, -0.09, 0.165), Vec3::new(-0.095, -0.09, 0.165)],
+        [Vec3::new(-0.08, -0.125, 0.24), Vec3::new(0.08, -0.125, 0.24), Vec3::new(0.08, -0.11, 0.24), Vec3::new(-0.08, -0.11, 0.24)],
+    );
+    mesh.detail(|mesh| {
+        // Buttresses up the tower's faces, and slits between them.
+        for side in [-1.0_f32, 1.0] {
+            mesh.paint(Material::Hull);
+            let at = |out: f32, y: f32, z: f32| Vec3::new(side * out, y, z);
+            for y in [-0.09_f32, -0.005, 0.08] {
+                mesh.cuboid(
+                    [at(0.13, y - 0.014, -0.25), at(0.172, y - 0.014, -0.25), at(0.172, y + 0.014, -0.25), at(0.13, y + 0.014, -0.25)],
+                    [at(0.09, y - 0.012, -0.05), at(0.122, y - 0.012, -0.05), at(0.122, y + 0.012, -0.05), at(0.09, y + 0.012, -0.05)],
+                );
+            }
+            mesh.paint(Material::Glass);
+            for y in [-0.048_f32, 0.038] {
+                mesh.block([side * 0.124 - 0.012, y - 0.02, -0.12], [side * 0.124 + 0.012, y + 0.02, -0.105]);
+            }
+            // The gallery's merlons, and a searchlight at each front corner.
+            mesh.paint(Material::Hull);
+            for y in [-0.08_f32, -0.03, 0.02, 0.07] {
+                mesh.block([side * 0.128 - 0.007, y - 0.015, 0.008], [side * 0.128 + 0.007, y + 0.015, 0.032]);
+            }
+            for y in [-0.143_f32, 0.133] {
+                mesh.block([side * 0.05 - 0.018, y - 0.007, 0.008], [side * 0.05 + 0.018, y + 0.007, 0.032]);
+            }
+            mesh.paint(Material::Metal);
+            mesh.rod([side * 0.1, 0.1, 0.028], [side * 0.1, 0.13, 0.03], 0.016);
+            mesh.paint(Material::Glow);
+            mesh.block([side * 0.1 - 0.01, 0.13, 0.02], [side * 0.1 + 0.01, 0.133, 0.04]);
+            // Stays to the mast, and an aerial either side of it.
+            mesh.paint(Material::Metal);
+            mesh.rod([side * 0.07, -0.13, 0.0], [0.0, -0.115, 0.17], 0.006);
+            mesh.rod([side * 0.09, -0.12, 0.0], [side * 0.105, -0.14, 0.3], 0.004);
+        }
+        // The gate in its front, over the deck.
+        mesh.paint(Material::Panel);
+        mesh.block([-0.04, 0.13, -0.24], [0.04, 0.162, -0.15]);
+        mesh.paint(Material::Metal);
+        mesh.rod([-0.05, -0.115, 0.255], [0.05, -0.115, 0.255], 0.006);
+    });
+}
+
+/// A huge howitzer in an angular house, as wide as a heavy tank: a sloped face with a mantlet, the
+/// team's color down its roof, shells stowed in the bustle behind, and one long barrel as thick as
+/// a tank's turret between two recoil cylinders, with a heavy muzzle brake, raised to lob, which
+/// kicks back as it fires.
 pub fn rampart_gun(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Metal);
-    mesh.frustum([0.0, -0.01], [0.0, 0.022], [0.076, 0.072], 10);
+    mesh.frustum([0.0, -0.01], [0.0, 0.022], [0.078, 0.074], 10);
     mesh.paint(Material::Hull);
-    let house = [[-0.065, -0.095], [0.065, -0.095], [0.08, -0.06], [0.08, 0.035], [0.05, 0.075], [-0.05, 0.075], [-0.08, 0.035], [-0.08, -0.06]];
-    mesh.prism(&house, [0.02, 0.04], [1.0, 1.0]);
+    let house = [[-0.062, -0.085], [0.062, -0.085], [0.084, -0.05], [0.084, 0.03], [0.05, 0.08], [-0.05, 0.08], [-0.084, 0.03], [-0.084, -0.05]];
     mesh.paint(Material::Trim);
-    mesh.prism(&house, [0.04, 0.085], [1.0, 0.82]);
-    mesh.prism(&house.map(|[x, y]| [x * 0.8, y * 0.8 - 0.005]), [0.085, 0.093], [1.0, 0.95]);
-    mesh.paint(Material::Metal);
-    mesh.bevel([-0.062, -0.075, 0.093], [-0.028, -0.04, 0.115], 0.008);
-    mesh.paint(Material::Glass);
-    mesh.block([-0.058, -0.04, 0.1], [-0.032, -0.036, 0.11]);
-    // Stowage boxes on the house's flanks.
-    mesh.paint(Material::Panel);
-    for x in [-0.083_f32, 0.083] {
-        mesh.block([x - 0.006, -0.07, 0.035], [x + 0.006, 0.0, 0.07]);
-    }
+    mesh.prism(&house, [0.02, 0.042], [0.98, 1.03]);
     mesh.paint(Material::Hull);
-    mesh.block([-0.058, 0.06, 0.03], [0.058, 0.09, 0.085]);
-    mesh.paint(Material::Metal);
+    mesh.prism(&house, [0.042, 0.096], [1.0, 0.76]);
+    // The bustle, hung out behind.
+    mesh.bevel([-0.05, -0.115, 0.034], [0.05, -0.06, 0.084], 0.012);
+    // The team's color: a broad stripe over the roof, either side of the gun.
+    mesh.paint(Material::Trim);
+    for side in [-1.0_f32, 1.0] {
+        mesh.half(side, &[[0.014, -0.066], [0.046, -0.066], [0.066, -0.04], [0.066, 0.024], [0.04, 0.062], [0.014, 0.062]], [0.09, 0.103], [1.0, 0.95]);
+    }
     let pivot = [0.0, 0.06, 0.055];
     // A round of the barrel at `y`, `half` as wide, along its slope up from the pivot, or `up` over it.
     let round = |y: f32, half: f32, up: f32| [y, half, half, 0.055 + (y - 0.06) * (0.095 / 0.27) + up];
+    // The mantlet the barrel comes through.
+    mesh.paint(Material::Hull);
+    mesh.body(0.0, &[round(0.04, 0.05, 0.0), round(0.1, 0.044, 0.0)], 8);
+    mesh.paint(Material::Metal);
     mesh.moving(motion::RECOIL, pivot, |mesh| {
-        mesh.body(0.0, &[round(0.06, 0.027, 0.0), round(0.33, 0.023, 0.0)], 8);
-        // A sleeve at the breech, a band down the barrel, and the muzzle brake.
-        mesh.body(0.0, &[round(0.08, 0.04, 0.0), round(0.17, 0.036, 0.0)], 8);
-        mesh.body(0.0, &[round(0.215, 0.031, 0.0), round(0.23, 0.031, 0.0)], 8);
-        mesh.body(0.0, &[round(0.285, 0.034, 0.0), round(0.322, 0.037, 0.0)], 8);
-        // The recoil cylinder over it.
-        mesh.body(0.0, &[round(0.08, 0.014, 0.042), round(0.21, 0.014, 0.036)], 6);
+        mesh.body(0.0, &[round(0.06, 0.028, 0.0), round(0.33, 0.022, 0.0)], 8);
+        // A sleeve at the breech, a band down the barrel, and the muzzle brake in two rings.
+        mesh.body(0.0, &[round(0.08, 0.039, 0.0), round(0.18, 0.034, 0.0)], 8);
+        mesh.body(0.0, &[round(0.225, 0.031, 0.0), round(0.24, 0.031, 0.0)], 8);
+        mesh.body(0.0, &[round(0.278, 0.034, 0.0), round(0.296, 0.036, 0.0)], 8);
+        mesh.body(0.0, &[round(0.306, 0.036, 0.0), round(0.326, 0.038, 0.0)], 8);
+        // A recoil cylinder either side of it.
+        for x in [-0.034_f32, 0.034] {
+            mesh.body(x, &[round(0.08, 0.013, 0.02), round(0.215, 0.012, 0.016)], 6);
+        }
+        // The bore, black, in the muzzle.
+        mesh.paint(Material::Glass);
+        mesh.body(0.0, &[round(0.32, 0.026, 0.0), round(0.3295, 0.026, 0.0)], 8);
     });
     mesh.flash([0.0, 0.335, 0.152], 0.045);
+    mesh.detail(|mesh| {
+        // A sight on the roof, bolted plates on the cheeks, the bustle's shells, and grab rails.
+        mesh.paint(Material::Metal);
+        mesh.bevel([-0.014, -0.05, 0.096], [0.014, -0.02, 0.116], 0.005);
+        mesh.paint(Material::Glass);
+        mesh.block([-0.01, -0.02, 0.101], [0.01, -0.017, 0.111]);
+        for side in [-1.0_f32, 1.0] {
+            mesh.paint(Material::Panel);
+            mesh.block([side * 0.082 - 0.006, -0.04, 0.036], [side * 0.082 + 0.006, 0.022, 0.064]);
+            mesh.paint(Material::Metal);
+            mesh.rod([side * 0.03, -0.1, 0.09], [side * 0.03, -0.065, 0.09], 0.01);
+            mesh.rod([side * 0.01, -0.1, 0.09], [side * 0.01, -0.065, 0.09], 0.01);
+            mesh.rod([side * 0.06, -0.09, 0.05], [side * 0.075, -0.1, 0.13], 0.003);
+        }
+        mesh.paint(Material::Hull);
+        for y in [0.0_f32, 0.03] {
+            mesh.block([-0.018, y - 0.008, 0.094], [0.018, y + 0.008, 0.102]);
+        }
+    });
 }
 
 /// A team-colored turret with a sloped front, a long gun, and a sensor with a glowing eye.
