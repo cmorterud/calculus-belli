@@ -28,6 +28,9 @@ pub struct MatchSettings {
 pub struct PlayerInfo {
     pub slot: u8,
     pub name: String,
+    /// The faction they play, by its id in data/factions.toml: settled once the match starts.
+    #[serde(default)]
+    pub faction: String,
     pub connected: bool,
     /// Ready to start: the match starts once every seat is taken and every player is ready.
     #[serde(default)]
@@ -124,6 +127,9 @@ pub enum ClientMessage {
         protocol: u32,
         version: String,
         name: String,
+        /// The faction to play, by its id, for a new seat; one taken again keeps its own.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        faction: Option<String>,
         #[serde(skip_serializing_if = "Option::is_none")]
         token: Option<String>,
         /// The first turn this game lacks: 0 when it starts afresh.
@@ -148,6 +154,10 @@ pub enum ClientMessage {
     /// Ready to start, or not after all.
     Ready {
         ready: bool,
+    },
+    /// Picks another faction, before the match starts, which makes this player not ready.
+    Faction {
+        faction: String,
     },
     /// Asks for a rematch: the same players and map, sides swapped, a new seed.
     Rematch,
@@ -248,7 +258,7 @@ mod tests {
         let ServerMessage::Turn(handed) = handed else { panic!("a turn") };
         assert_eq!((handed.handovers(), handed.read().len()), (vec![(PlayerId(1), true), (PlayerId(0), false)], 1));
 
-        let start: ServerMessage = serde_json::from_str(r#"{"t":"start","settings":{"seed":9,"map":"Skirmish","per_team":1,"fog":true,"version":"v"},"players":[{"slot":0,"name":"Ann","connected":true}],"turn_ms":100,"hash_every":100}"#).unwrap();
+        let start: ServerMessage = serde_json::from_str(r#"{"t":"start","settings":{"seed":9,"map":"Skirmish","per_team":1,"fog":true,"version":"v"},"players":[{"slot":0,"name":"Ann","faction":"breakers","connected":true}],"turn_ms":100,"hash_every":100}"#).unwrap();
         assert!(matches!(start, ServerMessage::Start { settings: MatchSettings { seed: 9, map: MapRef::Skirmish, .. }, .. }));
     }
 
@@ -257,8 +267,8 @@ mod tests {
         let goal = Vec2Fp::new(Fp::from_bits(123_457), Fp::from_bits(-5));
         let text = serde_json::to_string(&ClientMessage::Orders { commands: vec![SimCommand::Move { units: vec![SimId(3)], goal }], seq: 4 }).unwrap();
         assert_eq!(text, r#"{"t":"orders","commands":[{"Move":{"units":[3],"goal":[123457,-5]}}],"seq":4}"#);
-        let hello = serde_json::to_string(&ClientMessage::Hello { protocol: 1, version: "v".into(), name: "Ann".into(), token: None, from: 0 }).unwrap();
-        assert_eq!(hello, r#"{"t":"hello","protocol":1,"version":"v","name":"Ann","from":0}"#);
+        let hello = serde_json::to_string(&ClientMessage::Hello { protocol: 1, version: "v".into(), name: "Ann".into(), faction: Some("breakers".into()), token: None, from: 0 }).unwrap();
+        assert_eq!(hello, r#"{"t":"hello","protocol":1,"version":"v","name":"Ann","faction":"breakers","from":0}"#);
         let mark = serde_json::to_string(&ClientMessage::Mark { team: true, kind: MarkKind::Help, at: [40, -7] }).unwrap();
         assert_eq!(mark, r#"{"t":"mark","team":true,"kind":"help","at":[40,-7]}"#);
     }

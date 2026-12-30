@@ -116,6 +116,11 @@
     .lobby li .side.blue { color: var(--blue); }
     .lobby li .side.red { color: var(--red); }
     .lobby li .who { color: var(--text-strong); }
+    .lobby li .who small { display: block; margin-top: 2px; font-size: 14px; color: var(--muted); }
+    .lobby .faction { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 0 0 18px; }
+    .lobby .faction select { width: auto; }
+    .lobby .faction select:disabled { color: var(--muted); }
+    .lobby .faction .hint { font-size: 14px; color: var(--muted); }
     .lobby li.open .who { color: var(--muted); }
     .lobby li .state { font-size: 14px; color: var(--muted); }
     .lobby li .state.ready { color: var(--materiel); font-weight: 600; }
@@ -984,16 +989,17 @@
               </div>
             </section>
 
-            <!-- Each side's faction (data/factions.toml), sent as ?factions=yours,the-AI's. The
+            <!-- Each side's faction (data/factions.toml), sent as ?factions=yours,the-AI's, or
+                 online, where each player picks their own, as ?faction=yours. The
                  Survey Directorate's units are tougher, hit softer and move slower than the
                  Garrison Corps', and the Breakers' Union's frailer, harder hitting and faster, at
                  the same strength and cost. -->
-            <section class="step" aria-labelledby="factions-heading" data-ai-only>
+            <section class="step" aria-labelledby="factions-heading">
               <h2 id="factions-heading">Factions</h2>
               <div class="fields">
-                <div class="field all" data-ai-only>
+                <div class="field all">
                   <label for="my-faction">Your faction</label>
-                  <select id="my-faction" data-cards>
+                  <select id="my-faction" data-my-faction data-cards>
                     <option value="garrison" data-about="The middle ground: neither the quickest units nor the toughest." selected>Garrison Corps</option>
                     <option value="breakers" data-about="Quicker fights: lighter, faster units that hit harder. Same strength, same cost.">Breakers' Union</option>
                     <option value="directorate" data-about="Longer fights: tougher, slower units that hit softer. Same strength, same cost.">Survey Directorate</option>
@@ -1097,6 +1103,14 @@
                 <option value="high">High</option>
               </select>
             </div>
+            <div class="field all" id="join-faction-field">
+              <label for="join-faction">Your faction</label>
+              <select id="join-faction" data-my-faction data-cards>
+                <option value="garrison" data-about="The middle ground: neither the quickest units nor the toughest." selected>Garrison Corps</option>
+                <option value="breakers" data-about="Quicker fights: lighter, faster units that hit harder. Same strength, same cost.">Breakers' Union</option>
+                <option value="directorate" data-about="Longer fights: tougher, slower units that hit softer. Same strength, same cost.">Survey Directorate</option>
+              </select>
+            </div>
           </div>
           <p class="actions" style="margin: 16px 0 0">
             <button class="button primary big" type="submit" id="join-button" disabled>Join</button>
@@ -1122,6 +1136,15 @@
             <label for="quick-name">Your name</label>
             <input class="text" id="quick-name" maxlength="32" autocomplete="nickname" placeholder="Commander">
             <span class="hint">Your opponent sees it. It doesn't have to be your real one.</span>
+          </div>
+          <div class="field quick-faction">
+            <label for="quick-faction">Your faction</label>
+            <select id="quick-faction" data-my-faction data-cards aria-describedby="quick-faction-hint">
+              <option value="garrison" data-about="The middle ground: neither the quickest units nor the toughest." selected>Garrison Corps</option>
+              <option value="breakers" data-about="Quicker fights: lighter, faster units that hit harder. Same strength, same cost.">Breakers' Union</option>
+              <option value="directorate" data-about="Longer fights: tougher, slower units that hit softer. Same strength, same cost.">Survey Directorate</option>
+            </select>
+            <span class="hint" id="quick-faction-hint">Your opponent sees it once you have both accepted.</span>
           </div>
           <p class="actions">
             <button class="button primary" type="button" id="quick-start">Find an opponent</button>
@@ -1298,6 +1321,15 @@
       <h1>Waiting room</h1>
       <p class="sub" id="lobby-about">An online match</p>
       <ol id="lobby-seats"></ol>
+      <div class="faction" id="lobby-faction-field">
+        <label for="lobby-faction">Your faction</label>
+        <select id="lobby-faction" aria-describedby="lobby-faction-hint">
+          <option value="garrison">Garrison Corps</option>
+          <option value="breakers">Breakers' Union</option>
+          <option value="directorate">Survey Directorate</option>
+        </select>
+        <span class="hint" id="lobby-faction-hint"></span>
+      </div>
       <div class="invite">
         <input id="lobby-invite" readonly aria-label="Invite link">
         <button class="button ghost" type="button" id="lobby-copy">Copy invite link</button>
@@ -1845,7 +1877,7 @@
         : mapNames[map.value];
       const teams = document.getElementById('teams').value;
       const ai = document.getElementById('opponent').value === 'online' ? 'None: friends online' : `${selectedText('ai')}, ${selectedText('strategy')}`;
-      const factions = document.getElementById('opponent').value === 'online' ? 'Garrison Corps' : `${selectedText('my-faction')} against ${selectedText('ai-faction')}`;
+      const factions = document.getElementById('opponent').value === 'online' ? `${selectedText('my-faction')}. Your friends pick theirs.` : `${selectedText('my-faction')} against ${selectedText('ai-faction')}`;
       return { map: mapName, teams, ai, factions, fog: selectedText('fog'), seed: document.getElementById('seed').value, graphics: `${selectedText('quality')} detail, bloom ${selectedText('bloom').toLowerCase()}` };
     };
     const syncSummary = () => {
@@ -1946,7 +1978,7 @@
     // A short choice (a select of a few options) shows as buttons side by side, as radios the
     // arrow keys move between. The select stays, hidden: it is the field the form sends and the
     // rest of this script reads. The radios belong to no form (form=""), so none of them is sent.
-    const choices = [...document.querySelectorAll('#setup select, #watch-form select, #join-form select')].filter((select) => select.options.length <= 4 && select.id !== 'ai-faction').map((select) => {
+    const choices = [...document.querySelectorAll('#setup select, #watch-form select, #join-form select, select[data-my-faction]')].filter((select) => select.options.length <= 4 && select.id !== 'ai-faction').map((select) => {
       const group = document.createElement('div');
       const label = document.querySelector(`label[for="${select.id}"]`);
       const name = document.createElement('span');
@@ -1988,6 +2020,16 @@
     });
     const syncChoices = () => { for (const sync of choices) sync(); };
 
+    // The faction last played, picked already wherever there is one to pick.
+    const factionKey = 'calculus-belli-faction';
+    const factionNames = Object.fromEntries([...document.getElementById('my-faction').options].map((option) => [option.value, option.textContent]));
+    const myFaction = () => (storage.get(factionKey) in factionNames ? storage.get(factionKey) : 'garrison');
+    const showMyFaction = () => {
+      for (const select of document.querySelectorAll('select[data-my-faction]')) select.value = myFaction();
+      syncChoices();
+    };
+    showMyFaction();
+
     // Leave out empty fields, so that a blank seed means the default one.
     setup.addEventListener('submit', (event) => {
       if (document.getElementById('map-file').checked && !storedMapFile()) {
@@ -2000,7 +2042,9 @@
         // Hosting: the game makes the match on this site's relay and opens its waiting room.
         event.preventDefault();
         const name = document.getElementById('player-name').value.trim() || 'Commander';
+        const faction = document.getElementById('my-faction').value;
         storage.set(nameKey, name);
+        storage.set(factionKey, faction);
         const params = new URLSearchParams();
         params.set('online', location.origin);
         params.set('host', '');
@@ -2008,12 +2052,14 @@
           if (value !== '' && !['ai', 'strategy', 'name', 'factions'].includes(key)) params.set(key, value);
         }
         params.set('name', name);
+        params.set('faction', faction);
         location.assign(countCarry(`${location.pathname}?${params}`).replace('host=&', 'host&'));
         return;
       }
       const match = describeSetup();
       // Both Garrison Corps is every match's default, so it is left out of the address.
       const factions = [document.getElementById('my-faction').value, document.getElementById('ai-faction').value];
+      storage.set(factionKey, factions[0]);
       document.getElementById('factions').value = factions.every((key) => key === 'garrison') ? '' : factions.join(',');
       for (const field of event.target.elements) {
         if (field.name && field.value === '') field.disabled = true;
@@ -2083,6 +2129,7 @@
         field.hidden = friends;
         for (const input of field.querySelectorAll('select')) input.disabled = friends;
       }
+      document.getElementById('factions-heading').textContent = friends ? 'Faction' : 'Factions';
       document.getElementById('player-name-field').hidden = !friends;
       const name = document.getElementById('player-name');
       name.disabled = !friends;
@@ -2183,6 +2230,8 @@
       const button = document.getElementById('join-button');
       const hint = document.getElementById('join-hint');
       document.getElementById('join-name').value ||= storage.get(nameKey) || '';
+      // Someone who rejoins has their seat's faction already, and can change it in the waiting room.
+      document.getElementById('join-faction-field').hidden = savedSeat()?.match_id === joinId;
       button.disabled = true;
       hint.textContent = '';
       if (!/^[a-z0-9]{6,16}$/.test(joinId)) {
@@ -2217,16 +2266,19 @@
     document.getElementById('join-form').addEventListener('submit', (event) => {
       event.preventDefault();
       const name = document.getElementById('join-name').value.trim() || 'Commander';
+      const faction = document.getElementById('join-faction').value;
       storage.set(nameKey, name);
-      const params = new URLSearchParams({ online: location.origin, join: joinId, name });
+      if (!document.getElementById('join-faction-field').hidden) storage.set(factionKey, faction);
+      const params = new URLSearchParams({ online: location.origin, join: joinId, name, faction });
       const quality = document.getElementById('join-quality').value;
       if (quality) params.set('quality', quality);
       location.assign(countCarry(`${location.pathname}?${params}`));
     });
 
-    // The waiting room, shown by the game while an online match fills (src/main.rs,
-    // `online_lobby`): who has which seat and who is ready, the invite link, and Ready, which
-    // the game reads back from simOnlineReady. Null hides it.
+    // The waiting room, shown by the game while an online match fills (src/app/online.rs,
+    // `online_lobby`): who has which seat, their faction and who is ready, the invite link, this
+    // player's faction and Ready, which the game reads back from simOnlineFaction (once they
+    // change it there) and simOnlineReady. Null hides it.
     let lobbyCountdown = null;
     window.simOnlineLobby = (text) => {
       const lobby = document.getElementById('lobby');
@@ -2250,6 +2302,7 @@
         const who = document.createElement('span');
         who.className = 'who';
         who.textContent = player ? `${player.name}${slot === state.slot ? ' (you)' : ''}` : 'Open seat';
+        if (player) who.append(Object.assign(document.createElement('small'), { textContent: factionNames[player.faction] ?? '' }));
         const status = document.createElement('span');
         status.className = `state${player?.ready && player.connected ? ' ready' : ''}`;
         status.textContent = !player ? 'Waiting for a player' : !player.connected ? 'Reconnecting' : player.ready ? 'Ready' : 'Not ready';
@@ -2263,6 +2316,8 @@
       const button = document.getElementById('lobby-ready');
       button.textContent = ready ? 'Ready: click to wait' : "I'm ready";
       button.classList.toggle('is-ready', ready);
+      lobbyFaction.value = window.simOnlineFaction ?? state.players.find((p) => p.slot === state.slot)?.faction ?? 'garrison';
+      syncLobbyFaction();
       const open = state.capacity - state.players.length;
       document.getElementById('lobby-about').textContent = state.reconnecting
         ? 'The connection was lost. Reconnecting…'
@@ -2288,11 +2343,26 @@
         }).catch(() => {});
       }
     };
+    // Settled while they are ready, so that nobody switches as the match starts.
+    const lobbyFaction = document.getElementById('lobby-faction');
+    const syncLobbyFaction = () => {
+      lobbyFaction.disabled = !!window.simOnlineReady;
+      document.getElementById('lobby-faction-hint').textContent = window.simOnlineReady ? 'To change it, stop being ready first.' : '';
+    };
+    lobbyFaction.addEventListener('change', () => {
+      window.simOnlineFaction = lobbyFaction.value;
+      storage.set(factionKey, lobbyFaction.value);
+      // For a reload that finds the seat given up.
+      const address = new URL(location.href);
+      address.searchParams.set('faction', lobbyFaction.value);
+      history.replaceState(history.state, '', address.href);
+    });
     document.getElementById('lobby-ready').addEventListener('click', () => {
       window.simOnlineReady = !window.simOnlineReady;
       const button = document.getElementById('lobby-ready');
       button.textContent = window.simOnlineReady ? 'Ready: click to wait' : "I'm ready";
       button.classList.toggle('is-ready', window.simOnlineReady);
+      syncLobbyFaction();
     });
     document.getElementById('lobby-copy').addEventListener('click', async () => {
       const input = document.getElementById('lobby-invite');
@@ -2403,12 +2473,15 @@
     #quick-time { color: var(--brass-strong); font-variant-numeric: tabular-nums; }
     .quick-search #quick-note:empty { display: none; }
     .quick-search #quick-note { margin: 0 0 18px; color: var(--text-strong); font-size: 16px; }
+    .quick-search .quick-faction { margin-top: 20px; }
     .quick-search .actions { display: flex; flex-wrap: wrap; gap: 12px; margin: 20px 0 16px; }
     .quick-search [hidden], .quick-offer [hidden], .quick-corner [hidden], .lobby [hidden] { display: none; }
     .quick-offer { position: fixed; z-index: 25; left: 50%; top: 18%; transform: translateX(-50%); box-sizing: border-box; width: min(420px, calc(100% - 32px)); padding: 24px 26px; text-align: center; color: var(--text); background: var(--panel); border: 1px solid var(--brass); border-radius: var(--radius); box-shadow: 0 30px 80px rgb(0 0 0 / 0.6); font: 16px/1.45 var(--font); }
     .quick-offer h2 { margin: 0; color: var(--text-strong); font-size: 26px; }
     .quick-offer p { margin: 6px 0 0; }
     .quick-offer .map { color: var(--text-strong); font-size: 18px; }
+    .quick-offer .faction { display: flex; align-items: center; justify-content: center; gap: 10px; margin: 14px 0; }
+    .quick-offer select { width: auto; }
     .quick-offer .left { color: var(--muted); }
     .quick-offer .actions { display: flex; justify-content: center; gap: 12px; margin-top: 18px; }
     .quick-corner { position: fixed; z-index: 20; left: 50%; top: 84px; transform: translateX(-50%); display: flex; align-items: center; gap: 12px; box-sizing: border-box; max-width: calc(100% - 32px); padding: 8px 8px 8px 18px; color: var(--text-strong); background: var(--panel); border: 1px solid var(--rim); border-radius: 12px; font: 15px/1.3 var(--font); font-variant-numeric: tabular-nums; }

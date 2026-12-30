@@ -50,6 +50,8 @@ struct Reconnect {
 pub struct Link {
     server: String,
     pub name: String,
+    /// The faction this player asks for if the relay gives them a new seat.
+    pub faction: Option<String>,
     version: String,
     pub match_id: Option<String>,
     token: Option<String>,
@@ -78,11 +80,12 @@ fn reconnect_delay(attempts: u32) -> Duration {
 
 impl Link {
     /// Opens the connection and says hello. `token` takes a seat in the match again.
-    pub fn open(server: &str, join: &Join, name: &str, version: String, token: Option<String>) -> Result<Self, String> {
+    pub fn open(server: &str, join: &Join, name: &str, faction: Option<&str>, version: String, token: Option<String>) -> Result<Self, String> {
         let now = Instant::now();
         let mut link = Self {
             server: server.to_string(),
             name: name.to_string(),
+            faction: faction.map(str::to_string),
             version,
             match_id: None,
             token,
@@ -101,7 +104,7 @@ impl Link {
 
     fn connect(&mut self, join: &Join, known: u32) -> Result<(), String> {
         let socket = Socket::connect(&socket_url(&self.server, join))?;
-        let hello = ClientMessage::Hello { protocol: PROTOCOL, version: self.version.clone(), name: self.name.clone(), token: self.token.clone(), from: known };
+        let hello = ClientMessage::Hello { protocol: PROTOCOL, version: self.version.clone(), name: self.name.clone(), faction: self.faction.clone(), token: self.token.clone(), from: known };
         socket.send(serde_json::to_string(&hello).expect("hello serializes"));
         self.socket = Some(socket);
         self.heard = Instant::now();
