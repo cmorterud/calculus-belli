@@ -22,7 +22,7 @@ use web_time::Instant;
 use winit::event::MouseButton;
 use winit::keyboard::KeyCode;
 
-use super::map_info::{MapInfo, raw_to_world};
+use super::map_info::MapInfo;
 use super::orders::{
     ClickPlan, HeldMove, commander_of, drop_order, ground_point, issue_planned_orders, patrol_to_cursor, place_structures, right_click_refusal, spare_enhancing, start_load,
 };
@@ -90,6 +90,17 @@ pub struct Hands {
     /// A move whose button is still down, previewed and turned by dragging (`HeldMove`).
     pub held_move: Option<HeldMove>,
     pub cursor_inside: bool,
+    /// The middle button held, which drags the map along with the pointer.
+    pub dragging_map: bool,
+    /// The idle engineer and the idle factory the keys last went to, to go on from.
+    last_idle: [Option<SimId>; 2],
+}
+
+/// What a press of an idle key looks for: engineers or factories with nothing to do.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum IdleKind {
+    Engineers,
+    Factories,
 }
 
 impl Hands {
@@ -117,6 +128,8 @@ impl Hands {
             order_drag: None,
             held_move: None,
             cursor_inside: true,
+            dragging_map: false,
+            last_idle: [None; 2],
         }
     }
 
@@ -159,6 +172,7 @@ impl Hands {
     /// it an arrow key held on leaving moved the view on until it was pressed again.
     pub fn lose_focus(&mut self, camera: &mut Camera) {
         self.held_move = None;
+        self.dragging_map = false;
         self.release_keys(camera);
     }
 
@@ -171,6 +185,8 @@ impl Hands {
                 *moved = true;
             }
             *last = to;
+        } else if self.dragging_map {
+            camera.drag(self.selection.cursor(), to);
         }
         self.selection.move_cursor(to);
     }
@@ -445,6 +461,64 @@ impl Hands {
         }
     }
 
+    /// Selects the commander and looks at it.
+    fn go_to_commander(&mut self, field: &mut Field<'_>) {
+        if let Some(commander) = commander_of(&field.session.current, &field.map.blueprints) {
+            self.go_to(field, commander);
+        }
+    }
+
+    /// Selects a unit and looks at it, from as high as the camera is.
+    fn go_to(&mut self, field: &mut Field<'_>, id: SimId) {
+        if let Some([x, y]) = group_center(&[id], &field.session.current.units) {
+            field.camera.look_at(x, y, 0.0);
+            self.selection.select(vec![id]);
+        }
+    }
+
+    /// Goes to the next engineer or factory with nothing to do: the closest to the middle of the
+    /// view first, then on through the rest by age. With Shift, selects them all from where the
+    /// view is.
+    fn go_to_idle(&mut self, field: &mut Field<'_>, kind: IdleKind) {
+        let snapshot = &field.session.current;
+        let (idle, none, last) = match kind {
+            IdleKind::Engineers => (&snapshot.idle_engineers, "No engineers with nothing to do", &mut self.last_idle[0]),
+            IdleKind::Factories => (&snapshot.idle_factories, "No factories with nothing to build", &mut self.last_idle[1]),
+        };
+        let idle: Vec<SimId> = idle.iter().copied().filter(|id| snapshot.units.binary_search_by_key(id, |unit| unit.id).is_ok()).collect();
+        if idle.is_empty() {
+            self.feedback.show_rejected(None, none);
+            return;
+        }
+        if self.shift_held {
+            self.selection.select(idle);
+            self.let_go();
+            return;
+        }
+        // On from the one it went to last, while that is still what is selected.
+        let going_on = last.filter(|last| self.selection.selected() == [*last]);
+        let next = match going_on {
+            Some(last) => idle.iter().copied().find(|&id| id > last).or(idle.first().copied()),
+            None => ui::closest_unit(snapshot, &idle, field.camera.focus()),
+        };
+        let Some(next) = next else {
+            return;
+        };
+        *last = Some(next);
+        self.go_to(field, next);
+        self.let_go();
+    }
+
+    fn change_speed(&mut self, field: &Field<'_>, faster: bool) {
+        if field.session.online.is_some() {
+            self.feedback.show_rejected(None, "An online match runs at one speed for everyone");
+        } else if let Some(driver) = field.session.driver.as_ref() {
+            let speed = ui::step_match_speed(driver.speed(), faster);
+            self.actions.push(UiAction::SetSpeed(speed));
+            self.feedback.set_label(MarkerKind::Move, if speed == 1 { "Usual speed".to_string() } else { format!("{speed} times the usual speed") });
+        }
+    }
+
     /// A key that selects, arms or moves the view. Returns false for a key with no work here,
     /// which the rest of the interface may have a use for.
     pub fn key(&mut self, field: &mut Field<'_>, key: Key) -> bool {
@@ -467,12 +541,7 @@ impl Hands {
                         if field.watching {
                             self.actions.push(UiAction::TogglePause);
                         } else if field.is_match {
-                            if let Some(commander) = commander_of(&field.session.current, &field.map.blueprints) {
-                                let index = field.session.current.units.binary_search_by_key(&commander, |unit| unit.id).expect("found in this list");
-                                let unit = &field.session.current.units[index];
-                                field.camera.look_at(raw_to_world(unit.x), raw_to_world(unit.y), 0.0);
-                                self.selection.select(vec![commander]);
-                            }
+                            self.go_to_commander(field);
                         }
                     }
                 }
@@ -571,6 +640,10 @@ impl Hands {
                     let members = self.control_groups.recall(group, &field.session.current.units).to_vec();
                     if members.is_empty() {
                         self.feedback.show_rejected(None, &format!("Group {group} is empty"));
+                    } else if self.shift_held {
+                        // With Shift, the group joins what is selected.
+                        self.selection.add(&members);
+                        self.let_go();
                     } else {
                         // Pressing the key again straight away jumps the camera to the group.
                         if self.control_groups.recalled_twice(group, self.now()) {
@@ -588,6 +661,39 @@ impl Hands {
                 self.selection.select_all(&field.session.current.units, player_team());
                 self.let_go();
             }
+            // Ctrl+Z selects every unit, anywhere, of the kinds selected.
+            KeyCode::KeyZ if key.pressed && !key.repeat && self.command_held && field.is_match => {
+                if self.selection.select_same_kinds(&field.session.current.units, player_team()) {
+                    self.let_go();
+                } else {
+                    self.feedback.show_rejected(None, "No units selected");
+                }
+            }
+            // Ctrl+B selects every engineer.
+            KeyCode::KeyB if key.pressed && !key.repeat && self.command_held && field.is_match => {
+                let engineers = ui::engineers(&field.session.current, player_team(), &field.map.blueprints);
+                if engineers.is_empty() {
+                    self.feedback.show_rejected(None, "No engineers");
+                } else {
+                    self.selection.select(engineers);
+                    self.let_go();
+                }
+            }
+            // , jumps to the commander, as a tap of Space does. . goes to the next engineer with
+            // nothing to do, and / to the next factory; with Shift, each selects all of them.
+            KeyCode::Comma if key.pressed && !key.repeat && field.is_match => self.go_to_commander(field),
+            KeyCode::Period if key.pressed && !key.repeat && field.is_match => self.go_to_idle(field, IdleKind::Engineers),
+            KeyCode::Slash if key.pressed && !key.repeat && field.is_match => self.go_to_idle(field, IdleKind::Factories),
+            // Alt+R shows or hides what is worth reclaiming.
+            KeyCode::KeyR if key.pressed && self.alt_held && field.is_match => {
+                if !key.repeat {
+                    self.actions.push(UiAction::ToggleReclaimValues);
+                }
+            }
+            // The number pad's + and -, or Alt with + and -, speed a match against the AI up and
+            // back down. Online, everyone's clock is one.
+            KeyCode::NumpadAdd | KeyCode::NumpadSubtract if key.pressed && field.is_match => self.change_speed(field, key.code == KeyCode::NumpadAdd),
+            KeyCode::Equal | KeyCode::Minus if key.pressed && self.alt_held && field.is_match => self.change_speed(field, key.code == KeyCode::Equal),
             // Ctrl+C arms a capture.
             KeyCode::KeyC if key.pressed && !key.repeat && self.command_held && field.is_match => {
                 if ui::has_mobile_builders(&field.session.current, self.selection.selected(), &field.map.blueprints) {
@@ -791,6 +897,77 @@ mod tests {
             assert!(table.tap(code));
             assert!(table.hands.armed.is_none(), "{code:?}");
         }
+    }
+
+    /// Three engineers with nothing to do, 200 apart east of the commander, as ids 1001 to 1003.
+    fn with_idle_engineers(table: &mut Table) -> [SimId; 3] {
+        let engineer = table.map.blueprints.id("t1_engineer").0;
+        let ids = [SimId(1001), SimId(1002), SimId(1003)];
+        let commander = commander_of(&table.session.current, &table.map.blueprints).unwrap();
+        let snapshot = std::sync::Arc::make_mut(&mut table.session.current);
+        let mut unit = *snapshot.units.iter().find(|unit| unit.id == commander).unwrap();
+        unit.blueprint = engineer;
+        for id in ids {
+            unit.id = id;
+            unit.x += 200 << 12;
+            snapshot.units.push(unit);
+        }
+        snapshot.idle_engineers = ids.to_vec();
+        ids
+    }
+
+    #[test]
+    fn full_stop_goes_round_the_idle_engineers_and_with_shift_takes_them_all() {
+        let mut table = Table::new();
+        let ids = with_idle_engineers(&mut table);
+        let mut seen = Vec::new();
+        for _ in 0..4 {
+            table.tap(KeyCode::Period);
+            let [selected] = table.hands.selection.selected() else { panic!("one at a time") };
+            seen.push(*selected);
+            let at = group_center(&[*selected], &table.session.current.units).unwrap();
+            assert!((table.camera.focus()[0] - at[0]).abs() < 1.0, "the view goes to it");
+        }
+        assert_eq!(seen, [ids[0], ids[1], ids[2], ids[0]], "the closest first, then round");
+        let view = table.camera.focus();
+        table.hands.shift_held = true;
+        table.tap(KeyCode::Period);
+        assert_eq!(table.hands.selection.selected(), ids);
+        assert_eq!(table.camera.focus(), view, "the view stays");
+        table.hands.shift_held = false;
+        table.tap(KeyCode::Slash);
+        assert_eq!(table.hands.selection.selected(), ids, "no idle factory, so nothing changes");
+    }
+
+    #[test]
+    fn shift_and_a_number_adds_the_group() {
+        let mut table = Table::new();
+        let ids = with_idle_engineers(&mut table);
+        table.hands.control_groups.store(1, &ids[..1]);
+        table.hands.selection.select(vec![ids[2]]);
+        table.hands.shift_held = true;
+        table.tap(KeyCode::Digit1);
+        assert_eq!(table.hands.selection.selected(), [ids[0], ids[2]]);
+        table.hands.shift_held = false;
+        table.hands.command_held = true;
+        table.tap(KeyCode::KeyZ);
+        assert_eq!(table.hands.selection.selected(), ids, "Ctrl+Z takes in every one of the type");
+    }
+
+    #[test]
+    fn the_middle_button_drags_the_map() {
+        let mut table = Table::new();
+        let before = table.camera.focus();
+        table.with(|hands, field| {
+            hands.move_cursor([700.0, 450.0], field.camera);
+            hands.dragging_map = true;
+            hands.move_cursor([600.0, 450.0], field.camera);
+            hands.dragging_map = false;
+        });
+        let after = table.camera.focus();
+        assert!(after[0] > before[0] + 10.0, "dragged left, the view goes east: {before:?} to {after:?}");
+        table.with(|hands, field| hands.move_cursor([300.0, 450.0], field.camera));
+        assert_eq!(table.camera.focus(), after, "let go, it stays");
     }
 
     #[test]

@@ -235,6 +235,14 @@ impl Game {
                 self.hands.feedback.set_label(MarkerKind::Build, format!("{} removed", ui::task_name(&task, &self.map.blueprints)));
                 self.session.send(SimCommand::CancelTask { units, task });
             }
+            UiAction::Deselect(units) => {
+                let kept = self.hands.selection.selected().iter().copied().filter(|id| !units.contains(id)).collect();
+                self.hands.selection.select(kept);
+            }
+            UiAction::RemoveQueuedBefore { factory, blueprint, later, count } => {
+                self.hands.feedback.set_label(MarkerKind::Build, format!("{} removed", self.map.blueprints.get(blueprint).name));
+                self.session.send(SimCommand::RemoveQueuedBefore { factory, blueprint, later, count });
+            }
             UiAction::RemoveQueued { factories, blueprint } => {
                 self.hands.feedback.set_label(MarkerKind::Build, format!("{} removed", self.map.blueprints.get(blueprint).name));
                 for factory in factories {
@@ -290,6 +298,10 @@ impl Game {
             UiAction::ToggleAllyColors => {
                 self.ally_colors = self.ally_colors.toggled();
                 self.hands.feedback.set_label(MarkerKind::Move, self.ally_colors.name().to_string());
+            }
+            UiAction::ToggleReclaimValues => {
+                self.range_toggles.reclaim = !self.range_toggles.reclaim;
+                self.hands.feedback.set_label(MarkerKind::Move, if self.range_toggles.reclaim { "Reclaim values shown" } else { "Reclaim values hidden" }.to_string());
             }
             UiAction::SetSpeed(speed) => {
                 if let Some(driver) = &self.session.driver {

@@ -105,6 +105,10 @@ Destroy the enemy commander to win. Yours explodes if it dies, and your whole te
 | Left-drag or click | Select your units |
 | Double-click | Select all your units of that type on screen |
 | Shift + click or drag | Add to the selection, and click again to remove a unit |
+| Ctrl + Z | Select every unit, anywhere, of the types selected |
+| Ctrl + A, Ctrl + B | Select the whole army, or every engineer |
+| . and / | Go to the next engineer, or the next factory, with nothing to do. Hold Shift to select them all |
+| Middle-drag | Move the view, holding the map under the pointer. The arrow keys move it too |
 | Hold Shift | Show every unit's pending orders, which fade after you let go |
 | Right-click | Attack an enemy, assist or repair a friend, reclaim a wreck, tree, or rock, move, or set a rally point. Builders assist what builds or upgrades (factories, silos, extractors, radars) and repair everything else. With nothing selected, centers the view on the spot |
 | M, then left-click | Move there, whatever is under the cursor |
@@ -126,9 +130,12 @@ Destroy the enemy commander to win. Yours explodes if it dies, and your whole te
 | L, with missile launchers selected, then left-click | Launch: fire the selected tactical or strategic missile launchers, or missile submarines, at an enemy or a spot on the ground. The button shows the missiles stowed and how many fit, as 2/5. Right-clicking an enemy launches too. The pointer turns into a red target wherever a click would attack or launch |
 | O | Pause or resume the selected factories and construction sites. They keep their queue and progress |
 | Ctrl + 1 to 0 | Save the selection as a group, or clear the group if nothing is selected. Command works too |
-| 1 to 0, or click it in the bar on the left | Select that group, and press the key again quickly to jump the camera to it. Hold Shift on the bar to add it to the selection |
+| 1 to 0, or click it in the bar on the left | Select that group, and press the key again quickly to jump the camera to it. Hold Shift to add it to the selection |
 | N | Mute or unmute, when nothing selected builds anything on N |
-| - and = | With a builder selected, Sonar and Torpedo Launcher (on water). Sound quieter and louder otherwise |
+| - and = | Sound quieter and louder |
+| Alt + = and Alt + -, or + and - on the number pad | Against the AI: run the match at 2 or 4 times the speed, and back |
+| Alt + R | Show the materiel in debris and rocks on the map, added up by area when zoomed out |
+| Right-click a unit in a factory's bar or queue | Take one off the queue. Hold Shift for 5 |
 | ` (above Tab) | Show the next tech level in the build bars. The T1, T2, and T3 toggles at the start of a bar do the same |
 | W E S Q D A Z C V, and Q E G T C Z V B with a factory | Build from the bar, at the level shown. A builder's structures come in families that share a key: press it to start placing the first, and again to move on to the next. W factories (land, air, naval; at T2 and T3 their support factories) and the Rig Yard, E materiel (extractor, fabricators), S energy (power generator, geothermal plant), Q storage (materiel and energy), D point defense, anti-air, and torpedo launchers, A artillery installations and missile launchers, Z radar, sonar, deep scan, and stealth field, C shields and missile defenses, V airfield and walls. With a factory, which takes the keys when builders are selected too, each unit has its slot's key: Q engineers, scouts, the field rig, and missiles, E bots (Light Walker, Grenadier Walker, Heavy Walker), fighters, and the main line of ships, G artillery (Mobile Heavy Artillery at T3) and bombers, T anti-air, gunships, and submarines, C tanks (Medium Tank, Heavy Tank, and the Siege Walker at T3) and the Torpedo Boat, Z the Land Scout, the Mobile Shield Generator, and the air transports, V the Assault Hovercraft, B the Combat Engineer. Hold Shift to queue 5 |
 | O, with a cloaking commander selected | Switch its cloak on or off, when nothing selected can be paused |

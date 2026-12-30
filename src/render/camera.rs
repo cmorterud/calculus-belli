@@ -236,6 +236,43 @@ impl Camera {
         self.focus[1] = (self.focus[1] + y * speed * dt).clamp(0.0, self.map_units);
     }
 
+    /// Pulls the ground along with the pointer as it goes from one spot on the screen to another,
+    /// as if the pointer held it. Worked out on a level plane, so that hills under the pointer do
+    /// not make it jump. Does nothing for a pointer over the sky.
+    pub fn drag(&mut self, from: [f64; 2], to: [f64; 2]) {
+        let (Some(held), Some(now)) = (self.screen_to_level(from), self.screen_to_level(to)) else {
+            return;
+        };
+        self.focus[0] = (self.focus[0] + held[0] - now[0]).clamp(0.0, self.map_units);
+        self.focus[1] = (self.focus[1] + held[1] - now[1]).clamp(0.0, self.map_units);
+    }
+
+    /// Where the view through a spot on the screen meets the level the camera stands over.
+    fn screen_to_level(&self, screen: [f64; 2]) -> Option<[f64; 2]> {
+        let ray = self.ray_through(screen);
+        // Close to the horizon, a pixel is a whole map away.
+        if ray[2] > -0.02 {
+            return None;
+        }
+        let eye = self.eye();
+        let distance = (self.ground - eye[2]) / ray[2];
+        Some([eye[0] + ray[0] * distance, eye[1] + ray[1] * distance])
+    }
+
+    /// The way the view goes through a spot on the screen.
+    fn ray_through(&self, screen: [f64; 2]) -> [f64; 3] {
+        let ndc_x = (screen[0] / self.viewport[0] * 2.0 - 1.0) as f32;
+        let ndc_y = (1.0 - screen[1] / self.viewport[1] * 2.0) as f32;
+        let inverse = self.view_projection().inverse();
+        // In reversed Z, depth 1 is the near plane and smaller values are farther away.
+        let near = inverse * Vec4::new(ndc_x, ndc_y, 1.0, 1.0);
+        let far = inverse * Vec4::new(ndc_x, ndc_y, 0.01, 1.0);
+        let near = near.truncate() / near.w;
+        let far = far.truncate() / far.w;
+        let ray = (far - near).normalize();
+        [f64::from(ray.x), f64::from(ray.y), f64::from(ray.z)]
+    }
+
     /// Turns the camera round the point at the middle of the view by `yaw` radians clockwise, seen
     /// from above, and tilts it by `pitch` degrees, positive looking down more steeply. The
     /// point it looks at stays where it is.
@@ -380,19 +417,10 @@ impl Camera {
 
     /// The point on the ground under a screen position, found by marching the view ray over the height map.
     pub fn screen_to_ground(&self, screen: [f64; 2], heights: &HeightField) -> Option<[f64; 2]> {
-        let ndc_x = (screen[0] / self.viewport[0] * 2.0 - 1.0) as f32;
-        let ndc_y = (1.0 - screen[1] / self.viewport[1] * 2.0) as f32;
-        let inverse = self.view_projection().inverse();
-        // In reversed Z, depth 1 is the near plane and smaller values are farther away.
-        let near = inverse * Vec4::new(ndc_x, ndc_y, 1.0, 1.0);
-        let far = inverse * Vec4::new(ndc_x, ndc_y, 0.01, 1.0);
-        let near = near.truncate() / near.w;
-        let far = far.truncate() / far.w;
-        let ray = (far - near).normalize();
-        if ray.z >= 0.0 {
+        let ray = self.ray_through(screen);
+        if ray[2] >= 0.0 {
             return None;
         }
-        let ray = [f64::from(ray.x), f64::from(ray.y), f64::from(ray.z)];
         let eye = self.eye();
         // Intersect a horizontal plane at the local ground height, and refine with what is found there.
         let mut plane = self.ground;
@@ -413,6 +441,24 @@ mod tests {
 
     fn flat() -> HeightField {
         HeightField::new(3, vec![0; 9], 20.0, 1.0 / 16.0)
+    }
+
+    /// The ground under the pointer stays under it as the map is dragged, at any zoom, and
+    /// turned round too.
+    #[test]
+    fn dragging_keeps_the_ground_under_the_pointer() {
+        for (altitude, turn) in [(60.0, 0.0), (900.0, 0.0), (900.0, 2.0)] {
+            let mut camera = Camera::new(40_000.0, [1440.0, 900.0]);
+            camera.look_at(20_000.0, 20_000.0, altitude);
+            if turn > 0.0 {
+                camera.orbit(turn, 0.0);
+            }
+            let (from, to) = ([500.0, 600.0], [840.0, 480.0]);
+            let held = camera.screen_to_ground(from, &flat()).unwrap();
+            camera.drag(from, to);
+            let now = camera.screen_to_ground(to, &flat()).unwrap();
+            assert!((held[0] - now[0]).hypot(held[1] - now[1]) < altitude * 0.01, "held {held:?}, now {now:?}");
+        }
     }
 
     /// Orbiting (Space held) turns and tilts the camera round the point in the middle of the view,

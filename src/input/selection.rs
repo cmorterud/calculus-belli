@@ -94,6 +94,20 @@ impl Selection {
         self.select(found);
     }
 
+    /// Selects every unit of the player's, anywhere on the map, of the kinds now selected.
+    /// Whether any were selected to go by.
+    pub fn select_same_kinds(&mut self, units: &[UnitView], team: Team) -> bool {
+        let mut kinds: Vec<u16> = self.selected.iter().filter_map(|id| units.binary_search_by_key(id, |unit| unit.id).ok()).map(|index| units[index].blueprint).collect();
+        kinds.sort_unstable();
+        kinds.dedup();
+        if kinds.is_empty() {
+            return false;
+        }
+        let found = units.iter().filter(|unit| own(unit, team) && kinds.binary_search(&unit.blueprint).is_ok()).map(|unit| unit.id).collect();
+        self.select(found);
+        true
+    }
+
     pub fn selected(&self) -> &[SimId] {
         &self.selected
     }

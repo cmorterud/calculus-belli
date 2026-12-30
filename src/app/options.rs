@@ -200,6 +200,10 @@ Controls:
                        out when other fighting units are in the box: click it, or box
                        it alone (or with only engineers), to select it
   Double-click         Select all your units of that type on screen
+  Ctrl + Z             Select all your units, anywhere, of the types selected
+  Ctrl + B             Select all your engineers
+  . and /              Go to the next engineer, or the next factory, with nothing to do.
+                       With Shift, select them all
   Shift + click        Add a unit to the selection, or remove it
   Shift (hold)         Show every unit's pending orders
   Shift + drag         Add a box of units to the selection
@@ -208,7 +212,8 @@ Controls:
                        Builders assist what builds or upgrades (factories, silos,
                        extractors, radars) and repair everything else. With nothing
                        selected, centers the view on the spot, at the same zoom
-  Shift + a factory unit  Queue 5 at a time, by button or key
+  Shift + a factory unit  Queue 5 at a time, by button or key. Right-click takes
+                       one off the queue, and with Shift, 5
   Shift + drag an icon Move an order or rally point somewhere else
   Shift + right-click  Queue the order after what the selection is already doing
   Hold right-click     On a move, hold the button: after a moment each unit's end spot shows,
@@ -245,7 +250,8 @@ Controls:
                        Command works too
   Ctrl + 1 to 0        Save the selection as a group, or clear it if nothing is selected.
                        Command works too
-  1 to 0               Select that group, and press again quickly to jump the camera to it
+  1 to 0               Select that group, and press again quickly to jump the camera to it.
+                       With Shift, add it to the selection
   W E S D A Z C V     With builders: place a structure. Related ones share a key, and
                        pressing it again moves on to the next: W factories, E materiel,
                        S energy, D defenses and anti-air, A artillery and missiles,
@@ -260,7 +266,10 @@ Controls:
   F9                   In a team match: each ally in their own color, or all
                        allies in one shared ally color
   - and =              Sound quieter and louder
-  Space                Tap: jump to your commander. Hold and move the mouse:
+  Alt + = and -        Against the AI: run the match 2 or 4 times as fast, and back. The
+                       number pad's + and - do the same
+  Alt + R              Show what debris and rocks are worth to reclaim
+  Space, or ,          Tap: jump to your commander. Hold and move the mouse:
                        turn the camera round the middle of the view; let go
                        and it looks as usual again
   Right-click a transport  With land units selected, board it; with factories
@@ -274,6 +283,7 @@ Controls:
   Ctrl + P             Pause or resume the game. Orders given while paused wait for
                        it to resume. Command works too, and so does the Pause button
   Scroll               Zoom, towards the cursor
+  Middle-drag          Move the view, holding the map under the pointer
   Arrow keys           Pan
   Esc                  Cancel placement or attack-move, or clear the selection; with
                        nothing to cancel, open the menu (save match, settings, replays, leave)

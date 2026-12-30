@@ -232,6 +232,9 @@ impl Game {
     fn map_marks(&mut self, ctx: &egui::Context, shown: &Shown) {
         ui::draw_map_frame(ctx, &self.camera, &self.map.heights, shown.pixels_per_point);
         ui::draw_deposit_markers(ctx, &self.camera, &self.map.heights, &self.map.deposits, &self.map.vents, shown.pixels_per_point);
+        if self.range_toggles.reclaim {
+            ui::draw_reclaim_values(ctx, &self.camera, &shown.snapshot.wrecks, shown.pixels_per_point);
+        }
         ui::draw_landmarks(ctx, &self.camera, &self.map.heights, &self.map.landmarks, shown.pixels_per_point);
         ui::placement_grid(ctx, &self.camera, &shown.grid_lines, f64::from(TERRAIN_CELL_UNITS), shown.pixels_per_point);
         ui::deposit_highlights(ctx, &self.camera, &shown.open_deposits, shown.snapped_deposit, shown.pixels_per_point);
@@ -361,7 +364,7 @@ impl Game {
             (Some(chat), Some(status)) => chat.names(&status),
             _ => Vec::new(),
         };
-        ui::resource_bar(ctx, &shown.snapshot, &self.map.blueprints, &self.plan.map_name, sound_label.as_deref(), shown.game_paused, player_team(), self.session.online_end.as_ref().map(|end| sim_engine::sim::components::PlayerId(end.slot)), &names, &mut self.range_toggles, &mut asked.actions);
+        ui::resource_bar(ctx, &shown.snapshot, &self.map.blueprints, &self.plan.map_name, sound_label.as_deref(), shown.game_paused, self.session.driver.as_ref().map_or(1, SimDriver::speed), player_team(), self.session.online_end.as_ref().map(|end| sim_engine::sim::components::PlayerId(end.slot)), &names, &mut self.range_toggles, &mut asked.actions);
         self.minimap.show(ctx, &self.camera, &self.map.heights, f64::from(self.map.water_level), &self.climate, &shown.snapshot, self.map.fog_side, &mut asked.actions);
         ui::commander_alert(ctx, self.hearing.attack_alarm.alert_strength());
         ui::alert_feed(ctx, &self.hearing.alerts, &mut asked.actions);

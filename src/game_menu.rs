@@ -438,7 +438,7 @@ impl GameMenu {
     /// a key, then press the one to put it on; the two swap.
     fn key_settings(&mut self, ui: &mut egui::Ui, settings: &Settings) {
         let keymap = settings.keymap();
-        ui.label(RichText::new("Click a key, then press the letter to move it to. The two keys swap. Ctrl shortcuts follow their letter.").color(hud::DIM_TEXT));
+        ui.label(RichText::new("Click a key, then press the letter to move it to. The two keys swap. Ctrl shortcuts follow their letter. The mouse and other keys are listed below.").color(hud::DIM_TEXT));
         egui::ScrollArea::vertical().auto_shrink([false, false]).max_height(320.0).min_scrolled_height(320.0).show(ui, |ui| {
             egui::Grid::new("keys").num_columns(2).spacing([14.0, 6.0]).striped(true).show(ui, |ui| {
                 for letter in crate::input::hotkeys::rebindable() {
@@ -456,6 +456,15 @@ impl GameMenu {
                         self.capturing = if waiting { None } else { Some(letter) };
                     }
                     ui.label(uses);
+                    ui.end_row();
+                }
+            });
+            ui.add_space(10.0);
+            ui.label(RichText::new("The mouse and other keys").size(hud::LEAD));
+            egui::Grid::new("other keys").num_columns(2).spacing([14.0, 6.0]).striped(true).show(ui, |ui| {
+                for (keys, what) in crate::input::hotkeys::OTHER_CONTROLS {
+                    ui.label(RichText::new(crate::input::hotkeys::relabel(keys).replace(['[', ']'], "")).color(hud::TEXT));
+                    ui.label(what);
                     ui.end_row();
                 }
             });
