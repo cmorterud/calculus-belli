@@ -1649,7 +1649,8 @@ const T3_ARTILLERY_GUN_REACH: [f32; 2] = [1.3, 1.3 / T3_ARTILLERY_HEIGHT_SHARE];
 const T3_ARTILLERY_HEIGHT_SHARE: f32 = 0.6;
 /// The T4 pieces' guns, on roofs of their own and longer than their plots.
 const T4_ARTILLERY_GUN_REACH: [f32; 2] = [1.4, 1.4 / T4_ARTILLERY_HEIGHT_SHARE];
-const T4_ARTILLERY_HEIGHT_SHARE: f32 = 0.7;
+/// As tall as they are wide, so that they stand over the T3 generators beside them.
+const T4_ARTILLERY_HEIGHT_SHARE: f32 = 1.0;
 
 /// How far Isobath stoops under the sea, and how high its legs' tops stand when it does not, both
 /// as shares of its size (`UnitLook::stoop`).

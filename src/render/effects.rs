@@ -754,7 +754,12 @@ impl Effects {
     /// by the gun's bore as it is drawn (`Launch::bore`). Call after `note_events`, which works
     /// out what each new shell looks like.
     pub fn muzzle(&mut self, launches: &[Launch], time: f64, water: Option<f64>) {
-        for launch in launches {
+        for (index, launch) in launches.iter().enumerate() {
+            // A volley out of one barrel at once, the Isochrone's 24 shells, is one flash: added up,
+            // they were a white screen.
+            if index > 0 && launches[index - 1].projectile.source == launch.projectile.source && launches[index - 1].at == launch.at {
+                continue;
+            }
             let seed = u64::from(launch.projectile.id.0).wrapping_mul(0x2545_f491_4f6c_dd1d);
             let direction = launch.direction;
             let along = direction.map(f64::from);

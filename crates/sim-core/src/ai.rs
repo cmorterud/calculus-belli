@@ -268,8 +268,11 @@ struct Forces {
     /// Its T4 units, finished or not, by kind, and how many are still being raised.
     giants: std::collections::BTreeMap<BlueprintId, usize>,
     giants_building: usize,
-    /// Its T4 structures, finished or not.
+    /// Its T4 structures, finished or not, the one still being built, and how many builders are at
+    /// work on each thing.
     game_enders: usize,
+    game_ender_site: Option<SimId>,
+    helping: std::collections::BTreeMap<SimId, usize>,
     energy_storages: usize,
     point_defenses: usize,
     /// Finished radars that could upgrade, and whether they are, and all radars.

@@ -9,10 +9,14 @@ const GIANT_SECONDS: i64 = 40;
 /// had waited on it for four minutes with the energy gone, and it won a third of its matches
 /// (2026-12-29).
 const GIANT_ENERGY_SECONDS: i64 = 60;
-/// It starts its faction's T4 artillery once its income would pay for it in this many seconds, on
-/// top of the power the gun then runs on: a long build, which it starts only from an income that
-/// leaves its army going.
-const GAME_ENDER_SECONDS: i64 = 600;
+/// It starts its faction's T4 artillery once its income, materiel and energy, would pay for it in
+/// this many seconds: a long build, which it starts only from an income that leaves its army going.
+/// The generators the gun runs on come as its income grows meanwhile. Waiting for those as well, it
+/// started one in the 35th minute and matches ended before it was done (2026-12-30).
+const GAME_ENDER_SECONDS: i64 = 400;
+/// The T3 engineers it makes for that, besides those it keeps: with four of its own on one it was a
+/// quarter done in ten minutes, with the materiel for it lying in store (2026-12-30).
+pub(super) const GAME_ENDER_ENGINEERS: usize = 8;
 /// The strike aircraft it wants, by worth, to answer an enemy's: enough to destroy it in one pass
 /// with half of them lost on the way.
 const GAME_ENDER_ANSWER: i64 = 20_000;
@@ -147,8 +151,7 @@ impl AiBrain {
         })
     }
 
-    /// Its faction's T4 artillery, one at a time, once the income pays for it in `GAME_ENDER_SECONDS`
-    /// and the generators can run it as well.
+    /// Its faction's T4 artillery, one at a time, once the income pays for it in `GAME_ENDER_SECONDS`.
     pub(super) fn game_ender_choice(&self, world: &SimWorld, forces: &Forces, builder: hecs::Entity, planned: &[(u32, u32)], planned_blueprints: &[BlueprintId]) -> Option<(BlueprintId, (u32, u32))> {
         let roster = self.roster();
         if forces.game_enders > 0 || planned_blueprints.iter().any(|item| roster.game_enders.contains(item)) {
@@ -160,7 +163,7 @@ impl AiBrain {
         roster.game_enders.iter().copied().filter(|&ender| world.can_build(builder, ender)).find_map(|ender| {
             let unit = world.blueprints.get(ender);
             let pays = income * GAME_ENDER_SECONDS >= unit.mass.to_num::<i64>();
-            let powers = (energy_income - (unit.upkeep * 10).to_num::<i64>()) * GAME_ENDER_SECONDS >= unit.energy.to_num::<i64>();
+            let powers = energy_income * GAME_ENDER_SECONDS >= unit.energy.to_num::<i64>();
             (pays && powers).then(|| self.site_near_home(world, ender, 1, planned)).flatten().map(|cell| (ender, cell))
         })
     }

@@ -71,6 +71,7 @@ impl AiBrain {
         // trickle of energy split between many sites finishes none of them.
         let mut crisis_lead: Option<SimId> = None;
         let mut repairs = forces.repairing.clone();
+        let mut helping = forces.helping.clone();
         for &IdleBuilder { id, entity, position } in &forces.idle_builders {
             let is_commander = forces.commander == Some(id);
             if is_commander && self.skill.finer && (self.commander_threatened(position) || tactics::launch_heard(world, self.team)) {
@@ -103,6 +104,17 @@ impl AiBrain {
                 if let Some(&(factory, _)) = hurt {
                     *repairs.entry(factory).or_default() += 1;
                     commands.push(SimCommand::Repair { units: vec![id], target: factory });
+                    continue;
+                }
+            }
+            // Two thirds of its engineers work on its T4 artillery until it is done. Left to whoever had
+            // nothing else to start, one begun in the 34th minute was still a site when the match
+            // ended in the 45th (2026-12-30).
+            if let Some(site) = forces.game_ender_site.filter(|_| self.skill.finer && !is_commander && !forces.energy_crisis) {
+                let hands = helping.entry(site).or_default();
+                if *hands * 3 < forces.engineers * 2 {
+                    *hands += 1;
+                    commands.push(self.help(id, site));
                     continue;
                 }
             }

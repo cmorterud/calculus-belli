@@ -330,7 +330,7 @@ One to three T4 units, designed from roles the roster needs and from the setting
 
 **Power:** Each uses 10,296 energy a second, about three T3 Power Generators' output, from when it is finished. It loads and fires only while that is paid, so an enemy can also silence it by destroying its generators. Generators beside it cut both that and the time between its shots, by the adjacency table.
 
-**Warning and answers:** Every enemy is told when one is begun, and again when it is finished, by name but not where. It takes about 16 minutes at a strategic missile launcher's build rate, and can be answered by strategic missiles, bombers, a landing, or another like it. Hard builds one when its income would pay for it within 10 minutes, and when it hears of an enemy's it aims its strategic missiles at it, once seen, before anything else (`ai/tactics.rs`).
+**Warning and answers:** Every enemy is told when one is begun, and again when it is finished, by name but not where. It takes about 16 minutes at a strategic missile launcher's build rate, and can be answered by strategic missiles, bombers, a landing, or another like it. Hard starts one when its income would pay for it in 400 seconds, about the 30th minute on a 20 km map, makes eight more T3 engineers for it, and keeps two thirds of its engineers on it. When it hears of an enemy's it aims its strategic missiles at it, once seen, before anything else (`ai/tactics.rs`).
 
 ---
 
