@@ -148,12 +148,13 @@ pub struct ObserverState<'a> {
     pub measure: Measure,
 }
 
-/// A player's name in a match nobody named them in: "Blue 2 (AI)", or "You" for the person.
-pub fn default_name(players: &[Team], slot: usize, human: bool) -> String {
+/// A player's name in a match nobody named them in: "Blue 2 (AI)", or "You" for the person, whose
+/// seat is `human`.
+pub fn default_name(players: &[Team], slot: usize, human: Option<usize>) -> String {
     let team = players[slot];
     let number = players[..slot].iter().filter(|&&other| other == team).count() + 1;
     let side = if team == Team::Blue { "Blue" } else { "Red" };
-    if human && slot == 0 {
+    if human == Some(slot) {
         "You".to_string()
     } else if players.iter().filter(|&&other| other == team).count() == 1 {
         format!("{side} (AI)")
@@ -307,10 +308,10 @@ mod tests {
     #[test]
     fn players_are_named_by_team_and_number() {
         let players = [Team::Blue, Team::Blue, Team::Red, Team::Red];
-        assert_eq!(default_name(&players, 0, true), "You");
-        assert_eq!(default_name(&players, 1, true), "Blue 2 (AI)");
-        assert_eq!(default_name(&players, 3, false), "Red 2 (AI)");
-        assert_eq!(default_name(&[Team::Blue, Team::Red], 1, false), "Red (AI)");
+        assert_eq!(default_name(&players, 0, Some(0)), "You");
+        assert_eq!(default_name(&players, 1, Some(0)), "Blue 2 (AI)");
+        assert_eq!(default_name(&players, 3, None), "Red 2 (AI)");
+        assert_eq!(default_name(&[Team::Blue, Team::Red], 1, None), "Red (AI)");
     }
 
     #[test]

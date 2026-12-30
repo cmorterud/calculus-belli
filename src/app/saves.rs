@@ -39,6 +39,7 @@ impl Resume {
         options.factions.clone_from(&settings.factions);
         options.difficulty = Some(settings.difficulty);
         options.strategy = Some(settings.strategy.clone()).filter(|name| sim_engine::ai_strategy::Strategy::named(name).is_some());
+        options.seats.clone_from(&settings.seats);
         options.guide = settings.guide;
         options.fast_forward = 0;
         (options.watch, options.battle) = (false, false);

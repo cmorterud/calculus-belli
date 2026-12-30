@@ -194,14 +194,21 @@ impl Game {
                 set_player_team(online.team(&scenario.world));
                 scenario
             }
-            None => plan.scenario(),
+            None => {
+                let scenario = plan.scenario();
+                if !plan.watching {
+                    set_player_team(scenario.world.players[plan.seat().index()]);
+                }
+                scenario
+            }
         };
         let options = &plan.options;
         let watch_view = options.view;
         // A watcher seeing through one team's eyes starts at its base, as its player would.
         let start = match &online {
             Some(online) => scenario.world.start_of(online.player),
-            None => scenario.world.starts[if plan.watching { watch_view.unwrap_or(player_team()) } else { player_team() }.index()],
+            None if plan.watching => scenario.world.starts[watch_view.unwrap_or(player_team()).index()],
+            None => scenario.world.start_of(plan.seat()),
         };
         let map = read_map(&plan.map_source, &scenario);
         let climate = climate_of(&plan.map_source);
@@ -240,8 +247,8 @@ impl Game {
         if session.online.is_none() {
             session.tally = plan.local_tally(resume.as_ref().and_then(|resume| resume.saved.view.tally.as_deref()));
             session.counts = match &resume {
-                Some(resume) => plan.counts(0).map(|counts| counts.going_on(resume.saved.entry.ticks, plan.guide.then_some(resume.saved.view.guide_step))),
-                None => plan.counts(0),
+                Some(resume) => plan.counts(plan.seat().index()).map(|counts| counts.going_on(resume.saved.entry.ticks, plan.guide.then_some(resume.saved.view.guide_step))),
+                None => plan.counts(plan.seat().index()),
             };
         }
         let mut watcher = Watcher {
@@ -252,7 +259,7 @@ impl Game {
             scrub: None,
             names: match plan.replay {
                 Some(replay) => replay.header.players.iter().map(|player| player.name.clone()).collect(),
-                None => (0..players.len()).map(|slot| sim_engine::observer::default_name(&players, slot, !plan.watching)).collect(),
+                None => (0..players.len()).map(|slot| sim_engine::observer::default_name(&players, slot, (!plan.watching).then(|| plan.seat().index()))).collect(),
             },
             players,
             #[cfg(not(target_arch = "wasm32"))]

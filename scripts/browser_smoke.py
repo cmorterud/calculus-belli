@@ -1,4 +1,4 @@
-"""Serve Trunk's dist and smoke-test the home page, the game, and what a crash does, in headless Chromium."""
+"""Serve Trunk's dist and smoke-test the home page, the game, the lobby, and what a crash does, in headless Chromium."""
 
 import os
 from functools import partial
@@ -154,6 +154,32 @@ def check_tally(browser, url):
         page.close()
 
 
+def check_lobby(browser, url):
+    """The lobby (assets/web/lobby.js) sets up a match with a player and an AI in each other seat, and starts it."""
+    page = browser.new_page(viewport={"width": 1280, "height": 800}, device_scale_factor=1)
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    try:
+        page.goto(f"{url}/#lobby=stillwater", wait_until="domcontentloaded")
+        page.locator("#room-size").get_by_role("radio", name="2v2").check()
+        page.get_by_label("Take this seat: Blue seat 2").click()
+        page.get_by_label("Red seat 1: who plays").select_option("hard")
+        page.get_by_label("Red seat 1: the AI's strategy").select_option("rush")
+        page.get_by_label("Red seat 1: the AI's faction").select_option("breakers")
+        page.locator("#graphics-fold summary").click()
+        page.get_by_role("radio", name="Straight in").check()
+        page.get_by_role("button", name="Start match").click()
+        page.wait_for_function("window.simEngineStats?.tick > 3", timeout=60_000)
+        assert "seats=garrison.easy.balanced,garrison,breakers.hard.rush,garrison.easy.balanced" in page.url, page.url
+        # The form it borrows its map picker from has it back.
+        page.goto(f"{url}/#play", wait_until="domcontentloaded")
+        page.locator("#setup #map-step").wait_for(timeout=10_000)
+        assert not errors, "\n".join(errors)
+        print("The lobby set up a 2v2 and started it", flush=True)
+    finally:
+        page.close()
+
+
 class Site(SimpleHTTPRequestHandler):
     """dist, with the headers the published site sends (assets/web/_headers): a script or connection
     they block is a console error, which fails check_game. These tests' own waits need eval, which
@@ -182,6 +208,7 @@ def main():
                 )
                 check_tally(browser, f"http://127.0.0.1:{server.server_port}")
                 check_game(browser, f"http://127.0.0.1:{server.server_port}")
+                check_lobby(browser, f"http://127.0.0.1:{server.server_port}")
                 check_crashes(browser, f"http://127.0.0.1:{server.server_port}")
                 browser.close()
         finally:

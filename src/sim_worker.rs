@@ -20,7 +20,8 @@ use crate::sim::blueprints::FactionId;
 use crate::replay::MapRef;
 use crate::sim::commands::PlayerCommand;
 use crate::sim::commands::SimCommand;
-use crate::sim::components::Team;
+use crate::seats::{AiSeat, Seats};
+use crate::sim::components::{PlayerId, Team};
 use crate::sim::scenario::{default_battle, Scenario};
 use crate::sim::world::SimSnapshot;
 
@@ -34,9 +35,10 @@ pub struct MatchRecipe {
     pub fog: bool,
     /// The scripted 5,000-unit battle instead of a match on `map`.
     pub battle: bool,
-    /// Blue's and Red's factions (`data/factions.toml`).
+    /// Each player's faction, in player order (`data/factions.toml`): any left out play the
+    /// Garrison Corps.
     #[serde(default)]
-    pub factions: [FactionId; 2],
+    pub factions: Vec<FactionId>,
 }
 
 impl MatchRecipe {
@@ -45,7 +47,7 @@ impl MatchRecipe {
         if self.battle {
             return Ok(default_battle(self.seed));
         }
-        Ok(self.map.resolve(self.per_team)?.scenario(self.seed).with_fog_of_war(self.fog).with_team_factions(self.factions))
+        Ok(self.map.resolve(self.per_team)?.scenario(self.seed).with_fog_of_war(self.fog).with_player_factions(&self.factions))
     }
 }
 
@@ -54,7 +56,8 @@ impl MatchRecipe {
 pub enum SourceRecipe {
     Player,
     Script { seed: u64, ticks: u32 },
-    PlayerVsAi { seed: u64, difficulty: Difficulty, strategy: String },
+    /// The person's seat, and each seat's AI.
+    PlayerVsAi { seed: u64, human: PlayerId, ais: Vec<(Difficulty, String)> },
     AiVsAi { seed: u64, ticks: u32 },
 }
 
@@ -64,7 +67,7 @@ impl SourceRecipe {
         Some(match source {
             CommandSource::Player => Self::Player,
             CommandSource::Script { seed, ticks } => Self::Script { seed, ticks },
-            CommandSource::PlayerVsAi { seed, difficulty, strategy } => Self::PlayerVsAi { seed, difficulty, strategy: strategy.id.clone() },
+            CommandSource::PlayerVsAi { seed, seats } => Self::PlayerVsAi { seed, human: seats.human(), ais: seats.ais().iter().map(|ai| (ai.difficulty, ai.strategy.id.clone())).collect() },
             CommandSource::AiVsAi { seed, ticks } => Self::AiVsAi { seed, ticks },
             CommandSource::Replay(_) | CommandSource::Campaign(_) => return None,
         })
@@ -75,11 +78,10 @@ impl SourceRecipe {
         Some(match self {
             Self::Player => CommandSource::Player,
             &Self::Script { seed, ticks } => CommandSource::Script { seed, ticks },
-            Self::PlayerVsAi { seed, difficulty, strategy } => CommandSource::PlayerVsAi {
-                seed: *seed,
-                difficulty: *difficulty,
-                strategy: Strategy::named(strategy)?,
-            },
+            Self::PlayerVsAi { seed, human, ais } => {
+                let ais = ais.iter().map(|(difficulty, strategy)| Some(AiSeat { difficulty: *difficulty, strategy: Strategy::named(strategy)? })).collect::<Option<Vec<_>>>()?;
+                CommandSource::PlayerVsAi { seed: *seed, seats: Seats::new(*human, &ais)? }
+            }
             &Self::AiVsAi { seed, ticks } => CommandSource::AiVsAi { seed, ticks },
         })
     }
@@ -90,7 +92,7 @@ impl SourceRecipe {
 pub enum ToWorker {
     /// Build the match and start it. `checksum` is the page's world's as
     /// the match begins, to check against, and `saved` a saved match to go on with from there.
-    Start { recipe: MatchRecipe, source: SourceRecipe, paced: bool, options: DriverOptions, checksum: u64, saved: Option<Vec<u8>> },
+    Start { recipe: Box<MatchRecipe>, source: SourceRecipe, paced: bool, options: DriverOptions, checksum: u64, saved: Option<Vec<u8>> },
     /// Save the match as it stands (`SimDriver::request_save`).
     Save,
     Command(SimCommand),
@@ -243,7 +245,7 @@ mod web {
                 viewer: Cell::new(options.viewer),
                 speed: Cell::new(1),
             };
-            remote.post(&ToWorker::Start { recipe, source: sent_source, paced, options, checksum: scenario.world.compute_checksum(), saved: saved.map(<[u8]>::to_vec) });
+            remote.post(&ToWorker::Start { recipe: Box::new(recipe), source: sent_source, paced, options, checksum: scenario.world.compute_checksum(), saved: saved.map(<[u8]>::to_vec) });
             Some(remote)
         }
 
@@ -508,7 +510,7 @@ mod tests {
     fn a_recipe_carries_each_teams_faction() {
         let db = crate::sim::blueprints::BlueprintDb::standard();
         let directorate = db.find_faction("directorate").expect("the Directorate");
-        let recipe = MatchRecipe { map: MapRef::Skirmish, seed: 5, per_team: 1, fog: true, battle: false, factions: [directorate, FactionId::GARRISON] };
+        let recipe = MatchRecipe { map: MapRef::Skirmish, seed: 5, per_team: 1, fog: true, battle: false, factions: vec![directorate, FactionId::GARRISON] };
         let back: MatchRecipe = serde_json::from_str(&serde_json::to_string(&recipe).unwrap()).unwrap();
         assert_eq!(back, recipe);
         let world = back.scenario().expect("builds").world;
@@ -516,7 +518,7 @@ mod tests {
         let mut old = serde_json::to_value(&recipe).unwrap();
         old.as_object_mut().unwrap().remove("factions");
         let old: MatchRecipe = serde_json::from_value(old).unwrap();
-        assert_eq!(old.factions, [FactionId::GARRISON; 2]);
+        assert_eq!(old.scenario().expect("builds").world.factions, [FactionId::GARRISON; 2]);
     }
 
     /// Snapshots and commands cross as bytes and come back the same.
@@ -581,10 +583,11 @@ mod tests {
     #[test]
     fn sources_cross_with_their_strategy() {
         let strategy = Strategy::named("turtle").expect("turtle");
-        let source = CommandSource::PlayerVsAi { seed: 9, difficulty: Difficulty::Easy, strategy };
+        let ais = [AiSeat { difficulty: Difficulty::Easy, strategy }, AiSeat { difficulty: Difficulty::Hard, strategy: Strategy::balanced() }];
+        let source = CommandSource::PlayerVsAi { seed: 9, seats: Seats::new(PlayerId(1), &ais).expect("two seats") };
         let back = SourceRecipe::of(source).expect("not a replay").source().expect("known strategy");
-        let CommandSource::PlayerVsAi { seed, difficulty, strategy: back_strategy } = back else { panic!("player vs AI") };
-        assert_eq!((seed, difficulty, back_strategy.id.as_str()), (9, Difficulty::Easy, "turtle"));
-        assert!(SourceRecipe::PlayerVsAi { seed: 1, difficulty: Difficulty::Normal, strategy: "nonsense".into() }.source().is_none());
+        let CommandSource::PlayerVsAi { seed, seats } = back else { panic!("player vs AI") };
+        assert_eq!((seed, seats.human(), &seats.ais()[..2]), (9, PlayerId(1), &ais[..]));
+        assert!(SourceRecipe::PlayerVsAi { seed: 1, human: PlayerId(0), ais: vec![(Difficulty::Normal, "nonsense".into())] }.source().is_none());
     }
 }

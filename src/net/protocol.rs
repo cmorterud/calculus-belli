@@ -24,8 +24,19 @@ pub struct MatchSettings {
     /// turned that on (`Settings::chat_with_strangers`). Set by the relay, never by a host.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub strangers: bool,
+    /// Set up in the lobby, where the host may change any of this until the match starts, and
+    /// give seats to AIs (`Computer`).
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub lobby: bool,
     /// The build every player must run (`build_version`): another build would play another match.
     pub version: String,
+}
+
+impl MatchSettings {
+    /// How many seats the match has.
+    pub fn seats(&self) -> usize {
+        self.per_team.max(1) * 2
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -45,6 +56,21 @@ pub struct PlayerInfo {
     /// They left the match, rather than dropping out of it.
     #[serde(default)]
     pub left: bool,
+    /// The seat is an AI's from the start, and nobody's: which one.
+    #[serde(default)]
+    pub computer: Option<Computer>,
+    /// They set up the match, and may change it until it starts.
+    #[serde(default)]
+    pub host: bool,
+}
+
+/// The AI in a seat of an online match, which every player's game runs for itself.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Computer {
+    /// `Difficulty::from_name`'s.
+    pub level: String,
+    /// By its id in data/ai_strategies.toml, or "random".
+    pub strategy: String,
 }
 
 /// Why the match waits for a player.
@@ -138,6 +164,9 @@ pub enum ClientMessage {
         token: Option<String>,
         /// The first turn this game lacks: 0 when it starts afresh.
         from: u32,
+        /// This game runs the AIs in a match's seats. The relay turns one that does not away from
+        /// a match that may have some.
+        lobby: bool,
     },
     Orders {
         commands: Vec<SimCommand>,
@@ -193,6 +222,10 @@ pub enum ServerMessage {
     Welcome { match_id: String, slot: u8, token: String, settings: MatchSettings, players: Vec<PlayerInfo> },
     Players { players: Vec<PlayerInfo> },
     Start { settings: MatchSettings, players: Vec<PlayerInfo>, turn_ms: u32, hash_every: u32 },
+    /// The host changed what the match is played on, before it starts.
+    Setup { settings: MatchSettings },
+    /// This player has another seat now: they moved, or the host changed how many there are.
+    Seated { slot: u8 },
     Turn(RawTurn),
     /// Every turn so far that had commands, for a player who joins late or comes back; every
     /// turn before `next_turn` that is not here had none.
@@ -271,8 +304,8 @@ mod tests {
         let goal = Vec2Fp::new(Fp::from_bits(123_457), Fp::from_bits(-5));
         let text = serde_json::to_string(&ClientMessage::Orders { commands: vec![SimCommand::Move { units: vec![SimId(3)], goal }], seq: 4 }).unwrap();
         assert_eq!(text, r#"{"t":"orders","commands":[{"Move":{"units":[3],"goal":[123457,-5]}}],"seq":4}"#);
-        let hello = serde_json::to_string(&ClientMessage::Hello { protocol: 1, version: "v".into(), name: "Ann".into(), faction: Some("breakers".into()), token: None, from: 0 }).unwrap();
-        assert_eq!(hello, r#"{"t":"hello","protocol":1,"version":"v","name":"Ann","faction":"breakers","from":0}"#);
+        let hello = serde_json::to_string(&ClientMessage::Hello { protocol: 1, version: "v".into(), name: "Ann".into(), faction: Some("breakers".into()), token: None, from: 0, lobby: true }).unwrap();
+        assert_eq!(hello, r#"{"t":"hello","protocol":1,"version":"v","name":"Ann","faction":"breakers","from":0,"lobby":true}"#);
         let mark = serde_json::to_string(&ClientMessage::Mark { team: true, kind: MarkKind::Help, at: [40, -7] }).unwrap();
         assert_eq!(mark, r#"{"t":"mark","team":true,"kind":"help","at":[40,-7]}"#);
     }

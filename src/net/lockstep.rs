@@ -13,6 +13,7 @@ use super::protocol::{ClientMessage, PlayerInfo, RawTurn, ServerMessage, SlowPla
 use super::talk::{Heard, Said};
 use crate::ai::{ai_commands, AiBrain, Difficulty};
 use crate::ai_strategy::Strategy;
+use crate::seats::AiSeat;
 use crate::sim::commands::{PlayerCommand, SimCommand};
 use crate::sim::components::PlayerId;
 use crate::sim::world::SimWorld;
@@ -87,7 +88,7 @@ pub struct Lockstep {
     known_until: u32,
     /// The turn log has been asked for, and has not come.
     log_asked: bool,
-    /// The AIs that command for players who are gone, in player order. Every machine runs them
+    /// The AIs that command for players who are gone, and those with a seat of their own, in player order. Every machine runs them
     /// all, on the same ticks, so they give the same orders everywhere.
     brains: Vec<AiBrain>,
     seed: u64,
@@ -156,6 +157,7 @@ impl Lockstep {
             ServerMessage::Rematch { match_id, asked } => self.status.rematch = Some((match_id, asked)),
             ServerMessage::Chat { slot, team, text } => self.heard.push(Heard { slot, team, said: Said::Text(text) }),
             ServerMessage::Mark { slot, team, kind, at } => self.heard.push(Heard { slot, team, said: Said::Mark { kind, at: at.map(f64::from) } }),
+            ServerMessage::Setup { .. } | ServerMessage::Seated { .. } => {}
             ServerMessage::Countdown { .. } => {}
             ServerMessage::Pong { .. } => {}
         }
@@ -205,6 +207,9 @@ impl Lockstep {
             self.keep(world, tick == 0);
         }
         let mut commands = if tick == 0 { opening.to_vec() } else { Vec::new() };
+        if tick == 0 {
+            self.brains = self.computers(world);
+        }
         let given = self.turns.remove(&tick).unwrap_or_default();
         for (player, to_ai) in given.handovers {
             self.brains.retain(|brain| brain.player() != player);
@@ -216,6 +221,19 @@ impl Lockstep {
         commands.extend(world.owned_commands(&given.commands));
         commands.extend(world.owned_commands(&ai_commands(world, &mut self.brains)));
         Some(commands)
+    }
+
+    /// The AIs that have seats of their own, as the match starts.
+    fn computers(&self, world: &SimWorld) -> Vec<AiBrain> {
+        let mut seats: Vec<_> = self.status.players.iter().filter_map(|player| Some((player.slot, player.computer.as_ref()?))).filter(|&(slot, _)| usize::from(slot) < world.players.len()).collect();
+        seats.sort_by_key(|&(slot, _)| slot);
+        seats
+            .into_iter()
+            .map(|(slot, computer)| {
+                let ai = AiSeat::named(&computer.level, &computer.strategy, self.seed, slot.into()).unwrap_or(AiSeat { difficulty: Difficulty::Normal, strategy: Strategy::balanced() });
+                AiBrain::for_player(world, PlayerId(slot), self.seed, ai.difficulty, ai.strategy)
+            })
+            .collect()
     }
 
     /// After a tick has run: reports the world's checksum when one is due.

@@ -7,6 +7,8 @@ use sim_engine::ai::Difficulty;
 use sim_engine::driver::{CommandSource, DriverOptions, SimDriver};
 use sim_engine::input::orders::{placement_cell, right_click_orders, RightClick};
 use sim_engine::render::camera::Camera;
+use sim_engine::ai_strategy::Strategy;
+use sim_engine::seats::{AiSeat, Seats};
 use sim_engine::sim::blueprints::{BlueprintDb, BlueprintId};
 use sim_engine::sim::commands::SimCommand;
 use sim_engine::sim::components::{SimId, Team};
@@ -18,7 +20,7 @@ const VIEW: Option<Team> = Some(Team::Blue);
 
 fn start_session() -> SimDriver {
     let options = DriverOptions { viewer: VIEW, ..DriverOptions::default() };
-    SimDriver::start_with(scenario::skirmish(SEED), CommandSource::PlayerVsAi { seed: SEED, difficulty: Difficulty::Normal, strategy: sim_engine::ai_strategy::Strategy::balanced() }, false, options)
+    SimDriver::start_with(scenario::skirmish(SEED), CommandSource::PlayerVsAi { seed: SEED, seats: Seats::against(AiSeat { difficulty: Difficulty::Normal, strategy: Strategy::balanced() }) }, false, options)
 }
 
 /// Waits until a condition holds on a new snapshot, or the tick limit passes.

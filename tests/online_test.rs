@@ -15,6 +15,7 @@ use sim_engine::net::talk::{Heard, Said};
 use sim_engine::net::{Connecting, Join, OnlineMatch, Step, Waiting};
 use sim_engine::replay::MapRef;
 use sim_engine::sim::commands::SimCommand;
+use sim_engine::sim::components::{PlayerId, Team};
 use sim_engine::sim::scenario::Scenario;
 use sim_engine::sim::world::SimWorld;
 
@@ -147,7 +148,7 @@ fn start_pair_across(servers: [&str; 2], seed: u64) -> (OnlineMatch, OnlineMatch
 /// `start_pair_across`, with the factions the host and the guest ask for.
 fn start_pair_as([server, guests]: [&str; 2], seed: u64, factions: [Option<&str>; 2]) -> (OnlineMatch, OnlineMatch) {
     let units_hash = sim_engine::sim::blueprints::BlueprintDb::standard().content_hash();
-    let settings = MatchSettings { seed, map: MapRef::Skirmish, per_team: 1, fog: true, strangers: false, version: build_version(units_hash) };
+    let settings = MatchSettings { seed, map: MapRef::Skirmish, per_team: 1, fog: true, strangers: false, lobby: false, version: build_version(units_hash) };
     let mut host = Connecting::start(server, &Join::Host(settings), "Host", factions[0], units_hash, None).expect("host connects");
     host.set_ready(true);
     loop {
@@ -375,6 +376,52 @@ fn each_plays_the_faction_they_picked_and_keeps_it_on_coming_back() {
     players.push(player(wait(back, |_| {})));
     assert_eq!(factions(&players[1].world), ["breakers", "directorate"]);
     in_step_after(&mut players, 120);
+    leave(players);
+}
+
+#[test]
+fn two_friends_play_together_against_ais() {
+    let Some(server) = relay() else { return };
+    let units_hash = sim_engine::sim::blueprints::BlueprintDb::standard().content_hash();
+    let settings = MatchSettings { seed: 26, map: MapRef::Skirmish, per_team: 1, fog: true, strangers: false, lobby: true, version: build_version(units_hash) };
+    let mut host = Connecting::start(&server, &Join::Host(settings), "Host", Some("breakers"), units_hash, None).expect("host connects");
+    // What the page's lobby sends once the match exists: a 2v2 on another map, against two AIs.
+    let setup = r#"{"t":"setup","per_team":2,"map":{"Bundled":{"name":"stillwater"}},"seats":[{"slot":1,"computer":null},{"slot":2,"computer":{"level":"hard","strategy":"random"},"faction":"directorate"},{"slot":3,"computer":{"level":"normal","strategy":"rush"}}]}"#;
+    let (mut sent, mut guest) = (false, None);
+    let deadline = Instant::now() + Duration::from_secs(20);
+    let host = loop {
+        assert!(Instant::now() < deadline, "the match did not start");
+        host = match host.poll().expect("hosting works") {
+            Step::Started(online) => break *online,
+            Step::Waiting(mut host, news) => {
+                sent = sent || host.send_text(setup.to_string());
+                if let Some(Waiting::Joined { match_id, settings, players, .. }) = news {
+                    if settings.per_team == 2 && guest.is_none() {
+                        let mut joining = Connecting::start(&server, &Join::Match(match_id), "Guest", Some("garrison"), units_hash, None).expect("guest connects");
+                        joining.set_ready(true);
+                        guest = Some(std::thread::spawn(move || wait(joining, |_| {})));
+                    }
+                    if players.len() == 4 && !host.is_ready() {
+                        host.set_ready(true);
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(5));
+                host
+            }
+        };
+    };
+    let mut players = vec![player(host), player(guest.expect("the guest joined").join().expect("guest waits"))];
+    assert_eq!(players[1].online.player, PlayerId(1));
+    for player in &players {
+        let world = &player.world;
+        assert_eq!(world.factions.iter().map(|&faction| world.blueprints.faction(faction).key.as_str()).collect::<Vec<_>>(), ["breakers", "garrison", "directorate", "garrison"]);
+        assert_eq!(player.online.team(world), Team::Blue);
+    }
+    in_step_after(&mut players, 300);
+    // The AIs have started to build, and nobody else has.
+    let structures = |world: &SimWorld, player| world.snapshot_for(None).units.iter().filter(|unit| unit.owner == Some(PlayerId(player)) && unit.is_structure).count();
+    let built: Vec<usize> = (0..4).map(|player| structures(&players[0].world, player)).collect();
+    assert!(built[0] == 0 && built[1] == 0 && built[2] > 0 && built[3] > 0, "{built:?}");
     leave(players);
 }
 

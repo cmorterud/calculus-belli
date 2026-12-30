@@ -93,6 +93,32 @@ it joins.
 A player who leaves the waiting room gives up their seat at once; one whose connection drops keeps
 it for 30 s (`WAITING_SEAT_MS`), while the game reconnects. New players take the lowest free seat, so the host is always Blue.
 
+## The lobby, and co-op
+
+A match whose settings say `lobby` can still be changed while its players wait. Its host, the player
+who made it, sends `setup`: another map, other rules, more or fewer players a side, and which seats
+are AIs'. Any player may send `move` to take a free seat, or an AI's, which then gets theirs, so
+friends choose whether to play on one side or against each other. After either, nobody is ready
+until they say so again. Giving a player's seat to an AI turns that player out. When the host goes,
+the next player is host. What a host asks for that cannot be is left as it was, and everyone is sent
+how the match stands (`setup`, `players`, and `seated` for whoever has another seat).
+
+**AIs in seats.** A seat's AI (`PlayerInfo.computer`: a level and a strategy) is settled as the match
+starts. From tick 0 every game runs it for itself (`Lockstep::computers`), like the AI that takes over
+for a player who leaves, so it costs the network nothing, and the relay neither waits for it nor
+counts it as someone there. A rematch keeps the AIs. A game says with its `hello` that it plays them
+(`lobby`), and one that does not, being older, is turned away from such a match.
+
+**The screen.** `assets/web/lobby.js` is one screen for every match, alone or online: a row for each
+seat, the map, the rules and Start. Alone (`#lobby`), Start opens the match against the AIs. Giving a
+seat to a friend opens the game's online page (`?online=&host&lobby`), which shows the same screen
+over the loading page while friends arrive. From then on the relay has the match: the screen asks it for
+each change (`simLobbySend`, sent on by `src/app/online.rs`) and shows what it answers. The host's
+Start is their word that they are ready. **Until `on = true` under `[lobby]` in `data/site.toml`, the
+site's Play links open the older setup form**, and only the address `#lobby` opens this one.
+
+Alone, the same choices are `--seats`, or `?seats=` (`src/seats.rs`): who plays each seat, and as what.
+
 ## Factions
 
 Each player picks their own: on the setup page or the invite's page, and again in the waiting room,
@@ -178,8 +204,8 @@ handshake; the game reloads into its waiting room already ready.
 
 ## Not yet
 
-Team matches with AI fill, and saving the online match's replay from the game. The relay's own copy of
-the match (`/api/matches/:id/replay`) lacks what the AI ordered for a player who was gone.
+Saving the online match's replay from the game. The relay's own copy of the match
+(`/api/matches/:id/replay`) lacks what the AIs ordered.
 
 ## Testing it
 

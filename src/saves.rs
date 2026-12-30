@@ -63,6 +63,10 @@ pub struct Settings {
     /// By its id in data/ai_strategies.toml.
     pub strategy: String,
     pub guide: bool,
+    /// Every seat, as `seats::SeatPlan` writes them, for a match set up seat by seat. The factions,
+    /// the difficulty and the strategy above are then what it comes to, for the list.
+    #[serde(default)]
+    pub seats: Option<String>,
 }
 
 /// What the player had on their screen and at hand.
@@ -374,7 +378,7 @@ mod tests {
     }
 
     fn settings() -> Settings {
-        Settings { seed: u64::MAX, map: MapRef::Bundled { name: "highland".into() }, per_team: 1, fog: true, factions: Some(["directorate".into(), "breakers".into()]), difficulty: Difficulty::Hard, strategy: "turtle".into(), guide: true }
+        Settings { seed: u64::MAX, map: MapRef::Bundled { name: "highland".into() }, per_team: 1, fog: true, factions: Some(["directorate".into(), "breakers".into()]), difficulty: Difficulty::Hard, strategy: "turtle".into(), guide: true, seats: Some("directorate,breakers.hard.turtle".into()) }
     }
 
     #[test]

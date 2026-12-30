@@ -53,6 +53,9 @@ export const HASH_EVERY = 100;
 /** The factions' ids, by their number in a replay (data/factions.toml; a test in src/site.rs). */
 export const FACTION_IDS = ["garrison", "breakers", "directorate"];
 
+/** The most a match's settings may take as JSON: a map file is about 3 KB. */
+export const MOST_SETTINGS = 16 * 1024;
+
 /** A faction a player asks for, if there is one of that name. Without one they play the first. */
 export function factionOf(asked: unknown): string | undefined {
   return FACTION_IDS.find((id) => id === asked);
@@ -69,8 +72,42 @@ export interface MatchSettings {
    * turned that on, and their names are the server's (src/names.ts). In a rematch too.
    */
   strangers?: boolean;
+  /**
+   * Set up in the lobby: until it starts the host may change it and give seats to AIs (`setup`),
+   * and anyone may take another seat (`move`). In a rematch too.
+   */
+  lobby?: boolean;
   /** The build both players must run: the units data hash and the engine's version. */
   version: string;
+}
+
+/** The AI in a seat. Every game runs it for itself, so nothing of it crosses the network. */
+export interface Computer {
+  level: string;
+  /** By its id in data/ai_strategies.toml, or "random". */
+  strategy: string;
+}
+
+/** The AI's levels and strategies, by their ids (a test in src/site.rs holds them to the game's). */
+export const AI_LEVELS = ["beginner", "easy", "normal", "hard"];
+export const AI_STRATEGIES = ["balanced", "rush", "tech", "air", "naval", "turtle", "random"];
+
+export function computerOf(asked: unknown): Computer | undefined {
+  const { level, strategy } = (asked ?? {}) as Partial<Computer>;
+  return AI_LEVELS.includes(level!) && AI_STRATEGIES.includes(strategy!) ? { level: level!, strategy: strategy! } : undefined;
+}
+
+/** What the host changes of a match in the lobby. What is left out stays. */
+export interface Setup {
+  map?: unknown;
+  per_team?: number;
+  fog?: boolean;
+  seed?: number;
+  /**
+   * Seats to change: an AI for this one, whoever sat there, or (null) nobody, so that a player can
+   * take it. A faction is an AI's; players pick their own.
+   */
+  seats?: { slot: number; computer?: Computer | null; faction?: string }[];
 }
 
 export interface PlayerInfo {
@@ -85,6 +122,10 @@ export interface PlayerInfo {
   ai: boolean;
   /** They left the match, rather than dropping out of it. */
   left: boolean;
+  /** The seat is this AI's from the start, and no player's. */
+  computer?: Computer;
+  /** They set up the match in the lobby, and may change it until it starts. */
+  host?: boolean;
 }
 
 /** A command from one player, as the replay file stores it. */
@@ -119,7 +160,7 @@ export const MAX_TALK = 8;
 export const TALK_WINDOW_MS = 10_000;
 
 export type ClientMessage =
-  | { t: "hello"; protocol: number; version: string; name: string; /** The faction to play, for a new seat; one taken again keeps its own. */ faction?: string; token?: string; /** The first turn this game lacks: 0 for one starting afresh. */ from?: number }
+  | { t: "hello"; protocol: number; version: string; name: string; /** The faction to play, for a new seat; one taken again keeps its own. */ faction?: string; token?: string; /** The first turn this game lacks: 0 for one starting afresh. */ from?: number; /** It plays the AIs in a match's seats, as a match from the lobby needs. */ lobby?: boolean }
   /** `seq` counts the orders this game sent before these, so that any sent twice, around a drop, count once. */
   | { t: "orders"; commands: unknown[]; seq?: number }
   /** `round` is how many mismatches the game has gone back for (`desync`). */
@@ -129,6 +170,10 @@ export type ClientMessage =
   | { t: "ready"; ready: boolean }
   /** Picks another faction, before the match starts. The player is then not ready until they say so again. */
   | { t: "faction"; faction: string }
+  /** In the lobby, from the host: changes the match. Nobody is ready after it. */
+  | ({ t: "setup" } & Setup)
+  /** In the lobby: takes a free seat, or an AI's, which then gets this player's. Nobody is ready after it. */
+  | { t: "move"; slot: number }
   /** Asks for a rematch: the same players and map, sides swapped, a new seed. */
   | { t: "rematch" }
   /** A line of chat, to the sender's team or to everyone. */
@@ -143,6 +188,10 @@ export type ServerMessage =
   | { t: "welcome"; match_id: string; slot: number; token: string; settings: MatchSettings; players: PlayerInfo[] }
   | { t: "players"; players: PlayerInfo[] }
   | { t: "start"; settings: MatchSettings; players: PlayerInfo[]; turn_ms: number; hash_every: number }
+  /** The host changed the match. */
+  | { t: "setup"; settings: MatchSettings }
+  /** The player this is sent to has this seat now. */
+  | { t: "seated"; slot: number }
   | { t: "turn"; turn: number; commands: TurnEntry[] }
   | { t: "catchup"; turns: { turn: number; commands: TurnEntry[] }[]; next_turn: number; round: number }
   /** Everyone's world was the same after this tick. */

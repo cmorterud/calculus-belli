@@ -6,8 +6,9 @@ use sim_engine::ai_strategy::Strategy;
 use sim_engine::driver::{CommandSource, DriverOptions};
 use sim_engine::replay::{MapRef, Replay};
 use sim_engine::saves::Settings;
+use sim_engine::seats::{AiSeat, SeatPlan, Seats};
 use sim_engine::sim::blueprints::{BlueprintDb, FactionId};
-use sim_engine::sim::components::Team;
+use sim_engine::sim::components::{PlayerId, Team};
 use sim_engine::sim::scenario::{MapSource, Scenario};
 use sim_engine::sim_worker::MatchRecipe;
 
@@ -43,9 +44,14 @@ pub struct Plan {
     pub fog: bool,
     /// Whether the guide through a first match shows: only in a match against the AI.
     pub guide: bool,
-    /// Each team's faction, where they were chosen (`--factions`, `?factions=`). Otherwise each
+    /// Each player's faction, where they were chosen (`--factions`, `--seats`). Otherwise each
     /// side is what its map makes it: a campaign level's own factions, or the Garrison Corps.
-    factions: Option<[FactionId; 2]>,
+    factions: Option<Vec<FactionId>>,
+    /// Who plays each seat, in a match against the AI.
+    seats: Seats,
+    /// Whether they were chosen seat by seat (`--seats`), which a save then keeps.
+    seat_plan: Option<SeatPlan>,
+    /// The AI's, or the best enemy AI's where they were chosen seat by seat.
     difficulty: Difficulty,
     strategy: &'static Strategy,
 }
@@ -92,12 +98,27 @@ impl Plan {
             None if playtest => Strategy::named("turtle").expect("data/ai_strategies.toml has turtle"),
             None => Strategy::balanced(),
         };
+        // Seats are for a match against the AI, and only one on a map that has as many.
+        let seated = !options.watch && !options.battle && !online && level.is_none() && lesson.is_none() && scenario_start.is_none();
+        let seat_plan = options.seats.as_deref().filter(|_| seated).map(|text| SeatPlan::read(text, seed)).transpose()?;
+        if let Some(plan) = seat_plan.as_ref().filter(|plan| plan.per_team() != map_source.per_team()) {
+            return Err(format!("{0} seats are for a {1}v{1}, and this match is a {2}v{2}", plan.factions.len(), plan.per_team(), map_source.per_team()));
+        }
         let guide = options.guide && !options.watch && !options.battle && !online && level.is_none() && lesson.is_none() && scenario_start.is_none();
         let difficulty = match options.difficulty {
             Some(difficulty) => difficulty,
             None if playtest => Difficulty::Normal,
             None if guide => Difficulty::Beginner,
             None => Difficulty::Easy,
+        };
+        let (difficulty, strategy) = seat_plan.as_ref().map_or((difficulty, strategy), |plan| {
+            let hardest = plan.hardest_enemy();
+            (hardest.difficulty, hardest.strategy)
+        });
+        let factions = match &seat_plan {
+            Some(plan) => Some(plan.factions.clone()),
+            // Each side's first half of the players, and the rest.
+            None => options.factions.as_ref().map(|keys| resolve_factions(Some(keys))).transpose()?.map(|sides| sides.into_iter().flat_map(|side| vec![side; map_source.per_team()]).collect()),
         };
         Ok(Self {
             seed,
@@ -113,7 +134,9 @@ impl Plan {
             scenario_start,
             // A lesson shows everything, as its steps talk about what is there.
             fog: !options.no_fog && lesson.is_none(),
-            factions: options.factions.as_ref().map(|keys| resolve_factions(Some(keys))).transpose()?,
+            factions,
+            seats: seat_plan.as_ref().map_or_else(|| Seats::against(AiSeat { difficulty, strategy }), |plan| plan.seats),
+            seat_plan,
             guide,
             difficulty,
             strategy,
@@ -129,10 +152,15 @@ impl Plan {
             return replay.scenario().expect("checked when opened");
         }
         let scenario = make_scenario(self.seed, self.options.battle, &self.map_source, self.fog);
-        match self.factions {
-            Some(factions) if self.is_match => scenario.with_team_factions(factions),
+        match &self.factions {
+            Some(factions) if self.is_match => scenario.with_player_factions(factions),
             _ => scenario,
         }
+    }
+
+    /// The seat of the person at this machine, in a match that is not online.
+    pub const fn seat(&self) -> PlayerId {
+        self.seats.human()
     }
 
     /// Who commands each side.
@@ -150,7 +178,7 @@ impl Plan {
             (Some(ticks), true) => CommandSource::AiVsAi { seed, ticks },
             (None, false) => CommandSource::Player,
             (None, true) if self.watching => watch_source(seed, self.map_source.per_team(), self.map_source.map_units()),
-            (None, true) => CommandSource::PlayerVsAi { seed, difficulty: self.difficulty, strategy: self.strategy },
+            (None, true) => CommandSource::PlayerVsAi { seed, seats: self.seats },
         }
     }
 
@@ -200,13 +228,13 @@ impl Plan {
     /// the battle and the playtest scenarios are not.
     pub fn record(&self) -> Option<RecordAs> {
         let recorded = self.is_match && self.replay.is_none() && !self.online && self.scenario_start.is_none() && self.lesson.is_none();
-        recorded.then(|| RecordAs { map: self.map_ref.clone(), seed: self.seed, per_team: self.map_source.per_team(), human: !self.watching, map_name: self.map_name.clone() })
+        recorded.then(|| RecordAs { map: self.map_ref.clone(), seed: self.seed, per_team: self.map_source.per_team(), human: (!self.watching).then(|| self.seat().index()), map_name: self.map_name.clone() })
     }
 
     /// Whether the match can be saved, to go on with later: one a person plays against the AI, or
     /// a campaign level. Online, the match is everyone's.
     pub fn can_be_saved(&self) -> bool {
-        self.record().is_some_and(|record| record.human) && (self.options.autotest_seconds.is_none() || self.going_on)
+        self.record().is_some_and(|record| record.human.is_some()) && (self.options.autotest_seconds.is_none() || self.going_on)
     }
 
     /// The settings to save with it.
@@ -220,6 +248,7 @@ impl Plan {
             difficulty: self.difficulty,
             strategy: self.strategy.id.clone(),
             guide: self.guide,
+            seats: self.seat_plan.as_ref().map(SeatPlan::to_string),
         }
     }
 
@@ -250,7 +279,12 @@ impl Plan {
             options.push(("map", name.clone()));
             options.push(("teams", format!("{0}v{0}", self.map_source.per_team())));
         }
-        options.extend(self.options.factions.as_ref().map(|keys| ("factions", keys.join(","))));
+        let sides = self.seat_plan.as_ref().map(|plan| {
+            let key = |seat: usize| BlueprintDb::standard().faction(plan.factions[seat]).key.clone();
+            let mine = self.seat().index();
+            [key(mine), key((mine + plan.per_team()) % plan.factions.len())]
+        });
+        options.extend(sides.or_else(|| self.options.factions.clone()).map(|keys| ("factions", keys.join(","))));
         options
     }
 
@@ -260,7 +294,7 @@ impl Plan {
     /// page is asked to keep it (`?worker=off`).
     pub fn recipe(&self) -> Option<MatchRecipe> {
         let elsewhere = self.options.autotest_seconds.is_none() && self.lesson.is_none() && self.level.is_none() && !self.online && !self.options.no_worker;
-        elsewhere.then(|| MatchRecipe { map: self.map_ref.clone(), seed: self.seed, per_team: self.map_source.per_team(), fog: self.fog, battle: self.options.battle, factions: self.factions.unwrap_or_default() })
+        elsewhere.then(|| MatchRecipe { map: self.map_ref.clone(), seed: self.seed, per_team: self.map_source.per_team(), fog: self.fog, battle: self.options.battle, factions: self.factions.clone().unwrap_or_default() })
     }
 
     /// Whether the match adds to the world tally: a person's match against the AI, a campaign
@@ -307,9 +341,9 @@ mod tests {
     #[test]
     fn a_skirmish_is_recorded_counted_and_opened() {
         let plan = plan(Options::default());
-        assert!(matches!(plan.source(), CommandSource::PlayerVsAi { seed: 7, difficulty: Difficulty::Easy, .. }));
+        assert!(matches!(plan.source(), CommandSource::PlayerVsAi { seed: 7, seats } if seats.ai(PlayerId(1)).difficulty == Difficulty::Easy));
         assert!(plan.fog && plan.has_opening() && plan.waits_for_opening() && plan.counts_in_tally());
-        assert!(plan.record().is_some_and(|record| record.human) && plan.recipe().is_some());
+        assert!(plan.record().is_some_and(|record| record.human == Some(0)) && plan.recipe().is_some());
         assert!(plan.driver_options(None).start_paused, "the match waits for its opening");
     }
 
@@ -317,7 +351,7 @@ mod tests {
     fn a_guided_match_is_against_the_beginner_ai_unless_asked() {
         let guided = plan(Options { guide: true, ..Options::default() });
         assert!(guided.guide && guided.easy_is_next() && guided.has_opening() && guided.record().is_some());
-        assert!(matches!(guided.source(), CommandSource::PlayerVsAi { difficulty: Difficulty::Beginner, .. }));
+        assert!(matches!(guided.source(), CommandSource::PlayerVsAi { seats, .. } if seats.ai(PlayerId(1)).difficulty == Difficulty::Beginner));
         let harder = plan(Options { guide: true, difficulty: Some(Difficulty::Normal), ..Options::default() });
         assert!(harder.guide && !harder.easy_is_next());
         assert!(!plan(Options { guide: true, watch: true, ..Options::default() }).guide, "there is nobody to guide");
@@ -329,7 +363,7 @@ mod tests {
         let plan = plan(Options { watch: true, ..Options::default() });
         assert!(matches!(plan.source(), CommandSource::AiVsAi { seed: 7, .. }));
         assert!(plan.watching && !plan.counts_in_tally());
-        assert!(plan.record().is_some_and(|record| !record.human));
+        assert!(plan.record().is_some_and(|record| record.human.is_none()));
         assert_eq!(plan.viewer(None), None);
         assert_eq!(plan.viewer(Some(Team::Red)), Some(Team::Red));
         assert!(plan.driver_options(None).linger, "a watcher can look over the end");
@@ -395,6 +429,23 @@ mod tests {
         assert_eq!(again.settings(), settings);
         assert_eq!(again.scenario().world.compute_checksum(), first.scenario().world.compute_checksum());
         assert_eq!(first.same_ground(), [("map", "highland".to_string()), ("teams", "1v1".to_string()), ("factions", "directorate,breakers".to_string())]);
+    }
+
+    #[test]
+    fn a_match_set_up_seat_by_seat_is_played_and_saved_that_way() {
+        let text = "garrison.easy.turtle,garrison.normal.air,directorate.hard.rush,breakers";
+        let options = Options { map: Some("stillwater".into()), per_team: 2, seats: Some(text.into()), guide: true, ..Options::default() };
+        let plan = plan(options);
+        assert_eq!((plan.seat(), plan.record().unwrap().human, plan.kind()), (PlayerId(3), Some(3), "Against the Normal AI".to_string()), "the ally's level is not the enemies'");
+        let world = plan.scenario().world;
+        let keys: Vec<&str> = world.factions.iter().map(|&faction| world.blueprints.faction(faction).key.as_str()).collect();
+        assert_eq!(keys, ["garrison", "garrison", "directorate", "breakers"]);
+        assert_eq!(plan.recipe().unwrap().scenario().unwrap().world.compute_checksum(), world.compute_checksum(), "the worker plays the same match");
+        let CommandSource::PlayerVsAi { seats, .. } = plan.source() else { panic!("against the AI") };
+        assert_eq!((seats.ai(PlayerId(0)).strategy.id.as_str(), seats.ai(PlayerId(2)).difficulty), ("turtle", Difficulty::Hard));
+        assert_eq!(plan.settings().seats.as_deref(), Some(text));
+        let wrong = Options { seats: Some(text.into()), ..Options::default() };
+        assert!(Plan::new(7, wrong, MapSource::Skirmish, MapRef::Skirmish, None, false).is_err(), "four seats on a map for two");
     }
 
     /// Blue's first player's faction, and Red's.

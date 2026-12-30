@@ -82,9 +82,9 @@ const ORDERS_BYTES: usize = 32 * 1024;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Waiting {
     /// The match exists and has this id, for others to join with: who is in it so far (this
-    /// player in `slot`), how many seats it has, the countdown to the start, if one runs, and
+    /// player in `slot`), what it is played on, the countdown to the start, if one runs, and
     /// whether the connection is lost and being opened again.
-    Joined { match_id: String, slot: u8, players: Vec<PlayerInfo>, capacity: usize, countdown: Option<u32>, reconnecting: bool },
+    Joined { match_id: String, slot: u8, players: Vec<PlayerInfo>, settings: Box<MatchSettings>, countdown: Option<u32>, reconnecting: bool },
 }
 
 /// A connection that has not yet seen the match start.
@@ -92,7 +92,8 @@ pub struct Connecting {
     link: Link,
     slot: Option<u8>,
     early: Vec<ServerMessage>,
-    capacity: usize,
+    /// None until the relay's welcome.
+    settings: Option<Box<MatchSettings>>,
     players: Vec<PlayerInfo>,
     countdown: Option<u32>,
     /// Whether the connection was lost when last told.
@@ -130,11 +131,7 @@ impl Connecting {
     /// takes that seat in a match again, with its faction, instead of a new one.
     pub fn start(server: &str, join: &Join, name: &str, faction: Option<&str>, units_hash: u64, token: Option<String>) -> Result<Self, String> {
         let link = Link::open(server, join, name, faction, build_version(units_hash), token)?;
-        let capacity = match join {
-            Join::Host(settings) => settings.per_team.max(1) * 2,
-            Join::Match(_) => 2,
-        };
-        Ok(Self { link, slot: None, early: Vec::new(), capacity, players: Vec::new(), countdown: None, reconnecting: false, ready: None, picked: None })
+        Ok(Self { link, slot: None, early: Vec::new(), settings: None, players: Vec::new(), countdown: None, reconnecting: false, ready: None, picked: None })
     }
 
     /// Tells the relay this player is ready to start, or no longer is: now, or as soon as it
@@ -156,8 +153,19 @@ impl Connecting {
         }
     }
 
+    /// Sends a message the page's lobby wrote (server/src/protocol.ts, `setup` and `move`), once this
+    /// player has a seat. Whether it went.
+    pub fn send_text(&self, text: String) -> bool {
+        self.slot.is_some() && self.link.send_text(text)
+    }
+
+    /// Whether the relay takes this player for ready, as last heard or asked.
+    pub fn is_ready(&self) -> bool {
+        self.ready == Some(true)
+    }
+
     fn news(&self) -> Option<Waiting> {
-        Some(Waiting::Joined { match_id: self.link.match_id.clone()?, slot: self.slot?, players: self.players.clone(), capacity: self.capacity, countdown: self.countdown, reconnecting: self.reconnecting })
+        Some(Waiting::Joined { match_id: self.link.match_id.clone()?, slot: self.slot?, players: self.players.clone(), settings: self.settings.clone()?, countdown: self.countdown, reconnecting: self.reconnecting })
     }
 
     /// This player's seat, once the relay has given them one.
@@ -180,7 +188,7 @@ impl Connecting {
                 ServerMessage::Error { message } => return Err(message),
                 ServerMessage::Ended { reason } => return Err(format!("the match ended: {reason}")),
                 ServerMessage::Welcome { slot, settings, players, .. } => {
-                    self.capacity = settings.per_team.max(1) * 2;
+                    self.settings = Some(Box::new(settings));
                     self.slot = Some(slot);
                     self.players = players;
                     progress = self.news();
@@ -194,8 +202,15 @@ impl Connecting {
                 }
                 ServerMessage::Players { players } => {
                     self.players = players;
+                    // The relay may have made this player not ready, by a change of the host's.
+                    self.ready = self.players.iter().find(|player| Some(player.slot) == self.slot).map(|player| player.ready).or(self.ready);
                     progress = self.news();
                 }
+                ServerMessage::Setup { settings } => {
+                    self.settings = Some(Box::new(settings));
+                    progress = self.news();
+                }
+                ServerMessage::Seated { slot } => self.slot = Some(slot),
                 ServerMessage::Countdown { seconds } => {
                     self.countdown = seconds;
                     progress = self.news();
@@ -451,9 +466,14 @@ pub fn connect_and_wait(server: &str, join: &Join, name: &str, faction: Option<&
     loop {
         connecting = match connecting.poll()? {
             Step::Started(online) => return Ok(*online),
-            Step::Waiting(connecting, Some(news)) => {
+            Step::Waiting(mut connecting, Some(news)) => {
+                // The host changed something, which makes nobody ready; there is nobody to ask here.
+                if !connecting.is_ready() {
+                    connecting.set_ready(true);
+                }
                 if last.as_ref() != Some(&news) {
-                    let Waiting::Joined { match_id, players, capacity, countdown, reconnecting, .. } = &news;
+                    let Waiting::Joined { match_id, players, settings, countdown, reconnecting, .. } = &news;
+                    let capacity = settings.seats();
                     if *reconnecting {
                         println!("lost the connection to the relay: trying again");
                     }

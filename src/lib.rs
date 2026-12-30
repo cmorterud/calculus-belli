@@ -33,6 +33,7 @@ pub mod replay_vault;
 pub mod net;
 pub mod saves;
 pub mod scenario_page;
+pub mod seats;
 pub mod settings;
 pub mod sim_worker;
 pub mod site;

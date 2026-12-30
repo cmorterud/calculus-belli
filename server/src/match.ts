@@ -21,6 +21,7 @@ import {
   MAX_WAIT_MS,
   COUNTDOWN_MS,
   FACTION_IDS,
+  MOST_SETTINGS,
   PAUSE_GRACE_MS,
   PROTOCOL,
   RECONNECT_WAIT_MS,
@@ -30,8 +31,10 @@ import {
   TALK_WINDOW_MS,
   WAITING_SEAT_MS,
   TURN_MS,
+  computerOf,
   factionOf,
   type ClientMessage,
+  type Computer,
   type MatchSettings,
   type PlayerInfo,
   type ServerMessage,
@@ -80,6 +83,10 @@ interface Seat {
   faction?: string;
   left: boolean;
   ready?: boolean;
+  /** The seat is an AI's, and no player's. */
+  computer?: Computer;
+  /** They set the match up in the lobby (`MatchSettings.lobby`). */
+  host?: boolean;
   /** The AI commands this seat's units (`Handover`). */
   ai?: boolean;
   /** How long the match has waited for this player in all, in milliseconds. */
@@ -237,7 +244,7 @@ export class Match extends DurableObject<Env> {
     this.links.clear();
     const logged = this.ctx.storage.sql.exec<{ last: number | null }>("SELECT MAX(turn) AS last FROM turns").one().last ?? -1;
     meta.nextTurn = Math.max(meta.nextTurn, logged + 1) + TURNS_PER_SAVE;
-    for (const seat of meta.seats) if (!seat.left) this.absent.set(seat.slot, Date.now());
+    for (const seat of meta.seats) if (!seat.left && !seat.computer) this.absent.set(seat.slot, Date.now());
     await this.save();
     await this.ctx.storage.setAlarm(Date.now() + ABANDON_MS);
   }
@@ -255,7 +262,7 @@ export class Match extends DurableObject<Env> {
   /** Sets the match up, once, for whoever created it; a rematch comes with its seats taken. */
   private async init(body: { id: string; name: string; settings: MatchSettings; seats?: Seat[]; quick?: boolean }): Promise<Response> {
     if (this.meta) return json({ error: "match exists" }, 409);
-    const seats = (body.seats ?? []).map((s) => ({ slot: s.slot, name: s.name, token: s.token, faction: factionOf(s.faction), left: false, ready: false })).sort((a, b) => a.slot - b.slot);
+    const seats = (body.seats ?? []).map((s) => ({ slot: s.slot, name: s.name, token: s.token, faction: factionOf(s.faction), left: false, ready: false, computer: s.computer, host: s.host })).sort((a, b) => a.slot - b.slot);
     this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS turns (turn INTEGER PRIMARY KEY, commands TEXT NOT NULL)");
     this.meta = { id: body.id, name: body.name, settings: body.settings, phase: "waiting", seats, nextTurn: 0, createdAt: Date.now(), ...(body.quick ? { quick: true } : {}) };
     await this.save();
@@ -274,7 +281,7 @@ export class Match extends DurableObject<Env> {
   }
 
   private players(): PlayerInfo[] {
-    return this.meta!.seats.map((seat) => ({ slot: seat.slot, name: seat.name, faction: seat.faction ?? FACTION_IDS[0], connected: this.isHere(seat.slot), ready: !!seat.ready, ai: !!seat.ai, left: seat.left }));
+    return this.meta!.seats.map((seat) => ({ slot: seat.slot, name: seat.name, faction: seat.faction ?? FACTION_IDS[0], connected: !!seat.computer || this.isHere(seat.slot), ready: !!seat.computer || !!seat.ready, ai: !!seat.ai, left: seat.left, computer: seat.computer, host: seat.host }));
   }
 
   private join(request: Request): Response {
@@ -329,6 +336,10 @@ export class Match extends DurableObject<Env> {
         return this.ready(slot, !!message.ready);
       case "faction":
         return this.pickFaction(slot, message.faction);
+      case "setup":
+        return this.setUp(slot, message);
+      case "move":
+        return this.move(slot, message.slot);
       case "rematch":
         return this.askRematch(slot);
       case "chat":
@@ -342,7 +353,7 @@ export class Match extends DurableObject<Env> {
 
   private async hello(socket: WebSocket, hello: Extract<ClientMessage, { t: "hello" }>) {
     const meta = this.meta!;
-    if (hello.protocol !== PROTOCOL || hello.version !== meta.settings.version) {
+    if (hello.protocol !== PROTOCOL || hello.version !== meta.settings.version || (meta.settings.lobby && !hello.lobby)) {
       this.send(socket, { t: "error", message: "this match was started in another version of the game. Everyone needs the newest one: reload the page, or update the desktop game, then start a new match" });
       socket.close(4000, "version mismatch");
       return;
@@ -360,7 +371,7 @@ export class Match extends DurableObject<Env> {
       while (meta.seats.some((s) => s.slot === slot)) slot++;
       seat = { slot, name: meta.settings.strangers ? nameOf(anyWords()) : String(hello.name || "Player").slice(0, 32), token: crypto.randomUUID(), faction: factionOf(hello.faction), left: false, ready: false };
       meta.seats.push(seat);
-      meta.seats.sort((a, b) => a.slot - b.slot);
+      this.settleSeats();
       await this.save();
     }
     for (const [other, slot] of this.sockets) {
@@ -415,13 +426,144 @@ export class Match extends DurableObject<Env> {
     this.broadcast({ t: "players", players: this.players() });
   }
 
+  /** Puts the seats in order, and sees to it that a match in the lobby has a host: the first player, once the last has gone. */
+  private settleSeats() {
+    const { seats, settings } = this.meta!;
+    seats.sort((a, b) => a.slot - b.slot);
+    if (!settings.lobby || seats.some((s) => s.host)) return;
+    const next = seats.find((s) => !s.computer && this.isHere(s.slot)) ?? seats.find((s) => !s.computer);
+    if (next) next.host = true;
+  }
+
+  /** Whether a match can be changed now: in the lobby, before it starts. */
+  private isOpen(): boolean {
+    const { phase, settings, quick } = this.meta!;
+    return phase === "waiting" && !!settings.lobby && !quick;
+  }
+
+  /**
+   * The host changes the match: what it is played on, how many seats it has, and which are AIs'.
+   * What cannot be is left as it was, and everyone is sent how the match then stands, so a page
+   * that asked for it shows the truth again.
+   */
+  private async setUp(slot: number, asked: Extract<ClientMessage, { t: "setup" }>) {
+    const meta = this.meta!;
+    if (!this.isOpen() || !meta.seats.find((s) => s.slot === slot)?.host) return;
+    const settings = { ...meta.settings };
+    if (asked.map !== undefined && asked.map !== null) settings.map = asked.map;
+    if (typeof asked.fog === "boolean") settings.fog = asked.fog;
+    if (Number.isSafeInteger(asked.seed) && asked.seed! >= 0) settings.seed = asked.seed!;
+    if (JSON.stringify(settings).length <= MOST_SETTINGS) meta.settings = settings;
+    const wanted = asked.per_team;
+    if (Number.isInteger(wanted) && wanted! >= 1 && wanted! <= 4 && wanted !== meta.settings.per_team) this.resize(wanted!);
+    for (const change of Array.isArray(asked.seats) ? asked.seats.slice(0, 8) : []) this.changeSeat(change);
+    await this.changed();
+  }
+
+  /** Gives the match this many players a side, unless more than that have joined it. */
+  private resize(per: number) {
+    const meta = this.meta!;
+    const before = Math.max(1, meta.settings.per_team);
+    if (meta.seats.filter((s) => !s.computer).length > per * 2) return;
+    const seats: (Seat | undefined)[] = Array(per * 2).fill(undefined);
+    const homeless: Seat[] = [];
+    // Everyone keeps their side and their place on it, where there still is one.
+    for (const seat of meta.seats) {
+      const place = seat.slot % before;
+      if (place < per) seats[seat.slot < before ? place : per + place] = seat;
+      else if (!seat.computer) homeless.push(seat);
+    }
+    // Players take an AI's seat or a free one: on their own side if it has one.
+    for (const seat of homeless) {
+      const blue = seat.slot < before;
+      const free = seats.map((s, at) => ({ at, taken: !!s && !s.computer })).filter(({ taken }) => !taken);
+      seats[(free.find(({ at }) => at < per === blue) ?? free[0]).at] = seat;
+    }
+    // The seats there were not before are AIs', like the last of those there are.
+    const like = [...meta.seats].reverse().find((s) => s.computer);
+    for (let slot = 0; slot < per * 2; slot++) {
+      if (!seats[slot] && slot % per >= before) seats[slot] = computerSeat(slot, like?.computer ?? { level: "easy", strategy: "balanced" }, like?.faction);
+    }
+    meta.settings = { ...meta.settings, per_team: per };
+    this.reseat(new Map(seats.flatMap((seat, slot) => (seat ? [[seat, slot] as [Seat, number]] : []))));
+  }
+
+  private changeSeat(change: { slot?: unknown; computer?: unknown; faction?: unknown } | null) {
+    const meta = this.meta!;
+    const slot = change?.slot;
+    if (!Number.isInteger(slot) || (slot as number) < 0 || (slot as number) >= this.capacity()) return;
+    const seat = meta.seats.find((s) => s.slot === slot);
+    if (seat?.host) return;
+    const computer = change!.computer === undefined ? seat?.computer : computerOf(change!.computer);
+    if (change!.computer !== null && !computer) return;
+    if (seat && !seat.computer && change!.computer !== undefined) this.turnOut(seat);
+    if (seat?.computer && computer) {
+      seat.computer = computer;
+      seat.name = computerName(computer);
+      seat.faction = factionOf(change!.faction) ?? seat.faction;
+      return;
+    }
+    meta.seats = meta.seats.filter((s) => s.slot !== slot);
+    if (computer) meta.seats.push(computerSeat(slot as number, computer, factionOf(change!.faction)));
+  }
+
+  /** The host gives a player's seat away, or frees it: they are out of the match. */
+  private turnOut(seat: Seat) {
+    for (const [socket, slot] of [...this.sockets]) {
+      if (slot !== seat.slot) continue;
+      this.send(socket, { t: "error", message: "the host gave your seat to someone else" });
+      this.sockets.delete(socket);
+      try {
+        socket.close(4005, "turned out");
+      } catch {}
+    }
+    this.links.delete(seat.slot);
+  }
+
+  /** A player takes another seat: a free one, or an AI's, which then gets theirs. */
+  private async move(from: number, to: unknown) {
+    const meta = this.meta!;
+    if (!this.isOpen() || !Number.isInteger(to) || (to as number) < 0 || (to as number) >= this.capacity() || to === from) return;
+    const there = meta.seats.find((s) => s.slot === to);
+    if (there && !there.computer) return;
+    this.reseat(new Map(meta.seats.map((s) => [s, s.slot === from ? (to as number) : s === there ? from : s.slot])));
+    await this.changed();
+  }
+
+  /** Seats everyone anew, and tells those whose seat is another one. Whoever is left out has none. */
+  private reseat(slots: Map<Seat, number>) {
+    const meta = this.meta!;
+    const moved = new Map(meta.seats.filter((s) => slots.has(s) && slots.get(s) !== s.slot).map((s) => [s.slot, slots.get(s)!]));
+    const now = (slot: number) => moved.get(slot) ?? slot;
+    this.links = new Map([...this.links].map(([slot, link]) => [now(slot), link]));
+    this.talked = new Map([...this.talked].map(([slot, times]) => [now(slot), times]));
+    meta.seats = [...slots].map(([seat, slot]) => Object.assign(seat, { slot }));
+    for (const [socket, slot] of [...this.sockets]) {
+      if (slot === null || !moved.has(slot)) continue;
+      this.sockets.set(socket, now(slot));
+      socket.serializeAttachment({ ...(socket.deserializeAttachment() as Kept), slot: now(slot) } satisfies Kept);
+      this.send(socket, { t: "seated", slot: now(slot) });
+    }
+  }
+
+  /** Tells everyone how a match in the lobby stands after a change, which nobody is ready for yet. */
+  private async changed() {
+    for (const seat of this.meta!.seats) seat.ready = false;
+    this.settleSeats();
+    this.checkCountdown();
+    await this.save();
+    this.broadcast({ t: "setup", settings: this.meta!.settings });
+    this.broadcast({ t: "players", players: this.players() });
+    await this.tellLobby();
+  }
+
   /**
    * Starts the countdown once every seat is taken by a connected, ready player, and stops it
    * when that stops being so. The match starts when it runs out.
    */
   private checkCountdown() {
     const meta = this.meta!;
-    const allReady = () => meta.phase === "waiting" && meta.seats.length === this.capacity() && meta.seats.every((s) => s.ready && this.isHere(s.slot));
+    const allReady = () => meta.phase === "waiting" && meta.seats.length === this.capacity() && meta.seats.every((s) => s.computer || (s.ready && this.isHere(s.slot)));
     const go = allReady();
     if (go && !this.countdown) {
       const length = Number(this.env.COUNTDOWN_MS) || COUNTDOWN_MS;
@@ -459,7 +601,7 @@ export class Match extends DurableObject<Env> {
     const id = matchIdFor();
     const per = Math.max(1, meta.settings.per_team);
     const other = (s: number) => (s < per ? s + per : s - per);
-    const seats = meta.seats.map((s) => ({ slot: other(s.slot), name: s.name, token: s.token, faction: s.faction, left: false }));
+    const seats = meta.seats.map((s) => ({ slot: other(s.slot), name: s.name, token: s.token, faction: s.faction, left: false, computer: s.computer, host: s.host }));
     const settings = { ...meta.settings, seed: (meta.settings.seed + 1) % 2 ** 53 };
     const made = this.env.MATCH.get(this.env.MATCH.idFromName(id));
     const response = await made.fetch(new Request("https://match/init", { method: "POST", body: JSON.stringify({ id, name: `${meta.name} (rematch)`, settings, seats }) }));
@@ -623,6 +765,7 @@ export class Match extends DurableObject<Env> {
     if (seat && meta.phase === "waiting") {
       // Leaving the waiting room frees the seat for someone else.
       meta.seats = meta.seats.filter((s) => s !== seat);
+      this.settleSeats();
       await this.save();
       socket.close(1000, "left");
       this.disconnect(socket);
@@ -634,7 +777,7 @@ export class Match extends DurableObject<Env> {
     this.disconnect(socket);
     // Their army fights on for whoever is still playing.
     if (seat && meta.phase === "running" && !seat.out) this.handOver(seat, true);
-    if (this.meta!.seats.every((s) => s.left)) await this.end("everyone left");
+    if (this.meta!.seats.every((s) => s.left || s.computer)) await this.end("everyone left");
   }
 
   private disconnect(socket: WebSocket) {
@@ -653,7 +796,7 @@ export class Match extends DurableObject<Env> {
       this.checkCountdown();
       // A seat in the waiting room is kept a while for a reload, then freed.
       if (seat && !stillHere) {
-        setTimeout(() => void this.freeSeatIfGone(seat.slot), WAITING_SEAT_MS);
+        setTimeout(() => void this.freeSeatIfGone(seat), WAITING_SEAT_MS);
       }
     }
     if (this.sockets.size === 0) {
@@ -664,14 +807,13 @@ export class Match extends DurableObject<Env> {
     }
   }
 
-  private async freeSeatIfGone(slot: number) {
+  private async freeSeatIfGone(seat: Seat) {
     const meta = this.meta;
-    if (!meta || meta.phase !== "waiting" || [...this.sockets.values()].includes(slot)) return;
+    if (!meta || meta.phase !== "waiting" || !meta.seats.includes(seat) || [...this.sockets.values()].includes(seat.slot)) return;
     // Nobody else can take a seat in a Quick Match.
     if (meta.quick) return this.end(NO_SHOW);
-    const before = meta.seats.length;
-    meta.seats = meta.seats.filter((s) => s.slot !== slot);
-    if (meta.seats.length === before) return;
+    meta.seats = meta.seats.filter((s) => s !== seat);
+    this.settleSeats();
     await this.save();
     this.broadcast({ t: "players", players: this.players() });
     await this.tellLobby();
@@ -777,7 +919,7 @@ export class Match extends DurableObject<Env> {
 
   /** Whether the match is over for everyone who still commands an army in it. */
   private decided(): boolean {
-    const playing = this.meta!.seats.filter((seat) => !seat.left && !seat.ai);
+    const playing = this.meta!.seats.filter((seat) => !seat.left && !seat.ai && !seat.computer);
     return playing.length > 0 && playing.every((seat) => seat.out);
   }
 
@@ -846,7 +988,7 @@ export class Match extends DurableObject<Env> {
   /** Whether the match waits for this player now, why, and for how much longer. */
   private awaited(seat: Seat, now: number): Awaited | null {
     const link = this.links.get(seat.slot);
-    if (seat.left || seat.ai || seat.out) return null;
+    if (seat.computer || seat.left || seat.ai || seat.out) return null;
     const longest = Number(this.env.RECONNECT_WAIT_MS) || RECONNECT_WAIT_MS;
     const allowance = MAX_WAIT_MS - (seat.waited ?? 0);
     const away = this.absent.get(seat.slot) ?? this.silentSince(seat.slot);
@@ -977,6 +1119,16 @@ export class Match extends DurableObject<Env> {
       }
     }
   }
+}
+
+/** A seat that is an AI's. Its token, which nobody is told, opens nothing. */
+function computerSeat(slot: number, computer: Computer, faction?: string): Seat {
+  return { slot, name: computerName(computer), token: crypto.randomUUID(), faction: faction ?? FACTION_IDS[0], left: false, computer };
+}
+
+/** What the players of a match see an AI as: "Hard AI". */
+function computerName({ level }: Computer): string {
+  return `${level[0].toUpperCase()}${level.slice(1)} AI`;
 }
 
 /** A short id for links: 10 characters from a 31-letter alphabet without look-alikes. */

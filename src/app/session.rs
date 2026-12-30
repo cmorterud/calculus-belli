@@ -19,7 +19,7 @@ use winit::event_loop::ActiveEventLoop;
 use super::online::OnlineEnd;
 use super::saves::Resume;
 
-/// The team the person at this machine plays: Blue, unless an online match seats them on Red.
+/// The team the person at this machine plays: Blue, unless they took a seat on Red.
 static PLAYER_TEAM_CODE: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(0);
 
 pub fn player_team() -> Team {
@@ -68,8 +68,8 @@ pub struct RecordAs {
     pub map: MapRef,
     pub seed: u64,
     pub per_team: usize,
-    /// Whether player 0 is a person rather than an AI.
-    pub human: bool,
+    /// The person's seat, if one plays.
+    pub human: Option<usize>,
     /// The map's name as the match shows it, for the replay vault's list.
     pub map_name: String,
 }
@@ -81,10 +81,10 @@ impl Session {
     /// `resume` is a saved match to go on with (`saves`), checked to be one of this match.
     pub fn start(scenario: Scenario, source: CommandSource, options: DriverOptions, record: Option<RecordAs>, recipe: Option<MatchRecipe>, resume: Option<&Resume>) -> Self {
         // A match the person plays is kept in the vault as it goes; a watched one once saved.
-        let mut vault = record.as_ref().map(|record| sim_engine::replay_vault::Recorder::new(&record.map_name, record.per_team, record.human.then(|| scenario.world.players[0])));
+        let mut vault = record.as_ref().map(|record| sim_engine::replay_vault::Recorder::new(&record.map_name, record.per_team, record.human.map(|seat| scenario.world.players[seat])));
         let recording = record.map(|record| {
             let players = scenario.world.players.clone();
-            Replay::new(Replay::header_for(&scenario.world, record.seed, record.map, record.per_team, |slot| if slot == 0 && record.human { "Player".to_string() } else { sim_engine::observer::default_name(&players, slot, false) }))
+            Replay::new(Replay::header_for(&scenario.world, record.seed, record.map, record.per_team, |slot| if record.human == Some(slot) { "Player".to_string() } else { sim_engine::observer::default_name(&players, slot, None) }))
         });
         let start = match resume {
             Some(resume) => {

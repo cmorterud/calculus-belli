@@ -32,6 +32,13 @@ pub struct Site {
     /// The GoatCounter address published pages report a page view to.
     pub counter: String,
     pub quick_match: QuickMatch,
+    pub lobby: Lobby,
+}
+
+/// The one screen to set up any match (assets/web/lobby.js): whether the site's Play links open it.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Lobby {
+    pub on: bool,
 }
 
 /// Finding a player an online opponent (server/src/quick.ts): whether the site has it, and its maps.
@@ -190,6 +197,7 @@ impl Site {
             .replace("__SITE_NAME__", &escape(&self.name))
             .replace("__SITE_URL__", &escape(&self.url))
             .replace("__SITE_COUNTS__", "on")
+            .replace("__SITE_LOBBY__", if self.lobby.on { "on" } else { "off" })
             .replace("<!--__SITE_COUNTER__-->", &self.counter_tag())
     }
 
@@ -335,6 +343,20 @@ mod tests {
         assert!(include_str!("../server/src/protocol.ts").contains(&format!("const FACTION_IDS = [{}];", ids.join(", "))), "FACTION_IDS in server/src/protocol.ts needs {ids:?}");
     }
 
+    /// The Worker takes the AIs a match's host may pick by these, and the game plays them.
+    #[test]
+    fn the_worker_knows_the_ais() {
+        let worker = include_str!("../server/src/protocol.ts");
+        let list = |name: &str| -> Vec<String> {
+            let (_, rest) = worker.split_once(&format!("const {name} = ")).unwrap_or_else(|| panic!("server/src/protocol.ts has {name}"));
+            serde_json::from_str(rest.split_once(';').unwrap().0).unwrap()
+        };
+        let levels = list("AI_LEVELS");
+        assert!(levels.len() == 4 && levels.iter().all(|level| crate::ai::Difficulty::from_name(level).is_some_and(|read| read.name() == level)), "{levels:?}");
+        let strategies: Vec<String> = crate::ai_strategy::Strategy::all().iter().map(|strategy| strategy.id.clone()).chain(["random".to_string()]).collect();
+        assert_eq!(list("AI_STRATEGIES"), strategies);
+    }
+
     #[test]
     fn the_site_settings_read_and_the_address_ends_in_a_slash() {
         let site = site();
@@ -388,6 +410,18 @@ mod tests {
         assert!(landing.contains("href=\"#quick\"") && landing.contains("data-view=\"quick\"") && landing.contains("src=\"quick-match.js\""));
         assert!(privacy.contains("<strong>Quick Match.</strong>"));
         assert!(!landing.contains("<!--quick-match-->") && !privacy.contains("quick-match-->"));
+    }
+
+    /// Its switch (data/site.toml) is what the page's script reads, and off leaves no link to it.
+    #[test]
+    fn the_lobby_is_linked_to_only_when_it_is_on() {
+        for on in [false, true] {
+            let mut site = site().clone();
+            site.lobby.on = on;
+            let page = site.fill_landing(include_str!("../index.html"));
+            assert!(page.contains(&format!("<meta name=\"match-lobby\" content=\"{}\">", if on { "on" } else { "off" })));
+            assert_eq!(page.matches("href=\"#lobby").count(), 0, "Play links go to #play, which the script turns into the lobby");
+        }
     }
 
     #[test]
