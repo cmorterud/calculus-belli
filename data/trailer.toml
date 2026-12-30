@@ -239,8 +239,8 @@ speed = 0.8
 camera = [
     { tick = 10, look_at = [0, 0, 90], follow = { side = "blue", units = ["rampart"] }, yaw = 40, pitch = 16 },
     { tick = 90, look_at = [20, 0, 100], follow = { side = "blue", units = ["rampart"] }, yaw = 330, pitch = 17 },
-    { tick = 91, look_at = [80, 0, 80], follow = { side = "blue", units = ["rampart"] }, yaw = 100, pitch = 14, cut = true },
-    { tick = 200, look_at = [100, 0, 95], follow = { side = "blue", units = ["rampart"] }, yaw = 120, pitch = 16 },
+    { tick = 91, look_at = [80, 0, 105], follow = { side = "blue", units = ["rampart"] }, yaw = 100, pitch = 14, cut = true },
+    { tick = 200, look_at = [100, 0, 120], follow = { side = "blue", units = ["rampart"] }, yaw = 120, pitch = 16 },
 ]
 
 [[piece]]
@@ -326,10 +326,10 @@ start = 20
 end = 260
 speed = 0.8
 camera = [
-    { tick = 20, look_at = [-40, 0, 95], follow = { side = "blue", units = ["courser"] }, yaw = 300, pitch = 14 },
-    { tick = 120, look_at = [-60, 0, 110], follow = { side = "blue", units = ["courser"] }, yaw = 245, pitch = 16 },
-    { tick = 121, look_at = [-110, 0, 120], follow = { side = "blue", units = ["courser"] }, yaw = 285, pitch = 16, cut = true },
-    { tick = 260, look_at = [-110, 0, 130], follow = { side = "blue", units = ["courser"] }, yaw = 262, pitch = 18 },
+    { tick = 20, look_at = [85, 0, 128], follow = { side = "blue", units = ["courser"] }, yaw = 128, pitch = 20 },
+    { tick = 120, look_at = [85, 0, 128], follow = { side = "blue", units = ["courser"] }, yaw = 65, pitch = 20 },
+    { tick = 121, look_at = [-70, 0, 150], follow = { side = "blue", units = ["courser"] }, yaw = 285, pitch = 16, cut = true },
+    { tick = 260, look_at = [-70, 0, 165], follow = { side = "blue", units = ["courser"] }, yaw = 262, pitch = 18 },
 ]
 
 [[piece]]
@@ -633,5 +633,5 @@ order = [
 start = 53
 end = 54
 camera = [
-    { tick = 53, look_at = [-66, 10, 86], follow = { side = "blue", units = ["rampart"] }, yaw = 2, pitch = 16.5 },
+    { tick = 53, look_at = [-84, 10, 98], follow = { side = "blue", units = ["rampart"] }, yaw = 2, pitch = 16.5 },
 ]

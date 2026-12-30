@@ -58,7 +58,7 @@ tick = 300
 [[screenshot]]
 name = "11-t4-courser"
 piece = "courser"
-tick = 30
+tick = 100
 
 [[screenshot]]
 name = "12-t4-meridian"
