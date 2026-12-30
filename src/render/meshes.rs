@@ -682,8 +682,8 @@ pub enum Shape {
     SurveyIsobathLegs,
     /// Its laser, on its pad.
     SurveyIsobathLaser,
-    /// The Directorate's T4 bomber, Ecliptic: a great jet whose crescent wings sweep out of a
-    /// halo about its body, laying a stick of bombs from a bay along its keel.
+    /// The Directorate's T4 bomber, Ecliptic: a scythe of a wing about a black sun ringed with
+    /// light, which its stick of bombs falls from.
     SurveyEcliptic,
     /// The plain concrete footing under a structure's foundation on a slope, down to the ground
     /// on the low side: as tall as it needs, with nothing on it to stretch.
@@ -3542,7 +3542,7 @@ pub(super) mod tests {
     /// The most one shape of a T4 unit may have. A match sees one or two of them at a time, never a
     /// crowd, and each stands as large on the screen as a base's building (2026-12-30).
     const T4_TRIANGLE_BUDGET: u32 = 3_000;
-    const T4_SHAPES: [Shape; 7] = [Shape::RampartHull, Shape::RampartCitadel, Shape::BreakersCourser, Shape::BreakersCleaver, Shape::BreakersCleaverLegs, Shape::SurveyIsobath, Shape::SurveyIsobathLegs];
+    const T4_SHAPES: [Shape; 8] = [Shape::SurveyEcliptic, Shape::RampartHull, Shape::RampartCitadel, Shape::BreakersCourser, Shape::BreakersCleaver, Shape::BreakersCleaverLegs, Shape::SurveyIsobath, Shape::SurveyIsobathLegs];
 
     #[test]
     fn every_shape_keeps_to_its_triangle_budget() {

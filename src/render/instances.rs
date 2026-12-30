@@ -184,6 +184,17 @@ const HALO_THICKNESS: f32 = 0.08;
 const HALO_LIFT: f32 = 0.9;
 const HALO_LIFT_LENGTH: f32 = 0.3;
 const HALO_LIFT_LAUNCHER: f32 = 0.6;
+/// Ecliptic's black sun, which its corona blazes round: how far along it, how wide the light is, and
+/// how high, in its drawn length; and how bright from 0 to 1 while it is not bombing.
+const ECLIPTIC_SUN: [f32; 3] = [-0.07, 0.275, 0.086];
+const ECLIPTIC_BLAZE: f32 = 0.75;
+const ECLIPTIC_LIGHT: [f32; 3] = [1.0, 0.70, 0.28];
+/// Where its engines end, and how long and wide the flame behind each is at full speed.
+const ECLIPTIC_NOZZLES: [[f32; 3]; 4] = [[-0.292, -0.3, 0.02], [-0.222, -0.295, 0.02], [0.222, -0.295, 0.02], [0.292, -0.3, 0.02]];
+const ECLIPTIC_FLAME: [f32; 2] = [0.2, 0.055];
+const ECLIPTIC_FIRE: [f32; 3] = [0.55, 0.80, 1.0];
+/// The speed at which they burn in full, in its drawn lengths a second.
+const ECLIPTIC_CRUISE: f64 = 1.6;
 /// How much faster a halo turns as its unit goes: turns a second more for each of its own drawn
 /// lengths it goes a second, at most `HALO_FASTEST_TURNS`, smoothed over this many seconds.
 const HALO_TURNS_PER_LENGTH: f64 = 0.35;
@@ -1072,6 +1083,12 @@ impl Motion {
         }
         halo.turn = (halo.turn + seconds * (rest + (halo.speed * HALO_TURNS_PER_LENGTH).min(HALO_FASTEST_TURNS))).rem_euclid(1.0);
         halo.turn as f32
+    }
+
+    /// How hard the engines of a unit without a halo burn, from 0 at rest to 1 at full speed.
+    fn thrust(&mut self, id: SimId, at: [f64; 3], length: f32) -> f32 {
+        self.halo_turn(id, at, length);
+        self.halos.get(&id).map_or(0.0, |halo| (halo.speed / ECLIPTIC_CRUISE).clamp(0.0, 1.0) as f32)
     }
 
     /// How hard a unit's guns are kicking back, from 1 as it fires to 0.
@@ -2115,8 +2132,8 @@ pub fn unit_look(key: &str) -> UnitLook {
             ]),
             ..look(Shape::SurveyIsobath, Some([0.45, 0.85, 1.00]), 1.0)
         },
-        // Ecliptic: the Strategic Bomber's length grown with the square root of its cost.
-        "ecliptic" => UnitLook { length: 98.0, ..look(Shape::SurveyEcliptic, Some([0.85, 0.80, 0.60]), 0.5) },
+        // Ecliptic: as big as the other T4 units, and three and a half times as long as a Strategic Bomber.
+        "ecliptic" => UnitLook { length: 156.0, ..look(Shape::SurveyEcliptic, Some([1.00, 0.74, 0.26]), 0.5) },
         // An experimental is drawn as a placeholder until its designer has a model made for it
         // (2026-12-05): a walker's body on heavy legs on land, a battleship's hull at sea, in a
         // warning red, at its own size.
@@ -3062,8 +3079,8 @@ pub fn build_unit_instances(
                     }
                     // A Directorate unit carries its halo above it, a ring of survey-white with a
                     // tick in its team's color, turning slowly, each unit a little apart from the next. Its
-                    // commander and field rig have a ring of their own instead.
-                    if style(unit.faction) == STYLE_SURVEY && look.is_some_and(|look| !look.base.is_some_and(Shape::rings)) {
+                    // commander, field rig and Ecliptic have a ring of their own instead.
+                    if style(unit.faction) == STYLE_SURVEY && look.is_some_and(|look| !look.base.is_some_and(Shape::rings) && look.shape != Shape::SurveyEcliptic) {
                         let width = (size.min(drawn) * HALO_WIDTH).min(HALO_MOST);
                         // Over a Grenadier Walker's launcher, which stands higher than any other's body
                         // and would hide the ring.
@@ -3075,6 +3092,27 @@ pub fn build_unit_instances(
                         let mut halo = tilted(painted(at, [width, width, width * HALO_THICKNESS], NORTH, color, hull, light, NO_ICON, eye));
                         halo.hull[3] = byte(motion.halo_turn(unit.id, center, drawn));
                         out.push(Shape::Halo, halo);
+                    }
+                    // Ecliptic's sun blazes, brighter as it bombs, and its engines burn the harder the
+                    // faster it goes.
+                    if look.is_some_and(|look| look.shape == Shape::SurveyEcliptic) {
+                        let scale = f64::from(drawn);
+                        let [x, y] = body.map(f64::from);
+                        let on_it = |across: f32, along: f32, up: f32| {
+                            let [across, along, up] = [across, along, up].map(|axis| f64::from(axis) * scale);
+                            [center[0] + across * y + along * x, center[1] - across * x + along * y, center[2] + up]
+                        };
+                        let blaze = ECLIPTIC_BLAZE + (1.0 - ECLIPTIC_BLAZE) * motion.recoil(unit.id);
+                        let (width, sun) = (ECLIPTIC_SUN[1] * drawn, on_it(0.0, ECLIPTIC_SUN[0], ECLIPTIC_SUN[2]));
+                        out.push(Shape::LightRing, tilted(light_ring_instance(sun, LEVEL, width, ECLIPTIC_LIGHT, blaze, eye)));
+                        let thrust = motion.thrust(unit.id, center, drawn);
+                        if thrust > 0.05 {
+                            for [across, along, up] in ECLIPTIC_NOZZLES {
+                                let long = ECLIPTIC_FLAME[0] * thrust;
+                                let at = on_it(across, along - long * 0.42, up);
+                                out.push(Shape::MuzzleFlash, tilted(flash_instance(at, [-body[0], -body[1], 0.0], long * drawn, ECLIPTIC_FLAME[1] * drawn, ECLIPTIC_FIRE, eye)));
+                            }
+                        }
                     }
                     if let Some(base) = look.and_then(|look| look.base) {
                         let stride = striding.map_or(0, |(_, (phase, _))| byte(phase));
