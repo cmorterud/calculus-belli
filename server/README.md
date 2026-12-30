@@ -167,6 +167,38 @@ The page takes it out of the address at once.
 **The privacy page** (`assets/web/privacy.html`, `/privacy/`) tells visitors what the site keeps and
 for how long. Anything that changes what is sent or stored changes that page too, and its date.
 
+## How many players it can take
+
+Cloudflare's free plan allows the whole account so much a day, from midnight to midnight UTC, and every
+Worker in the account shares it ([Durable Objects](https://developers.cloudflare.com/durable-objects/platform/pricing/),
+[Workers](https://developers.cloudflare.com/workers/platform/limits/#daily-requests), read on
+30 December 2026). The site's files are free and unlimited, so what counts is:
+
+| Allowed a day | A half-hour online match, 1v1 | Half an hour against the AI | So at most, of that alone |
+| --- | --- | --- | --- |
+| 100,000 rows written | about 2,600 | about 6 | 38 matches |
+| 13,000 GB-s of Durable Objects | 230 (128 MB for as long as it is played) | next to none | 56 matches |
+| 100,000 requests to the Worker | about 40 | about 17 | 5,900 matches against the AI |
+
+The rows are nearly all orders: each turn that has any is stored as it closes, so that a match survives a
+restart. The figure is for 45 orders a minute from each player; busier players use more. Past the
+allowance Cloudflare refuses every Durable Object, so online matches, Quick Match, shared replays and the counts stop
+until midnight UTC, and players are told so (`src/full.ts`). The site and matches against the AI go on.
+
+The Workers Paid plan, 5 dollars a month, has no daily limits. It includes about 1,700 half-hour matches a
+month, and each one more costs about 0.3 cents, so 10,000 in a month come to about 31 dollars. Under Billing, Spend limits, in
+Cloudflare's dashboard, Durable Objects can be given a most to spend.
+
+What keeps the cost down: Cloudflare holds the players' sockets, so that a waiting room or a result left on
+the screen uses no time (`Match.sockets`); a decided match stops its clock after three minutes (`rest`); the world
+tally and the player counts write many players' reports together; and the home page asks for the tally
+every two minutes, only while it is looked at.
+
+`node test/crowd.mjs --matches 150 --visitors 600 --seconds 50` plays that many matches at once, half of
+them through Quick Match, on a relay on this machine, and says whether every turn and order came on time and
+what it all used. On four cores 300 at once kept time. That is one processor for all of them; on
+Cloudflare each match has its own. Never point it at the live site.
+
 ## Security headers
 
 `assets/web/_headers` tells browsers which scripts may run on the site's pages and what they may
