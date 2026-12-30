@@ -2,7 +2,7 @@
 """Cuts the launch trailer, the short cut and the clips from the shots scripts/trailer_footage.sh
 filmed, with the game's own score (docs/launch-media.md).
 
-    scripts/trailer_cut.py <footage dir> <out dir> [trailer | short | <clip name>...]
+    scripts/trailer_cut.py <footage dir> <out dir> [trailer | short | discord | <clip name>...]
 
 With nothing named it makes them all. Needs ffmpeg with libx264, Pillow, and for the score Rust.
 
@@ -70,11 +70,26 @@ SHORT = [
     ("swarm", 18.3, 1.5, None),
     ("nuke", 7.1, 3.0, None),
 ]
+# Opens on a fight, for people who scroll past: small enough for Discord to take from anyone.
+DISCORD = [
+    ("war", 0.0, 3.0, "Every shot simulated"),
+    ("war", 3.0, 4.5, "Command it all from one view"),
+    ("sound_battle", 8.2, 3.0, None),
+    ("sound_battle", 28.8, 3.0, None),
+    ("broadside", 0.4, 1.5, None),
+    ("dodge", 0.3, 4.5, "Shells take time to land. Dodge them."),
+    ("isobath", 1.0, 1.5, None),
+    ("swarm", 18.3, 1.5, None),
+    ("nuke", 7.1, 3.0, None),
+]
 # How fierce the fight is over each film, for the score: seconds and 0 to 1.
 CUTS = {
     "trailer": (TRAILER, "0:0.05,15:0.25,26:0.4,30:0.8,45:1,69:1,72:0.7,74:1,80:0.3,86:0.1"),
     "short": (SHORT, "0:0.3,9:0.7,18:1,22.5:0.6,27:0.1"),
+    "discord": (DISCORD, "0:0.9,4:0.7,7.5:1,19:0.9,22:1,25:0.7,29:0.1"),
 }
+# The largest file a film may be, in bytes, and its size in pixels, where that matters.
+LIMITS = {"discord": (9_500_000, (1280, 720), 30)}
 # Each shows one thing, with the sounds of the fight alone, small enough to post anywhere.
 CLIPS = {
     "planetfall": [("planetfall", 0.0, 6.95, None)],
@@ -89,6 +104,7 @@ CLIPS = {
 # These two have next to no sound of their own.
 CLIP_SCORES = {"base-in-nine-seconds": "0:0.3,9:0.8", "zoom-out": "0:0.5,7:0.8"}
 CARD_SECONDS = 6.0
+CARDS = {"discord": 4.5}
 
 
 def run(*command):
@@ -152,10 +168,12 @@ def cut(name, shots, curve, footage, folder, out, sound_only=False):
     ends on the last card, and is louder and larger. With sound_only, the picture is the one
     already in the film's file."""
     whole = name in CUTS
+    card_seconds = CARDS.get(name, CARD_SECONDS)
     inputs, graph, films, sounds = [], [], "", ""
     for index, (piece, start, length, words) in enumerate(shots):
         inputs += ["-ss", start, "-t", length, "-i", footage / f"{piece}.mp4", "-ss", start, "-t", length, "-i", footage / f"{piece}.wav"]
-        fade = ",fade=in:d=0.6" if index == 0 and whole else ""
+        # Not where the first picture is also the one shown before it plays.
+        fade = ",fade=in:d=0.6" if index == 0 and whole and name not in LIMITS else ""
         graph.append(f"[{index * 2}:v]setpts=PTS-STARTPTS,fps={FPS},trim=duration={length},setsar=1[film{index}]")
         if words is not None:
             graph.append(f"movie={shade(folder)}:loop=0,setpts=N/({FPS}*TB),trim=duration={length},fade=in:d=0.25:alpha=1,fade=out:st={length - 0.25}:d=0.25:alpha=1[shade{index}]")
@@ -168,12 +186,15 @@ def cut(name, shots, curve, footage, folder, out, sound_only=False):
     count, seconds, following = len(shots), sum(shot[2] for shot in shots), len(shots) * 2
     total = seconds
     if whole:
-        total += CARD_SECONDS
-        inputs += ["-f", "lavfi", "-t", CARD_SECONDS, "-i", f"color={GRAPHITE}:s={SIZE[0]}x{SIZE[1]}:r={FPS}"]
+        total += card_seconds
+        inputs += ["-f", "lavfi", "-t", card_seconds, "-i", f"color={GRAPHITE}:s={SIZE[0]}x{SIZE[1]}:r={FPS}"]
         graph.append(f"[{following}:v]setsar=1,{card(folder)}[v{count}]")
         films += f"[v{count}]"
         following += 1
     size = "" if whole else "scale=1920:-2:flags=lanczos,"
+    if name in LIMITS:
+        most, (width, height), rate = LIMITS[name]
+        size = f"fps={rate},scale={width}:{height}:flags=lanczos,"
     graph.append(f"{films}concat=n={count + whole}:v=1:a=0,{size}format=yuv420p[film]")
     graph.append(f"{sounds}concat=n={count}:v=0:a=1,apad,atrim=duration={total},afade=out:st={seconds - 0.2}:d={1.5 if whole else 0.2}[fight]")
     mix = "[fight]"
@@ -195,6 +216,15 @@ def cut(name, shots, curve, footage, folder, out, sound_only=False):
         run("ffmpeg", "-loglevel", "error", "-y", *inputs, "-i", film, "-filter_complex", ";".join(steps), "-map", f"{picture}:v", "-map", "[sound]",
             "-c:v", "copy", *colors, *audio, mixed)
         mixed.replace(film)
+    elif name in LIMITS:
+        # Two passes, to spend the bytes there are where the picture moves most.
+        bits = int(most * 8 / total) - 140_000
+        join = ["ffmpeg", "-loglevel", "error", "-y", *inputs, "-filter_complex", ";".join(graph)]
+        encode = ["-map", "[film]", "-c:v", "libx264", "-preset", "veryslow", "-b:v", bits, "-profile:v", "high", "-g", rate * 2, "-passlogfile", folder / "passes"]
+        run(*join, *encode, "-pass", 1, "-map", "[sound]", "-f", "null", "-")
+        run(*join, *encode, "-pass", 2, "-map", "[sound]", *colors, "-c:a", "aac", "-b:a", "128k", "-movflags", "+faststart", film)
+        if film.stat().st_size > most:
+            raise SystemExit(f"{film} is {film.stat().st_size} bytes, over its {most}")
     else:
         run("ffmpeg", "-loglevel", "error", "-y", *inputs, "-filter_complex", ";".join(graph), "-map", "[film]", "-map", "[sound]",
             "-c:v", "libx264", "-preset", "medium", "-crf", 18 if whole else 24, "-profile:v", "high", "-bf", 2, "-g", FPS // 2,
