@@ -42,6 +42,7 @@ import { PlayerCounts, countsRoute } from "./counts";
 import { PROTOCOL, type MatchSettings } from "./protocol";
 import { ReplayPress } from "./press";
 import { QuickMatch } from "./quick";
+import { fullAnswer, fullMessage } from "./full";
 import { replayPage, shareRoute, type ReplayEnv } from "./replays";
 
 export { Match, Lobby, WorldTally, ReplayPress, CrashLog, PlayerCounts, QuickMatch };
@@ -52,37 +53,49 @@ const CORS = {
   "access-control-allow-headers": "content-type",
 };
 
+type SiteEnv = Env & ReplayEnv & { SITE_NAME?: string };
+
 export default {
-  async fetch(request: Request, env: Env & ReplayEnv & { SITE_NAME?: string }, ctx: ExecutionContext): Promise<Response> {
-    if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
-    const url = new URL(request.url);
-    const parts = url.pathname.split("/").filter(Boolean);
-    if (parts[0] === "r" && request.method === "GET") return replayPage(parts, env, url.origin, env.SITE_NAME ?? "Calculus Belli");
-    if (parts[0] !== "api") return json({ error: "not found" }, 404);
-    if (parts[1] === "replays" && (parts.length === 2 || (parts.length === 3 && parts[2] === "upload"))) return shareRoute(request, env, ctx, url.origin, env.SITE_NAME ?? "Calculus Belli");
-    if (parts[1] === "health") return json({ ok: true, protocol: PROTOCOL });
-    if ((parts[1] === "crash" || parts[1] === "crashes") && parts.length === 2) return crashRoute(request, url, env, json);
-    if (parts[1] === "counts" && (parts.length === 2 || (parts.length === 3 && parts[2] === "me"))) return countsRoute(request, url, env, json);
-    if (parts[1] === "host" && parts.length === 2) return host(request, url, env);
-    if (parts[1] === "quick" && parts.length === 2) return quick(request, env);
-    if (parts[1] === "world" && parts.length === 2 && request.method === "GET") return world(url, env, ctx);
-    if (parts[1] === "world" && parts[2] === "report" && parts.length === 3) return worldReport(request, env);
-    if (parts[1] !== "matches") return json({ error: "not found" }, 404);
-    const lobby = env.LOBBY.get(env.LOBBY.idFromName("lobby"));
-    if (parts.length === 2 && request.method === "GET") return json(await lobby.list());
-    if (parts.length === 2 && request.method === "POST") return create(request, env);
-    if (parts[2] === "tidy" && parts.length === 3 && request.method === "POST") return tidy(request, env);
-    const id = parts[2];
-    if (!/^[a-z0-9]{6,16}$/.test(id)) return json({ error: "bad match id" }, 400);
-    const match = env.MATCH.get(env.MATCH.idFromName(id));
-    const action = parts[3] ?? "info";
-    if (!["info", "ws", "replay"].includes(action) || parts.length > 4) return json({ error: "not found" }, 404);
-    const response = await match.fetch(new Request(`https://match/${action}`, request));
-    // A WebSocket upgrade goes back untouched; everything else gets CORS headers.
-    if (response.webSocket) return response;
-    return withCors(response);
+  async fetch(request: Request, env: SiteEnv, ctx: ExecutionContext): Promise<Response> {
+    try {
+      return await answer(request, env, ctx);
+    } catch (error) {
+      const full = fullMessage(error);
+      if (full === null) throw error;
+      return fullAnswer(request, full, CORS);
+    }
   },
 };
+
+async function answer(request: Request, env: SiteEnv, ctx: ExecutionContext): Promise<Response> {
+  if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
+  const url = new URL(request.url);
+  const parts = url.pathname.split("/").filter(Boolean);
+  if (parts[0] === "r" && request.method === "GET") return replayPage(parts, env, url.origin, env.SITE_NAME ?? "Calculus Belli");
+  if (parts[0] !== "api") return json({ error: "not found" }, 404);
+  if (parts[1] === "replays" && (parts.length === 2 || (parts.length === 3 && parts[2] === "upload"))) return shareRoute(request, env, ctx, url.origin, env.SITE_NAME ?? "Calculus Belli");
+  if (parts[1] === "health") return json({ ok: true, protocol: PROTOCOL });
+  if ((parts[1] === "crash" || parts[1] === "crashes") && parts.length === 2) return crashRoute(request, url, env, json);
+  if (parts[1] === "counts" && (parts.length === 2 || (parts.length === 3 && parts[2] === "me"))) return countsRoute(request, url, env, json);
+  if (parts[1] === "host" && parts.length === 2) return host(request, url, env);
+  if (parts[1] === "quick" && parts.length === 2) return quick(request, env);
+  if (parts[1] === "world" && parts.length === 2 && request.method === "GET") return world(url, env, ctx);
+  if (parts[1] === "world" && parts[2] === "report" && parts.length === 3) return worldReport(request, env);
+  if (parts[1] !== "matches") return json({ error: "not found" }, 404);
+  const lobby = env.LOBBY.get(env.LOBBY.idFromName("lobby"));
+  if (parts.length === 2 && request.method === "GET") return json(await lobby.list());
+  if (parts.length === 2 && request.method === "POST") return create(request, env);
+  if (parts[2] === "tidy" && parts.length === 3 && request.method === "POST") return tidy(request, env);
+  const id = parts[2];
+  if (!/^[a-z0-9]{6,16}$/.test(id)) return json({ error: "bad match id" }, 400);
+  const match = env.MATCH.get(env.MATCH.idFromName(id));
+  const action = parts[3] ?? "info";
+  if (!["info", "ws", "replay"].includes(action) || parts.length > 4) return json({ error: "not found" }, 404);
+  const response = await match.fetch(new Request(`https://match/${action}`, request));
+  // A WebSocket upgrade goes back untouched; everything else gets CORS headers.
+  if (response.webSocket) return response;
+  return withCors(response);
+}
 
 /** Wakes the matches with these objects' ids, so that each sets the alarm that will delete it. */
 async function tidy(request: Request, env: Env): Promise<Response> {
