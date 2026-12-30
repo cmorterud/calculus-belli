@@ -300,12 +300,16 @@ const MARKS_HEALTH_SHIFT: u32 = 16u;
 // and the Survey Directorate's style (instances::STYLE_SURVEY).
 const MARKS_STYLE_SHIFT: u32 = 24u;
 const STYLE_SURVEY: u32 = 1u;
+const STYLE_BREAKERS: u32 = 2u;
 // The bit of an output's material that says the part is the Survey Directorate's: sealed
 // ceramic with no plates, bolts or chips, gold foil for panels, black glass phased arrays,
 // and a thin inset line of light round its body.
 const SURVEY: u32 = 67108864u;
 // The bits that say it is a leafy part of a tree or bush, and bare stone.
 const LEAVES: u32 = 134217728u;
+// Painted in the Garrison Corps' livery, or the Breakers' Union's (LIVERY_*).
+const GARRISON: u32 = 536870912u;
+const BREAKERS: u32 = 1073741824u;
 const BARE_STONE: u32 = 268435456u;
 // The Directorate's matte sensor-gold foil (#C9A24E), black glass (#0E1114), and the dots of
 // its phased arrays, in linear light, with how many dots to a plate.
@@ -570,13 +574,24 @@ fn vs_unit(
         let grey = dot(linear, vec3<f32>(0.2126, 0.7152, 0.0722));
         linear = max(mix(vec3<f32>(grey), linear, TEAM_PAINT_RICHER) * TEAM_PAINT_DEEPER, vec3<f32>(0.0));
     }
-    let survey = ((instance.marks >> MARKS_STYLE_SHIFT) & 3u) == STYLE_SURVEY;
+    let style = (instance.marks >> MARKS_STYLE_SHIFT) & 3u;
+    let survey = style == STYLE_SURVEY;
+    let breakers = style == STYLE_BREAKERS;
+    let garrison = style == 0u && instance.marks != 0u;
     if (kind == METAL) {
         linear = GUNMETAL * 0.32;
+        if ((garrison || breakers) && (material & RECOIL) != 0u) {
+            // Guns in bright steel, so that they stand out from the hull they are on.
+            linear = GUN_STEEL;
+        }
     } else if (kind == GLASS) {
         linear = select(GLASS_COLOR, SURVEY_GLASS, survey);
     } else if (kind == PANEL && survey) {
         linear = SURVEY_GOLD;
+    } else if (kind == PANEL && garrison) {
+        linear = GARRISON_COPPER;
+    } else if (kind == PANEL && breakers) {
+        linear = BREAKERS_PLUM;
     } else if (kind == HULL && survey) {
         // Ceramic a little short of white, so that light and shade show on it.
         linear = linear * CERAMIC_WHITE;
@@ -595,7 +610,7 @@ fn vs_unit(
     // The material, how it weathers, and for a vehicle's or ship's hull its number and the row
     // of plates on its top that the number is painted in: a ship's foredeck, a vehicle's rear deck.
     let wear = (material >> WEAR_SHIFT) & 3u;
-    out.material = kind | (wear << 8u) | select(0u, SURVEY, survey);
+    out.material = kind | (wear << 8u) | select(0u, SURVEY, survey) | select(0u, GARRISON, garrison) | select(0u, BREAKERS, breakers);
     if ((material & SWAY) != 0u && kind == TRIM) {
         out.material = out.material | LEAVES;
     } else if ((material & STONE) != 0u) {
@@ -635,9 +650,21 @@ fn vs_unit(
     return out;
 }
 
+// The liveries: a hull is one color on top, which is most of what the camera sees, and a darker one
+// down its sides, so that a unit stands off the ground and its shape reads from far away. Then each
+// faction's second color, on hatches, vents and insets, always darker than any player's color so that it
+// says nothing about whose the unit is, and its guns' steel. In linear light.
+const GARRISON_TOP: vec3<f32> = vec3<f32>(0.34, 0.40, 0.46);
+const GARRISON_SIDE: vec3<f32> = vec3<f32>(0.075, 0.095, 0.125);
+const GARRISON_COPPER: vec3<f32> = vec3<f32>(0.40, 0.135, 0.018);
+const BREAKERS_TOP: vec3<f32> = vec3<f32>(0.52, 0.47, 0.40);
+const BREAKERS_SIDE: vec3<f32> = vec3<f32>(0.088, 0.046, 0.102);
+const BREAKERS_PLUM: vec3<f32> = vec3<f32>(0.14, 0.04, 0.17);
+const GUN_STEEL: vec3<f32> = vec3<f32>(0.24, 0.25, 0.27);
+
 // Team paint: how much richer and how much darker than the team's color as chosen.
-const TEAM_PAINT_RICHER: f32 = 0.94;
-const TEAM_PAINT_DEEPER: f32 = 0.72;
+const TEAM_PAINT_RICHER: f32 = 1.06;
+const TEAM_PAINT_DEEPER: f32 = 0.92;
 // Armor plates: as wide as this share of the shape's longest side, in world units at least
 // and at most, so that a hull carries a few large plates however big it is, and as high as
 // this share of their width. Then the seams between them and how much of the paint's light a
@@ -904,6 +931,11 @@ fn fs_unit(input: UnitOutput) -> @location(0) vec4<f32> {
             let frame = min(rounding.half_width * FRAME_SHARE, FRAME_MOST);
             let framed = (1.0 - smoothstep(frame - rounding.pixel, frame, rounding.inside)) * smoothstep(FRAME_FROM, FRAME_FROM * 1.6, rounding.half_width);
             albedo = mix(albedo, FRAME_METAL, framed);
+        }
+        if (kind == HULL && (input.material & (GARRISON | BREAKERS)) != 0u) {
+            let above = smoothstep(0.3, 0.65, flat_normal.z);
+            let garrison = (input.material & GARRISON) != 0u;
+            albedo = mix(select(BREAKERS_SIDE, GARRISON_SIDE, garrison), select(BREAKERS_TOP, GARRISON_TOP, garrison), above);
         }
         albedo = weathered(albedo, input, kind, plate_rate, distance, flat_normal.z);
     }
