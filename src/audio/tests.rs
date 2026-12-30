@@ -751,7 +751,7 @@ fn a_sound_played_once_comes_from_its_side_of_the_screen() {
 }
 
 fn shell(id: u32, source: u32, x: i32, from: Option<[i32; 3]>, kind: ProjectileKind) -> ProjectileView {
-    ProjectileView { id: SimId(id), team: Team::Red, x, y: 0, z: 0, kind, source: SimId(source), from, splash: 0, faction: Default::default() }
+    ProjectileView { id: SimId(id), team: Team::Red, x, y: 0, z: 0, kind, source: SimId(source), from, splash: 0, damage: 0, faction: Default::default() }
 }
 
 /// Hears the events between two snapshots, with what is on screen and how far zoomed out.
@@ -946,7 +946,7 @@ fn missiles_torpedoes_and_bombs_are_not_heard_as_guns() {
         let def = blueprint.weapon.iter().chain(&blueprint.extra_weapons).nth(weapon).expect("it has that weapon");
         let (previous, mut current) = ticks();
         current.units = vec![view(1, blueprint.id.0, 0, 1000)];
-        current.projectiles = vec![ProjectileView { splash: def.splash_radius.to_bits(), ..shell(10, 1, 0, Some([0, 0, z]), ProjectileKind::Shell) }];
+        current.projectiles = vec![ProjectileView { splash: def.splash_radius.to_bits(), damage: def.damage.to_num(), ..shell(10, 1, 0, Some([0, 0, z]), ProjectileKind::Shell) }];
         events_between(&previous, &current, 0.0, true).iter().map(|event| event.sound).collect::<Vec<_>>()
     };
     assert_eq!(heard("t3_sam", 0, 4096), [OneShot::Missile(Gunnery::Powder)]);
@@ -954,6 +954,8 @@ fn missiles_torpedoes_and_bombs_are_not_heard_as_guns() {
     assert_eq!(heard("t2_torpedo_bomber", 0, 4096), [OneShot::Torpedo], "dropped from the air");
     assert_eq!(heard("t1_bomber", 0, 4096), []);
     assert!(matches!(heard("rampart", 0, 4096).as_slice(), [OneShot::Artillery { .. }]));
+    assert!(matches!(heard("cleaver", 0, 4096).as_slice(), [OneShot::Artillery { .. }]), "a great rail gun");
+    assert!(matches!(heard("cleaver", 2, 4096).as_slice(), [OneShot::Gun(_)]), "but not its anti-air gun");
     assert!(matches!(heard("t1_medium_tank", 0, 4096).as_slice(), [OneShot::Gun(_)]));
 }
 

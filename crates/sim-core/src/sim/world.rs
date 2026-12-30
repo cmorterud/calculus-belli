@@ -233,6 +233,7 @@ impl Interceptor {
             source: self.source,
             from: (tick == self.launched + 1).then(|| bits(self.from)),
             splash: fp_int(INTERCEPTOR_BURST_UNITS).to_bits(),
+            damage: 0,
             faction: FactionId::GARRISON,
         }
     }
