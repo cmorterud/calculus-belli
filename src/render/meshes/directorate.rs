@@ -370,19 +370,6 @@ impl MeshBuilder {
         }
     }
 
-    /// A pair of thin ceramic fins leaning out from `x` either side, from `y` at their feet at
-    /// height `z` up by `rise`, raked back.
-    pub(super) fn survey_fins(&mut self, x: f32, [back, front]: [f32; 2], z: f32, rise: f32) {
-        self.paint(Material::Hull);
-        for side in [-1.0_f32, 1.0] {
-            let fin = |thick: f32| {
-                let (foot, tip) = (x * side + thick, (x + rise * 0.6) * side + thick);
-                [Vec3::new(foot, back, z), Vec3::new(foot, front, z), Vec3::new(tip, back + (front - back) * 0.3, z + rise), Vec3::new(tip, (back - (front - back) * 0.2).max(-0.5), z + rise)]
-            };
-            self.cuboid(fin(-0.005), fin(0.005));
-        }
-    }
-
     /// A Survey Directorate transport's body: a flattened ceramic pod `half` either side, from
     /// `y[0]` to `y[1]` along and `z[0]` to `z[1]` high, rounded at both ends, one band of the
     /// team's color round its waist and another over its back, a gold visor, and a lit slot aft.

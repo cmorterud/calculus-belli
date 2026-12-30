@@ -2210,10 +2210,16 @@ impl Effects {
                     lay(self, SimId(unit.id.0 ^ id), tip, radius * 0.05, Trail::Solid(vapour));
                 }
             }
-            if matches!(look.shape, Shape::StrategicBomber | Shape::SurveyStrategicBomber | Shape::BreakersStrategicBomber) && speed > CONTRAIL_SPEED {
+            // How far behind the middle its contrails start, how far out and how wide, in its radius.
+            let contrails = match look.shape {
+                Shape::StrategicBomber | Shape::SurveyStrategicBomber | Shape::BreakersStrategicBomber => Some([0.6, 0.35, 0.14]),
+                Shape::SurveyEcliptic => Some([1.7, 1.5, 0.2]),
+                _ => None,
+            };
+            if let Some([back, out, wide]) = contrails.filter(|_| speed > CONTRAIL_SPEED) {
                 for (side, id) in [-1.0, 1.0].into_iter().zip(CONTRAIL_IDS) {
-                    let engine = [center[0] - forward[0] * radius * 0.6 + right[0] * radius * 0.35 * side, center[1] - forward[1] * radius * 0.6 + right[1] * radius * 0.35 * side, center[2]];
-                    let contrail = Puff { shape: Shape::Smoke, at: engine, rise: 0.0, born: time, life: 4.0, size: (radius * 0.14) as f32, growth: 2.5, height_share: 1.0, color: VAPOUR, fade_to: TRAIL_OLD, dense: false };
+                    let engine = [center[0] - forward[0] * radius * back + right[0] * radius * out * side, center[1] - forward[1] * radius * back + right[1] * radius * out * side, center[2]];
+                    let contrail = Puff { shape: Shape::Smoke, at: engine, rise: 0.0, born: time, life: 4.0, size: (radius * wide) as f32, growth: 2.5, height_share: 1.0, color: VAPOUR, fade_to: TRAIL_OLD, dense: false };
                     lay(self, SimId(unit.id.0 ^ id), engine, radius * 0.2, Trail::Solid(contrail));
                 }
             }
