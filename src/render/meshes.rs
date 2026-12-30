@@ -2096,6 +2096,8 @@ pub mod motion {
     /// third, behind on the middle, with the left), and leans from its top, the pivot, with its
     /// foot level, rather than turning about the hip.
     pub const TROT: u32 = 1 << 22;
+    /// Fine detail (`MeshBuilder::detail`), left out of the middle model whatever its size and paint.
+    pub const DETAIL: u32 = 1 << 23;
     /// The bits that hold the material.
     pub const MATERIAL_MASK: u32 = 0xff;
     /// How far up the top byte holds how open the vertex is to the sky: 255 for nothing in
@@ -3008,6 +3010,12 @@ impl MeshSet {
             .collect();
         Self { vertices: mesh.vertices, indices: mesh.indices, ranges, far_ranges, mid_ranges }
     }
+
+    /// Which shapes have fine detail (`motion::DETAIL`), in the order of `Shape::ALL`.
+    pub fn detailed(&self) -> Vec<bool> {
+        let fine = |index: &u32| self.vertices[*index as usize].material & motion::DETAIL != 0;
+        self.ranges.iter().map(|range| self.indices[range.start as usize..range.end as usize].iter().any(fine)).collect()
+    }
 }
 
 /// The longest side, as a share of the shape's box, of a part counted as fine detail: an
@@ -3060,6 +3068,9 @@ fn mid_model(vertices: &[MeshVertex], indices: &[u32]) -> Vec<u32> {
         .0
         .iter()
         .filter(|triangle| {
+            if vertices[triangle[0] as usize].material & motion::DETAIL != 0 {
+                return false;
+            }
             let (min, max, always) = bounds[&root(&mut parent, triangle[0] as usize - base)];
             always || (max - min).max_element() >= fine
         })
@@ -3605,7 +3616,7 @@ pub(super) mod tests {
             for triangle in full.iter().filter(|triangle| !mid.contains(triangle)) {
                 let vertex = &set.vertices[triangle[0] as usize];
                 let kind = vertex.material & motion::MATERIAL_MASK;
-                assert!(kind != Material::Trim as u32 && kind != Material::Glow as u32, "{shape:?}'s mid model drops team color or glow");
+                assert!(kind != Material::Trim as u32 && (kind != Material::Glow as u32 || vertex.material & motion::DETAIL != 0), "{shape:?}'s mid model drops team color or glow");
                 assert!(vertex.material & motion::FLASH == 0, "{shape:?}'s mid model drops a muzzle flash");
             }
             // Never the bulk of a shape: a mid model is the same silhouette.

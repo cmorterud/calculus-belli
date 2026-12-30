@@ -28,6 +28,31 @@ pub fn factory(mesh: &mut MeshBuilder) {
     // A smokestack at the west end of the north wall.
     mesh.paint(Material::Metal);
     mesh.frustum([-0.36, 0.43], [-0.1, 0.42], [0.05, 0.04], 6);
+    mesh.detail(|mesh| {
+        // Buttresses and doors along the walls, vents and lamps on them, a ladder up the stack, and
+        // stores against the service wall.
+        for (y, out) in [(-0.5_f32, -1.0_f32), (0.5, 1.0)] {
+            let inner = y - out * 0.14;
+            for x in [-0.3_f32, -0.1, 0.1, 0.3] {
+                mesh.paint(Material::Hull);
+                mesh.block([x - 0.025, inner.min(inner - out * 0.022), -0.44], [x + 0.025, inner.max(inner - out * 0.022), -0.16]);
+            }
+            mesh.paint(Material::Panel);
+            for x in [-0.2_f32, 0.0, 0.2] {
+                mesh.block([x - 0.05, inner.min(inner - out * 0.008), -0.36], [x + 0.05, inner.max(inner - out * 0.008), -0.22]);
+            }
+            mesh.paint(Material::Metal);
+            for x in [-0.25_f32, -0.17, 0.32] {
+                mesh.bevel([x - 0.03, y - out * 0.105 - 0.03, -0.1], [x + 0.03, y - out * 0.105 + 0.03, -0.055], 0.01);
+            }
+        }
+        mesh.paint(Material::Panel);
+        mesh.frustum([-0.36, 0.43], [0.34, 0.38], [0.049, 0.048], 6);
+        mesh.frustum([-0.36, 0.43], [0.1, 0.13], [0.055, 0.054], 6);
+        mesh.paint(Material::Metal);
+        mesh.rod([-0.31, 0.43, -0.1], [-0.32, 0.43, 0.4], 0.007);
+        mesh.rod([-0.3, 0.45, -0.06], [0.09, 0.45, -0.06], 0.014);
+    });
 }
 
 /// A pump rig over the deposit: a team-colored pad, a glowing well head, and a walking
@@ -73,6 +98,32 @@ pub fn generator(mesh: &mut MeshBuilder) {
     mesh.frustum([0.24, 0.0], [0.3, 0.4], [0.185, 0.205], 10);
     mesh.paint(Material::Glow);
     mesh.frustum([0.24, 0.0], [0.44, 0.47], [0.17, 0.17], 10);
+    mesh.detail(|mesh| {
+        // Pipes and valves between hall and tower, ribs up the hall, vents on its roof, stacks, a
+        // gallery round the tower, and transformers at its foot.
+        mesh.paint(Material::Hull);
+        for y in [-0.36_f32, -0.16, 0.04, 0.24] {
+            mesh.block([-0.485, y - 0.02, -0.42], [-0.45, y + 0.02, -0.04]);
+        }
+        mesh.paint(Material::Panel);
+        for y in [-0.3_f32, -0.14, 0.02] {
+            mesh.bevel([-0.36, y - 0.055, 0.03], [-0.16, y + 0.055, 0.07], 0.014);
+        }
+        mesh.paint(Material::Metal);
+        for (y, z) in [(-0.2_f32, -0.3_f32), (0.1, -0.12)] {
+            mesh.rod([-0.06, y, z], [0.14, y * 0.6, z], 0.024);
+        }
+        for x in [-0.4_f32, -0.3] {
+            mesh.rod([x, 0.22, 0.02], [x, 0.22, 0.22], 0.026);
+        }
+        mesh.frustum([0.24, 0.0], [0.08, 0.11], [0.2, 0.2], 10);
+        for (x, y) in [(0.08_f32, -0.4_f32), (0.24, -0.4), (0.4, -0.4), (0.24, 0.39)] {
+            mesh.paint(Material::Hull);
+            mesh.bevel([x - 0.055, y - 0.05, -0.42], [x + 0.055, y + 0.05, -0.29], 0.016);
+            mesh.paint(Material::Metal);
+            mesh.rod([x, y, -0.3], [x, y, -0.22], 0.016);
+        }
+    });
 }
 
 pub fn energy_storage(mesh: &mut MeshBuilder) {
@@ -167,6 +218,28 @@ pub fn storage(mesh: &mut MeshBuilder) {
     }
     mesh.paint(Material::Hull);
     mesh.bevel([-0.30, -0.052, 0.34], [0.30, 0.052, 0.415], 0.02);
+    mesh.detail(|mesh| {
+        // Ladders and hoops up the tanks, valves and pipes at their feet, a rail along the bridge.
+        for side in [-1.0_f32, 1.0] {
+            let x = side * 0.235;
+            mesh.paint(Material::Panel);
+            for z in [-0.3_f32, 0.04] {
+                mesh.frustum([x, 0.0], [z, z + 0.022], [0.226, 0.226], 12);
+            }
+            mesh.paint(Material::Metal);
+            for out in [-0.03_f32, 0.03] {
+                mesh.rod([x + out, -0.228, -0.37], [x + out, -0.228, 0.13], 0.008);
+            }
+            mesh.rod([x, 0.21, -0.3], [x, 0.3, -0.3], 0.03);
+            mesh.paint(Material::Hull);
+            mesh.bevel([x - 0.05, 0.25, -0.37], [x + 0.05, 0.31, -0.24], 0.014);
+        }
+        mesh.paint(Material::Metal);
+        for y in [-0.05_f32, 0.05] {
+            mesh.rod([-0.29, y, 0.44], [0.29, y, 0.44], 0.007);
+        }
+        mesh.rod([-0.235, 0.29, -0.33], [0.235, 0.29, -0.33], 0.016);
+    });
 }
 
 /// A stepped plinth with a team-colored ring, for turrets to stand on.

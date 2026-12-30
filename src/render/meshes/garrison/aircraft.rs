@@ -57,6 +57,26 @@ pub fn aircraft(mesh: &mut MeshBuilder) {
         });
         mesh.flash([x, 0.31, -0.02], 0.025);
     }
+    mesh.detail(|mesh| {
+        // Intakes under the wing roots, a missile on each wing, flaps, a spine, and lamps at the tips.
+        for side in [-1.0_f32, 1.0] {
+            mesh.paint(Material::Hull);
+            mesh.bevel([side * 0.1 - 0.032, -0.16, -0.055], [side * 0.1 + 0.032, 0.12, 0.03], 0.014);
+            mesh.paint(Material::Glass);
+            mesh.block([side * 0.1 - 0.024, 0.12, -0.04], [side * 0.1 + 0.024, 0.124, 0.014]);
+            mesh.paint(Material::Panel);
+            mesh.block([side * 0.26 - 0.09, -0.4, 0.002], [side * 0.26 + 0.09, -0.36, 0.014]);
+            mesh.paint(Material::Metal);
+            mesh.body(side * 0.27, &[[-0.32, 0.012, 0.012, -0.035], [-0.06, 0.014, 0.014, -0.035], [0.01, 0.002, 0.002, -0.035]], 5);
+            mesh.paint(Material::Glow);
+            mesh.block([side * 0.488 - 0.008, -0.38, -0.012], [side * 0.488 + 0.008, -0.34, 0.004]);
+        }
+        mesh.paint(Material::Panel);
+        mesh.bevel([-0.022, -0.2, 0.06], [0.022, 0.08, 0.086], 0.008);
+        mesh.paint(Material::Metal);
+        mesh.rod([0.0, 0.45, -0.008], [0.0, 0.493, -0.01], 0.006);
+        mesh.body(0.0, &[[-0.485, 0.066, 0.052, 0.0], [-0.45, 0.072, 0.057, 0.0]], 8);
+    });
 }
 
 pub fn scout(mesh: &mut MeshBuilder) {
@@ -218,6 +238,29 @@ pub fn bomber(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Glass);
     mesh.body(0.0, &[[0.28, 0.05, 0.025, 0.09], [0.37, 0.065, 0.04, 0.08], [0.45, 0.03, 0.02, 0.04]], 6);
     mesh.paint(Material::Metal);
+    mesh.detail(|mesh| {
+        // Bomb doors, a dorsal gun, engine lips and props of plate, flaps, and lamps at the tips.
+        mesh.paint(Material::Panel);
+        mesh.block([-0.06, -0.12, -0.132], [0.06, 0.2, -0.12]);
+        for side in [-1.0_f32, 1.0] {
+            mesh.block([side * 0.3 - 0.11, -0.045, 0.03], [side * 0.3 + 0.11, -0.012, 0.042]);
+            mesh.block([side * 0.3 - 0.02, -0.06, 0.012], [side * 0.3 + 0.02, 0.12, 0.034]);
+        }
+        mesh.paint(Material::Hull);
+        mesh.frustum([0.0, -0.06], [0.11, 0.155], [0.055, 0.04], 8);
+        for side in [-1.0_f32, 1.0] {
+            mesh.body(side * 0.3, &[[0.24, 0.046, 0.045, -0.03], [0.28, 0.042, 0.041, -0.03]], 8);
+        }
+        mesh.paint(Material::Metal);
+        for x in [-0.016_f32, 0.016] {
+            mesh.rod([x, -0.08, 0.14], [x, -0.2, 0.16], 0.009);
+        }
+        mesh.rod([0.05, 0.12, 0.11], [0.05, 0.08, 0.2], 0.005);
+        mesh.paint(Material::Glow);
+        for x in [-0.485_f32, 0.485] {
+            mesh.block([x - 0.01, 0.06, 0.018], [x + 0.01, 0.1, 0.034]);
+        }
+    });
 }
 
 /// A gunship: a rounded body tapering into a tail boom, stub wings with rocket pods, a

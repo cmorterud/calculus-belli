@@ -151,6 +151,11 @@ pub fn submarine(mesh: &mut MeshBuilder) {
     for x in [-0.03_f32, 0.03] {
         mesh.launcher_mouth([x, 0.44, -0.34], 0.016);
     }
+    mesh.detail(|mesh| {
+        // A gold rim to the lens.
+        mesh.paint(Material::Panel);
+        mesh.prism(&ellipse([0.0, 0.12], [0.05, 0.092], 16), [-0.275, -0.262], [1.0, 1.0]);
+    });
 }
 
 /// The hunter: longer and slimmer than the attack submarine's leaf, its fins swept back,
