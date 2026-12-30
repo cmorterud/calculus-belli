@@ -1073,14 +1073,15 @@ red = [{ unit = "t1_medium_tank", count = 40, at = [4_700, 4_500], columns = 10 
 
 [[scenario]]
 id = "t4_breakers_up_close"
-title = "T4 up close: the Breakers' Union's Courser and Dreadnought"
+title = "T4 up close: the Breakers' Union's Courser, Cleaver and Dreadnought"
 theme = "coast"
 ground = "shore"
 blue_faction = "breakers"
-shows = "The Breakers' Union's two T4 units, to look at: the Courser ashore, beside Shears and Mauls, and the Union's own Dreadnought off the coast, beside its Battleship. Nothing attacks you. A column of tanks holds in the far corner, for something to shoot at."
-try = "Zoom in and fly the camera round them. Drive the Courser off the beach and across the water: it is a hovercraft. When you have looked enough, attack-move everything at the tanks in the north-east."
+shows = "The Breakers' Union's three T4 units, to look at: the Courser and the Cleaver ashore, beside Shears and Mauls, and the Union's own Dreadnought off the coast, beside its Battleship. Nothing attacks you. A column of tanks holds in the far corner, for something to shoot at."
+try = "Zoom in and fly the camera round them. Drive the Courser off the beach and across the water: it is a hovercraft, and the Cleaver, on its two legs, stays on land. When you have looked enough, attack-move everything at the tanks in the north-east."
 blue = [
     { unit = "courser", count = 1, at = [2_480, 700] },
+    { unit = "cleaver", count = 1, at = [2_680, 700] },
     { unit = "dreadnought", count = 1, at = [2_100, 700] },
     { unit = "t3_battleship", count = 1, at = [2_100, 980] },
     { unit = "t3_shear", count = 3, at = [2_480, 860], columns = 3 },
@@ -1170,7 +1171,7 @@ title = "Courser: a raid from the sea"
 theme = "coast"
 ground = "shore"
 blue_faction = "breakers"
-shows = "A Courser coming in off the sea at a base's economy: two T2 point defenses on the beach, fabricators and generators behind them, and about its own cost in Heavy Walkers, which come out to meet it. It outranges and outruns them. Fought straight, it wins with about half its health left."
+shows = "A Courser coming in off the sea at a base's economy: two T2 point defenses on the beach, fabricators and generators behind them, and about its own cost in Heavy Walkers, which come out to meet it. Its shells burst, so each hits several of them, and it outranges and outruns them. Fought straight, it wins."
 try = "Attack-move at the base. Then raid it: break the generators, and run back out over the water, where the walkers cannot follow."
 blue = [{ unit = "courser", count = 1, at = [900, 2_560] }]
 red = [
@@ -1182,6 +1183,20 @@ red = [
     { unit = "t2_point_defense", cell = [136, 122] },
     { unit = "t2_point_defense", cell = [136, 134] },
     { unit = "t3_heavy_walker", count = 20, at = [3_700, 2_560], columns = 10, order = "attack" },
+]
+
+[[scenario]]
+id = "t4_cleaver_duel"
+title = "Cleaver: against what is big, and against what is cheap"
+theme = "land"
+blue_faction = "breakers"
+shows = "Two Cleavers with Red on both sides of them: in the east a Rampart and Heavy Walkers, which their rail guns kill at a shot or a few, and in the west about a Cleaver's cost in T2 Heavy Tanks. A tank dies to a shot just the same, and it takes three seconds to load the next."
+try = "Attack-move one Cleaver at each side and compare how they come out. Then turn both on the big units first, and see whether what is left can face the tanks."
+blue = [{ unit = "cleaver", count = 2, at = [2_560, 2_560], columns = 1 }]
+red = [
+    { unit = "rampart", count = 1, at = [4_300, 2_560] },
+    { unit = "t3_heavy_walker", count = 10, at = [3_800, 2_560], columns = 10 },
+    { unit = "t2_heavy_tank", count = 60, at = [1_000, 2_560], columns = 20 },
 ]
 
 [[scenario]]

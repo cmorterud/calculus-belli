@@ -131,6 +131,7 @@ fn main() {
             source: SimId(1),
             from: (row.kind == ProjectileKind::Beam).then(|| [raw(x - 60.0), raw(y), raw(floor + 12.0)]),
             splash,
+            damage: 0,
             faction,
         };
         let snapshot = |tick: u32, projectiles: Vec<ProjectileView>, landed: Vec<ProjectileView>| SimSnapshot { tick, units: vec![shooter], projectiles, landed, ..SimSnapshot::default() };

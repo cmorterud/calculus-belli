@@ -16,7 +16,7 @@ pub(super) fn projectile_view(id: SimId, position: &Position, projectile: &Proje
     let splash = discharged.map_or(projectile.splash_radius, |discharged| discharged.def.splash_radius);
     // A beam is drawn from its muzzle whenever it is seen, not only on the tick it was fired.
     let from = beam.map(|beam| [beam.from.x.to_bits(), beam.from.y.to_bits(), beam.from.z.to_bits()]);
-    ProjectileView { id, team: projectile.source_team, x, y, z, kind, source: projectile.source, from, splash: splash.to_bits(), faction: FactionId::GARRISON }
+    ProjectileView { id, team: projectile.source_team, x, y, z, kind, source: projectile.source, from, splash: splash.to_bits(), damage: projectile.damage.to_num(), faction: FactionId::GARRISON }
 }
 
 impl SimWorld {
