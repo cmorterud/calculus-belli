@@ -348,6 +348,40 @@ fn every_missile_field_changes_the_checksum() {
     }
 }
 
+/// A shell that no shield stops, and the rings a gun fires in, are hashed only where they exist.
+#[test]
+fn piercing_shells_and_rings_change_the_checksum() {
+    use sim_core::sim::blueprints::Rings;
+    use sim_core::sim::components::{Artillery, Piercing, Team};
+    let mut world = SimWorld::new(SimConfig { map_units: 10_240, fog_of_war: false, ..small_config() }, SEED);
+    let mut place = |key: &str, team, cell_x| {
+        let blueprint = world.blueprints.id(key);
+        (100..300).find_map(|cell_y| world.spawn_finished_structure(blueprint, team, cell_x, cell_y)).expect("room")
+    };
+    let (bombard, isochrone, _) = (place("bombard", Team::Blue, 30), place("isochrone", Team::Blue, 60), place("mass_storage", Team::Red, 350));
+    world.economies[0].base_energy_capacity = Res::from_num(10_000_000);
+    world.economies[0].energy_capacity = Res::from_num(10_000_000);
+    world.economies[0].energy = Res::from_num(10_000_000);
+    let shell = (0..500)
+        .find_map(|_| {
+            world.advance_tick(&[]);
+            world.projectiles.iter().map(|shell| shell.1).find(|&shell| world.ecs.get::<&Piercing>(shell).is_ok())
+        })
+        .expect("the Bombard fires");
+    let baseline = world.compute_checksum();
+    world.ecs.remove_one::<Piercing>(shell).unwrap();
+    assert_ne!(world.compute_checksum(), baseline, "whether a shell pierces shields");
+    world.ecs.insert_one(shell, Piercing).unwrap();
+    assert_eq!(world.compute_checksum(), baseline);
+    let (bombard, isochrone) = (world.unit_entity(bombard).unwrap(), world.unit_entity(isochrone).unwrap());
+    let rings = world.ecs.get::<&Artillery>(isochrone).unwrap().rings;
+    world.ecs.get::<&mut Artillery>(isochrone).unwrap().rings = Rings::default();
+    assert_ne!(world.compute_checksum(), baseline, "the rings a gun fires in");
+    world.ecs.get::<&mut Artillery>(isochrone).unwrap().rings = rings;
+    world.ecs.get::<&mut Artillery>(bombard).unwrap().pierces_shields = false;
+    assert_ne!(world.compute_checksum(), baseline, "whether a gun's shells pierce shields");
+}
+
 /// A formation's state is hashed only while there is one, so it has a test of its own.
 #[test]
 fn every_formation_field_changes_the_checksum() {

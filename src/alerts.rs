@@ -1,6 +1,6 @@
 //! Battlefield alerts: a short line for what the player should know about away from the
 //! camera, units or base under attack, a structure finished, a factory with nothing to do,
-//! running short or storage full, an enemy strategic launch, with a ping on the minimap and a
+//! running short or storage full, an enemy strategic launch or T4 artillery piece, with a ping on the minimap and a
 //! key (Tab) that jumps to the latest. Presentation only: it reads snapshots and never touches
 //! the simulation.
 //!
@@ -60,6 +60,10 @@ pub enum AlertKind {
     ShortOf(Resource),
     StorageFull(Resource),
     EnemyLaunch,
+    /// The enemy has begun one of the T4 artillery pieces.
+    EnemyGameEnderBegun,
+    /// And has it finished.
+    EnemyGameEnderFinished,
 }
 
 impl AlertKind {
@@ -70,7 +74,7 @@ impl AlertKind {
 
     /// Whether the player should act on it now, which draws it in the alarm's red.
     pub const fn urgent(self) -> bool {
-        matches!(self, Self::UnitsAttacked | Self::BaseAttacked | Self::EnemyLaunch)
+        matches!(self, Self::UnitsAttacked | Self::BaseAttacked | Self::EnemyLaunch | Self::EnemyGameEnderBegun | Self::EnemyGameEnderFinished)
     }
 
     /// How long after it the same kind stays quiet, in the same area where it has a place, in
@@ -82,7 +86,7 @@ impl AlertKind {
             Self::FactoryIdle => 45.0,
             Self::ShortOf(_) => 45.0,
             Self::StorageFull(_) => 90.0,
-            Self::StructureFinished | Self::EnemyLaunch => 0.0,
+            Self::StructureFinished | Self::EnemyLaunch | Self::EnemyGameEnderBegun | Self::EnemyGameEnderFinished => 0.0,
         }
     }
 
@@ -97,6 +101,10 @@ impl AlertKind {
             (Self::FactoryIdle, count) => format!("{count} factories idle"),
             (Self::ShortOf(resource), _) => format!("Running short of {}", resource.name()),
             (Self::StorageFull(resource), _) => format!("{} storage full", capitalized(resource.name())),
+            (Self::EnemyGameEnderBegun, 1) => format!("The enemy has begun a T4 {name}"),
+            (Self::EnemyGameEnderBegun, count) => format!("The enemy has begun {count} T4 artillery pieces"),
+            (Self::EnemyGameEnderFinished, 1) => format!("The enemy's {name} is finished"),
+            (Self::EnemyGameEnderFinished, count) => format!("{count} enemy T4 artillery pieces are finished"),
             (Self::EnemyLaunch, 1) => "Enemy strategic missile launched".to_string(),
             (Self::EnemyLaunch, count) => format!("{count} enemy strategic missiles launched"),
         }
@@ -340,6 +348,10 @@ impl Alerts {
         let launches = current.strategic_launches.iter().filter(|&&launcher| launcher != team).count();
         if launches > 0 {
             self.post(AlertKind::EnemyLaunch, None, launches as u32, "");
+        }
+        for news in current.game_enders.iter().filter(|news| news.team != team) {
+            let kind = if news.finished { AlertKind::EnemyGameEnderFinished } else { AlertKind::EnemyGameEnderBegun };
+            self.post(kind, None, 1, &blueprints.get(BlueprintId(news.blueprint)).name);
         }
         if chime && self.since_chime.is_none_or(|since| since >= CHIME_GAP_SECONDS) {
             self.since_chime = Some(0.0);

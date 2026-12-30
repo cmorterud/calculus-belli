@@ -341,8 +341,11 @@ pub fn item_details(db: &BlueprintDb, blueprint: BlueprintId) -> String {
             _ => "",
         };
         let splash = if weapon.splash_radius > Fp::ZERO { format!(", within {}", whole(weapon.splash_radius)) } else { String::new() };
-        let shots = weapon.salvo.map_or(String::new(), |salvo| format!("{} shots of ", salvo.shots));
+        let shots = if weapon.rings.is_empty() { weapon.salvo.map_or(String::new(), |salvo| format!("{} shots of ", salvo.shots)) } else { format!("{} shells in closing rings, each ", weapon.rings.shells()) };
         lines.push(format!("Weapon: {shots}{} damage every {seconds:.1} s{splash}, range {}{aims}", whole(weapon.damage), whole(weapon.range)));
+        if weapon.pierces_shields {
+            lines.push("Shields do not stop its shells".to_string());
+        }
         // What this faction's has that others' do not (`own` in data/units.toml).
         if let Some(flak) = unit.extra_weapons.iter().find(|weapon| unit.base != unit.id && weapon.kind == WeaponKind::Flak) {
             lines.push(format!("Anti-air: flak within {}, range {}", whole(flak.splash_radius), whole(flak.range)));

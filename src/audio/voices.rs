@@ -45,7 +45,8 @@ pub enum OneShot {
     CommanderExplosion(Gunnery),
     /// A strategic missile striking.
     Nuke(Gunnery),
-    /// A strategic missile launched, by anyone: a low, soft warning.
+    /// A strategic missile launched, or a T4 artillery piece begun or finished, by anyone: a low,
+    /// soft warning.
     LaunchWarning,
     /// The match's opening (`render::planetfall`): a drop pod's re-entry, a roar that swells as
     /// it comes down and darkens as it slows.

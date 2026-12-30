@@ -555,6 +555,7 @@ impl SimWorld {
             economy,
             team_economies,
             strategic_launches,
+            game_enders: self.game_ender_news.clone(),
             campaign: None,
             replay_parted: None,
             detonations,

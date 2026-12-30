@@ -58,6 +58,8 @@ const RICH_MASS: i32 = 1_000;
 struct Roster {
     /// Its faction's units raised in the field, too big for a factory (T4), in the data's order.
     giants: Vec<BlueprintId>,
+    /// Its faction's T4 structures.
+    game_enders: Vec<BlueprintId>,
     /// Engineers by tier, T1 first.
     engineers: [BlueprintId; 3],
     bot: BlueprintId,
@@ -138,6 +140,7 @@ impl Roster {
             own_units,
             land_mix,
             giants: world.blueprints.iter().filter(|unit| unit.field_built && unit.fielded_by(faction)).map(|unit| unit.id).collect(),
+            game_enders: world.blueprints.iter().filter(|unit| unit.is_game_ender() && unit.fielded_by(faction)).map(|unit| unit.id).collect(),
             engineers: [id("t1_engineer"), id("t2_engineer"), id("t3_engineer")],
             bot: id("t1_light_walker"),
             tank: id("t2_heavy_tank"),
@@ -265,6 +268,8 @@ struct Forces {
     /// Its T4 units, finished or not, by kind, and how many are still being raised.
     giants: std::collections::BTreeMap<BlueprintId, usize>,
     giants_building: usize,
+    /// Its T4 structures, finished or not.
+    game_enders: usize,
     energy_storages: usize,
     point_defenses: usize,
     /// Finished radars that could upgrade, and whether they are, and all radars.

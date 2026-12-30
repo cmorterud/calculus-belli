@@ -34,6 +34,7 @@ impl AiBrain {
             if !finished && unit.is_structure() && unit.mass < Res::from_num(BIG_SITE_MASS) && order.kind == OrderKind::Idle {
                 forces.small_sites.push((id, position));
             }
+            forces.game_enders += usize::from(unit.is_game_ender());
             if unit.field_built {
                 *forces.giants.entry(blueprint).or_default() += 1;
             }

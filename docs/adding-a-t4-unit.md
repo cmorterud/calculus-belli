@@ -78,3 +78,7 @@ While it is being raised it is a site: it cannot move or fire, it blocks the gro
 - The simulation holds numbers up to 524,287, so a very tough T4 unit tops out around 12,000 materiel.
 - Every weapon needs a barrel to be seen firing. Give each a turret or a muzzle of its own; `every_weapon_has_a_muzzle_drawn` fails for one left out.
 - Until it has a model of its own, it is drawn as a placeholder (a walker's body on heavy legs on land, a battleship's hull at sea, glowing red) at its own size, with its kind's map icon under four red tech bars. Rampart, Courser, Isobath, Dreadnought, Meridian and Ecliptic have their own (a function each in `src/render/meshes/`, by faction and kind, and a line in `build_shape`; their looks in `src/render/instances.rs`). Its button shows a portrait of what it is drawn as: run `cargo run --release --example portrait_sheet` (and again with `-- --faction directorate` and `-- --faction breakers`) after adding one, as for any change to a look.
+
+## T4 artillery
+
+The Bombard, the Isochrone and the Riveter are structures, not units raised in the field, and do not come from this model, which prices a T4 unit against armies. Each is a block in `data/units.toml` whose numbers answer to `[game_enders]` in `data/balance_targets.toml`: its cost, its reach, the power it needs, and how long it takes to clear a shielded T3 base alone. `crates/sim-balance/tests/game_enders_test.rs` checks them.

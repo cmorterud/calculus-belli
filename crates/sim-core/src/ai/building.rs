@@ -325,6 +325,9 @@ impl AiBrain {
         if let Some(choice) = self.builds_own_units(world).then(|| self.giant_choice(world, forces, builder, planned, planned_blueprints)).flatten() {
             return Some(choice);
         }
+        if let Some(choice) = self.builds_own_units(world).then(|| self.game_ender_choice(world, forces, builder, planned, planned_blueprints)).flatten() {
+            return Some(choice);
+        }
 
         // With no land route to the enemy, a naval yard and an air factory come before a second
         // land factory: those make engineers, the home guard, and, from T2, hovercraft.

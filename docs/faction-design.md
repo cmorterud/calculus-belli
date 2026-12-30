@@ -26,6 +26,7 @@ tell the colors apart. Everything here is drawing and sound only: no unit's numb
 | Ships | Sharp bow, square decks | One sealed hull, round at bow and stern (outriggers on the T4 alone) | One hull with its bow split |
 | Aircraft | Straight or swept wings, one plated body, never two booms | Smooth delta, or an egg in a ring; the big bombers are round-bodied jets that carry a halo | Twin booms, wings swept forward |
 | Structures | Square, buttressed, bolted down | Round, in tiers, under rings and domes | Two halves leaning in on a lit core |
+| T4 artillery | The Bombard: a keep between four furnaces, one square barrel as thick as a house | The Isochrone: a black glass eye on terraces, under a halo, its barrel run through five great rings | The Riveter: two halves of a foundry, two rails clamped into one down to the muzzle |
 | Going up | Scaffolding | Rises whole through a ring of light | Scaffolding |
 
 ## Its weapons

@@ -11,9 +11,9 @@
 //! `Field` is what every unit reads and none changes; `Shooter` is where one unit stands in it,
 //! and what it can see and reach from there; `MainGun` is what its main weapon can hit.
 
-use super::super::blueprints::{ADJACENCY_SCALE, BROADSIDE_RIPPLE_TICKS};
+use super::super::blueprints::{Rings, ADJACENCY_SCALE, BROADSIDE_RIPPLE_TICKS, RING_TICKS};
 use super::super::combat::{is_beam, launch_velocity, lead_aim, lobbed_solution, shot_lands_near, Aim, ARC_PERMILLE};
-use super::super::components::{Adjacency, Beam, Blocked, ExtraWeapon, ExtraWeapons, Fused, HighArc, Lobbed, NoseGun, Salvo, Scatter, Setup, StunWeapon, Torpedo, TractorBeam};
+use super::super::components::{Adjacency, Beam, Blocked, ExtraWeapon, ExtraWeapons, Fused, HighArc, Intel, Lobbed, NoseGun, Piercing, Salvo, Scatter, Setup, StunWeapon, Torpedo, TractorBeam};
 use super::super::spatial::GridEntry;
 use super::*;
 
@@ -240,6 +240,8 @@ impl Shooter<'_> {
             fused: false,
             flak: false,
             lobbed: None,
+            pierces: false,
+            rings: Rings::default(),
         }
     }
 }
@@ -276,6 +278,10 @@ struct MainGun {
     high_arc: bool,
     /// How high its shells lob, if they do.
     lobbed: Option<u16>,
+    /// No dome stops its shells.
+    pierces: bool,
+    /// The rings its shells land in, if it fires more than one at once.
+    rings: Rings,
     /// The arc of a gun fixed to the nose.
     nose_arc: Option<Fp>,
     stun: u32,
@@ -437,15 +443,19 @@ impl SimWorld {
             Option<&Adjacency>,
             Option<&mut ExtraWeapons>,
             Option<&Torpedo>,
-            (Option<&TractorBeam>, Option<&StunWeapon>, &Order, Option<&Builder>, Option<&Scatter>, (Option<&mut Setup>, &Velocity, Option<&NoseGun>, Option<&mut Salvo>, Option<&HighArc>)),
+            (Option<&TractorBeam>, Option<&StunWeapon>, &Order, Option<&Builder>, Option<&Scatter>, (Option<&mut Setup>, &Velocity, Option<&NoseGun>, Option<&mut Salvo>, Option<&HighArc>, Option<&Intel>)),
         )>();
         let mut view = query.view();
         for (index, &(id, entity)) in field.units.iter().enumerate() {
-            let (stats, combat, turret, turning, mut discharge, discharge_order, launcher, anti_air, bomb_bay, flight, artillery, adjacency, extras, torpedo, (tractor, stun, order, builder, scatter, (setup, velocity, nose_gun, mut salvo, high_arc))) =
+            let (stats, combat, turret, turning, mut discharge, discharge_order, launcher, anti_air, bomb_bay, flight, artillery, adjacency, extras, torpedo, (tractor, stun, order, builder, scatter, (setup, velocity, nose_gun, mut salvo, high_arc, intel))) =
                 view.get_mut(entity).expect("unit list only holds live units");
-            combat.ticks_until_ready = combat.ticks_until_ready.saturating_sub(1);
-            if let Some(salvo) = salvo.as_mut() {
-                salvo.tick();
+            // Artillery that runs on upkeep loads only while it is paid for.
+            let powered = artillery.is_none() || intel.is_none_or(|intel| intel.running);
+            if powered {
+                combat.ticks_until_ready = combat.ticks_until_ready.saturating_sub(1);
+                if let Some(salvo) = salvo.as_mut() {
+                    salvo.tick();
+                }
             }
             // Artillery that sets up counts down only while it stands still. Its velocity is its
             // own steering, eased, so a unit coming to a stop is moving until it is below an
@@ -501,6 +511,8 @@ impl SimWorld {
                 artillery: artillery.is_some(),
                 high_arc: high_arc.is_some(),
                 lobbed: ((artillery.is_some() || high_arc.is_some()) && missile.is_none()).then_some(artillery.map_or(ARC_PERMILLE, |artillery| artillery.arc_permille)),
+                pierces: artillery.is_some_and(|artillery| artillery.pierces_shields),
+                rings: artillery.map_or_else(Rings::default, |artillery| artillery.rings),
                 nose_arc: nose_gun.map(|arc| arc.0),
                 stun: stun.map_or(0, |weapon| weapon.0),
                 spread: artillery.map_or_else(|| scatter.map_or(Fp::ZERO, |scatter| scatter.0), |artillery| artillery.spread),
@@ -514,7 +526,7 @@ impl SimWorld {
                 shooter,
                 main,
                 can_fire: !me.is_sub || torpedo.is_some() || launcher.is_some(),
-                loaded: launcher.as_ref().is_none_or(|launcher| launcher.automatic || launcher.stock > 0) && tractor.is_none_or(|beam| beam.holding.is_none()),
+                loaded: powered && launcher.as_ref().is_none_or(|launcher| launcher.automatic || launcher.stock > 0) && tractor.is_none_or(|beam| beam.holding.is_none()),
                 combat,
                 turret,
                 discharge,
@@ -990,7 +1002,7 @@ impl Gunner<'_, '_, '_, '_> {
     /// energy, its reload, and its missile.
     fn fire_main(&mut self, shot: PendingShot) {
         let main = self.main;
-        self.out.shots.push(PendingShot { splash: main.splash, missile: main.missile, bomb: self.bomb_run.map(|run| run.velocity), spread: main.spread, stun: main.stun, lobbed: main.lobbed, ..shot });
+        self.out.shots.push(PendingShot { splash: main.splash, missile: main.missile, bomb: self.bomb_run.map(|run| run.velocity), spread: main.spread, stun: main.stun, lobbed: main.lobbed, pierces: main.pierces, rings: main.rings, ..shot });
         let (energy, reload) = (self.weapon_energy(), self.reload());
         self.out.economies[self.shooter.stats.owner.index()].energy -= energy;
         self.combat.ticks_until_ready = self.salvo.as_mut().map_or(reload, |salvo| salvo.fire(reload));
@@ -1281,6 +1293,10 @@ impl SimWorld {
             }
             _ => shot.spread,
         };
+        if !shot.rings.is_empty() {
+            self.spawn_rings(&shot, aim, least_ticks);
+            return;
+        }
         let to = self.scatter(shot.team, aim, spread);
         // Flak flies straight, in three dimensions, to where it was aimed, and bursts there.
         if let Some(ticks) = flak_ticks {
@@ -1308,6 +1324,37 @@ impl SimWorld {
         if let Some(gravity) = lobbed {
             self.mark(entity, Lobbed(gravity));
         }
+        if shot.pierces {
+            self.mark(entity, Piercing);
+        }
+    }
+
+    /// Every shell of a volley of rings (`WeaponDef::rings`), each to its own place round the aim. All
+    /// leave together, and each takes as long as its ring needs to land as one: the widest as soon as
+    /// its farthest shell can be there, and each closer in `RING_TICKS` after the one outside it.
+    fn spawn_rings(&mut self, shot: &PendingShot, aim: Vec3Fp, least_ticks: u32) {
+        let arc = shot.lobbed.unwrap_or(ARC_PERMILLE);
+        let farthest = sqrt_wide((aim - shot.from).xy().length_squared()) + shot.rings.reach();
+        let soonest = (farthest / shot.speed.max(Fp::ONE)).to_num::<u32>() + 1;
+        for (index, ring) in shot.rings.iter().enumerate() {
+            let ticks = soonest.max(least_ticks) + index as u32 * RING_TICKS;
+            for shell in 0..ring.shells {
+                let (x, y) = round_a_circle(shell, ring.shells);
+                // A half turn for the other side, so that a mirrored match stays one.
+                let radius = if shot.team == Team::Red { -ring.radius } else { ring.radius };
+                let spot = Vec2Fp::new(aim.x + x * radius, aim.y + y * radius);
+                // Just under the ground, so that rounding never leaves a shell a step above it, to
+                // land a tick late and far beyond.
+                let ground = self.terrain.height_at(spot).max(self.terrain.water_level()) - fp_int(2);
+                let (solution, gravity) = lobbed_solution(shot.from, Vec3Fp::new(spot.x, spot.y, ground), shot.speed, ticks, arc);
+                let safe = if self.config.friendly_fire { solution.flight_ticks } else { 0 };
+                let (_, entity) = self.launch_shot(shot, solution.velocity, solution.flight_ticks + solution.flight_ticks / 2 + 10, safe);
+                self.mark(entity, Lobbed(gravity));
+                if shot.pierces {
+                    self.mark(entity, Piercing);
+                }
+            }
+        }
     }
 
     /// Where a shell with a spread, artillery's or a scattering gun's, lands: somewhere within it of
@@ -1324,5 +1371,17 @@ impl SimWorld {
                 return Vec3Fp::new(aim.x + x, aim.y + y, aim.z);
             }
         }
+    }
+}
+
+/// The direction of place `index` of `count` evenly round a circle, from straight right.
+fn round_a_circle(index: u32, count: u32) -> (Fp, Fp) {
+    let tenths = index * 3_600 / count;
+    let (cos, sin) = crate::math::fp::cos_sin_tenths_of_degree(tenths % 900);
+    match tenths / 900 {
+        0 => (cos, sin),
+        1 => (-sin, cos),
+        2 => (-cos, -sin),
+        _ => (sin, -cos),
     }
 }

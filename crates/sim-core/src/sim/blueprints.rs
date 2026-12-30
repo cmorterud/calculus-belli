@@ -210,17 +210,21 @@ pub enum AdjacencyGiver {
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub struct AdjacencyBonus {
     /// Off the energy, and the mass, that what it builds or upgrades to costs.
-    pub energy_active: [i32; 5],
-    pub mass_active: [i32; 5],
+    pub energy_active: [i32; SIZE_CLASSES],
+    pub mass_active: [i32; SIZE_CLASSES],
     /// Off the energy it needs to keep running.
-    pub upkeep: [i32; 5],
+    pub upkeep: [i32; SIZE_CLASSES],
     /// Onto the mass and the energy it makes.
-    pub mass_output: [i32; 5],
-    pub energy_output: [i32; 5],
+    pub mass_output: [i32; SIZE_CLASSES],
+    pub energy_output: [i32; SIZE_CLASSES],
     /// For artillery: off the energy each shot costs, and off the time between shots.
-    pub weapon_energy: [i32; 5],
-    pub rate_of_fire: [i32; 5],
+    pub weapon_energy: [i32; SIZE_CLASSES],
+    pub rate_of_fire: [i32; SIZE_CLASSES],
 }
+
+/// How many sizes of neighbor adjacency tells apart, by their edge in cells: up to the T4
+/// artillery's.
+pub const SIZE_CLASSES: usize = 8;
 
 /// What adjacency values are measured in: 100,000 is all of it.
 pub const ADJACENCY_SCALE: i64 = 100_000;
@@ -242,7 +246,7 @@ impl AdjacencyGiver {
     /// anchors are the inspiration's bonuses to the smallest neighbor, which its table follows by
     /// this rule but for a few cases, the extractors' larger discount to factories above all.
     pub const fn bonus(self) -> AdjacencyBonus {
-        const NONE: [i32; 5] = [0; 5];
+        const NONE: [i32; SIZE_CLASSES] = [0; SIZE_CLASSES];
         let size = self.size();
         let (weapon_energy, rate_of_fire) = match self {
             Self::T1Power => (by_contact(2_500, size), by_contact(4_000, size)),
@@ -268,10 +272,10 @@ impl AdjacencyGiver {
 
 /// A giver's anchor to each size class of neighbor, by contact: the whole anchor to one no bigger
 /// than the giver, and to a bigger one the giver's size over its own, rounded.
-pub const fn by_contact(anchor: i32, giver_size: usize) -> [i32; 5] {
-    let mut bonuses = [0; 5];
+pub const fn by_contact(anchor: i32, giver_size: usize) -> [i32; SIZE_CLASSES] {
+    let mut bonuses = [0; SIZE_CLASSES];
     let mut index = 0;
-    while index < 5 {
+    while index < SIZE_CLASSES {
         let size = (index + 1) as i32;
         let touches = if (giver_size as i32) < size { giver_size as i32 } else { size };
         bonuses[index] = (anchor * touches + size / 2) / size;
@@ -407,6 +411,50 @@ pub struct WeaponDef {
     /// How high a lobbed shell's arc rises, in thousandths of the distance to its aim
     /// (`combat::ARC_PERMILLE` unless the unit data's `arc_permille` says higher).
     pub arc_permille: u16,
+    /// Artillery whose shells no dome stops, as a strategic missile is not stopped.
+    pub pierces_shields: bool,
+    /// Artillery that fires every shell of these rings at once, each to its own place round the
+    /// aim, rather than one shell.
+    pub rings: Rings,
+}
+
+/// The rings a volley of shells lands in (`rings` in the unit data), the widest first. A ring's
+/// shells land together, evenly round it, and each ring `RING_TICKS` after the one outside it, so
+/// that the fire closes in on its aim.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Rings([Ring; MOST_RINGS]);
+
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Ring {
+    /// From the aim to where its shells land.
+    pub radius: Fp,
+    /// How many shells it has. None for a ring that is not there.
+    pub shells: u32,
+}
+
+pub const MOST_RINGS: usize = 4;
+
+/// Ticks between one ring of a volley landing and the next, closer in.
+pub const RING_TICKS: u32 = 10;
+
+impl Rings {
+    pub fn iter(&self) -> impl Iterator<Item = Ring> + '_ {
+        self.0.iter().copied().filter(|ring| ring.shells > 0)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.0[0].shells == 0
+    }
+
+    /// Every shell of a volley.
+    pub fn shells(&self) -> u32 {
+        self.iter().map(|ring| ring.shells).sum()
+    }
+
+    /// How far from its aim the widest ring lands. Zero with no rings.
+    pub fn reach(&self) -> Fp {
+        self.0[0].radius
+    }
 }
 
 /// Ticks between one gun of a broadside and the next (`WeaponDef::broadside`).
@@ -440,9 +488,9 @@ impl WeaponDef {
         super::combat::launch_velocity(Vec3Fp::ZERO, Vec3Fp::new(self.range, Fp::ZERO, Fp::ZERO), self.projectile_speed, None, 1, (self.lobbed || self.artillery).then_some(self.arc_permille))
     }
 
-    /// Shots each reload: a volley's, or one.
+    /// Shots each reload: a volley's, every ring's, or one.
     pub fn shots_per_reload(&self) -> u32 {
-        self.salvo.map_or(1, |salvo| salvo.shots)
+        self.salvo.map_or(self.rings.shells().max(1), |salvo| salvo.shots)
     }
 }
 
@@ -614,7 +662,7 @@ pub struct Blueprint {
     /// construction, production, or repair is within its build range, by itself.
     pub assists: bool,
     pub adjacency_giver: Option<AdjacencyGiver>,
-    /// The inspiration's size class, from 0 for SIZE4 to 4 for SIZE20, which picks the adjacency
+    /// Its size class, from 0 for one cell across to 7 for eight, which picks the adjacency
     /// bonuses it gets.
     pub adjacency_size: usize,
     /// Sensor ranges (GAME_SPECIFICATION.md §9). Zero for none.
@@ -627,7 +675,8 @@ pub struct Blueprint {
     pub jammer: Option<JammerDef>,
     /// Energy per tick while cloaked, for a unit that can cloak.
     pub cloak_upkeep: Option<Res>,
-    /// Energy per tick while running, for intel structures and mass extractors. Zero for none.
+    /// Energy per tick while running, for intel structures, mass extractors, and artillery that
+    /// loads only while it is powered. Zero for none.
     pub upkeep: Res,
     /// For a silo, the most missiles it keeps. It builds no more until it fires one. Zero for no limit.
     pub max_stock: u32,
@@ -647,9 +696,21 @@ impl Blueprint {
         faction.0 < 32 && self.fielded & (1 << faction.0) != 0
     }
 
-    /// Whether it does anything for intel: sensors, stealth, jamming, or cloaking.
+    /// Whether it is a T4 structure: artillery that ends a match left standing, whose start every
+    /// player is told of (`GameEnderNews`).
+    pub const fn is_game_ender(&self) -> bool {
+        self.tier >= 4 && self.is_structure()
+    }
+
+    /// Whether its gun runs on `upkeep`: artillery that loads and fires only while that is paid.
+    pub fn has_powered_gun(&self) -> bool {
+        self.upkeep > Res::ZERO && self.weapon.is_some_and(|weapon| weapon.artillery)
+    }
+
+    /// Whether it runs on what `SimWorld::step_intel_upkeep` pays for: sensors, stealth, jamming,
+    /// cloaking, or a gun with upkeep.
     pub fn has_intel(&self) -> bool {
-        self.radar > Fp::ZERO || self.deep_scan > Fp::ZERO || self.sonar > Fp::ZERO || self.stealth_field > Fp::ZERO || self.jammer.is_some() || self.cloak_upkeep.is_some()
+        self.has_powered_gun() || self.radar > Fp::ZERO || self.deep_scan > Fp::ZERO || self.sonar > Fp::ZERO || self.stealth_field > Fp::ZERO || self.jammer.is_some() || self.cloak_upkeep.is_some()
     }
 
     /// Whether any of its weapons fires from under the water: a torpedo, or a missile. A
@@ -814,6 +875,19 @@ struct RawWeapon {
     lobbed: bool,
     /// How high a lobbed shell rises, in thousandths of the distance, if not the usual.
     arc_permille: Option<u16>,
+    /// Artillery only: no dome stops its shells.
+    #[serde(default)]
+    pierces_shields: bool,
+    /// Artillery only: the rings its shells land in, the widest first.
+    #[serde(default)]
+    rings: Vec<RawRing>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct RawRing {
+    radius: Number,
+    shells: u32,
 }
 
 #[derive(Deserialize)]
@@ -998,8 +1072,8 @@ struct RawUnit {
     assists: bool,
     /// What it gives its neighbors, such as "t1_power" or "mass_storage".
     adjacency: Option<String>,
-    /// The inspiration's size class: 4, 8, 12, 16, or 20. Without one, 16 for factories, and
-    /// otherwise from the footprint: 1 is 4, 2 is 8, 3 is 12, 4 is 16, and larger is 20.
+    /// Its size class in quarter cells, from 4 to 32. Without one, 16 for factories, and
+    /// otherwise from the footprint: 1 is 4, 2 is 8, and so on.
     adjacency_size: Option<u8>,
     radar: Option<Number>,
     sonar: Option<Number>,
@@ -1316,6 +1390,19 @@ impl BlueprintDb {
                         return Err(context("a salvo has at least two shots, at least a tick apart, and ends before its reload_ticks are up".into()));
                     }
                 }
+                if (weapon.pierces_shields || !weapon.rings.is_empty()) && !weapon.artillery {
+                    return Err(context("only artillery pierces shields or fires in rings".into()));
+                }
+                if weapon.rings.len() > MOST_RINGS || (!weapon.rings.is_empty() && weapon.salvo.is_some()) {
+                    return Err(context(format!("a weapon fires in at most {MOST_RINGS} rings, all at once, with no salvo")));
+                }
+                let mut rings = Rings::default();
+                for (ring, raw) in rings.0.iter_mut().zip(&weapon.rings) {
+                    *ring = Ring { radius: raw.radius.fp().map_err(context)?, shells: raw.shells };
+                }
+                if weapon.rings.iter().any(|ring| ring.shells == 0) || rings.0.windows(2).any(|pair| pair[1].shells > 0 && pair[1].radius >= pair[0].radius) {
+                    return Err(context("each ring has shells, and is narrower than the one before it".into()));
+                }
                 let mount = match &weapon.mount {
                     None => [Fp::ZERO; 2],
                     Some([right, forward]) => [right.fp().map_err(context)?, forward.fp().map_err(context)?],
@@ -1385,6 +1472,8 @@ impl BlueprintDb {
                     broadside: weapon.broadside,
                     lobbed: weapon.lobbed || weapon.artillery,
                     arc_permille: weapon.arc_permille.unwrap_or(super::combat::ARC_PERMILLE),
+                    pierces_shields: weapon.pierces_shields,
+                    rings,
                 })
             };
             let weapon = unit.weapon.as_ref().map(parse_weapon).transpose()?;
@@ -1397,6 +1486,9 @@ impl BlueprintDb {
                 // An extra weapon lobs at the usual arc: only a main gun's can be its own.
                 if extra_weapons.iter().any(|extra| extra.arc_permille != super::combat::ARC_PERMILLE) {
                     return Err(context("only a main weapon can have an arc_permille".into()));
+                }
+                if extra_weapons.iter().any(|extra| extra.pierces_shields || !extra.rings.is_empty()) {
+                    return Err(context("only a main weapon pierces shields or fires in rings".into()));
                 }
                 if extra_weapons.iter().any(|extra| !(matches!(extra.kind, WeaponKind::Shell | WeaponKind::Flak | WeaponKind::Laser) || (extra.kind == WeaponKind::TacticalMissile && extra.automatic))) {
                     return Err(context("extra weapons can only fire shells, flak, artillery, lasers, or automatic tactical missiles".into()));
@@ -1603,10 +1695,10 @@ impl BlueprintDb {
                     Some(other) => return Err(context(format!("unknown adjacency {other:?}"))),
                 },
                 adjacency_size: match (unit.adjacency_size, unit.factory_kind.is_some(), footprint) {
-                    (Some(size @ (4 | 8 | 12 | 16 | 20)), _, _) => usize::from(size / 4 - 1),
-                    (Some(other), _, _) => return Err(context(format!("adjacency size {other} is not 4, 8, 12, 16, or 20"))),
+                    (Some(size @ (4 | 8 | 12 | 16 | 20 | 24 | 28 | 32)), _, _) => usize::from(size / 4 - 1),
+                    (Some(other), _, _) => return Err(context(format!("adjacency size {other} is not a multiple of 4 from 4 to 32"))),
                     (None, true, _) => 3,
-                    (None, false, size) => usize::from(size.clamp(1, 5) - 1),
+                    (None, false, size) => usize::from(size.clamp(1, SIZE_CLASSES as u8) - 1),
                 },
                 radar: whole(&unit.radar)?,
                 sonar: whole(&unit.sonar)?,

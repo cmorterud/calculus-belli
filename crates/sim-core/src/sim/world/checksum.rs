@@ -279,6 +279,9 @@ impl SimWorld {
             hasher.write(&[6]);
             write_fp(hasher, lobbed.0);
         }
+        if self.ecs.get::<&super::super::components::Piercing>(entity).is_ok() {
+            hasher.write(&[8]);
+        }
         if let Ok(stunning) = self.ecs.get::<&Stunning>(entity) {
             hasher.write(&[5]);
             hasher.write(&stunning.0.to_le_bytes());

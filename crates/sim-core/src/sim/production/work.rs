@@ -140,6 +140,7 @@ impl SimWorld {
                     drop(health);
                     self.economy_dirty = true;
                     self.tally_built(item.entity);
+                    self.tell_of_game_ender(item.entity, true);
                 }
             }
             WorkKind::Repair => self.heal(item.entity, amount),

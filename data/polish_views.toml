@@ -403,3 +403,10 @@ tick = 284
 frames = 4
 every = 3
 look_at = [1780, 2560, 190]
+
+# The Isochrone and the Riveter, from close: T4 artillery is the largest thing that stands on land.
+[[view]]
+name = "t4_artillery"
+scenario = "t4_artillery_against_a_base"
+tick = 100
+look_at = [380, 2570, 330]

@@ -468,6 +468,110 @@ pub fn artillery_gun_t3(mesh: &mut MeshBuilder) {
     mesh.survey_raised_gun([0.0, -0.14, -0.314], [0.0, 0.478, -0.226], 0.034, &[0.26, 0.36, 0.46, 0.56, 0.66]);
 }
 
+/// The Isochrone's works: three round terraces, each edged with a line of light, under a halo as
+/// wide as they are that floats on eight leaning ribs, with a gold node over each of them.
+pub fn isochrone_rings(mesh: &mut MeshBuilder) {
+    mesh.survey_disc(0.47, -0.39);
+    for (radius, z) in [(0.375_f32, [-0.39_f32, -0.27_f32]), (0.31, [-0.27, -0.15])] {
+        let outline = ellipse([0.0, 0.0], [radius, radius], 18);
+        mesh.paint(Material::Hull);
+        mesh.prism(&outline, [z[0], z[1] - 0.016], [1.06, 1.0]);
+        mesh.paint(Material::Glow);
+        mesh.prism(&outline, [z[1] - 0.016, z[1] - 0.004], [1.012, 1.012]);
+        mesh.paint(Material::Hull);
+        mesh.prism(&outline, [z[1] - 0.004, z[1]], [1.0, 0.98]);
+    }
+    // The turntable the gun floats over.
+    mesh.paint(Material::Glass);
+    mesh.frustum([0.0, 0.0], [-0.15, -0.14], [0.29, 0.29], 16);
+    mesh.survey_orbit([0.2, 0.225], [-0.14, -0.128], 16, Material::Glow);
+    // The halo: a ceramic ring with the team's color round its outside and light round its inside.
+    mesh.survey_orbit([0.43, 0.492], [0.03, 0.075], 24, Material::Hull);
+    mesh.survey_orbit([0.418, 0.43], [0.04, 0.065], 24, Material::Glow);
+    mesh.survey_orbit([0.442, 0.488], [0.075, 0.083], 24, Material::Trim);
+    for step in 0..8 {
+        let (sin, cos) = ((step as f32 + 0.5) / 8.0 * std::f32::consts::TAU).sin_cos();
+        let at = |out: f32, z: f32| [cos * out, sin * out, z];
+        mesh.paint(Material::Hull);
+        mesh.tube(at(0.43, -0.42), at(0.485, -0.2), 0.026);
+        mesh.tube(at(0.485, -0.21), at(0.462, 0.04), 0.02);
+        mesh.paint(Material::Panel);
+        let node = [cos * 0.455, sin * 0.455];
+        mesh.frustum(node, [0.075, 0.1], [0.04, 0.038], 8);
+        mesh.frustum(node, [0.1, 0.118], [0.038, 0.02], 8);
+    }
+    // Rings of light gathering over the terraces while it is powered.
+    mesh.survey_pulses([0.0, 0.0], &[[-0.33, 0.425], [-0.21, 0.35]], 0.012);
+    mesh.detail(|mesh| {
+        // Lamps round the outside of the halo.
+        for step in 0..16 {
+            let (sin, cos) = ((step as f32 + 0.5) / 16.0 * std::f32::consts::TAU).sin_cos();
+            mesh.paint(Material::Glow);
+            mesh.block([cos * 0.491 - 0.008, sin * 0.491 - 0.008, 0.044], [cos * 0.491 + 0.008, sin * 0.491 + 0.008, 0.06]);
+        }
+    });
+}
+
+/// The Isochrone's gun: a slender barrel out of a sealed dome, run through five great rings, each
+/// lit round its inside and narrower than the last, that charge each volley.
+pub fn isochrone_gun(mesh: &mut MeshBuilder) {
+    // A gun is drawn longer and taller than it is wide (`UnitLook::gun_reach`), so what is to come
+    // out round is an ellipse here, wide by this much.
+    const STRETCH: f32 = 1.4;
+    let middle = [0.0, -0.03];
+    let mut band = |material: Material, half: f32, z: [f32; 2], top: f32| {
+        mesh.paint(material);
+        mesh.prism(&ellipse(middle, [half, half / STRETCH], 20), z, [1.0, top]);
+    };
+    band(Material::Panel, 0.27, [-0.315, -0.295], 0.97);
+    band(Material::Hull, 0.255, [-0.295, -0.235], 0.93);
+    band(Material::Trim, 0.237, [-0.235, -0.2], 0.92);
+    // The dome is one black eye, ringed with light, with a gold iris that looks straight up.
+    band(Material::Glow, 0.208, [-0.2, -0.193], 1.0);
+    mesh.paint(Material::Glass);
+    mesh.lens(middle, -0.2, [0.198, 0.198 / STRETCH], 0.13);
+    mesh.paint(Material::Panel);
+    mesh.lens_of(middle, -0.078, [0.07, 0.07 / STRETCH], 0.017, 12);
+    mesh.paint(Material::Glow);
+    mesh.lens_of(middle, -0.066, [0.04, 0.04 / STRETCH], 0.014, 10);
+    let slope = 0.2;
+    let height = |y: f32| -0.18 + (y + 0.04) * slope;
+    let pivot = [0.0, -0.04, -0.18];
+    mesh.moving(motion::RECOIL, pivot, |mesh| {
+        mesh.paint(Material::Metal);
+        mesh.tube([0.0, -0.04, height(-0.04)], [0.0, 0.49, height(0.49)], 0.03);
+        mesh.paint(Material::Hull);
+        mesh.tube([0.0, 0.0, height(0.0)], [0.0, 0.17, height(0.17)], 0.048);
+        // The rings stand square to the barrel.
+        let mut ring = |y: f32, reach: [f32; 2], long: f32, material: Material| {
+            let lean = |out: f32, at: f32| Vec3::new(0.0, y + at - out * slope, height(y) + at * slope + out);
+            mesh.circled(18, material, |cos, sin| {
+                [[reach[0], -long], [reach[1], -long], [reach[1], long], [reach[0], long]].map(|[out, at]| {
+                    let point = lean(sin * out, at);
+                    Vec3::new(cos * out * STRETCH, point.y, point.z)
+                })
+            });
+        };
+        for (index, y) in [0.115_f32, 0.2, 0.285, 0.37, 0.455].into_iter().enumerate() {
+            let outer = 0.15 - index as f32 * 0.018;
+            ring(y, [outer - 0.022, outer], 0.013, Material::Hull);
+            ring(y, [outer - 0.03, outer - 0.022], 0.009, Material::Glow);
+        }
+        // Two gold spars, one either side, hold the rings to the barrel.
+        mesh.paint(Material::Panel);
+        for x in [-1.0_f32, 1.0] {
+            mesh.beam([x * 0.19, 0.1, height(0.1)], [x * 0.095, 0.47, height(0.47)], 0.009, 0.008);
+            for y in [0.115_f32, 0.285, 0.455] {
+                let out = (0.15 - (y - 0.115) / 0.085 * 0.018) * STRETCH - 0.03;
+                mesh.beam([x * 0.03, y, height(y)], [x * out, y, height(y)], 0.007, 0.007);
+            }
+        }
+        mesh.paint(Material::Glow);
+        mesh.tube([0.0, 0.482, height(0.482)], [0.0, 0.494, height(0.494)], 0.024);
+    });
+    mesh.flash([0.0, 0.5, height(0.5)], 0.11);
+}
+
 /// Shields: a stack of light rings that gathers to a point, as its mobile shield's does.
 pub fn shield_generator(mesh: &mut MeshBuilder) {
     mesh.survey_disc(0.46, -0.3);

@@ -1588,6 +1588,15 @@ impl ShotStyle {
     }
 }
 
+/// How big a unit's rounds and bombs are drawn: by its tier, and T4 artillery's by its blast too,
+/// from the Heavy Artillery Installation's.
+fn shot_scale(unit: &Blueprint) -> f32 {
+    match unit.weapon {
+        Some(weapon) if unit.is_game_ender() => tier_scale(unit.tier) * (weapon.splash_radius.to_num::<f32>() / 83.0).sqrt(),
+        _ => tier_scale(unit.tier),
+    }
+}
+
 /// How big rounds and bombs are drawn at each tier.
 fn tier_scale(tier: u8) -> f32 {
     match tier {
@@ -1632,6 +1641,9 @@ const ENGINEER_YELLOW: [f32; 3] = [1.00, 0.70, 0.12];
 const T2_ARTILLERY_GUN_REACH: [f32; 2] = [1.55, 1.55];
 const T3_ARTILLERY_GUN_REACH: [f32; 2] = [1.3, 1.3 / T3_ARTILLERY_HEIGHT_SHARE];
 const T3_ARTILLERY_HEIGHT_SHARE: f32 = 0.6;
+/// The T4 pieces' guns, on roofs of their own and longer than their plots.
+const T4_ARTILLERY_GUN_REACH: [f32; 2] = [1.4, 1.4 / T4_ARTILLERY_HEIGHT_SHARE];
+const T4_ARTILLERY_HEIGHT_SHARE: f32 = 0.7;
 
 /// How far Isobath stoops under the sea, and how high its legs' tops stand when it does not, both
 /// as shares of its size (`UnitLook::stoop`).
@@ -2076,6 +2088,11 @@ pub fn unit_look(key: &str) -> UnitLook {
             ]),
             ..look(Shape::SurveyIsobath, Some([0.45, 0.85, 1.00]), 1.0)
         },
+        // T4 artillery, one a faction: the largest structures there are, each gun on the roof of
+        // works of its own, and longer than its whole plot.
+        "bombard" => UnitLook { base: Some(Shape::BombardKeep), gun_reach: T4_ARTILLERY_GUN_REACH, muzzle_blast: 1.6, ..look(Shape::BombardGun, Some([1.00, 0.42, 0.10]), T4_ARTILLERY_HEIGHT_SHARE) },
+        "isochrone" => UnitLook { base: Some(Shape::SurveyIsochroneRings), gun_reach: T4_ARTILLERY_GUN_REACH, muzzle_blast: 1.2, ..look(Shape::SurveyIsochroneGun, Some([0.45, 0.85, 1.00]), T4_ARTILLERY_HEIGHT_SHARE) },
+        "riveter" => UnitLook { base: Some(Shape::BreakersRiveterWorks), gun_reach: T4_ARTILLERY_GUN_REACH, muzzle_blast: 0.8, ..look(Shape::BreakersRiveterGun, Some([1.00, 0.40, 0.75]), T4_ARTILLERY_HEIGHT_SHARE) },
         // Ecliptic: the Strategic Bomber's length grown with the square root of its cost.
         "ecliptic" => UnitLook { length: 98.0, ..look(Shape::SurveyEcliptic, Some([0.85, 0.80, 0.60]), 0.5) },
         // An experimental is drawn as a placeholder until its designer has a model made for it
@@ -2222,7 +2239,7 @@ pub fn unit_looks(blueprints: &BlueprintDb) -> Vec<UnitLook> {
                 },
                 apron: unit.is_structure() && !unit.on_water && look.shape != Shape::Wall,
                 shots,
-                shot_scale: tier_scale(unit.tier),
+                shot_scale: shot_scale(unit),
                 ..look
             }
         })

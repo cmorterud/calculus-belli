@@ -56,6 +56,9 @@ airfield
 energy_storage
 t2_artillery
 t3_artillery
+bombard
+isochrone
+riveter
 t3_mobile_artillery
 t3_azimuth
 t2_fighter_bomber

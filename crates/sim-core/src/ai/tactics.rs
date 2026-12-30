@@ -9,6 +9,13 @@ const GIANT_SECONDS: i64 = 40;
 /// had waited on it for four minutes with the energy gone, and it won a third of its matches
 /// (2026-12-29).
 const GIANT_ENERGY_SECONDS: i64 = 60;
+/// It starts its faction's T4 artillery once its income would pay for it in this many seconds, on
+/// top of the power the gun then runs on: a long build, which it starts only from an income that
+/// leaves its army going.
+const GAME_ENDER_SECONDS: i64 = 600;
+/// The strike aircraft it wants, by worth, to answer an enemy's: enough to destroy it in one pass
+/// with half of them lost on the way.
+const GAME_ENDER_ANSWER: i64 = 20_000;
 /// Its commander goes for the enemy's only from here, late in a match nothing else has ended.
 pub(super) const LAST_RESORT_TICKS: u32 = 42_000;
 /// From here its commander builds only near its start.
@@ -39,6 +46,19 @@ const DODGE_UNITS: i32 = 1_300;
 /// not, though not where it is going.
 pub(super) fn launch_heard(world: &SimWorld, team: Team) -> bool {
     world.ecs.query::<(&crate::sim::components::Projectile, &crate::sim::components::Missile)>().iter().any(|(_, (projectile, missile))| missile.strategic && projectile.source_team != team)
+}
+
+/// Whether an enemy has T4 artillery, begun or finished: every player is told of one, though not
+/// where it stands.
+fn game_ender_heard(world: &SimWorld, team: Team) -> bool {
+    world.structures.iter().any(|&(_, entity)| {
+        world.ecs.get::<&UnitStats>(entity).is_ok_and(|stats| stats.team != team) && world.ecs.get::<&Blueprinted>(entity).is_ok_and(|unit| world.blueprints.get(unit.0).is_game_ender())
+    })
+}
+
+/// Whether what it sees is one.
+pub(super) fn is_game_ender(world: &SimWorld, id: SimId) -> bool {
+    world.unit_entity(id).and_then(|entity| world.ecs.get::<&Blueprinted>(entity).ok().map(|unit| world.blueprints.get(unit.0).is_game_ender())).unwrap_or(false)
 }
 
 /// Adds to each tier's list the land units that only some factions field and the list leaves
@@ -127,6 +147,24 @@ impl AiBrain {
         })
     }
 
+    /// Its faction's T4 artillery, one at a time, once the income pays for it in `GAME_ENDER_SECONDS`
+    /// and the generators can run it as well.
+    pub(super) fn game_ender_choice(&self, world: &SimWorld, forces: &Forces, builder: hecs::Entity, planned: &[(u32, u32)], planned_blueprints: &[BlueprintId]) -> Option<(BlueprintId, (u32, u32))> {
+        let roster = self.roster();
+        if forces.game_enders > 0 || planned_blueprints.iter().any(|item| roster.game_enders.contains(item)) {
+            return None;
+        }
+        let economy = &world.economies[self.player.index()];
+        let income = self.planned_income((economy.mass_income * 10).to_num::<i64>());
+        let energy_income = self.planned_income((economy.energy_income * 10).to_num::<i64>());
+        roster.game_enders.iter().copied().filter(|&ender| world.can_build(builder, ender)).find_map(|ender| {
+            let unit = world.blueprints.get(ender);
+            let pays = income * GAME_ENDER_SECONDS >= unit.mass.to_num::<i64>();
+            let powers = (energy_income - (unit.upkeep * 10).to_num::<i64>()) * GAME_ENDER_SECONDS >= unit.energy.to_num::<i64>();
+            (pays && powers).then(|| self.site_near_home(world, ender, 1, planned)).flatten().map(|cell| (ender, cell))
+        })
+    }
+
     /// A free edge of a T3 extractor, the nearest home first: storage there pays for itself in a
     /// minute and a half, against four beside a T2 one.
     fn ring_site(&self, world: &SimWorld, forces: &Forces, planned: &[(u32, u32)]) -> Option<(u32, u32)> {
@@ -212,7 +250,8 @@ impl AiBrain {
                 && matches!(unit.move_class(), MoveClass::Land | MoveClass::Hover | MoveClass::Seabed)
                 && world.players_of(self.team.enemy()).any(|enemy| !world.eliminated[enemy.index()] && unit.fielded_by(world.faction_of(enemy)))
         };
-        world.blueprints.iter().filter(raises).map(|unit| unit.mass.to_num::<i64>()).max().unwrap_or(0) * GUARD_PERCENT / 100
+        let answer = if game_ender_heard(world, self.team) { GAME_ENDER_ANSWER } else { 0 };
+        (world.blueprints.iter().filter(raises).map(|unit| unit.mass.to_num::<i64>()).max().unwrap_or(0) * GUARD_PERCENT / 100).max(answer)
     }
 
     /// Whether its guard against enemy T4 units is short of aircraft.
@@ -256,7 +295,18 @@ impl AiBrain {
             let seen = self.plan_position(world, enemy.position);
             (enemy.position.distance_squared(&self.home), seen.x, seen.y)
         });
+        // An enemy's T4 artillery comes before anything else: wherever it is seen, or, told of
+        // one it has not seen, at the enemy's start, by which it stands.
         let wanted = self.guard_wanted(world);
+        if game_ender_heard(world, self.team) && wanted > 0 && !forces.idle_strike.is_empty() && !self.guard_is_short(world, forces) {
+            let seen = sightings.iter().filter(|enemy| is_game_ender(world, enemy.id)).min_by_key(|enemy| (enemy.position.distance_squared(&self.home), enemy.id));
+            commands.push(match seen {
+                Some(enemy) => SimCommand::Attack { units: forces.idle_strike.clone(), target: enemy.id },
+                None => SimCommand::AttackMove { units: forces.idle_strike.clone(), goal: self.enemy_home },
+            });
+            commands.push(SimCommand::QueueMove { units: forces.idle_strike.clone(), goal: self.home, attack: false });
+            return Vec::new();
+        }
         let near_home = giant.is_some_and(|giant| within(giant.position, self.home, DEFEND_RADIUS_UNITS));
         if let Some(giant) = giant.filter(|_| wanted > 0 && !forces.idle_strike.is_empty() && (near_home || !self.guard_is_short(world, forces))) {
             commands.push(SimCommand::Attack { units: forces.idle_strike.clone(), target: giant.id });
@@ -420,7 +470,7 @@ mod tests {
                 found += 1;
             }
             for unit in world.blueprints.iter().filter(|unit| unit.tier == 4 && unit.fielded_by(faction)) {
-                assert!(roster.giants.contains(&unit.id), "{} is never raised", unit.key);
+                assert!(roster.giants.contains(&unit.id) || roster.game_enders.contains(&unit.id), "{} is never raised", unit.key);
                 found += 1;
             }
             assert!(roster.land_mix.iter().flatten().all(|&made| world.blueprints.get(made).fielded_by(faction)), "nothing its faction does without");

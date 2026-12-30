@@ -233,7 +233,7 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
         let (across, on_screen) = (listener.point)(detonation.x, detonation.y, None).unwrap_or((0.0, false));
         events.push(SoundEvent { sound, gain: if on_screen { 1.0 } else { off_screen }, pan: across });
     }
-    if !current.strategic_launches.is_empty() {
+    if !current.strategic_launches.is_empty() || !current.game_enders.is_empty() {
         events.push(SoundEvent { sound: OneShot::LaunchWarning, gain: 1.0, pan: 0.0 });
     }
     events

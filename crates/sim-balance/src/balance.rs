@@ -754,7 +754,7 @@ pub fn splash_size(key: &str) -> f64 {
         let radius = db.get(db.id(target.as_str().expect("a unit"))).radius.to_num::<f64>();
         return (number(&splash["very_small_over_target_radius"]) * radius).round();
     }
-    splash["kept_ground"].get(key).map_or(0.0, number)
+    splash["by_game_ender"].get(key).or_else(|| splash["kept_ground"].get(key)).map_or(0.0, number)
 }
 
 /// Every tactical missile's blast: the radius of [splash] tank_size.

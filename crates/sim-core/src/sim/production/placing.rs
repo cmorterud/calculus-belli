@@ -205,12 +205,24 @@ impl SimWorld {
             self.economy_dirty = true;
         } else {
             let mut health = self.ecs.get::<&mut Health>(entity).expect("units have health");
-            health.current = (health.max * SITE_STARTING_HEALTH_PERMILLE / 1000).max(Fp::ONE);
+            // In wide numbers: a T4 structure's health times the permille would overflow Fp.
+            let starts = i64::from(health.max.to_bits()) * i64::from(SITE_STARTING_HEALTH_PERMILLE) / 1000;
+            health.current = Fp::from_bits(starts as i32).max(Fp::ONE);
             drop(health);
             self.ecs.get::<&mut Combat>(entity).expect("units have combat").enabled = false;
             self.ecs.insert_one(entity, Construction { progress: Res::ZERO }).expect("entity was just spawned");
+            self.tell_of_game_ender(entity, false);
         }
         Some(id)
+    }
+
+    /// Tells everyone of a T4 structure begun or finished.
+    pub(super) fn tell_of_game_ender(&mut self, entity: hecs::Entity, finished: bool) {
+        let Ok(blueprint) = self.ecs.get::<&Blueprinted>(entity).map(|unit| unit.0) else { return };
+        if self.blueprints.get(blueprint).is_game_ender() {
+            let team = self.ecs.get::<&UnitStats>(entity).expect("units have stats").team;
+            self.game_ender_news.push(super::super::world::GameEnderNews { team, blueprint: self.blueprints.base(blueprint).0, finished });
+        }
     }
 
     /// Starts a unit too big for a factory where builders raise it (`Blueprint::field_built`): the
@@ -422,7 +434,7 @@ impl SimWorld {
             self.ecs.insert_one(entity, super::super::components::Scatter(weapon.spread)).expect("entity was just spawned");
         }
         if let Some(weapon) = unit.weapon.filter(|weapon| weapon.artillery) {
-            let artillery = super::super::components::Artillery { min_range: weapon.min_range, spread: weapon.spread, energy_per_shot: weapon.energy_per_shot, arc_permille: weapon.arc_permille };
+            let artillery = super::super::components::Artillery { min_range: weapon.min_range, spread: weapon.spread, energy_per_shot: weapon.energy_per_shot, arc_permille: weapon.arc_permille, pierces_shields: weapon.pierces_shields, rings: weapon.rings };
             self.ecs.insert_one(entity, artillery).expect("entity was just spawned");
             if weapon.setup_ticks > 0 {
                 self.ecs.insert_one(entity, super::super::components::Setup::packed(weapon.setup_ticks)).expect("entity was just spawned");

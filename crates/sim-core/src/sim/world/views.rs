@@ -4,6 +4,15 @@
 use super::*;
 
 /// Read-only unit state for the renderer. Values are raw `Fp` bits.
+/// A T4 structure begun or finished (`Blueprint::is_game_ender`).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct GameEnderNews {
+    pub team: Team,
+    /// Its raw blueprint id, the data's unit.
+    pub blueprint: u16,
+    pub finished: bool,
+}
+
 #[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct UnitView {
     pub id: SimId,
@@ -567,6 +576,10 @@ pub struct SimSnapshot {
     /// The team of each strategic missile launched this tick, seen or not, for the launch
     /// warning everyone hears.
     pub strategic_launches: Vec<Team>,
+    /// The T4 structures begun or finished this tick, seen or not: everyone is told of one, not
+    /// where it stands.
+    #[serde(default)]
+    pub game_enders: Vec<GameEnderNews>,
     /// How the campaign level stands, when the match is one (`crate::campaign::Director`). The
     /// driver fills it in; the world knows nothing of a level's script.
     /// Not sent from the worker, which never runs a campaign level.
