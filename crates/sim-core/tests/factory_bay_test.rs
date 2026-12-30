@@ -5,7 +5,7 @@
 use sim_core::math::fp::{fp_int, Fp, Vec2Fp};
 use sim_core::sim::blueprints::{BlueprintId, Res};
 use sim_core::sim::commands::SimCommand;
-use sim_core::sim::components::{LeavingFactory, OrderKind, Position, SimId, Team, Turning};
+use sim_core::sim::components::{LeavingFactory, OrderKind, Position, RallyKind, RallyStop, SimId, Team, Turning};
 use sim_core::sim::config::{SimConfig, TerrainStyle};
 use sim_core::sim::world::SimWorld;
 
@@ -47,7 +47,7 @@ fn first_built(world: &mut SimWorld, factory: SimId) -> SimId {
 }
 
 fn leaving(world: &SimWorld, unit: SimId) -> Option<LeavingFactory> {
-    world.ecs.get::<&LeavingFactory>(world.unit_entity(unit).unwrap()).ok().map(|leaving| *leaving)
+    world.ecs.get::<&LeavingFactory>(world.unit_entity(unit).unwrap()).ok().map(|leaving| (*leaving).clone())
 }
 
 #[test]
@@ -230,4 +230,138 @@ fn units_from_a_factory_gather_in_a_neat_grid_at_the_rally_point() {
     // Twelve fill the front two rows and two of the third.
     let rows = at.iter().map(|here| ((rally.x - here.x) / spacing).round().to_num::<i32>()).max().unwrap();
     assert_eq!(rows, 2, "three rows of five: {at:?}");
+}
+
+/// Runs until a factory's first unit has driven out, and returns it.
+fn first_out(world: &mut SimWorld, factory: SimId) -> SimId {
+    let unit = first_built(world, factory);
+    while leaving(world, unit).is_some() {
+        world.advance_tick(&[]);
+    }
+    unit
+}
+
+fn stop(kind: RallyKind, x: i32, y: i32) -> RallyStop {
+    RallyStop { point: point(x, y), kind }
+}
+
+fn near(world: &SimWorld, unit: SimId, at: Vec2Fp) -> bool {
+    position(world, unit).distance_squared(&at) < sim_core::math::fp::wide_mul(fp_int(120), fp_int(120))
+}
+
+#[test]
+fn new_units_go_through_every_rally_stop_in_order() {
+    let mut world = test_world();
+    let factory = world.spawn_finished_structure(id(&world, "land_factory_t1"), Team::Blue, 50, 50).unwrap();
+    let (first, second) = (point(1_500, 1_010), point(1_500, 1_600));
+    let bot = id(&world, "t1_light_walker");
+    world.advance_tick(&[
+        SimCommand::SetRally { factory, point: first },
+        SimCommand::AddRally { factory, stop: RallyStop { point: second, kind: RallyKind::Attack }, queued: true },
+        SimCommand::QueueUnit { factory, blueprint: bot, count: 3 },
+    ]);
+    let one = first_out(&mut world, factory);
+    assert_eq!(world.unit_order(one).unwrap().kind, OrderKind::Move, "a plain move to the first");
+    let (mut passed, mut attacking) = (false, false);
+    for _ in 0..3_000 {
+        world.advance_tick(&[]);
+        passed |= near(&world, one, first);
+        attacking |= world.unit_order(one).unwrap().kind == OrderKind::AttackMove;
+        assert!(passed || !attacking, "it went on before it got to the first stop");
+    }
+    assert!(attacking, "then an attack-move");
+    let bots: Vec<SimId> = world.units.iter().map(|unit| unit.0).filter(|&unit| unit != factory).collect();
+    assert_eq!(bots.len(), 3);
+    for (index, &unit) in bots.iter().enumerate() {
+        assert!(near(&world, unit, second), "it stopped at {:?}", position(&world, unit));
+        assert_eq!(world.unit_order(unit).unwrap().kind, OrderKind::Idle);
+        for &other in &bots[index + 1..] {
+            assert!(position(&world, unit).distance_squared(&position(&world, other)) > sim_core::math::fp::wide_mul(fp_int(10), fp_int(10)), "each has a spot of its own");
+        }
+    }
+}
+
+#[test]
+fn a_patrol_rally_sends_new_units_round_its_points() {
+    for (key, blueprint) in [("land_factory_t1", "t1_light_walker"), ("air_factory", "t1_interceptor")] {
+        let mut world = test_world();
+        let factory = world.spawn_finished_structure(id(&world, key), Team::Blue, 50, 50).unwrap();
+        world.advance_tick(&[
+            SimCommand::AddRally { factory, stop: stop(RallyKind::Patrol, 1_600, 1_010), queued: false },
+            SimCommand::AddRally { factory, stop: stop(RallyKind::Patrol, 1_600, 1_500), queued: true },
+            // Not a patrol point, so it comes before the loop.
+            SimCommand::AddRally { factory, stop: stop(RallyKind::Move, 1_300, 1_010), queued: true },
+            SimCommand::QueueUnit { factory, blueprint: id(&world, blueprint), count: 1 },
+        ]);
+        let kinds: Vec<RallyKind> = world.snapshot_for(Some(Team::Blue)).factories[0].rally_stops().iter().map(|stop| stop.0).collect();
+        assert_eq!(kinds, [RallyKind::Move, RallyKind::Patrol, RallyKind::Patrol]);
+        let unit = first_out(&mut world, factory);
+        let mut rounds = [0; 3];
+        let mut last = usize::MAX;
+        for _ in 0..4_000 {
+            world.advance_tick(&[]);
+            for (index, at) in [point(1_300, 1_010), point(1_600, 1_010), point(1_600, 1_500)].into_iter().enumerate() {
+                if index != last && near(&world, unit, at) {
+                    rounds[index] += 1;
+                    last = index;
+                }
+            }
+        }
+        assert!(rounds.iter().all(|&count| count >= 2), "{blueprint} went round {rounds:?} times");
+    }
+}
+
+#[test]
+fn a_plain_rally_point_ends_the_stops_and_a_stop_can_be_moved() {
+    let mut world = test_world();
+    let factory = world.spawn_finished_structure(id(&world, "land_factory_t1"), Team::Blue, 50, 50).unwrap();
+    let stops = |world: &SimWorld| world.ecs.get::<&sim_core::sim::components::Factory>(world.unit_entity(factory).unwrap()).unwrap().rally_stops();
+    world.advance_tick(&[
+        SimCommand::AddRally { factory, stop: stop(RallyKind::Attack, 1_500, 1_000), queued: true },
+        SimCommand::AddRally { factory, stop: stop(RallyKind::Move, 1_500, 1_500), queued: true },
+        SimCommand::MoveRally { factory, index: 1, point: point(1_700, 1_500) },
+        SimCommand::MoveRally { factory, index: 9, point: point(1, 1) },
+    ]);
+    assert_eq!(stops(&world), [stop(RallyKind::Attack, 1_500, 1_000), stop(RallyKind::Move, 1_700, 1_500)]);
+    for _ in 0..40 {
+        world.advance_tick(&[SimCommand::AddRally { factory, stop: stop(RallyKind::Move, 900, 900), queued: true }]);
+    }
+    assert_eq!(stops(&world).len(), sim_core::sim::components::MAX_RALLY_STOPS);
+    world.advance_tick(&[SimCommand::SetRally { factory, point: point(1_200, 1_200) }]);
+    assert_eq!(stops(&world), [stop(RallyKind::Move, 1_200, 1_200)]);
+}
+
+/// Each stop's place and kind can change what a unit does later, both in the factory and on the
+/// unit driving out of it.
+#[test]
+fn every_rally_stop_changes_the_checksum() {
+    let checksum = |stops: &[RallyStop], ticks: usize| {
+        let mut world = test_world();
+        let factory = world.spawn_finished_structure(id(&world, "land_factory_t1"), Team::Blue, 50, 50).unwrap();
+        let orders: Vec<SimCommand> = stops.iter().map(|&stop| SimCommand::AddRally { factory, stop, queued: true }).collect();
+        world.advance_tick(&orders);
+        for _ in 0..ticks {
+            world.advance_tick(&[]);
+        }
+        world.compute_checksum()
+    };
+    let base = [stop(RallyKind::Attack, 1_500, 1_000), stop(RallyKind::Attack, 1_500, 1_500)];
+    let changed = [
+        vec![base[0]],
+        vec![base[0], stop(RallyKind::Move, 1_500, 1_500)],
+        vec![base[0], stop(RallyKind::Attack, 1_500, 1_510)],
+        vec![base[0], stop(RallyKind::Attack, 1_510, 1_500)],
+        vec![stop(RallyKind::Move, 1_500, 1_000), base[1]],
+    ];
+    for stops in &changed {
+        assert_ne!(checksum(stops, 0), checksum(&base, 0), "{stops:?}");
+    }
+    // On the unit: the same factory, its rally changed after the unit was made.
+    let mut world = test_world();
+    let factory = world.spawn_finished_structure(id(&world, "land_factory_t1"), Team::Blue, 50, 50).unwrap();
+    world.advance_tick(&[SimCommand::AddRally { factory, stop: base[0], queued: false }, SimCommand::QueueUnit { factory, blueprint: id(&world, "t1_light_walker"), count: 1 }]);
+    let unit = first_built(&mut world, factory);
+    let before = world.compute_checksum();
+    world.ecs.get::<&mut LeavingFactory>(world.unit_entity(unit).unwrap()).expect("it is driving out").route[0].kind = RallyKind::Patrol;
+    assert_ne!(world.compute_checksum(), before);
 }

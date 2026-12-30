@@ -354,6 +354,8 @@ pub enum Glyph {
     Move,
     AttackMove,
     Formation,
+    /// Buildings side by side: a build template.
+    Template,
     AttackGround,
     Patrol,
     Assist,
@@ -434,6 +436,12 @@ pub fn draw_glyph(painter: &egui::Painter, rect: Rect, glyph: Glyph) {
                 painter.add(Shape::line(vec![tip + Vec2::new(-r * 0.32, r * 0.32), tip, tip + Vec2::new(r * 0.32, r * 0.32)], line(blue)));
             }
             painter.circle_stroke(c, r * 1.05, Stroke::new(1.0_f32, blue.gamma_multiply(0.5)));
+        }
+        Glyph::Template => {
+            for (x, y, w, h) in [(-0.45, -0.45, 0.8, 0.8), (0.55, -0.45, 0.8, 0.8), (-0.45, 0.55, 0.8, 0.8)] {
+                painter.rect_filled(Rect::from_center_size(at(x, y), Vec2::new(r * w, r * h)), 1.0, blue);
+            }
+            painter.rect_stroke(Rect::from_center_size(at(0.55, 0.55), Vec2::splat(r * 0.8)), 1.0, Stroke::new(1.0_f32, blue), egui::StrokeKind::Inside);
         }
         Glyph::AttackGround => {
             painter.circle_stroke(at(0.0, -0.15), r * 0.65, line(red));

@@ -120,6 +120,8 @@ Destroy the enemy commander to win. Yours explodes if it dies, and your whole te
 | J, then left-click | Formation move, as above. Hold Alt when clicking to attack-move |
 | I, then left-click | Attack ground: armed units keep firing at a spot, even out of sight, until given another order. Click debris to aim at its middle. Shells that land on debris destroy it, so the enemy cannot reclaim it |
 | Hold P + right-click | Patrol: the first point starts it, the rest join the loop |
+| Right-click with a factory selected | Set its rally point. With Shift, add another stop. With Alt, new units attack-move there. Tap P and click for them to patrol there, and Shift-click for more points |
+| Shift+T | With engineers or the commander selected, take up a build template, and press again for the next: click to place it, R turns it. With only buildings selected, save them as a template. The templates are also a tab of the build bar, where Shift+right-click deletes one |
 | Hold Shift, drag an order's icon | Move a move, build, or rally point somewhere else. Right-click or Esc cancels |
 | Shift + right-click | Queue the order after what the selection is already doing, including moves for groups |
 | Hold right-click, then drag | On a move: after a quarter second, each unit's end spot shows, lightly shaded. Drag the way the group should face; it lines up across that way and turns to face it on arrival. Let go to give the move, Esc to drop it. Also for M, F and J clicks |

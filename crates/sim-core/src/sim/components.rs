@@ -197,15 +197,38 @@ pub struct Carried {
     pub lists: u32,
 }
 
+/// How a factory's units go to one of its rally stops.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum RallyKind {
+    Move,
+    /// An attack-move there.
+    Attack,
+    /// A point of the patrol they end up on.
+    Patrol,
+}
+
+/// One of the places a factory sends what it makes, on the way through its rally.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct RallyStop {
+    pub point: Vec2Fp,
+    pub kind: RallyKind,
+}
+
+/// The most stops a factory's rally has.
+pub const MAX_RALLY_STOPS: usize = 16;
+
 /// A unit just finished in a factory, driving out of its bay: straight to `exit`, through the
 /// factory's open end, before it heads for `rally` or follows an order given meanwhile.
-#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct LeavingFactory {
     pub exit: Vec2Fp,
     pub rally: Option<Vec2Fp>,
     /// The factory's ferry: a land unit boards this transport, if it has room, rather than
     /// head for `rally`.
     pub ferry: Option<SimId>,
+    /// The factory's `rally_route`.
+    #[serde(default)]
+    pub route: Vec<RallyStop>,
 }
 
 #[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
@@ -1186,13 +1209,45 @@ pub struct Factory {
     pub repeat: bool,
     /// Progress on the front item, from 0 to 1.
     pub progress: Res,
+    /// Where its units go first, or only.
     pub rally: Option<Vec2Fp>,
+    /// Every stop of its rally, `rally` the first of them, when it is more than one plain move.
+    #[serde(default)]
+    pub rally_route: Vec<RallyStop>,
     /// A transport its land units board as they come out (auto-ferry, GAME_SPECIFICATION.md
     /// §5.2), while it has room; with none, or once it is full, they go to `rally`.
     pub ferry: Option<SimId>,
     /// Another factory this one helps: with nothing of its own to build, it takes the next item
     /// that factory has not started, that it can build itself, and builds it.
     pub assisting: Option<SimId>,
+}
+
+impl Factory {
+    /// Every stop of its rally, in order.
+    pub fn rally_stops(&self) -> Vec<RallyStop> {
+        match self.rally {
+            Some(point) if self.rally_route.is_empty() => vec![RallyStop { point, kind: RallyKind::Move }],
+            _ => self.rally_route.clone(),
+        }
+    }
+
+    pub fn set_rally_stops(&mut self, stops: Vec<RallyStop>) {
+        self.rally = stops.first().map(|stop| stop.point);
+        let plain = stops.len() == 1 && stops[0].kind == RallyKind::Move;
+        self.rally_route = if plain { Vec::new() } else { stops };
+    }
+
+    /// Adds a stop after the others. A patrol goes round for good, so anything but another of its
+    /// points comes before it.
+    pub fn add_rally_stop(&mut self, stop: RallyStop) {
+        let mut stops = self.rally_stops();
+        if stops.len() >= MAX_RALLY_STOPS {
+            return;
+        }
+        let patrol = stops.iter().position(|other| other.kind == RallyKind::Patrol).filter(|_| stop.kind != RallyKind::Patrol);
+        stops.insert(patrol.unwrap_or(stops.len()), stop);
+        self.set_rally_stops(stops);
+    }
 }
 
 /// A silo's missile queue (`UnitClass::Silo`), apart from any factory's queue (2026-12-07, the

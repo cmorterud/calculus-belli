@@ -10,7 +10,7 @@ use super::commands::SimCommand;
 use super::components::{BuildTask, AntiAir, Artillery, BombBay, Falling, Flight, Homing,
     Blueprinted, Builder, Combat, Construction, Factory, Footprint, Health, MoveClass, Order, OrderKind, OrderQueue, Patrol,
     Intel, Launcher, Missile, Stunning, MissileDefense, Upgrading, Discharged, DischargeOrder, DischargeWeapon, Paused, PlayerId, Position, Projectile, Shield, SimId, Team, Turning, Turret, UnitStats, Velocity, Veterancy,
-    Settling, Wreck, WreckKind, rotate_toward, LeavingFactory, Transport,
+    Settling, Wreck, WreckKind, rotate_toward, LeavingFactory, RallyKind, RallyStop, Transport,
 };
 use super::config::{
     SimConfig, TARGET_SEARCH_INTERVAL, TERRAIN_CELL_UNITS, WRECK_AIR_KEEP_SIXTEENTHS, WRECK_HEALTH_PERMILLE, WRECK_MASS_PERMILLE, WRECK_SINK_PULL_RAW, WRECK_SINK_SPEED_RAW,
@@ -305,6 +305,9 @@ pub struct UnitView {
     pub owner: Option<PlayerId>,
 }
 
+/// A rally stop: how units go to it, and where it is, as raw `Fp` bits with the ground's height.
+pub type RallyStopView = (RallyKind, [i32; 3]);
+
 /// A factory's production state, for the build menu. Only for the viewer's team.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct FactoryView {
@@ -314,6 +317,18 @@ pub struct FactoryView {
     pub progress_permille: u16,
     /// Where new units go, as raw `Fp` bits: x, y, and ground height.
     pub rally: Option<[i32; 3]>,
+    /// Every stop of its rally, `rally` the first, when it is more than one plain move.
+    pub rally_route: Vec<RallyStopView>,
+}
+
+impl FactoryView {
+    /// Every stop new units go to, in order.
+    pub fn rally_stops(&self) -> Vec<RallyStopView> {
+        match self.rally {
+            Some(point) if self.rally_route.is_empty() => vec![(RallyKind::Move, point)],
+            _ => self.rally_route.clone(),
+        }
+    }
 }
 
 /// A silo's missile queue, for its order buttons: apart from any factory's queue. Only for the
@@ -1704,7 +1719,8 @@ impl SimWorld {
             | SimCommand::FormationMove { goal, .. }
             | SimCommand::SpreadAttack { goal, .. }
             | SimCommand::MoveOrder { goal, .. } => *goal = on(goal),
-            SimCommand::AttackGround { point, .. } | SimCommand::Unload { point, .. } | SimCommand::Teleport { point, .. } | SimCommand::SetRally { point, .. } => *point = on(point),
+            SimCommand::AttackGround { point, .. } | SimCommand::Unload { point, .. } | SimCommand::Teleport { point, .. } | SimCommand::SetRally { point, .. } | SimCommand::MoveRally { point, .. } => *point = on(point),
+            SimCommand::AddRally { stop, .. } => stop.point = on(&stop.point),
             SimCommand::Patrol { points, .. } => points.iter_mut().for_each(|point| *point = on(point)),
             SimCommand::Faced { order, .. } => **order = self.sensible(order)?,
             SimCommand::Build { blueprint, cell_x, cell_y, .. } => {
@@ -2424,7 +2440,7 @@ impl SimWorld {
             let here = self.ecs.get::<&Position>(entity).expect("units have positions").0.xy();
             (here, stats.radius, stats.max_speed, stats.move_class, stats.owner)
         };
-        let Some(slot) = self.free_rally_spot(id, exit, rally, radius, class, owner) else {
+        let Some(slot) = self.free_rally_spot(id, exit, rally, radius, class, owner, false) else {
             self.assign_route(&[id], OrderKind::Move, rally, None);
             return;
         };
@@ -2445,6 +2461,48 @@ impl SimWorld {
         let passable = |point: Vec2Fp| self.terrain.passable_for(class, point);
         let direct = straight_way_is_clear(&passable, here, self.flow_field.goal(route).unwrap_or(rally), radius);
         self.set_order(id, Order { kind: OrderKind::Move, route, slot: Some(slot), slot_ticks, settles: true, direct, face: None });
+    }
+
+    /// Sends a unit just out of its factory through the stops of its rally, to a spot of its own
+    /// round the last (`free_rally_spot`), or to patrol the points that end it: from the stop
+    /// before them, or with only one point and no stop, from the factory's door, as there is
+    /// nowhere else to patrol from.
+    pub(super) fn send_along_rally(&mut self, id: SimId, exit: Vec2Fp, stops: &[RallyStop]) {
+        let Some((_, entity)) = self.find_unit(id) else {
+            return;
+        };
+        let patrol_from = stops.iter().position(|stop| stop.kind == RallyKind::Patrol).unwrap_or(stops.len());
+        let (stops, patrol) = stops.split_at(patrol_from);
+        let (radius, speed, class, owner) = {
+            let stats = self.ecs.get::<&UnitStats>(entity).expect("units have stats");
+            (stats.radius, stats.max_speed, stats.move_class, stats.owner)
+        };
+        let mut from = exit;
+        let mut ordered = false;
+        for (index, stop) in stops.iter().enumerate() {
+            let kind = if stop.kind == RallyKind::Attack { OrderKind::AttackMove } else { OrderKind::Move };
+            let Some((_, mut order)) = self.plan_orders(&[id], kind, stop.point, None, false, false).pop() else {
+                continue;
+            };
+            let last = index + 1 == stops.len() && patrol.is_empty();
+            if let Some(slot) = (last && class != MoveClass::Air).then(|| self.free_rally_spot(id, from, stop.point, radius, class, owner, true)).flatten() {
+                // Time to walk from the stop's edge to the spot, as in a group's formation.
+                let trip = sqrt_wide(stop.point.distance_squared(&slot)) + radius * 6;
+                let crossing = i64::from(trip.to_bits()) * 4 / i64::from(speed.to_bits().max(1));
+                (order.slot, order.slot_ticks) = (Some(slot), (crossing + SLOT_EXTRA_TICKS).min(i64::from(u32::MAX)) as u32);
+            }
+            if ordered {
+                self.enqueue_order(id, order);
+            } else {
+                self.set_order(id, order);
+            }
+            (from, ordered) = (stop.point, true);
+        }
+        if !patrol.is_empty() {
+            let start = (ordered || patrol.len() == 1).then_some(from);
+            let points = start.into_iter().chain(patrol.iter().map(|stop| stop.point)).collect();
+            self.apply_production_command(&SimCommand::Patrol { units: vec![id], points, queued: ordered });
+        }
     }
 
     /// Sends a builder to its post round a structure it helps (`Builder::post`), to stop dead on
@@ -2470,8 +2528,10 @@ impl SimWorld {
     }
 
     /// The first spot of a rally grid (see `send_to_rally`) that is open ground, with no unit
-    /// on it and none of the owner's units on its way to it.
-    fn free_rally_spot(&self, me: SimId, exit: Vec2Fp, rally: Vec2Fp, radius: Fp, class: MoveClass, owner: PlayerId) -> Option<Vec2Fp> {
+    /// on it and none of the owner's units on its way to it. With `queued`, nor any that will be
+    /// once it has been elsewhere.
+    #[allow(clippy::too_many_arguments)]
+    fn free_rally_spot(&self, me: SimId, exit: Vec2Fp, rally: Vec2Fp, radius: Fp, class: MoveClass, owner: PlayerId, queued: bool) -> Option<Vec2Fp> {
         let away = (rally - exit).normalized();
         let forward = if away == Vec2Fp::ZERO { Vec2Fp::new(Fp::ZERO, Fp::ONE) } else { away };
         let right = Vec2Fp::new(forward.y, -forward.x);
@@ -2497,6 +2557,14 @@ impl SimWorld {
                 if within(rally, slot, furthest) {
                     taken.push((slot, room));
                 }
+            }
+            if queued && stats.owner == owner {
+                let waiting = self.ecs.get::<&OrderQueue>(entity).ok().and_then(|queue| queue.0.last().and_then(|order| order.slot));
+                let tasked = self.ecs.get::<&Builder>(entity).ok().and_then(|builder| match builder.tasks.last() {
+                    Some(BuildTask::Walk { order, .. }) => order.slot,
+                    _ => None,
+                });
+                taken.extend(waiting.or(tasked).filter(|slot| within(rally, *slot, furthest)).map(|slot| (slot, room)));
             }
             let at = position.0.xy();
             if order.kind == OrderKind::Idle && within(rally, at, furthest) {
@@ -2687,7 +2755,7 @@ impl SimWorld {
                 let remaining = sqrt_wide(here.distance_squared(&leaving.exit));
                 let speed = stats.max_speed.max(Fp::ONE);
                 let next = if remaining <= speed {
-                    left_factory.push((id, entity, leaving.rally, leaving.ferry));
+                    left_factory.push((id, entity, leaving.rally, leaving.ferry, leaving.route.clone()));
                     leaving.exit
                 } else {
                     let direction = (leaving.exit - here).normalized();
@@ -3049,7 +3117,7 @@ impl SimWorld {
         }
         // Out of the factory: aboard the ferry while it has room, else to the rally point, unless
         // given an order on the way out.
-        for (id, entity, rally, ferry) in left_factory {
+        for (id, entity, rally, ferry, route) in left_factory {
             let exit = self.ecs.remove_one::<LeavingFactory>(entity).map_or(Vec2Fp::ZERO, |leaving| leaving.exit);
             let idle = self.ecs.get::<&Order>(entity).is_ok_and(|order| order.kind == OrderKind::Idle);
             if let (Some(transport), true) = (ferry, idle) {
@@ -3059,7 +3127,11 @@ impl SimWorld {
                 }
             }
             if let (Some(point), true) = (rally, idle) {
-                self.send_to_rally(id, entity, exit, point);
+                if route.is_empty() {
+                    self.send_to_rally(id, entity, exit, point);
+                } else {
+                    self.send_along_rally(id, exit, &route);
+                }
             }
         }
         self.step_aircraft();
@@ -5294,14 +5366,14 @@ impl SimWorld {
                         return None;
                     }
                     let factory = self.ecs.get::<&Factory>(entity).expect("factory list only holds factories");
+                    let place = |point: Vec2Fp| [point.x.to_bits(), point.y.to_bits(), self.terrain.height_at(point).to_bits()];
                     Some(FactoryView {
                         id,
                         queue: factory.queue.iter().map(|blueprint| blueprint.0).collect(),
                         repeat: factory.repeat,
                         progress_permille: (factory.progress.to_bits() * 1000 / Res::ONE.to_bits()).clamp(0, 1000) as u16,
-                        rally: factory.rally.map(|point| {
-                            [point.x.to_bits(), point.y.to_bits(), self.terrain.height_at(point).to_bits()]
-                        }),
+                        rally: factory.rally.map(place),
+                        rally_route: factory.rally_route.iter().map(|stop| (stop.kind, place(stop.point))).collect(),
                     })
                 })
                 .collect()
