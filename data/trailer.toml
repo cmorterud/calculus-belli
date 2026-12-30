@@ -245,7 +245,7 @@ camera = [
 
 [[piece]]
 name = "dreadnoughts"
-title = "Dreadnoughts of the Garrison Corps and the Breakers' Union slug it out off Lantern Atoll"
+title = "The Garrison Corps' Dreadnoughts and the Breakers' Union's Battleships slug it out off Lantern Atoll"
 map = "lantern_atoll"
 red_faction = "breakers"
 blue = [
@@ -254,7 +254,7 @@ blue = [
     { unit = "t2_destroyer", count = 6, at = [9200, 14600], columns = 6 },
 ]
 red = [
-    { unit = "dreadnought", count = 2, at = [10200, 14600], columns = 2 },
+    { unit = "t3_battleship", count = 2, at = [10200, 14600], columns = 2 },
     { unit = "t2_cutter", count = 6, at = [10000, 14600], columns = 6 },
 ]
 order = [
@@ -267,8 +267,8 @@ speed = 0.6
 camera = [
     { tick = 5, look_at = [60, 60, 210], follow = { side = "blue", units = ["dreadnought"] }, yaw = 40, pitch = 19 },
     { tick = 70, look_at = [80, 40, 200], follow = { side = "blue", units = ["dreadnought"] }, yaw = 68, pitch = 18 },
-    { tick = 71, look_at = [-30, 90, 180], follow = { side = "red", units = ["dreadnought"] }, yaw = 322, pitch = 16, cut = true },
-    { tick = 150, look_at = [-30, 90, 190], follow = { side = "red", units = ["dreadnought"] }, yaw = 298, pitch = 17 },
+    { tick = 71, look_at = [-30, 90, 180], follow = { side = "red", units = ["t3_battleship"] }, yaw = 322, pitch = 16, cut = true },
+    { tick = 150, look_at = [-30, 90, 190], follow = { side = "red", units = ["t3_battleship"] }, yaw = 298, pitch = 17 },
 ]
 
 [[piece]]
@@ -330,6 +330,34 @@ camera = [
     { tick = 120, look_at = [85, 0, 128], follow = { side = "blue", units = ["courser"] }, yaw = 65, pitch = 20 },
     { tick = 121, look_at = [-70, 0, 150], follow = { side = "blue", units = ["courser"] }, yaw = 285, pitch = 16, cut = true },
     { tick = 260, look_at = [-70, 0, 165], follow = { side = "blue", units = ["courser"] }, yaw = 262, pitch = 18 },
+]
+
+[[piece]]
+name = "cleaver"
+title = "Breakers' Union T4: the Cleaver walks at a column of heavy walkers, its rail guns going through one at a time"
+map = "lantern_atoll"
+blue_faction = "breakers"
+red_faction = "garrison"
+blue = [
+    { unit = "cleaver", count = 1, at = [5250, 4900] },
+    { unit = "t2_heavy_tank", count = 12, at = [5420, 4900], columns = 6 },
+]
+red = [
+    { unit = "t3_heavy_walker", count = 12, at = [4350, 4900], columns = 6 },
+    { unit = "t2_heavy_tank", count = 16, at = [4250, 4900], columns = 8 },
+]
+order = [
+    { tick = 0, side = "blue", kind = "attack_move", at = [4300, 4900] },
+    { tick = 0, side = "red", kind = "attack_move", at = [5250, 4900] },
+]
+start = 20
+end = 220
+speed = 0.8
+camera = [
+    { tick = 20, look_at = [70, 0, 180], follow = { side = "blue", units = ["cleaver"] }, yaw = 125, pitch = 14 },
+    { tick = 110, look_at = [70, 0, 180], follow = { side = "blue", units = ["cleaver"] }, yaw = 65, pitch = 14 },
+    { tick = 111, look_at = [-60, 0, 150], follow = { side = "blue", units = ["cleaver"] }, yaw = 295, pitch = 16, cut = true },
+    { tick = 220, look_at = [-60, 0, 150], follow = { side = "blue", units = ["cleaver"] }, yaw = 255, pitch = 18 },
 ]
 
 [[piece]]

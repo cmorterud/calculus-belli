@@ -61,6 +61,9 @@ blows every three seconds. A direct shot that does more than 600 damage, as the 
 bigger the more it does, goes off with a blast, strikes with a fire of its own, and is heard as an
 installation's (`great_shot` in `src/render/instances.rs`). That holds for any faction's.
 
+At sea, two have a T4 ship. The Garrison Corps' Dreadnought fires eight heavy shells as one blow; the
+Survey Directorate's Meridian dives, and comes up to fire two lasers. The Breakers' Union has none.
+
 The Survey Directorate's Medium and Heavy Tanks fire lasers where the others' fire shells: thinner and
 softer than a ship's, from an emitter ringed with lit coils that never kicks. Its Plumb, in the place of the
 others' Fighter-Bomber, dives to put one bomb on one target.
