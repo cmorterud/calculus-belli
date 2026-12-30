@@ -12,7 +12,7 @@ name: CI
 #   checks pass, if that commit is newer than what the site serves; the old GitHub Pages address
 #   redirects.
 # - The nights: the full soak and the order fuzzer (07:17 UTC, with a second chance at 09:43), and
-#   coverage, the dependency audit and new crash reports (05:11).
+#   coverage, whole matches in real browsers, the dependency audit and new crash reports (05:11).
 # - Whatever fails on main, by day or night, is reported to the repository's owner (Report a
 #   failure).
 # - A release tag (v*): the set pieces, rendered again into a pull request.
@@ -21,7 +21,7 @@ name: CI
 #   it opens, which get no checks otherwise), `soak` (sized by the inputs below), `fuzz` (the
 #   order fuzzer alone, sized by `fuzz_matches`), `strategy-soak`,
 #   `roster-trial` (the factions against each other, sized by `trial_seeds`),
-#   `coverage`, `autotest`, `set-pieces`, `trailer` (films the trailer's shots), `pages` (publish main again), `audit` (the dependency
+#   `coverage`, `browser-matches` (whole matches in real browsers), `autotest`, `set-pieces`, `trailer` (films the trailer's shots), `pages` (publish main again), `audit` (the dependency
 #   audit), `crashes` (new crash reports from browsers), `tidy-matches` (old online matches), `speed` (the simulation's cost against
 #   main's), or `alert` (sends a test report, to check that reports arrive).
 #
@@ -46,7 +46,7 @@ on:
         description: What to run
         type: choice
         default: checks
-        options: [checks, soak, fuzz, strategy-soak, roster-trial, coverage, autotest, set-pieces, trailer, pages, audit, crashes, tidy-matches, speed, alert]
+        options: [checks, soak, fuzz, strategy-soak, roster-trial, coverage, browser-matches, autotest, set-pieces, trailer, pages, audit, crashes, tidy-matches, speed, alert]
       skirmish_matches:
         description: "soak: matches on the generated skirmish map"
         default: "200"
@@ -128,6 +128,7 @@ env:
 #   checks:     github.event_name == 'pull_request' || github.ref == 'refs/heads/main' && github.event_name == 'push' || inputs.run == 'checks'
 #   soak:       pull requests, inputs.run == 'checks' or 'soak', and the two soak nights
 #   coverage:   the 05:11 night, inputs.run == 'coverage'
+#   browser-matches: the 05:11 night, inputs.run == 'browser-matches'
 # Job names that main's ruleset requires are kept as they were: Provenance names, Build and test
 # (release), Build and test (unoptimized), Determinism on ARM, Browser build compiles, Build the
 # release binary, Plan the shards, Summary. A required job that is skipped counts as passed.
@@ -1572,7 +1573,7 @@ jobs:
   # night's job that ran out of time counts as failed. `-f run=alert` sends a test report.
   alert:
     name: Report a failure
-    needs: [provenance, build-and-test, release-gate, determinism-summary, browser-build, relay, autotest, site-build, site-deploy, pages-redirect, release, plan, build, soak, summary, fuzz, changed, coverage, audit, crashes]
+    needs: [provenance, build-and-test, release-gate, determinism-summary, browser-build, relay, autotest, site-build, site-deploy, pages-redirect, release, plan, build, soak, summary, fuzz, changed, coverage, browser-matches, audit, crashes]
     if: >-
       ${{ !cancelled() && (inputs.run == 'alert'
       || github.event_name == 'push' && github.ref == 'refs/heads/main' && contains(needs.*.result, 'failure')
@@ -1594,6 +1595,12 @@ jobs:
         with:
           name: summary-table
 
+      # What happened in each of the browsers' matches, on the nights that play them.
+      - uses: actions/download-artifact@v8
+        continue-on-error: true
+        with:
+          name: browser-matches
+
       - env:
           GH_TOKEN: ${{ github.token }}
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
@@ -1601,7 +1608,7 @@ jobs:
           WHAT: >-
             ${{ inputs.run == 'alert' && 'Test report'
             || github.event_name == 'push' && 'Checks or publish failed on main'
-            || github.event.schedule == '11 5 * * *' && 'Nightly coverage, dependency audit or crash reports failed'
+            || github.event.schedule == '11 5 * * *' && 'Nightly coverage, browser matches, dependency audit or crash reports failed'
             || 'Nightly soak failed' }}
         run: |
           failed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/attempts/$GITHUB_RUN_ATTEMPT/jobs?per_page=100" --paginate \
@@ -1614,12 +1621,89 @@ jobs:
             else
               echo "${failed:-See the run for what failed.}"
             fi
-            if [ -s summary.md ]; then
-              echo
-              cat summary.md
-            fi
+            for table in summary.md browser-matches.md; do
+              if [ -s "$table" ]; then
+                echo
+                cat "$table"
+              fi
+            done
           } > body.md
           scripts/report_failure.sh "$WHAT" body.md
+
+  # Whole matches in real browsers, from the first click to the winner (scripts/browser_matches.py):
+  # Chromium and Firefox find each other with Quick Match and play until a commander falls, and
+  # Chromium, Firefox and Safari's engine each play the AI. The site and the relay are a copy on the
+  # runner, never calculusbelli.com, whose player counts and daily allowance are for players.
+  browser-matches:
+    name: Whole matches in browsers
+    if: ${{ github.event.schedule == '11 5 * * *' || inputs.run == 'browser-matches' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+
+      - name: Install Rust
+        run: |
+          rustup toolchain install "$RUST_VERSION" --profile minimal --target wasm32-unknown-unknown
+          rustup default "$RUST_VERSION"
+
+      - uses: actions/cache@v6
+        with:
+          path: |
+            ~/.cargo/registry
+            ~/.cargo/git
+            target
+          key: ${{ runner.os }}-${{ env.RUST_VERSION }}-pages-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            ${{ runner.os }}-${{ env.RUST_VERSION }}-pages-
+            ${{ runner.os }}-${{ env.RUST_VERSION }}-wasm-check-
+
+      - name: Install trunk
+        run: |
+          set -o pipefail
+          curl -fsSL --retry 3 "https://github.com/trunk-rs/trunk/releases/download/v${TRUNK_VERSION}/trunk-x86_64-unknown-linux-gnu.tar.gz" | sudo tar -xz -C /usr/local/bin trunk
+
+      - name: Install the browsers, a screen for Firefox, and audio headers
+        run: |
+          python3 -m venv "$RUNNER_TEMP/browsers"
+          "$RUNNER_TEMP/browsers/bin/python" -m pip install playwright==1.62.0
+          playwright="$RUNNER_TEMP/browsers/bin/playwright"
+          # A mirror that crawls is given up, as in Browser build compiles.
+          for attempt in 1 2 3; do
+            sudo timeout --kill-after=10 300 bash -c '"$0" install-deps chromium firefox webkit && apt-get install -y xvfb libasound2-dev' "$playwright" && break
+            if [ "$attempt" = 3 ]; then exit 1; fi
+            echo "Installing packages failed or was too slow; trying another mirror."
+            sudo sed -i '/azure\.archive/d' /etc/apt/apt-mirrors.txt
+            sudo dpkg --configure -a
+          done
+          "$playwright" install chromium firefox webkit
+
+      # As the site is published (Build for the browser), but for the videos and the commit's name,
+      # without which it reports no crashes.
+      - name: Build the site
+        run: |
+          trunk build --release --locked --public-url /
+          cargo run --locked --example site -- dist
+          (cd server && npm ci)
+
+      - name: Play the matches
+        run: xvfb-run -a "$RUNNER_TEMP/browsers/bin/python" scripts/browser_matches.py
+
+      - name: The result
+        if: ${{ !cancelled() }}
+        run: cat browser-matches/browser-matches.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
+        with:
+          name: browser-matches
+          path: browser-matches
+          if-no-files-found: ignore
+          retention-days: 14
 
   # Known flaws in the libraries the game and the relay are built from, against the advisory
   # databases as they stand that night: a library can turn out to be flawed long after it was

@@ -136,6 +136,8 @@ pub fn window(ctx: &egui::Context, summary: &Summary, state: &mut SummaryState, 
     // egui fades the window in; it also rises the last few points into place.
     let rise = hud::arrival(ctx, egui::Id::unique("Match summary")).slide(Align2::CENTER_CENTER);
     egui::Window::new("Match summary")
+        // egui's own id for a window is not that of its title, and `menu_access` finds it by this.
+        .id(window_id())
         .title_bar(false)
         .anchor(Align2::CENTER_CENTER, rise)
         .collapsible(false)
@@ -367,6 +369,7 @@ mod tests {
             }).drop_without_applying_deltas();
         }
         assert!(actions.is_empty(), "nothing is chosen without a click");
+        assert!(ctx.memory(|memory| memory.area_rect(window_id())).is_some(), "the page finds the window, to read it out to a screen reader");
         // Sharing it: under way, then its link, which arrives once, and a share that failed.
         state.hidden = false;
         let slot = state.share.start();
