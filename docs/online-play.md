@@ -191,3 +191,8 @@ RELAY_URL=http://127.0.0.1:8787 cargo test --release --test online_test
 
 The second plays real games through the relay, some across a proxy that delays everything
 unevenly or goes silent (`tests/support/bad_network.rs`).
+
+Every night CI also plays whole matches in real browsers against a copy of the site on its own machine
+(`scripts/browser_matches.py`, the job "Whole matches in browsers"): Chromium and Firefox find each
+other with Quick Match and play until a commander falls, and Chromium, Firefox and Safari's engine each
+play the AI. By hand: `gh workflow run ci.yml -f run=browser-matches`.

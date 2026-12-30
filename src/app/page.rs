@@ -6,6 +6,10 @@ use std::time::Duration;
 
 #[cfg(target_arch = "wasm32")]
 use sim_engine::sim::blueprints::BlueprintDb;
+#[cfg(target_arch = "wasm32")]
+use sim_engine::sim::components::Team;
+#[cfg(target_arch = "wasm32")]
+use sim_engine::sim::world::MatchResult;
 
 /// In the browser, `?units` shows the unit database instead of a game: the page of every unit's
 /// numbers, which the game writes from the blueprints built into it, the ones it plays with, so
@@ -50,10 +54,12 @@ pub fn show_scenario_page() -> bool {
     true
 }
 
-/// The frame rate, the last tick's time and what draws, as `window.simEngineStats` on the page,
-/// for measuring the browser build from outside (a test script, or the console).
+/// The frame rate, the last tick's time, what draws, where the minimap's map is on the page (left,
+/// top and side, for scripts/browser_matches.py to give orders on), and once the match is over who won
+/// it ("blue", "red" or "draw"), as `window.simEngineStats` on the page, for measuring the browser build from
+/// outside (a test script, or the console).
 #[cfg(target_arch = "wasm32")]
-pub fn publish_frame_stats(fps: f64, tick_ms: f64, tick: u32, backend: wgpu::Backend) {
+pub fn publish_frame_stats(fps: f64, tick_ms: f64, tick: u32, backend: wgpu::Backend, minimap: Option<egui::Rect>, result: Option<MatchResult>) {
     let stats = js_sys::Object::new();
     let backend = match backend {
         wgpu::Backend::BrowserWebGpu => "webgpu",
@@ -62,6 +68,17 @@ pub fn publish_frame_stats(fps: f64, tick_ms: f64, tick: u32, backend: wgpu::Bac
     };
     for (key, value) in [("fps", fps.into()), ("tickMs", tick_ms.into()), ("tick", f64::from(tick).into()), ("backend", backend.into())] {
         let _ = js_sys::Reflect::set(&stats, &key.into(), &value);
+    }
+    if let Some(map) = minimap {
+        let _ = js_sys::Reflect::set(&stats, &"minimap".into(), &js_sys::Array::of3(&map.left().into(), &map.top().into(), &map.width().into()));
+    }
+    if let Some(result) = result {
+        let winner = match result {
+            MatchResult::Winner(Team::Blue) => "blue",
+            MatchResult::Winner(Team::Red) => "red",
+            MatchResult::Draw => "draw",
+        };
+        let _ = js_sys::Reflect::set(&stats, &"result".into(), &winner.into());
     }
     let _ = js_sys::Reflect::set(&js_sys::global(), &"simEngineStats".into(), &stats);
 }
