@@ -633,5 +633,5 @@ order = [
 start = 53
 end = 54
 camera = [
-    { tick = 53, look_at = [-66, 10, 98], follow = { side = "blue", units = ["rampart"] }, yaw = 2, pitch = 16.5 },
+    { tick = 53, look_at = [-84, 10, 98], follow = { side = "blue", units = ["rampart"] }, yaw = 2, pitch = 16.5 },
 ]
