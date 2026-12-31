@@ -9,7 +9,7 @@ use sim_core::ai_strategy::Strategy;
 use sim_core::math::fp::{fp_int, wide_mul, Vec2Fp};
 use sim_core::sim::commands::SimCommand;
 use sim_core::sim::blueprints::Res;
-use sim_core::sim::components::{Launcher, PlayerId, SimId, Team};
+use sim_core::sim::components::{Blueprinted, Construction, Launcher, PlayerId, SimId, Team, UnitStats};
 use sim_core::sim::maps::{bundled, saddleback};
 use sim_core::sim::scenario::{self, MapSource};
 use sim_core::sim::world::{MatchResult, SimWorld};
@@ -195,4 +195,50 @@ fn hard_frees_its_builders_and_makes_every_t1_unit() {
     }
     assert!(finish > 0 && assist == 0, "{finish} orders to finish something, {assist} to help for good");
     assert!(artillery_after > 1, "only {artillery_after} Light Artillery once anti-air was wanted");
+}
+
+/// Most of its engineers' build rate goes on a T4 unit it has begun, the rest on other things, and
+/// Normal's engineers go on as before.
+#[test]
+fn hard_puts_most_of_its_engineers_on_a_t4_unit_it_has_begun() {
+    let mut world = against_the_breakers();
+    let home = world.start_of(PlayerId(0));
+    let factory = world.blueprints.id("land_factory_t3");
+    let rampart = world.blueprints.id("rampart");
+    let cell = (home.x.to_num::<i32>() / sim_core::sim::config::TERRAIN_CELL_UNITS, home.y.to_num::<i32>() / sim_core::sim::config::TERRAIN_CELL_UNITS);
+    let mut place = |blueprint, finished: bool| {
+        let (x, y) = (0..60).flat_map(|dy| (0..60).map(move |dx| (cell.0 - 30 + dx, cell.1 - 30 + dy))).map(|(x, y)| (x.max(0) as u32, y.max(0) as u32)).find(|&(x, y)| world.can_place(blueprint, x, y)).expect("room by its start");
+        if finished { world.spawn_finished_structure(blueprint, Team::Blue, x, y) } else { world.spawn_site(blueprint, Team::Blue, x, y) }.expect("room by its start")
+    };
+    place(factory, true);
+    let site = place(rampart, false);
+    let engineers = squad(&mut world, "t3_engineer", PlayerId(0), 10, Vec2Fp::new(home.x + fp_int(200), home.y + fp_int(500)));
+    let helping = |difficulty: Difficulty| {
+        brain(&world, PlayerId(0), 1, difficulty).think(&world).iter().filter(|command| matches!(command, SimCommand::Finish { units, target } if *target == site && units.iter().all(|unit| engineers.contains(unit)))).count()
+    };
+    assert_eq!(helping(Difficulty::Hard), 8, "four fifths of ten");
+    assert_eq!(helping(Difficulty::Normal), 0);
+}
+
+/// Hard finishes T4 units in time to use them: each side has had one by the 29th minute on
+/// Stillwater. Before 2026-12-31 the first of this match came in the 36th.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "release only")]
+fn hard_finishes_t4_units() {
+    let source = MapSource::Map(Arc::new(bundled("stillwater").expect("a bundled map")));
+    let mut world = source.scenario(1).world;
+    let factions = ["garrison", "directorate"].map(|key| world.blueprints.find_faction(key).expect("a faction"));
+    world = source.scenario(1).with_team_factions(factions).world;
+    let mut brains = [0, 1].map(|player| brain(&world, PlayerId(player), 1, Difficulty::Hard));
+    let mut finished = [false; 2];
+    while world.current_tick < 17_400 && finished != [true; 2] {
+        advance_ai_vs_ai(&mut world, &mut brains);
+        for &(_, entity) in &world.units {
+            let giant = world.ecs.get::<&Blueprinted>(entity).is_ok_and(|unit| world.blueprints.get(unit.0).field_built);
+            if giant && world.ecs.get::<&Construction>(entity).is_err() {
+                finished[world.ecs.get::<&UnitStats>(entity).expect("units have stats").team.index()] = true;
+            }
+        }
+    }
+    assert_eq!(finished, [true; 2], "a T4 unit for each side by minute 29");
 }

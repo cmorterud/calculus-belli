@@ -107,13 +107,18 @@ impl AiBrain {
                     continue;
                 }
             }
-            // Two thirds of its engineers work on its T4 artillery until it is done. Left to whoever had
-            // nothing else to start, one begun in the 34th minute was still a site when the match
-            // ended in the 45th (2026-12-30).
-            if let Some(site) = forces.game_ender_site.filter(|_| self.skill.finer && !is_commander && !forces.energy_crisis) {
-                let hands = helping.entry(site).or_default();
-                if *hands * 3 < forces.engineers * 2 {
-                    *hands += 1;
+            // Most of its engineers work on the T4 unit or artillery it has begun until it is done. Left
+            // to whoever had nothing else to start, a T4 unit took nine minutes, and most were still
+            // sites when the match ended, no Dreadnought among those done (2026-12-31).
+            if self.skill.finer && !is_commander && !forces.energy_crisis {
+                let mut at_work = 0;
+                let site = forces.giant_site.map(|(_, site)| site).into_iter().chain(forces.game_ender_site).find(|site| {
+                    at_work += helping.get(site).copied().unwrap_or(0);
+                    at_work * 100 < forces.engineer_power * tactics::T4_BUILDERS_PERCENT
+                });
+                if let Some(site) = site {
+                    let power = world.ecs.get::<&Blueprinted>(entity).map_or(0, |unit| world.blueprints.get(unit.0).build_power.to_num::<i64>());
+                    *helping.entry(site).or_default() += power;
                     commands.push(self.help(id, site));
                     continue;
                 }
@@ -333,6 +338,12 @@ impl AiBrain {
 
         if let Some(choice) = self.skill.finer.then(|| self.economy_choice(world, forces, builder, planned, planned_blueprints)).flatten() {
             return Some(choice);
+        }
+        // Once Hard has a T4 unit and the income for T4 artillery, that comes before another unit.
+        if self.skill.finer && !forces.giants.is_empty() {
+            if let Some(choice) = self.builds_own_units(world).then(|| self.game_ender_choice(world, forces, builder, planned, planned_blueprints)).flatten() {
+                return Some(choice);
+            }
         }
         if let Some(choice) = self.builds_own_units(world).then(|| self.giant_choice(world, forces, builder, planned, planned_blueprints)).flatten() {
             return Some(choice);
