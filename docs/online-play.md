@@ -114,10 +114,18 @@ seat, the map, the rules and Start. Alone (`#lobby`), Start opens the match agai
 seat to a friend opens the game's online page (`?online=&host&lobby`), which shows the same screen
 over the loading page while friends arrive. From then on the relay has the match: the screen asks it for
 each change (`simLobbySend`, sent on by `src/app/online.rs`) and shows what it answers. The host's
-Start is their word that they are ready. **Until `on = true` under `[lobby]` in `data/site.toml`, the
-site's Play links open the older setup form**, and only the address `#lobby` opens this one.
+Start is their word that they are ready. The site's Play links (`#play`) open it while `[lobby]` in
+`data/site.toml` has `on = true`; with `on = false` they open the older setup form.
 
 Alone, the same choices are `--seats`, or `?seats=` (`src/seats.rs`): who plays each seat, and as what.
+
+**Who starts where.** Every start a map has, for whatever size, has a number, from north to south and
+from west to east in a row (`MapSource::every_start`). Each seat takes one of them: the map's own for the
+size, unless the host gives them others, by clicks on the map's picture or by number. The match then
+says so in `starts`, one number a seat (`MapSource::at_starts`): in the settings online, in `--starts` and
+`?starts=` alone, and in replays and saved matches. A start belongs to the seat, so a player who changes
+seats changes starts, and another map or size goes back to the map's own. The page knows where the
+starts are from `assets/web/map-starts.js`, which a test holds to the maps.
 
 ## Factions
 

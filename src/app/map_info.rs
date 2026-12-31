@@ -55,7 +55,7 @@ pub struct MapInfo {
 pub fn climate_of(source: &MapSource) -> Climate {
     match source {
         MapSource::Map(map) | MapSource::Teams(map, _) | MapSource::Campaign(_, map) => Climate::for_map(&map.name),
-        MapSource::Skirmish | MapSource::Playtest | MapSource::Scenario(_) | MapSource::Lesson(_) => Climate::default(),
+        MapSource::Skirmish | MapSource::SkirmishSwapped | MapSource::Playtest | MapSource::Scenario(_) | MapSource::Lesson(_) => Climate::default(),
     }
 }
 
@@ -63,7 +63,7 @@ pub fn climate_of(source: &MapSource) -> Climate {
 pub fn flora_of(source: &MapSource) -> Flora {
     match source {
         MapSource::Map(map) | MapSource::Teams(map, _) | MapSource::Campaign(_, map) => Flora::for_map(&map.name),
-        MapSource::Skirmish | MapSource::Playtest | MapSource::Scenario(_) | MapSource::Lesson(_) => Flora::default(),
+        MapSource::Skirmish | MapSource::SkirmishSwapped | MapSource::Playtest | MapSource::Scenario(_) | MapSource::Lesson(_) => Flora::default(),
     }
 }
 
@@ -127,7 +127,7 @@ pub fn read_map(source: &MapSource, scenario: &Scenario) -> MapInfo {
 fn landmarks_of(source: &MapSource) -> Vec<(String, [f64; 2])> {
     match source {
         MapSource::Map(map) | MapSource::Teams(map, _) | MapSource::Campaign(_, map) => map.landmarks.iter().map(|(name, at)| (name.clone(), [at.x.to_num(), at.y.to_num()])).collect(),
-        MapSource::Skirmish | MapSource::Playtest | MapSource::Scenario(_) | MapSource::Lesson(_) => Vec::new(),
+        MapSource::Skirmish | MapSource::SkirmishSwapped | MapSource::Playtest | MapSource::Scenario(_) | MapSource::Lesson(_) => Vec::new(),
     }
 }
 

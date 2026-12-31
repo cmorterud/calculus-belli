@@ -427,22 +427,34 @@ pub fn sam_launcher(mesh: &mut MeshBuilder) {
     mesh.breakers_sam(-0.1);
 }
 
-/// Artillery: rails longer than the plot they stand on, laid nearly flat. The look draws the
-/// guns past their boxes, as it does every faction's (`UnitLook::gun_reach`).
+/// The T2 artillery's mount: a split pad filling its plot, its two halves braced in on the turntable.
 pub fn artillery_pad(mesh: &mut MeshBuilder) {
-    mesh.breakers_pad(0.07, [0.46, 0.48], [-0.5, -0.36]);
+    mesh.breakers_pad(0.08, [0.48, 0.49], [-0.5, -0.34]);
     mesh.paint(Material::Metal);
-    mesh.frustum([0.0, 0.0], [-0.4, -0.05], [0.25, 0.18], 10);
+    mesh.frustum([0.0, 0.0], [-0.4, -0.06], [0.34, 0.28], 10);
     mesh.halves(|mesh, side| {
         mesh.paint(Material::Metal);
-        mesh.beam([0.14 * side, -0.16, -0.24], [0.34 * side, -0.44, -0.4], 0.04, 0.04);
+        for y in [-0.4_f32, 0.36] {
+            mesh.beam([0.4 * side, y, -0.38], [0.24 * side, y * 0.5, -0.1], 0.05, 0.05);
+        }
     });
 }
 
+/// Artillery: two rails twice as long as the plot they stand on, between two tall cheeks about a lit
+/// core. It is squeezed into its box (`T2_ARTILLERY_REACH`).
 pub fn artillery_gun(mesh: &mut MeshBuilder) {
-    mesh.breakers_cheeks(0.075, 0.23, [-0.46, 0.0], [-0.274, -0.1]);
-    mesh.breakers_core([0.0, -0.17], [-0.48, -0.16], 0.055, 4);
-    mesh.breakers_rails([0.0, -0.2, -0.155], [0.0, 0.485, -0.081], 0.046, 0.02);
+    mesh.breakers_cheeks(0.21, 0.5, [-0.62, 0.42], [-0.07, 0.62]);
+    mesh.breakers_core([0.0, 0.14], [-0.68, 0.0], 0.15, 4);
+    let (from, to) = ([0.0, -0.25, 0.36], [0.0, 1.15, 0.68]);
+    mesh.breakers_rails(from, to, 0.125, 0.055);
+    // The team's color along the top of each rail, since the cheeks hide the pad's.
+    mesh.moving(motion::RECOIL, from, |mesh| {
+        mesh.paint(Material::Trim);
+        for side in [-1.0_f32, 1.0] {
+            let at = |t: f32| [0.125 * side, from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t + 0.078];
+            mesh.beam(at(0.42), at(0.94), 0.042, 0.01);
+        }
+    });
 }
 
 pub fn artillery_emplacement(mesh: &mut MeshBuilder) {

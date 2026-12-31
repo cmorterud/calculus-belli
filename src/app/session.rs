@@ -7,7 +7,7 @@ use sim_engine::game_menu::GameMenu;
 use sim_engine::net::OnlineMatch;
 use sim_engine::net::lockstep::OnlineStatus;
 use sim_engine::player_colors::PlayerColors;
-use sim_engine::replay::{MapRef, Replay};
+use sim_engine::replay::{MapRef, Replay, ReplayHeader};
 use sim_engine::sim::commands::SimCommand;
 use sim_engine::sim::components::Team;
 use sim_engine::sim::scenario::Scenario;
@@ -68,6 +68,8 @@ pub struct RecordAs {
     pub map: MapRef,
     pub seed: u64,
     pub per_team: usize,
+    /// The number of each player's start, where they were chosen.
+    pub starts: Vec<u8>,
     /// The person's seat, if one plays.
     pub human: Option<usize>,
     /// The map's name as the match shows it, for the replay vault's list.
@@ -84,7 +86,8 @@ impl Session {
         let mut vault = record.as_ref().map(|record| sim_engine::replay_vault::Recorder::new(&record.map_name, record.per_team, record.human.map(|seat| scenario.world.players[seat])));
         let recording = record.map(|record| {
             let players = scenario.world.players.clone();
-            Replay::new(Replay::header_for(&scenario.world, record.seed, record.map, record.per_team, |slot| if record.human == Some(slot) { "Player".to_string() } else { sim_engine::observer::default_name(&players, slot, None) }))
+            let header = Replay::header_for(&scenario.world, record.seed, record.map, record.per_team, |slot| if record.human == Some(slot) { "Player".to_string() } else { sim_engine::observer::default_name(&players, slot, None) });
+            Replay::new(ReplayHeader { starts: record.starts, ..header })
         });
         let start = match resume {
             Some(resume) => {

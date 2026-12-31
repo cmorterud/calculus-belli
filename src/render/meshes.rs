@@ -294,8 +294,8 @@ pub enum Shape {
     /// The T3 heavy point defense's mount: an eight-sided bunker under the ring, buttressed on
     /// each side.
     HeavyDefenseBase,
-    /// The T2 artillery's mount: an oblong firing pad with its trails dug in behind and
-    /// ammunition stacked either side.
+    /// The T2 artillery's mount: a square bastion buttressed at its corners, with
+    /// shells stacked either side.
     ArtilleryPad,
     /// A laser cannon's turret, drawn on its own so that it turns to its aim, as a
     /// `NavalTurret` is: a drum under a housing, with a long ribbed emitter in place of barrels.
@@ -2224,6 +2224,12 @@ pub(super) const CLEAVER_SHARE: f32 = 0.86;
 pub(super) const CLEAVER_GUN_SHARE: f32 = 0.6;
 const CLEAVER_FEET: [f32; 3] = [0.0, 0.0, -0.5];
 
+/// The T2 artillery's guns are written in their pads' own measure, a plot to a unit, and reach well past
+/// it: each is squeezed into its box, along and up, by as much as its look draws it larger
+/// (`UnitLook::gun_reach`).
+pub(super) const T2_ARTILLERY_REACH: f32 = 2.4;
+const T2_ARTILLERY_SQUEEZE: [f32; 3] = [1.0, 1.0 / T2_ARTILLERY_REACH, 1.0 / T2_ARTILLERY_REACH];
+
 fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
     match shape {
         Shape::Cube => scenery::cube(mesh),
@@ -2382,7 +2388,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::BreakersSamOutriggers => breakers::structures::sam_outriggers(mesh),
         Shape::BreakersSamLauncher => breakers::structures::sam_launcher(mesh),
         Shape::BreakersArtilleryPad => breakers::structures::artillery_pad(mesh),
-        Shape::BreakersArtilleryGun => breakers::structures::artillery_gun(mesh),
+        Shape::BreakersArtilleryGun => mesh.squeezed(T2_ARTILLERY_SQUEEZE, [0.0, 0.0, -0.5], breakers::structures::artillery_gun),
         Shape::BreakersArtilleryEmplacement => breakers::structures::artillery_emplacement(mesh),
         Shape::BreakersArtilleryGunT3 => breakers::structures::artillery_gun_t3(mesh),
         Shape::BreakersShieldGenerator => breakers::structures::shield_generator(mesh),
@@ -2473,7 +2479,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::StrategicBomber => garrison::aircraft::strategic_bomber(mesh),
         Shape::FlakGun => garrison::structures::flak_gun(mesh),
         Shape::SamLauncher => garrison::structures::sam_launcher(mesh),
-        Shape::ArtilleryGun => garrison::structures::artillery_gun(mesh),
+        Shape::ArtilleryGun => mesh.squeezed(T2_ARTILLERY_SQUEEZE, [0.0, 0.0, -0.5], garrison::structures::artillery_gun),
         Shape::NavalFactory => garrison::structures::naval_factory(mesh),
         Shape::Frigate => garrison::ships::frigate(mesh),
         Shape::Destroyer => garrison::ships::destroyer(mesh),
@@ -2658,7 +2664,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::SurveySamOutriggers => directorate::structures::sam_outriggers(mesh),
         Shape::SurveySamLauncher => directorate::structures::sam_launcher(mesh),
         Shape::SurveyArtilleryPad => directorate::structures::artillery_pad(mesh),
-        Shape::SurveyArtilleryGun => directorate::structures::artillery_gun(mesh),
+        Shape::SurveyArtilleryGun => mesh.squeezed(T2_ARTILLERY_SQUEEZE, [0.0, 0.0, -0.5], directorate::structures::artillery_gun),
         Shape::SurveyArtilleryEmplacement => directorate::structures::artillery_emplacement(mesh),
         Shape::SurveyArtilleryGunT3 => directorate::structures::artillery_gun_t3(mesh),
         Shape::SurveyShieldGenerator => directorate::structures::shield_generator(mesh),

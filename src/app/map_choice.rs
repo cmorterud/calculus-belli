@@ -14,11 +14,12 @@ pub fn map_choice(options: &Options) -> Result<MapSource, String> {
     let source = map_without_teams(options)?;
     // A team match, on a map with starts for that many a side (GAME_SPECIFICATION.md §17.2).
     let per_team = options.per_team.max(1);
-    source.teams(per_team).ok_or_else(|| {
+    let source = source.teams(per_team).ok_or_else(|| {
         let holding: Vec<&str> = maps::BUNDLED.into_iter().filter(|name| maps::team_sizes(name).contains(&per_team)).collect();
         let holding = if holding.is_empty() { "no map that comes with the game does".to_string() } else { format!("{} do", holding.join(", ")) };
         format!("this map has no starts for {per_team}v{per_team}: {holding}, and a generated map holds 2v2 with 4 players, 3v3 with 6 and 4v4 with 8")
-    })
+    })?;
+    source.at_starts(&options.starts)
 }
 
 fn map_without_teams(options: &Options) -> Result<MapSource, String> {

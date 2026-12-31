@@ -268,7 +268,7 @@ impl OnlineMatch {
     /// The match's world, as every player builds it from the same settings and the factions the
     /// players picked, which the relay settles as the match starts.
     pub fn scenario(&self) -> Result<Scenario, String> {
-        let source = self.settings.map.resolve(self.settings.per_team)?;
+        let source = self.settings.map.resolve_at(self.settings.per_team, &self.settings.starts)?;
         let scenario = source.scenario(self.settings.seed).with_fog_of_war(self.settings.fog);
         let mut factions = scenario.world.factions.clone();
         for player in &self.lockstep.status.players {

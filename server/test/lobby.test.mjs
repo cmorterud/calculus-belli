@@ -48,6 +48,31 @@ const seats = (link) => Array.from({ length: link.settings.per_team * 2 }, (_, s
 const close = (...links) => links.forEach((link) => link.socket.close());
 
 describe("the lobby", { concurrency: true }, () => {
+  test("the host says which start each seat has", async () => {
+    const id = await open(2, { lobby: true, map: { Bundled: { name: "stillwater" } }, starts: [1, 6, 5, 2] });
+    const ann = await join(id, "Ann");
+    assert.deepEqual(ann.settings.starts, [1, 6, 5, 2]);
+    await change(ann, { t: "setup", starts: [3, 6, 5, 2] });
+    assert.deepEqual(ann.settings.starts, [3, 6, 5, 2]);
+    // What cannot be leaves them as they were.
+    for (const starts of [[1, 1, 2, 3], [1, 2], [0, 1, 2, 3], ["1", 2, 3, 4], "1,2,3,4"]) await change(ann, { t: "setup", starts });
+    assert.deepEqual(ann.settings.starts, [3, 6, 5, 2]);
+    // A start is the seat's, so whoever moves there has it.
+    await change(ann, { t: "move", slot: 3 });
+    assert.deepEqual(ann.settings.starts, [3, 6, 5, 2]);
+    // Another size or map has starts of its own, unless they come with it.
+    await change(ann, { t: "setup", per_team: 1 });
+    assert.equal(ann.settings.starts, undefined);
+    await change(ann, { t: "setup", map: { Bundled: { name: "highland" } }, starts: [4, 1] });
+    assert.deepEqual(ann.settings.starts, [4, 1]);
+    await change(ann, { t: "setup", map: "Skirmish" });
+    assert.equal(ann.settings.starts, undefined);
+    await change(ann, { t: "setup", starts: [2, 1] });
+    await change(ann, { t: "setup", starts: null });
+    assert.equal(ann.settings.starts, undefined);
+    close(ann);
+  });
+
   test("two friends play a co-op match against two AIs", async () => {
     const id = await open();
     const ann = await join(id, "Ann");

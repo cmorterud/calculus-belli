@@ -32,7 +32,7 @@ impl Resume {
     /// Reads a saved match, and sets the options and map to the ones it was played with.
     pub fn open(saved: SavedMatch, kept_replay: Option<replay_vault::Entry>, options: &mut Options) -> Result<(Self, MapSource), String> {
         let settings = &saved.settings;
-        let source = settings.map.resolve(settings.per_team)?;
+        let source = settings.map.resolve_at(settings.per_team, &settings.starts)?;
         options.seed = Some(settings.seed);
         options.per_team = settings.per_team;
         options.no_fog = !settings.fog;
@@ -40,6 +40,7 @@ impl Resume {
         options.difficulty = Some(settings.difficulty);
         options.strategy = Some(settings.strategy.clone()).filter(|name| sim_engine::ai_strategy::Strategy::named(name).is_some());
         options.seats.clone_from(&settings.seats);
+        options.starts.clone_from(&settings.starts);
         options.guide = settings.guide;
         options.fast_forward = 0;
         (options.watch, options.battle) = (false, false);

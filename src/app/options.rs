@@ -7,7 +7,7 @@ use sim_engine::ai::Difficulty;
 use sim_engine::ai_strategy::Strategy;
 use sim_engine::render::pipeline::Quality;
 use sim_engine::replay::MapRef;
-use sim_engine::seats::SeatPlan;
+use sim_engine::seats::{read_starts, SeatPlan};
 use sim_engine::sim::blueprints::BlueprintDb;
 use sim_engine::sim::components::Team;
 
@@ -133,6 +133,10 @@ Usage: sim-engine [options]
                        between: your own as the faction you play, and each AI's as
                        faction.level.strategy. garrison,breakers.hard.rush is a 1v1. It takes
                        the place of --teams, --factions, --ai and --strategy
+  --starts <list>      Where each player starts, Blue's first, with commas between: any of the
+                       map's starts by its number, counted from north to south, and from west to
+                       east in a row. --teams 2v2 --starts 1,4,2,3 puts each team's players in
+                       opposite corners of a map with a start in each
   --watch              Watch the AI-vs-AI match the soak plays for --map and --seed,
                        seeing everything. V switches to Blue's or Red's sight, - and =
                        change the speed, a tap of Space pauses, and Space held
@@ -351,6 +355,9 @@ pub struct Options {
     /// Who plays each seat of a match against the AI, and as what (`--seats`, `?seats=`), as
     /// `sim_engine::seats` reads it, in place of the players a side, the factions and the AI.
     pub seats: Option<String>,
+    /// The number of each player's start, Blue's first (`--starts`, `?starts=`), as
+    /// `MapSource::at_starts` takes them. Empty for the map's own.
+    pub starts: Vec<u8>,
     /// Host the match from the page's lobby (`?lobby`), where it can be changed until it starts.
     pub lobby: bool,
     /// The faction this player is in an online match (`--faction`, `?faction=`), by its key.
@@ -509,6 +516,7 @@ fn options_from(get: impl Fn(&str) -> Option<String>) -> Options {
     if let Some(plan) = options.seats.as_ref().and_then(|text| SeatPlan::read(text, 0).ok()) {
         options.per_team = plan.per_team();
     }
+    options.starts = get("starts").and_then(|text| read_starts(&text).ok()).unwrap_or_default();
     options.faction = get("faction").filter(|key| BlueprintDb::standard().find_faction(key).is_some());
     options.watch = has("watch");
     options.online = get("online").filter(|address| !address.is_empty());
@@ -624,6 +632,7 @@ fn parse_arguments(mut args: impl Iterator<Item = String>) -> Result<Options, St
                 options.per_team = SeatPlan::read(&text, 0).map_err(|error| format!("--seats: {error}"))?.per_team();
                 options.seats = Some(text);
             }
+            "--starts" => options.starts = read_starts(&value("--starts")?).map_err(|error| format!("--starts: {error}"))?,
             "--faction" => {
                 let key = value("--faction")?;
                 if BlueprintDb::standard().find_faction(&key).is_none() {
@@ -767,6 +776,7 @@ mod tests {
             ("--ai turtle", "ai=turtle"),
             ("--strategy random", "strategy=random"),
             ("--seats breakers.easy.rush,garrison", "seats=breakers.easy.rush,garrison"),
+            ("--teams 2v2 --starts 4,1,2,3", "teams=2v2&starts=4,1,2,3"),
             ("--scenario torpedo_swarm", "scenario=torpedo_swarm"),
             ("--tutorial", "tutorial"),
             ("--campaign", "campaign"),
@@ -787,7 +797,7 @@ mod tests {
             (
                 (&options.map, options.seed, options.watch, options.view, options.no_fog, options.battle),
                 (options.difficulty, &options.strategy, options.per_team.max(1), &options.scenario, &options.tutorial, &options.campaign),
-                (options.quality, options.bloom, options.bloom_given, options.guide, &options.seats),
+                (options.quality, options.bloom, options.bloom_given, options.guide, &options.seats, &options.starts),
             )
         )
     }
@@ -802,6 +812,7 @@ mod tests {
             ("--teams 2v3", "--teams"),
             ("--teams 5v5", "--teams"),
             ("--seats garrison,garrison", "--seats: one seat"),
+            ("--starts 1,north", "--starts: \"north\" is not the number"),
             ("--marathon", "unknown option --marathon"),
         ] {
             let error = command_line(line).err().unwrap_or_else(|| panic!("{line} was taken"));

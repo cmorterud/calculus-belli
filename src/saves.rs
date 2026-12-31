@@ -67,6 +67,9 @@ pub struct Settings {
     /// the difficulty and the strategy above are then what it comes to, for the list.
     #[serde(default)]
     pub seats: Option<String>,
+    /// The number of each player's start, where they were chosen (`MapSource::at_starts`).
+    #[serde(default)]
+    pub starts: Vec<u8>,
 }
 
 /// What the player had on their screen and at hand.
@@ -378,7 +381,7 @@ mod tests {
     }
 
     fn settings() -> Settings {
-        Settings { seed: u64::MAX, map: MapRef::Bundled { name: "highland".into() }, per_team: 1, fog: true, factions: Some(["directorate".into(), "breakers".into()]), difficulty: Difficulty::Hard, strategy: "turtle".into(), guide: true, seats: Some("directorate,breakers.hard.turtle".into()) }
+        Settings { seed: u64::MAX, map: MapRef::Bundled { name: "highland".into() }, per_team: 1, fog: true, factions: Some(["directorate".into(), "breakers".into()]), difficulty: Difficulty::Hard, strategy: "turtle".into(), guide: true, seats: Some("directorate,breakers.hard.turtle".into()), starts: vec![2, 1] }
     }
 
     #[test]

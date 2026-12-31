@@ -117,7 +117,9 @@ describe("a match on bad connections", { concurrency: true }, () => {
     const from = a.known;
     await sleep(3000);
     const rate = (a.known - from) / 3;
-    assert.ok(rate > 5 && rate < 8.7, `${rate} turns a second`);
+    // Half speed, five a second, is as slow as it goes (SLOWEST), and where it stays when this machine is
+    // busy too and Ben gets less than his seven. Which turns fall inside three seconds is a third more or less.
+    assert.ok(rate > 4.5 && rate < 8.7, `${rate} turns a second`);
     assert.ok(b.known - b.tick < 100, `Ben is ${b.known - b.tick} behind`);
     b.slow = null;
     assert.deepEqual((await a.next((m) => m.t === "pace")).slowed_for, []);

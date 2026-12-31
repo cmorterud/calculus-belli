@@ -31,6 +31,7 @@ whose a unit is (`liveries_are_darker_than_every_players_color`). They are in `s
 | Ships | Sharp bow, square decks | One sealed hull, round at bow and stern (outriggers on the T4 alone) | One hull with its bow split |
 | Aircraft | Straight or swept wings, one plated body, never two booms | Smooth delta, or an egg in a ring; the Strategic Bomber is a round-bodied jet that carries a halo, and the T4 Ecliptic a black scythe about a black sun in a ring of light | Twin booms, wings swept forward |
 | Structures | Square, buttressed, bolted down | Round, in tiers, under rings and domes | Two halves leaning in on a lit core |
+| T2 artillery | A square barrel between two slabs of sloped armor, on a bastion | One egg laid along its collared barrel, over a level ring | Two rails between two tall cheeks |
 | T4 artillery | The Bombard: a keep between four furnaces, one square barrel as thick as a house | The Isochrone: a black glass eye on terraces, under a halo, its barrel run through five great rings | The Riveter: two halves of a foundry, two rails clamped into one down to the muzzle |
 | Going up | Scaffolding | Rises whole through a ring of light | Scaffolding |
 
