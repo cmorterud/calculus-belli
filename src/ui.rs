@@ -2232,8 +2232,8 @@ fn quick_rows(
             let button = hud::square_button(ui, Vec2::new(QUICK_BUTTON, QUICK_TIER_HEIGHT), any_selected, true, |painter, rect| {
                 painter.text(rect.center(), Align2::CENTER_CENTER, tier.label.replace(" x", " \u{d7}"), hud::regular(hud::BODY), hud::TEXT);
                 if !idle.is_empty() {
-                    // A red edge says that some of this tech level are idle.
-                    painter.rect_filled(Rect::from_min_max(rect.left_top(), Pos2::new(rect.left() + 4.0, rect.bottom())), 1.0, IDLE_STRIPE);
+                    // A red edge below says that some of this tech level are idle.
+                    painter.rect_filled(Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - 3.0), rect.right_bottom()), 1.0, IDLE_STRIPE);
                 }
             });
             if button.on_hover_text(hint).clicked() {
