@@ -56,7 +56,7 @@ pub struct Awaited {
 }
 
 /// The players' worlds differ.
-#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Desync {
     /// The first tick after which they were found to.
     pub tick: u32,
@@ -66,7 +66,7 @@ pub struct Desync {
 }
 
 /// What a turn does.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 struct Turn {
     /// Whose units go to the AI (true), or back to their player, before the commands.
     handovers: Vec<(PlayerId, bool)>,
@@ -104,7 +104,32 @@ pub struct Lockstep {
     pub status: OnlineStatus,
 }
 
+/// A match no tick of which has run, as another thread goes on with it (`Lockstep::hand_over`).
+#[cfg(any(test, target_arch = "wasm32"))]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct LockstepState {
+    turns: BTreeMap<u32, Turn>,
+    known_until: u32,
+    round: u32,
+    hash_every: u32,
+    seed: u64,
+}
+
 impl Lockstep {
+    /// What another thread needs to run the match from its start, with `status` and `outbox`
+    /// handed on beside it.
+    #[cfg(any(test, target_arch = "wasm32"))]
+    pub fn hand_over(self) -> LockstepState {
+        assert!(self.kept.is_empty(), "only a match that has not begun is handed over");
+        LockstepState { turns: self.turns, known_until: self.known_until, round: self.round, hash_every: self.hash_every, seed: self.seed }
+    }
+
+    #[cfg(any(test, target_arch = "wasm32"))]
+    pub fn take_over(state: LockstepState, status: OnlineStatus) -> Self {
+        let LockstepState { turns, known_until, round, hash_every, seed } = state;
+        Self { turns, known_until, round, status, ..Self::new(hash_every, seed) }
+    }
+
     /// `seed` is the match's, which the AIs draw from.
     pub fn new(hash_every: u32, seed: u64) -> Self {
         Self { turns: BTreeMap::new(), known_until: 0, log_asked: false, brains: Vec::new(), seed, kept: Vec::new(), round: 0, going_back: false, hash_every: hash_every.max(1), outbox: Vec::new(), heard: Vec::new(), status: OnlineStatus::default() }
