@@ -956,6 +956,8 @@ fn missiles_torpedoes_and_bombs_are_not_heard_as_guns() {
     assert!(matches!(heard("rampart", 0, 4096).as_slice(), [OneShot::Artillery { .. }]));
     assert!(matches!(heard("cleaver", 0, 4096).as_slice(), [OneShot::Artillery { .. }]), "a great rail gun");
     assert!(matches!(heard("cleaver", 2, 4096).as_slice(), [OneShot::Gun(_)]), "but not its anti-air gun");
+    assert!(matches!(heard("drophammer", 0, 4096).as_slice(), [OneShot::Artillery { .. }]), "a colossal gun");
+    assert!(matches!(heard("drophammer", 1, 4096).as_slice(), [OneShot::Gun(_)]), "but not its flak");
     assert!(matches!(heard("t1_medium_tank", 0, 4096).as_slice(), [OneShot::Gun(_)]));
 }
 

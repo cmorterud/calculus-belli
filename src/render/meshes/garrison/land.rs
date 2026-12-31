@@ -1433,9 +1433,9 @@ fn cut_plate(half: f32, back: f32, front: f32, cut: f32) -> [[f32; 2]; 8] {
     [[-half + cut, back], [half - cut, back], [half, back + cut], [half, front - cut], [half - cut, front], [-half + cut, front], [-half, front - cut], [-half, back + cut]]
 }
 
-/// The legs of the Garrison's T4 bots: two pillars, each a square column of plate on a foot like a
+/// The Drophammer's legs: two pillars, each a square column of plate on a foot like a
 /// bridge's footing.
-pub fn great_walker_legs(mesh: &mut MeshBuilder) {
+pub fn drophammer_legs(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Metal);
     mesh.beam([-0.25, 0.0, -0.06], [0.25, 0.0, -0.06], 0.075, 0.06);
     mesh.paint(Material::Hull);
@@ -1455,6 +1455,7 @@ pub fn great_walker_legs(mesh: &mut MeshBuilder) {
             // The knee, in the team's color, a square block of plate standing out over the shin.
             mesh.paint(Material::Trim);
             mesh.bevel([knee[0] - 0.09, 0.08, -0.285], [knee[0] + 0.09, 0.175, -0.165], 0.025);
+            mesh.block([side * 0.374 - 0.008, -0.05, -0.425], [side * 0.374 + 0.008, 0.08, -0.31]);
             // The foot, and three square toes.
             mesh.paint(Material::Metal);
             mesh.prism(&cut_plate(0.135, -0.17, 0.18, 0.03).map(|[x, y]| [x + ankle[0], y]), [-0.5, -0.465], [1.0, 1.0]);
@@ -1469,8 +1470,6 @@ pub fn great_walker_legs(mesh: &mut MeshBuilder) {
         for side in [-1.0_f32, 1.0] {
             let hip = [0.23 * side, 0.0, -0.05];
             mesh.moving(motion::SWING, hip, |mesh| {
-                mesh.paint(Material::Trim);
-                mesh.block([side * 0.374 - 0.006, -0.045, -0.42], [side * 0.374 + 0.006, 0.075, -0.33]);
                 mesh.paint(Material::Panel);
                 for z in [-0.4_f32, -0.36, -0.32] {
                     mesh.block([side * 0.27 - 0.05, 0.1, z - 0.01], [side * 0.27 + 0.05, 0.118, z + 0.01]);
@@ -1573,6 +1572,9 @@ pub fn drophammer_gun(mesh: &mut MeshBuilder) {
         mesh.beam([0.0, -0.36, 0.0], [0.0, 0.14, 0.0], 0.1, 0.1);
         mesh.paint(Material::Trim);
         mesh.block([-0.07, -0.3, 0.098], [0.07, 0.1, 0.112]);
+        for x in [-0.1_f32, 0.1] {
+            mesh.block([x - 0.008, -0.31, -0.06], [x + 0.008, -0.17, 0.06]);
+        }
         mesh.paint(Material::Metal);
         mesh.beam([0.0, -0.4, 0.0], [0.0, -0.36, 0.0], 0.07, 0.07);
         mesh.beam([0.0, 0.14, 0.0], [0.0, 0.42, 0.0], 0.08, 0.08);
@@ -1584,7 +1586,7 @@ pub fn drophammer_gun(mesh: &mut MeshBuilder) {
         mesh.beam([0.0, 0.7, 0.0], [0.0, 0.76, 0.0], 0.092, 0.09);
         mesh.beam([0.0, 0.79, 0.0], [0.0, 0.88, 0.0], 0.096, 0.094);
         mesh.paint(Material::Trim);
-        mesh.beam([0.0, 0.55, 0.0], [0.0, 0.62, 0.0], 0.067, 0.067);
+        mesh.beam([0.0, 0.52, 0.0], [0.0, 0.64, 0.0], 0.068, 0.068);
         mesh.paint(Material::Glass);
         mesh.beam([0.0, 0.87, 0.0], [0.0, 0.884, 0.0], 0.055, 0.055);
         // The recoil cylinders over the barrel.
@@ -1594,102 +1596,4 @@ pub fn drophammer_gun(mesh: &mut MeshBuilder) {
         }
     });
     mesh.flash([0.0, 0.9, 0.0], 0.12);
-}
-
-/// The Gatehouse: a broad wall of a body with a barred gate in its breast between two square
-/// towers, two flak guns on each tower's roof, and a gun for each arm.
-pub fn gatehouse(mesh: &mut MeshBuilder) {
-    let at = |x: f32, y: f32, z: f32| Vec3::new(x, y, z);
-    mesh.paint(Material::Metal);
-    mesh.prism(&cut_plate(0.15, -0.14, 0.14, 0.04), [-0.05, 0.03], [1.0, 1.15]);
-    // The wall between the towers, and the gate in it, lit behind its bars.
-    mesh.paint(Material::Hull);
-    mesh.prism(&cut_plate(0.2, -0.2, 0.16, 0.04), [0.02, 0.36], [0.9, 1.0]);
-    mesh.paint(Material::Glow);
-    mesh.block([-0.09, 0.15, 0.06], [0.09, 0.166, 0.25]);
-    mesh.paint(Material::Metal);
-    for x in [-0.075_f32, -0.025, 0.025, 0.075] {
-        mesh.block([x - 0.011, 0.16, 0.05], [x + 0.011, 0.19, 0.26]);
-    }
-    for z in [0.11_f32, 0.18] {
-        mesh.block([-0.1, 0.16, z - 0.01], [0.1, 0.186, z + 0.01]);
-    }
-    // The lintel over it in the team's color, and the bridge above.
-    mesh.paint(Material::Trim);
-    mesh.cuboid([at(-0.13, 0.13, 0.26), at(0.13, 0.13, 0.26), at(0.13, 0.22, 0.26), at(-0.13, 0.22, 0.26)], [at(-0.13, 0.11, 0.355), at(0.13, 0.11, 0.355), at(0.13, 0.18, 0.355), at(-0.13, 0.18, 0.355)]);
-    mesh.paint(Material::Hull);
-    mesh.prism(&cut_plate(0.12, -0.12, 0.15, 0.03), [0.36, 0.385], [1.0, 1.0]);
-    mesh.paint(Material::Glass);
-    mesh.prism(&cut_plate(0.114, -0.114, 0.144, 0.03), [0.385, 0.41], [1.0, 1.0]);
-    mesh.paint(Material::Hull);
-    mesh.prism(&cut_plate(0.126, -0.126, 0.156, 0.03), [0.41, 0.45], [1.0, 0.82]);
-    for side in [-1.0_f32, 1.0] {
-        let tower = |half: f32, cut: f32| cut_plate(half, -half * 1.75 - 0.03, half * 1.75 - 0.03, cut).map(|[x, y]| [x + 0.25 * side, y]);
-        // The tower: square, broad at the foot, its head standing out over its walls.
-        mesh.paint(Material::Hull);
-        mesh.prism(&tower(0.115, 0.025), [0.0, 0.4], [1.05, 0.92]);
-        mesh.paint(Material::Trim);
-        mesh.prism(&tower(0.125, 0.025), [0.4, 0.44], [0.92, 1.0]);
-        mesh.paint(Material::Hull);
-        mesh.prism(&tower(0.125, 0.025), [0.44, 0.475], [1.0, 1.0]);
-        // A shutter of the team's color down each tower's face.
-        mesh.paint(Material::Trim);
-        mesh.cuboid([at(side * 0.25 - 0.06, 0.15, 0.06), at(side * 0.25 + 0.06, 0.15, 0.06), at(side * 0.25 + 0.06, 0.19, 0.06), at(side * 0.25 - 0.06, 0.19, 0.06)], [at(side * 0.25 - 0.055, 0.14, 0.33), at(side * 0.25 + 0.055, 0.14, 0.33), at(side * 0.25 + 0.055, 0.172, 0.33), at(side * 0.25 - 0.055, 0.172, 0.33)]);
-        mesh.paint(Material::Metal);
-        for y in [0.08_f32, -0.14] {
-            mesh.frustum([side * 0.25, y], [0.47, 0.5], [0.06, 0.05], 8);
-        }
-        // The shoulder each gun hangs from, under a plate.
-        mesh.beam([side * 0.3, 0.02, 0.13], [side * 0.46, 0.02, 0.13], 0.06, 0.06);
-        mesh.paint(Material::Hull);
-        mesh.cuboid([at(side * 0.43 - 0.09, -0.18, 0.235), at(side * 0.43 + 0.09, -0.18, 0.235), at(side * 0.43 + 0.09, 0.18, 0.235), at(side * 0.43 - 0.09, 0.18, 0.235)], [at(side * 0.42 - 0.07, -0.14, 0.31), at(side * 0.42 + 0.07, -0.14, 0.31), at(side * 0.42 + 0.07, 0.14, 0.31), at(side * 0.42 - 0.07, 0.14, 0.31)]);
-        mesh.paint(Material::Trim);
-        mesh.block([side * 0.42 - 0.055, -0.12, 0.305], [side * 0.42 + 0.055, 0.12, 0.32]);
-        // Merlons round the tower's head.
-        mesh.paint(Material::Hull);
-        for y in [-0.21_f32, -0.11, -0.01, 0.09, 0.16] {
-            mesh.block([side * 0.36 - 0.012, y - 0.022, 0.475], [side * 0.36 + 0.012, y + 0.022, 0.51]);
-        }
-        for x in [-0.08_f32, 0.0, 0.08] {
-            mesh.block([side * 0.25 + x - 0.022, 0.165, 0.475], [side * 0.25 + x + 0.022, 0.189, 0.51]);
-        }
-        mesh.paint(Material::Metal);
-        mesh.block([side * 0.09 - 0.03, -0.29, 0.28], [side * 0.09 + 0.03, -0.22, 0.52]);
-    }
-    mesh.paint(Material::Panel);
-    mesh.bevel([-0.17, -0.29, 0.06], [0.17, -0.18, 0.29], 0.03);
-    mesh.detail(|mesh| {
-        mesh.paint(Material::Glass);
-        for side in [-1.0_f32, 1.0] {
-            for z in [0.2_f32, 0.29] {
-                mesh.block([side * 0.363 - 0.006, -0.05, z + 0.05], [side * 0.363 + 0.006, 0.05, z + 0.065]);
-            }
-        }
-        mesh.paint(Material::Metal);
-        for z in [0.12_f32, 0.17, 0.22] {
-            mesh.block([-0.14, -0.302, z - 0.012], [0.14, -0.28, z + 0.012]);
-        }
-        mesh.rod([0.0, -0.08, 0.44], [0.0, -0.1, 0.7], 0.007);
-        mesh.rod([-0.05, -0.095, 0.63], [0.05, -0.095, 0.63], 0.005);
-    });
-}
-
-/// One of the Gatehouse's guns: a short square barrel out of a block as big as a heavy tank.
-pub fn gatehouse_gun(mesh: &mut MeshBuilder) {
-    mesh.paint(Material::Hull);
-    mesh.bevel([-0.085, -0.24, -0.095], [0.085, 0.16, 0.085], 0.025);
-    mesh.paint(Material::Trim);
-    for x in [-0.087_f32, 0.087] {
-        mesh.block([x - 0.006, -0.17, -0.05], [x + 0.006, 0.09, 0.05]);
-    }
-    mesh.moving(motion::RECOIL, [0.0; 3], |mesh| {
-        mesh.paint(Material::Metal);
-        mesh.beam([0.0, 0.14, 0.0], [0.0, 0.5, 0.0], 0.05, 0.05);
-        mesh.beam([0.0, 0.14, 0.0], [0.0, 0.28, 0.0], 0.066, 0.066);
-        mesh.paint(Material::Hull);
-        mesh.beam([0.0, 0.43, 0.0], [0.0, 0.53, 0.0], 0.07, 0.068);
-        mesh.paint(Material::Glass);
-        mesh.beam([0.0, 0.52, 0.0], [0.0, 0.534, 0.0], 0.04, 0.04);
-    });
-    mesh.flash([0.0, 0.545, 0.0], 0.08);
 }
