@@ -16,7 +16,7 @@
 //! | health, damage | the strength split by its time to kill, `[model]` at T4 times its role |
 //! | reach | `[model]` closing share at T4 x its speed x its time to kill; artillery and anti-air as multiples of the T4 line's reach; at sea, the Battleship's guns and anti-air carried one tier on (closing share and time to kill, T3 to T4) times its role |
 //! | speed | the entry's multiple of its domain's T3 line unit |
-//! | radius | the ground the equal cost of its T3 line stands on: the line's radius x sqrt(cost / its cost); a ship with a `length` of its own, half that, as the Battleship's is |
+//! | radius | the ground the equal cost of its T3 line stands on: the line's radius x sqrt(cost / its cost); one with a `length` of its own, half that, as the Battleship's is |
 //! | turning | its tier's line circle (`[constants] hull_turning`), its tightest arc in its own radii (`hull_arc_anchor`) |
 //! | sight | a little past its gun, as the land line sees (`balance::gun_sight`), or its T3 line's (`balance::tier_sight`) |
 //! | reload, turrets | guns and lasers at the T3 line's reload, artillery at the T3 artillery's; as many turrets as keep every shot to the T1 line unit's health (artillery: to the T3 artillery's shell, or its designer's `guns`), each spreading its fire |
@@ -78,9 +78,9 @@ pub struct Spec {
     /// target, as Rampart's 5, 2026-12-22). The siege it is solved by waits for it, so its guns
     /// hit harder for it.
     pub setup_seconds: Option<f64>,
-    /// At sea only: how long its model is, from bow to stern, in world units (the design owner's
-    /// pick, 2026-12-23: a ship takes up the room it is drawn in). Its radius is half that, and it is
-    /// drawn twice its radius long.
+    /// On land and at sea: how long its model is, in world units (the design owner's pick, 2026-12-23
+    /// for ships and 2026-12-31 on land: a T4 unit takes up the room it is drawn in). Its radius is
+    /// half that, and it is drawn twice its radius long.
     pub length: Option<f64>,
 }
 
@@ -318,10 +318,9 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
         anti_air_reach = air.range.to_num::<f64>() * carry;
     }
 
-    // Size: the ground its cost of T3 line units stands on, or its ship's own length.
+    // Size: the ground its cost of T3 line units stands on, or half its own length.
     let line_radius = line.radius.to_num::<f64>();
     let radius = match spec.length {
-        Some(_) if domain != "navy" => return Err("only a ship has a length of its own".into()),
         Some(length) if length <= 0.0 => return Err("length must be above zero".into()),
         Some(length) => (length / 2.0).round(),
         None => (line_radius * (spec.cost / line_cost).sqrt()).round(),
@@ -500,7 +499,7 @@ fn air_shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
         return Err(format!("role {:?} in the air: a T4 aircraft is a bomber", spec.role));
     }
     if spec.length.is_some() {
-        return Err("only a ship has a length of its own".into());
+        return Err("a bomber's size is the Strategic Bomber's rule; `length` is for land and sea".into());
     }
     if spec.setup_seconds.is_some() {
         return Err("only artillery sets up before it fires".into());
@@ -979,19 +978,31 @@ mod tests {
         assert!((3350.0..3450.0).contains(&guns), "guns {guns}");
     }
 
-    /// A ship with a length of its own takes up that much room, and nothing but a ship has one
-    /// (the design owner's pick, 2026-12-23).
+    /// A unit with a length of its own takes up that much room, on land and at sea; without one, the
+    /// ground its cost of the T3 line stands on; and a bomber's size is always its rule's.
     #[test]
-    fn a_ship_is_as_large_as_its_length() {
+    fn a_t4_unit_is_as_large_as_its_length() {
         let db = BlueprintDb::parse(sim_core::sim::blueprints::STANDARD_DATA).expect("the unit data parses");
-        let mut spec = specs().iter().find(|spec| spec.id == "dreadnought").expect("the Dreadnought").clone();
-        assert_eq!(shape(&db, &spec).expect("it shapes").radius, spec.length.expect("a length") / 2.0);
-        spec.length = None;
-        let rule = shape(&db, &spec).expect("it shapes without one").radius;
-        assert_eq!(rule, 54.0, "without one, the ground its cost of Battleships stands on");
-        let mut on_land = specs().iter().find(|spec| spec.id == "rampart").expect("Rampart").clone();
-        on_land.length = Some(168.0);
-        assert!(shape(&db, &on_land).is_err(), "only a ship has one");
+        for (id, rule) in [("dreadnought", 54.0), ("rampart", 61.0)] {
+            let mut spec = specs().iter().find(|spec| spec.id == id).expect("it is a T4 unit").clone();
+            assert_eq!(shape(&db, &spec).expect("it shapes").radius, spec.length.expect("a length") / 2.0, "{id}");
+            spec.length = None;
+            assert_eq!(shape(&db, &spec).expect("it shapes without one").radius, rule, "{id}");
+        }
+        let mut bomber = specs().iter().find(|spec| spec.id == "ecliptic").expect("the Ecliptic").clone();
+        bomber.length = Some(210.0);
+        assert!(shape(&db, &bomber).is_err(), "a bomber's size is its rule's");
+    }
+
+    /// Every T4 unit on land is narrow enough to cross every bundled map: with 5 cells kept clear
+    /// either side, Sunken Road and Lantern Atoll no longer join their starts by land (2026-12-31).
+    #[test]
+    fn no_t4_unit_on_land_is_too_wide_for_the_maps() {
+        let db = BlueprintDb::standard();
+        for spec in specs().iter().filter(|spec| spec.domain == "land") {
+            let radius = db.get(db.id(&spec.id)).radius;
+            assert!(sim_core::sim::flowfield::clearance_for_radius(radius) <= 4, "{} is {radius} wide of its middle", spec.id);
+        }
     }
 
     /// Flak at aircraft bursts and spreads as the Mobile Flak does, reaches as gun anti-air
