@@ -134,7 +134,7 @@ mod tests {
         assert_eq!(on("saddleback", 3).expect("Saddleback holds 3v3").per_team(), 3);
         // The answer names every map that does hold it, and none that does not.
         for per_team in 2..=6 {
-            let answer = refused(&Options { map: Some("highland".into()), per_team, ..Options::default() });
+            let answer = refused(&Options { map: Some("twin_passes".into()), per_team, ..Options::default() });
             for name in maps::BUNDLED {
                 assert_eq!(answer.contains(name), on(name, per_team).is_ok(), "{name} at {per_team}v{per_team}: {answer}");
             }
