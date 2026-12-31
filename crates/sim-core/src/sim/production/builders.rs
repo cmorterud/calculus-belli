@@ -653,47 +653,71 @@ impl SimWorld {
         }
     }
 
+    /// The factories a factory helps, nearest first: the one it was told to, the one that one
+    /// helps, and so on, so that helping a helper helps what it helps. It ends at a factory that
+    /// is gone, or no longer its team's, and where factories helping each other come round again.
+    pub(in crate::sim) fn helped_factories(&self, entity: hecs::Entity) -> Vec<hecs::Entity> {
+        let team = self.ecs.get::<&UnitStats>(entity).expect("units have stats").team;
+        let next = |entity: hecs::Entity| self.ecs.get::<&Factory>(entity).ok().and_then(|factory| factory.assisting);
+        let mut chain = Vec::new();
+        let mut at = entity;
+        while let Some(helped) = next(at).and_then(|helped| self.factory_entity(helped)) {
+            if helped == entity || chain.contains(&helped) || !self.ecs.get::<&UnitStats>(helped).is_ok_and(|stats| stats.team == team) {
+                break;
+            }
+            chain.push(helped);
+            at = helped;
+        }
+        chain
+    }
+
     /// Each factory helping another, with nothing of its own to build, takes the next item that
     /// one has not started and can build it itself, onto its own queue, in `SimId` order: off
     /// the other's queue, or, if that one repeats, to the back of it, so that its cycle goes on.
-    /// One whose factory is gone, or no longer its team's, stops helping.
+    /// Where that one has nothing for it, it looks to the one that one helps, and so on
+    /// (`helped_factories`). One whose factory is gone, or no longer its team's, stops helping.
     pub(super) fn step_factory_assists(&mut self) {
         for index in 0..self.factories.len() {
             let (_, entity) = self.factories[index];
-            let Some(helped) = self.ecs.get::<&Factory>(entity).ok().and_then(|factory| factory.assisting.filter(|_| factory.queue.is_empty())) else {
+            if !self.ecs.get::<&Factory>(entity).is_ok_and(|factory| factory.assisting.is_some() && factory.queue.is_empty()) {
                 continue;
-            };
+            }
             if self.ecs.get::<&Construction>(entity).is_ok() || self.ecs.get::<&Paused>(entity).is_ok() {
                 continue;
             }
-            let team = self.ecs.get::<&UnitStats>(entity).expect("units have stats").team;
-            let other = self.factory_entity(helped).filter(|&other| self.ecs.get::<&UnitStats>(other).is_ok_and(|stats| stats.team == team));
-            let Some(other) = other else {
+            let chain = self.helped_factories(entity);
+            if chain.is_empty() {
                 self.ecs.get::<&mut Factory>(entity).expect("factory list only holds factories").assisting = None;
                 continue;
-            };
+            }
             let builds = self.ecs.get::<&Blueprinted>(entity).map(|unit| self.blueprints.get(unit.0).builds.clone()).unwrap_or_default();
-            let (queue, started, repeats) = {
-                let factory = self.ecs.get::<&Factory>(other).expect("checked above");
-                (factory.queue.clone(), factory.progress > Res::ZERO, factory.repeat)
-            };
-            // What it is building already stays with it.
-            let first = usize::from(started);
-            let taken = (first..queue.len()).find(|&at| {
-                let item = queue[at];
-                builds.contains(&item) && !self.blueprints.get(item).is_factory_upgrade() && self.factory_may_build(entity, item)
-            });
-            let Some(at) = taken else { continue };
-            let item = queue[at];
-            {
-                let mut factory = self.ecs.get::<&mut Factory>(other).expect("checked above");
-                factory.queue.remove(at);
-                if repeats {
+            let taken = chain.into_iter().find_map(|other| self.item_to_share(other, entity, &builds).map(|at| (other, at)));
+            let Some((other, at)) = taken else { continue };
+            let item = {
+                let mut factory = self.ecs.get::<&mut Factory>(other).expect("the chain only holds factories");
+                let item = factory.queue.remove(at);
+                if factory.repeat {
                     factory.queue.push(item);
                 }
-            }
+                item
+            };
             self.ecs.get::<&mut Factory>(entity).expect("factory list only holds factories").queue.push(item);
         }
+    }
+
+    /// Where in `other`'s queue the next item is that `helper`, which can make `builds`, may take.
+    fn item_to_share(&self, other: hecs::Entity, helper: hecs::Entity, builds: &[BlueprintId]) -> Option<usize> {
+        let factory = self.ecs.get::<&Factory>(other).expect("the chain only holds factories");
+        // What it is building already stays with it. So does the only item of one that can get on
+        // with it: a helper that has just taken an item would lose it to its own helpers, and
+        // factories helping each other would pass it round.
+        let works = self.ecs.get::<&Construction>(other).is_err() && self.ecs.get::<&Paused>(other).is_err();
+        let last_one = factory.queue.len() == 1 && !factory.repeat && works;
+        let first = usize::from(factory.progress > Res::ZERO || last_one);
+        (first..factory.queue.len()).find(|&at| {
+            let item = factory.queue[at];
+            builds.contains(&item) && !self.blueprints.get(item).is_factory_upgrade() && self.factory_may_build(helper, item)
+        })
     }
 
     /// Engineering stations look for work within their reach every so often while they have

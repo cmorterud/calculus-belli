@@ -179,6 +179,92 @@ fn a_factory_assisting_takes_only_what_it_can_build_and_keeps_a_repeat() {
     assert_eq!(queue(&world, x), vec![heavy, heavy, light], "on repeat, the tank goes round to the back of X's queue");
 }
 
+/// Helping a helper helps what it helps: a row of factories, each told to assist the next, all
+/// build off the last one's queue, and what they make goes to its rally point.
+#[test]
+fn a_factory_assisting_a_helper_builds_off_the_queue_that_one_helps() {
+    let mut world = rich_world();
+    let factory = world.blueprints.id("land_factory_t1");
+    let tank = world.blueprints.id("t1_medium_tank");
+    // Both ways round, since factories take their items in the order they were built.
+    for (row, reversed) in [(40, false), (60, true)] {
+        let mut made: Vec<SimId> = (0..4).map(|index| world.spawn_finished_structure(factory, Team::Blue, 30 + 10 * index, row).unwrap()).collect();
+        if reversed {
+            made.reverse();
+        }
+        let assists = made.windows(2).map(|pair| SimCommand::Assist { units: vec![pair[1]], target: pair[0] });
+        let mut orders = vec![SimCommand::QueueUnit { factory: made[0], blueprint: tank, count: 8 }];
+        orders.extend(assists);
+        world.advance_tick(&orders);
+        for _ in 0..3 {
+            world.advance_tick(&[]);
+        }
+        assert_eq!(made.iter().map(|&id| queue(&world, id).len()).collect::<Vec<_>>(), [5, 1, 1, 1], "every helper takes a tank, reversed: {reversed}");
+        // A helper with work of its own does it, and those behind it still help the first.
+        world.advance_tick(&[SimCommand::ClearQueue { factory: made[3] }, SimCommand::Assist { units: vec![made[3]], target: made[2] }]);
+        world.advance_tick(&[]);
+        assert_eq!(queue(&world, made[3]).len(), 1);
+        assert_eq!(queue(&world, made[0]).len(), 4, "the last still takes from the first");
+    }
+}
+
+/// The units a chain of helpers makes go to the nearest rally point along it.
+#[test]
+fn a_chain_of_helpers_shares_the_rally_point() {
+    let mut world = rich_world();
+    let factory = world.blueprints.id("land_factory_t1");
+    let tank = world.blueprints.id("t1_medium_tank");
+    let made: Vec<SimId> = (0..3).map(|index| world.spawn_finished_structure(factory, Team::Blue, 30 + 10 * index, 40).unwrap()).collect();
+    let goal = point(2_500, 4_000);
+    world.advance_tick(&[
+        SimCommand::SetRally { factory: made[0], point: goal },
+        SimCommand::QueueUnit { factory: made[0], blueprint: tank, count: 3 },
+        SimCommand::Assist { units: vec![made[1]], target: made[0] },
+        SimCommand::Assist { units: vec![made[2]], target: made[1] },
+    ]);
+    let near = |world: &SimWorld| {
+        let place = |entity| world.ecs.get::<&sim_core::sim::components::Position>(entity).unwrap().0.xy();
+        let is_tank = |entity| world.ecs.get::<&sim_core::sim::components::Blueprinted>(entity).is_ok_and(|unit| unit.0 == tank);
+        world.units.iter().filter(|&&(_, entity)| is_tank(entity) && (place(entity).y - goal.y).abs() < fp_int(200) && (place(entity).x - goal.x).abs() < fp_int(200)).count()
+    };
+    assert!(run_until(&mut world, 3_000, |world| near(world) == 3), "all three tanks should gather at the first factory's rally point");
+}
+
+/// Factories told to help each other share what either is told to build, and nothing goes round
+/// between them for good: each item is built once.
+#[test]
+fn factories_assisting_each_other_share_their_work() {
+    let mut world = rich_world();
+    let factory = world.blueprints.id("land_factory_t1");
+    let tank = world.blueprints.id("t1_medium_tank");
+    let made: Vec<SimId> = (0..3).map(|index| world.spawn_finished_structure(factory, Team::Blue, 30 + 10 * index, 40).unwrap()).collect();
+    world.advance_tick(&[
+        SimCommand::Assist { units: vec![made[0]], target: made[1] },
+        SimCommand::Assist { units: vec![made[1]], target: made[2] },
+        SimCommand::Assist { units: vec![made[2]], target: made[0] },
+    ]);
+    let tanks = |world: &SimWorld| world.units.iter().filter(|&&(_, entity)| world.ecs.get::<&sim_core::sim::components::Blueprinted>(entity).is_ok_and(|unit| unit.0 == tank)).count();
+    for (round, &asked) in made.iter().enumerate() {
+        world.advance_tick(&[SimCommand::QueueUnit { factory: asked, blueprint: tank, count: 3 }]);
+        for _ in 0..3 {
+            world.advance_tick(&[]);
+        }
+        assert!(made.iter().all(|&id| queue(&world, id) == [tank]), "each builds one, asked of {asked:?}");
+        assert!(run_until(&mut world, 3_000, |world| made.iter().all(|&id| queue(world, id).is_empty())));
+        assert_eq!(tanks(&world), 3 * (round + 1));
+    }
+    // With no energy or materiel nothing starts, and a lone item stays where it was ordered.
+    for economy in &mut world.economies {
+        economy.mass = Res::ZERO;
+        economy.energy = Res::ZERO;
+    }
+    world.advance_tick(&[SimCommand::QueueUnit { factory: made[0], blueprint: tank, count: 1 }]);
+    for _ in 0..5 {
+        world.advance_tick(&[]);
+        assert_eq!(queue(&world, made[0]), [tank], "it is not passed round");
+    }
+}
+
 /// Helping a factory has no end of its own, so an order queued behind it takes the builder off it:
 /// it used to wait there for good. A site is finished first.
 #[test]

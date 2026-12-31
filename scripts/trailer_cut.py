@@ -44,6 +44,7 @@ TRAILER = [
     ("caldera_clash", 2.9, 3.0, "Every shot simulated"),
     ("caldera_clash", 11.7, 3.0, None),
     ("caldera_clash", 19.0, 3.0, None),
+    ("point_defense", 2.3, 3.0, None),
     ("sound_battle", 0.6, 3.0, None),
     ("sound_battle", 8.2, 3.0, None),
     ("sound_battle", 28.8, 3.0, None),
@@ -58,6 +59,8 @@ TRAILER = [
     ("meridian", 2.0, 3.0, ("T4 \u00b7 Survey Directorate", "Meridian")),
     ("ecliptic", 3.6, 1.5, ("T4 \u00b7 Survey Directorate", "Ecliptic")),
     ("ecliptic", 9.3, 1.5, None),
+    ("isochrone", 0.9, 1.5, ("T4 \u00b7 Survey Directorate", "Isochrone")),
+    ("isochrone", 3.25, 3.0, None),
     ("nuke", 1.8, 3.0, None),
     ("nuke", 7.1, 4.5, None),
     ("nuke", 18.5, 3.0, None),
@@ -86,7 +89,7 @@ DISCORD = [
 ]
 # How fierce the fight is over each film, for the score: seconds and 0 to 1.
 CUTS = {
-    "trailer": (TRAILER, "0:0.05,15:0.25,26:0.4,30:0.8,45:1,72:1,75:0.7,77:1,83:0.3,89:0.1"),
+    "trailer": (TRAILER, "0:0.05,15:0.25,26:0.4,30:0.8,48:1,79.5:1,82.5:0.7,84.5:1,90.5:0.3,96.5:0.1"),
     "short": (SHORT, "0:0.3,9:0.7,18:1,22.5:0.6,27:0.1"),
     "discord": (DISCORD, "0:0.9,4:0.7,7.5:1,19:0.9,22:1,25:0.7,29:0.1"),
 }
