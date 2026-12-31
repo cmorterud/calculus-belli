@@ -140,7 +140,7 @@ impl ArmedOrder {
     const fn description(self) -> &'static str {
         match self {
             Self::Move => "Walk there, ignoring what is under the cursor. Units still fire at what comes into range.",
-            Self::AttackMove => "Walk there, stopping to fire when enemies are in range. Aircraft fan out on the way in and strike across a front, as on a spread attack.",
+            Self::AttackMove => "Walk there, stopping to fire when enemies are in range. Engineers stop to reclaim wrecks, trees, and rocks. Aircraft fan out on the way in and strike across a front, as on a spread attack.",
             Self::Formation => "Travel together at the pace of the slowest unit, keeping the formation all the way. Hold Alt to attack-move, which stops the whole group to fight. Also Ctrl+right-click.",
             Self::AttackGround => "Click an enemy, in sight or on radar, to fire at it and nothing else: how to pick artillery's target. Click the ground to keep firing at that spot, even out of sight, until given another order. Shells that land on debris destroy it, so the enemy cannot reclaim it.",
             Self::Patrol => "Repeat a route. Combat units fight along it, and engineers also reclaim and repair.",
@@ -2135,6 +2135,15 @@ pub fn closest_unit(snapshot: &SimSnapshot, units: &[SimId], point: [f64; 2]) ->
     best.map(|(_, id)| id)
 }
 
+/// Which of these idle factories a click goes to: the next one by age while one of them is all
+/// that is selected, so that clicking again goes round them, or else the closest to the view.
+fn next_idle(snapshot: &SimSnapshot, idle: &[SimId], selected: &[SimId], view_center: [f64; 2]) -> Option<SimId> {
+    match selected {
+        [current] if idle.contains(current) => idle.iter().copied().filter(|id| id > current).min().or_else(|| idle.iter().copied().min()),
+        _ => closest_unit(snapshot, idle, view_center),
+    }
+}
+
 /// What the quick select bar remembers between frames.
 #[derive(Clone, Debug, Default)]
 pub struct QuickSelectState {
@@ -2161,6 +2170,8 @@ impl QuickSelectState {
 const QUICK_BUTTON: f32 = 48.0;
 /// The height of a tier's button, under its kind of factory.
 const QUICK_TIER_HEIGHT: f32 = 24.0;
+/// The height of the idle button on the bottom of each kind of factory.
+const QUICK_IDLE_HEIGHT: f32 = 20.0;
 
 /// Where a quick select square's idle badge sits, in its top right corner, for this many idle.
 fn idle_badge_rect(button: Rect, idle: usize) -> Rect {
@@ -2192,6 +2203,24 @@ fn quick_square(ui: &mut egui::Ui, db: &BlueprintDb, key: &str, count: Option<us
     })
 }
 
+/// The button on the bottom of a kind of factory's square that selects its idle ones: red and
+/// hatched while there are any, and dark with none.
+fn idle_button(ui: &mut egui::Ui, family: &str, idle: usize, chosen: bool) -> egui::Response {
+    let button = hud::square_button(ui, Vec2::new(QUICK_BUTTON, QUICK_IDLE_HEIGHT), chosen, idle > 0, |painter, rect| {
+        if idle > 0 {
+            hud::hatched(painter, rect, IDLE, IDLE_STRIPE);
+            hud::outlined_text(painter, rect.center(), Align2::CENTER_CENTER, &format!("{idle} IDLE"), hud::strong(hud::CAPTION), Color32::WHITE);
+        } else {
+            painter.text(rect.center(), Align2::CENTER_CENTER, "0 IDLE", hud::regular(hud::CAPTION), hud::DIM_TEXT);
+        }
+    });
+    button.on_hover_text(if idle > 0 {
+        format!("{family}, nothing to build: {idle}. Click for the closest to your view, and again for the next. Double-click for all. [/] goes to the next one of any kind.")
+    } else {
+        format!("{family}: none idle.")
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn quick_rows(
     ui: &mut egui::Ui,
@@ -2220,37 +2249,45 @@ fn quick_rows(
         let key = family.tiers.first().and_then(|tier| tier.units.first()).map_or_else(|| family.name.to_lowercase().replace(' ', "_"), |id| key_of(*id));
         let idle: Vec<SimId> = family.tiers.iter().flat_map(|tier| &tier.units).copied().filter(|id| snapshot.idle_factories.binary_search(id).is_ok()).collect();
         let shown = if open { "hide" } else { "show" };
-        let hint = if idle.is_empty() {
-            format!("{}: {total}. Click to {shown} the tech levels.", family.name)
-        } else {
-            format!("{}: {total}, {} with nothing to build. Click the red tag to select those ([/] for the next one), or elsewhere to {shown} the tech levels.", family.name, idle.len())
-        };
-        let square = quick_square(ui, db, &key, Some(total), open, None, idle.len());
-        let on_badge = !idle.is_empty() && square.interact_pointer_pos().is_some_and(|at| idle_badge_rect(square.rect, idle.len()).expand(2.0).contains(at));
-        if square.on_hover_text(hint).clicked() {
-            if on_badge {
-                actions.push(UiAction::QuickSelect { units: idle, add: shift });
-            } else if open {
+        if quick_square(ui, db, &key, Some(total), open, None, 0).on_hover_text(format!("{}: {total}. Click to {shown} the tech levels.", family.name)).clicked() {
+            if open {
                 state.expanded.remove(&family.name);
             } else {
                 state.expanded.insert(family.name.clone());
             }
+        }
+        // Joined to its square, and there even with none idle, so that nothing moves as they come
+        // and go.
+        ui.add_space(-ui.spacing().item_spacing.y);
+        if idle_button(ui, &family.name, idle.len(), idle.iter().any(|id| selected.contains(id))).clicked() {
+            let units = if state.register_click(&format!("{} idle", family.name), now) { idle.clone() } else { next_idle(snapshot, &idle, selected, view_center).into_iter().collect() };
+            actions.push(UiAction::QuickSelect { units, add: shift });
         }
         if !open {
             continue;
         }
         for tier in &family.tiers {
             let any_selected = tier.units.iter().any(|id| selected.contains(id));
-            let hint = "Click for the closest to your view. Double-click for all.";
+            let idle: Vec<SimId> = tier.units.iter().copied().filter(|id| idle.contains(id)).collect();
+            let hint = if idle.is_empty() {
+                "None idle. Click for the closest to your view. Double-click for all.".to_string()
+            } else {
+                format!("{} idle. Click for an idle one, and again for the next. Double-click for all, idle or not.", idle.len())
+            };
             let button = hud::square_button(ui, Vec2::new(QUICK_BUTTON, QUICK_TIER_HEIGHT), any_selected, true, |painter, rect| {
                 painter.text(rect.center(), Align2::CENTER_CENTER, tier.label.replace(" x", " \u{d7}"), hud::regular(hud::BODY), hud::TEXT);
+                if !idle.is_empty() {
+                    // A red edge below says that some of this tech level are idle.
+                    painter.rect_filled(Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - 3.0), rect.right_bottom()), 1.0, IDLE_STRIPE);
+                }
             });
             if button.on_hover_text(hint).clicked() {
                 let row = format!("{} {}", family.name, tier.label.split(' ').next().unwrap_or(""));
                 let units = if state.register_click(&row, now) {
                     tier.units.clone()
                 } else {
-                    closest_unit(snapshot, &tier.units, view_center).into_iter().collect()
+                    // One with nothing to do before one that is busy.
+                    next_idle(snapshot, &idle, selected, view_center).or_else(|| closest_unit(snapshot, &tier.units, view_center)).into_iter().collect()
                 };
                 actions.push(UiAction::QuickSelect { units, add: shift });
             }
@@ -2398,6 +2435,9 @@ pub fn commander_alert(ctx: &egui::Context, strength: f32) {
 
 const SIDE_PANEL: &str = "side panel bottom";
 
+/// The color of what is still going on (`Alerts::lasting`): amber, neither news nor an alarm.
+const LASTING: Color32 = Color32::from_rgb(232, 196, 120);
+
 /// Remembers where a panel under the score panel ends, a tutorial's or a mission's, for the
 /// alerts to go under. Each frame it shows, so that it is forgotten once it does not.
 pub(crate) fn note_side_panel(ctx: &egui::Context, bottom: f32) {
@@ -2406,16 +2446,30 @@ pub(crate) fn note_side_panel(ctx: &egui::Context, bottom: f32) {
 
 /// The battlefield alerts (`crate::alerts`): a few short lines down the right, beside the quick
 /// select column, newest at the bottom, each fading after its time. Clicking a line with a
-/// place looks there, as Tab does for the latest.
+/// place looks there, as Tab does for the latest. Above them, what is still going to waste, for
+/// as long as it is (`Alerts::lasting`); clicking what is idle selects it.
 pub fn alert_feed(ctx: &egui::Context, alerts: &crate::alerts::Alerts, actions: &mut Vec<UiAction>) {
     let side_panel = ctx.data_mut(|data| data.remove_temp::<f32>(egui::Id::unique(SIDE_PANEL)));
-    if alerts.feed().is_empty() {
+    if alerts.feed().is_empty() && alerts.lasting().is_empty() {
         return;
     }
     let top = side_panel.unwrap_or_else(|| below_score_top(ctx));
     egui::Area::new(egui::Id::unique("alert feed")).anchor(Align2::RIGHT_TOP, Vec2::new(-(QUICK_BUTTON + 22.0), top)).show(ctx, |ui| {
         ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
+            // First, what is still going on, so that the news coming and going never moves it.
+            for lasting in alerts.lasting() {
+                let text = egui::RichText::new(&lasting.text).size(hud::BODY).color(LASTING);
+                let frame = egui::Frame::NONE.fill(Color32::from_black_alpha(130)).corner_radius(3).inner_margin(egui::Margin::symmetric(8, 2));
+                let line = frame.show(ui, |ui| one_line_label(ui, text)).response;
+                if lasting.units.is_empty() {
+                    continue;
+                }
+                let line = ui.interact(line.rect, egui::Id::unique(("lasting line", lasting.kind)), egui::Sense::click()).on_hover_text("Click to select them. Hold Shift to add.");
+                if line.clicked() {
+                    actions.push(UiAction::QuickSelect { units: lasting.units.clone(), add: ui.input(|input| input.modifiers.shift) });
+                }
+            }
             for (index, alert) in alerts.feed().iter().enumerate() {
                 let strength = alert.strength();
                 let color = if alert.kind.urgent() { STALLED } else { hud::TEXT };
@@ -2760,9 +2814,10 @@ pub struct ScoreLine {
 
 /// The score panel's lines in a team match: each team with its players' totals, and under it a
 /// line for each player, in order. Playing, the person is the first of Blue's players, "You",
-/// and the others on Blue are their allies; watching, everyone is an AI. Each player's swatch is
-/// in their color as the palette shows it, as their units are.
-pub fn team_match_lines(players: &[PlayerView], result: Option<MatchResult>, watching: bool, palette: &crate::player_colors::Palette) -> Vec<ScoreLine> {
+/// and the others on Blue are their allies; watching, everyone is an AI but for those `names`
+/// has, by player. Each player's swatch is in their color as the palette shows it, as their
+/// units are.
+pub fn team_match_lines(players: &[PlayerView], result: Option<MatchResult>, watching: bool, names: &[String], palette: &crate::player_colors::Palette) -> Vec<ScoreLine> {
     let mut lines = Vec::new();
     for team in [Team::Blue, Team::Red] {
         let ids: Vec<PlayerId> = players.iter().enumerate().filter(|(_, player)| player.team == team).map(|(index, _)| PlayerId(index as u8)).collect();
@@ -2791,12 +2846,13 @@ pub fn team_match_lines(players: &[PlayerView], result: Option<MatchResult>, wat
             jump: None,
         });
         for (number, player) in theirs.iter().enumerate() {
-            let name = match (team, number, watching) {
+            let given = names.get(ids[number].index()).cloned();
+            let name = given.unwrap_or_else(|| match (team, number, watching) {
                 (Team::Blue, 0, false) => "You".to_string(),
                 (Team::Blue, _, false) => format!("Ally {} (AI)", number + 1),
                 (Team::Blue, _, true) => format!("Blue {} (AI)", number + 1),
                 (Team::Red, _, _) => format!("Red {} (AI)", number + 1),
-            };
+            });
             let color = palette.player(team, ids[number]).ui;
             let state = match (result, player.out) {
                 (Some(_), _) => {
@@ -2910,10 +2966,11 @@ fn score_columns(ui: &mut egui::Ui) {
 
 /// Where each figure of a score row ends, from the row's left: far enough apart that the
 /// headings clear each other ("Units" and "Materiel/s" ran together at 150 and 196), and the
-/// last clear of the state at the right, "Victorious" the longest.
+/// last clear of the state at the right, "2 of 3 playing" the longest.
 const SCORE_COLUMNS: [f32; 3] = [128.0, 190.0, 234.0];
 
-const SCORE_WIDTH: f32 = 300.0;
+/// As wide as the observer panel under it.
+const SCORE_WIDTH: f32 = 330.0;
 
 /// A team's figures for its score row: units that can be seen, its mass income if known, and
 /// the mass its mobile units that can be seen cost.
@@ -3013,13 +3070,7 @@ pub fn resource_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintD
         score_header(ui, SLIM_WIDTH, snapshot.tick, &format!("{name}{count}"));
         panel_rule(ui, SLIM_WIDTH);
         let lines = if snapshot.players.len() > 2 {
-            let mut lines = team_match_lines(&snapshot.players, snapshot.match_result, false, &crate::player_colors::Palette::of(ui.ctx()));
-            // Each side's players in order, as the lines are: people, not AIs, with their names.
-            let by_side = [Team::Blue, Team::Red].into_iter().flat_map(|team| snapshot.players.iter().zip(names).filter(move |(player, _)| player.team == team));
-            for (line, (_, name)) in lines.iter_mut().filter(|line| line.player).zip(by_side) {
-                line.name.clone_from(name);
-            }
-            lines
+            team_match_lines(&snapshot.players, snapshot.match_result, false, names, &crate::player_colors::Palette::of(ui.ctx()))
         } else {
             let line = |team: Team, name: &str, income: Option<i64>| {
                 let (state, color) = team_state(snapshot.match_result, team);
@@ -3634,6 +3685,8 @@ pub struct WatchState<'a> {
     pub replay: bool,
     /// The player picked in the observer panel, by name, whose economy shows at the top left.
     pub focus: Option<(usize, &'a str)>,
+    /// What each player is called, by player.
+    pub names: &'a [String],
 }
 
 /// The views a watcher can pick, in the order V steps through them.
@@ -3743,7 +3796,7 @@ pub fn watch_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, 
         panel_rule(ui, SCORE_WIDTH);
         score_columns(ui);
         if snapshot.players.len() > 2 {
-            for line in team_match_lines(&snapshot.players, snapshot.match_result, true, &crate::player_colors::Palette::of(ui.ctx())) {
+            for line in team_match_lines(&snapshot.players, snapshot.match_result, true, state.names, &crate::player_colors::Palette::of(ui.ctx())) {
                 score_line(ui, &line, actions);
             }
         } else {
@@ -3754,7 +3807,8 @@ pub fn watch_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, 
                     _ => None,
                 };
                 let figures = team_figures(snapshot, team, db, economy.map(|economy| economy.mass_income));
-                score_row(ui, team_color(team), &format!("{} (AI)", team_name(team)), figures, team_state(snapshot.match_result, team));
+                let name = snapshot.players.iter().position(|player| player.team == team).and_then(|index| state.names.get(index)).cloned().unwrap_or_else(|| format!("{} (AI)", team_name(team)));
+                score_row(ui, team_color(team), &name, figures, team_state(snapshot.match_result, team));
             }
         }
         panel_rule(ui, SCORE_WIDTH);
@@ -6842,6 +6896,7 @@ mod tests {
         current: SimSnapshot,
         groups: QuickSelect,
         state: QuickSelectState,
+        selected: Vec<SimId>,
         time: f64,
     }
 
@@ -6850,7 +6905,7 @@ mod tests {
             let db = BlueprintDb::standard();
             let current = base_with_factories(&db);
             let groups = quick_select_groups(&current, Team::Blue, &db);
-            let mut test = Self { ctx: egui::Context::default(), current, groups, state: QuickSelectState::default(), time: 10.0 };
+            let mut test = Self { ctx: egui::Context::default(), current, groups, state: QuickSelectState::default(), selected: vec![], time: 10.0 };
             install_fonts(&test.ctx);
             test.frame(vec![], egui::Modifiers::NONE);
             test
@@ -6865,19 +6920,20 @@ mod tests {
                 ..egui::RawInput::default()
             };
             let mut actions = Vec::new();
-            let (current, groups, state) = (&self.current, &self.groups, &mut self.state);
+            let (current, groups, selected, state) = (&self.current, &self.groups, &self.selected, &mut self.state);
             self.ctx.run_ui(input, |root| {
                 egui::CentralPanel::default().show(root, |ui| {
-                    quick_rows(ui, current, &BlueprintDb::standard(), groups, BLUE, &[], [680.0, 0.0], state, &mut actions);
+                    quick_rows(ui, current, &BlueprintDb::standard(), groups, BLUE, selected, [680.0, 0.0], state, &mut actions);
                 });
             }).drop_without_applying_deltas();
             actions
         }
 
         /// Row 0 is the commander, row 1 the factory kind, and rows 2 and 3 its tiers: two big squares,
-        /// then two short buttons, each 4 points apart, inside the panel's 8 point margin.
+        /// the second with its idle button joined on below, then two short buttons, each 4 points
+        /// apart, inside the panel's 8 point margin.
         fn click(&mut self, row: usize, modifiers: egui::Modifiers) -> Vec<UiAction> {
-            let middles = [32.0, 84.0, 124.0, 152.0];
+            let middles = [32.0, 84.0, 144.0, 172.0];
             self.click_at(egui::pos2(32.0, middles[row]), modifiers)
         }
 
@@ -6899,24 +6955,44 @@ mod tests {
         assert_eq!(bar.click(0, egui::Modifiers::SHIFT), [UiAction::QuickSelect { units: vec![SimId(1)], add: true }]);
     }
 
-    #[test]
-    fn the_idle_tag_selects_the_idle_factories_and_the_rest_of_the_square_opens_the_kind() {
-        // The kind's square runs from 8 to 56 across and 60 to 108 down; the tag is in its top
-        // right corner.
-        let corner = egui::pos2(48.0, 66.0);
-        let mut bar = BarTest::new();
-        assert!(bar.click_at(corner, egui::Modifiers::NONE).is_empty(), "with none idle there is no tag, so the corner opens the kind");
-        assert!(bar.state.expanded.contains("Land Factory"));
+    /// The idle button of the bar's one kind of factory, which runs from 108 to 128 down.
+    const IDLE_BUTTON: Pos2 = Pos2::new(32.0, 118.0);
 
+    fn picks(units: &[u32]) -> Vec<UiAction> {
+        vec![UiAction::QuickSelect { units: units.iter().map(|&id| SimId(id)).collect(), add: false }]
+    }
+
+    #[test]
+    fn the_idle_button_goes_round_the_idle_factories_and_a_double_click_selects_them_all() {
         let mut bar = BarTest::new();
-        bar.current.idle_factories = vec![SimId(2), SimId(5)];
-        assert_eq!(bar.click_at(corner, egui::Modifiers::NONE), [UiAction::QuickSelect { units: vec![SimId(2), SimId(5)], add: false }]);
-        assert!(!bar.state.expanded.contains("Land Factory"), "the tag selects without opening the kind");
+        assert!(bar.click_at(IDLE_BUTTON, egui::Modifiers::NONE).is_empty(), "with none idle it does nothing");
+
+        bar.current.idle_factories = vec![SimId(2), SimId(4), SimId(5)];
+        // The view's centre is at 680 across, closest to factory 5. Then round by age.
+        for (selected, next) in [(vec![], 5), (vec![SimId(5)], 2), (vec![SimId(2)], 4), (vec![SimId(4)], 5), (vec![SimId(3)], 5), (vec![SimId(2), SimId(4)], 5)] {
+            bar.time += 1.0;
+            bar.selected = selected.clone();
+            assert_eq!(bar.click_at(IDLE_BUTTON, egui::Modifiers::NONE), picks(&[next]), "with {selected:?} selected");
+        }
         bar.time += 1.0;
-        assert_eq!(bar.click_at(corner, egui::Modifiers::SHIFT), [UiAction::QuickSelect { units: vec![SimId(2), SimId(5)], add: true }]);
+        bar.click_at(IDLE_BUTTON, egui::Modifiers::NONE);
+        assert_eq!(bar.click_at(IDLE_BUTTON, egui::Modifiers::NONE), picks(&[2, 4, 5]));
         bar.time += 1.0;
-        assert!(bar.click(1, egui::Modifiers::NONE).is_empty(), "the rest of the square still opens it");
+        assert_eq!(bar.click_at(IDLE_BUTTON, egui::Modifiers::SHIFT), [UiAction::QuickSelect { units: vec![SimId(5)], add: true }]);
+        assert!(bar.state.expanded.is_empty(), "it never opens the kind");
+        assert!(bar.click(1, egui::Modifiers::NONE).is_empty(), "the square above it does");
         assert!(bar.state.expanded.contains("Land Factory"));
+    }
+
+    #[test]
+    fn a_tech_level_picks_an_idle_factory_before_a_busy_one() {
+        let mut bar = BarTest::new();
+        bar.click(1, egui::Modifiers::NONE);
+        assert_eq!(bar.click(3, egui::Modifiers::NONE), picks(&[5]), "with none idle, the closest T2 to the view");
+        bar.time += 1.0;
+        bar.current.idle_factories = vec![SimId(2), SimId(4)];
+        assert_eq!(bar.click(3, egui::Modifiers::NONE), picks(&[4]), "the idle T2, though a busy one is closer");
+        assert_eq!(bar.click(3, egui::Modifiers::NONE), picks(&[4, 5]), "a double-click still selects every T2");
     }
 
     #[test]
@@ -6950,7 +7026,7 @@ mod tests {
         }
         bar.current.idle_engineers = vec![SimId(30), SimId(31)];
         // Under the commander and the factory kind: the view's centre is at 680 across.
-        let square = egui::pos2(32.0, 136.0);
+        let square = egui::pos2(32.0, 156.0);
         assert_eq!(bar.click_at(square, egui::Modifiers::NONE), [UiAction::QuickSelect { units: vec![SimId(31)], add: false }]);
         assert_eq!(bar.click_at(square, egui::Modifiers::NONE), [UiAction::QuickSelect { units: vec![SimId(30), SimId(31)], add: false }]);
         bar.time += 1.0;
@@ -7611,7 +7687,7 @@ mod tests {
             player(Team::Red, false, 0, 0, None, None),
         ];
         let palette = crate::player_colors::PlayerColors::assign(&players.map(|player| player.team)).shown(crate::player_colors::AllyColors::Unique);
-        let lines = team_match_lines(&players, None, false, &palette);
+        let lines = team_match_lines(&players, None, false, &[], &palette);
         // Name, figures, state, whether a player's line, and where a click takes the camera.
         type Summary<'a> = (&'a str, [&'a str; 3], &'a str, bool, Option<[i32; 2]>);
         let summary: Vec<Summary> = lines
@@ -7637,14 +7713,18 @@ mod tests {
 
         // Watching, everyone is an AI, and a watcher seeing everything can look at any base.
         let seen_by_all = players.map(|player| PlayerView { mass_income: player.mass_income.or(Some(7)), start: player.start.or(raw(900, 900)), ..player });
-        let watched = team_match_lines(&seen_by_all, None, true, &palette);
+        let watched = team_match_lines(&seen_by_all, None, true, &[], &palette);
         let names: Vec<&str> = watched.iter().map(|line| line.name.as_str()).collect();
         assert_eq!(names, ["Blue", "Blue 1 (AI)", "Blue 2 (AI)", "Red", "Red 1 (AI)", "Red 2 (AI)"]);
         assert!(watched.iter().filter(|line| line.player).all(|line| line.jump.is_some()));
+        // A replay says who played, by the names it was saved with.
+        let saved = ["Player", "Blue 2 (AI)", "Red 1 (AI)", "Red 2 (AI)"].map(String::from);
+        let names: Vec<String> = team_match_lines(&seen_by_all, None, true, &saved, &palette).into_iter().map(|line| line.name).collect();
+        assert_eq!(names, ["Blue", "Player", "Blue 2 (AI)", "Red", "Red 1 (AI)", "Red 2 (AI)"]);
         assert_eq!(watched[3].figures[1], "+14", "a team's income is its players' together");
 
         // Decided, every line says how it ended, out or not.
-        let decided = team_match_lines(&players, Some(MatchResult::Winner(Team::Red)), false, &palette);
+        let decided = team_match_lines(&players, Some(MatchResult::Winner(Team::Red)), false, &[], &palette);
         let states: Vec<&str> = decided.iter().map(|line| line.state.0.as_str()).collect();
         assert_eq!(states, ["Defeated", "Defeated", "Defeated", "Victorious", "Victorious", "Victorious"]);
     }

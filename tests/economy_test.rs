@@ -1970,7 +1970,7 @@ fn a_rock_gives_mass_by_its_size_and_no_energy() {
 }
 
 #[test]
-fn building_over_trees_and_rocks_clears_them_for_what_they_held_but_leaves_debris() {
+fn a_structure_placed_without_a_builder_clears_trees_and_rocks_but_leaves_debris() {
     use sim_engine::sim::components::{Wreck, WreckKind};
     let mut world = test_world();
     set_resources(&mut world, Team::Blue, 1_000, 1_000);

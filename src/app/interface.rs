@@ -388,7 +388,7 @@ impl Game {
     fn watching_panels(&mut self, ctx: &egui::Context, shown: &Shown, asked: &mut Asked) {
         ui::world_overlay(ctx, &self.camera, &shown.snapshot, &shown.selected, &self.map.blueprints, shown.pixels_per_point);
         let speed = self.session.driver.as_ref().map_or(1, SimDriver::speed);
-        let state = ui::WatchState { map: &self.plan.map_name, seed: self.plan.seed, view: self.watcher.view, speed, paused: shown.game_paused, replay: self.plan.replay.is_some(), focus: self.watcher.focus.and_then(|index| Some((index, self.watcher.names.get(index)?.as_str()))) };
+        let state = ui::WatchState { map: &self.plan.map_name, seed: self.plan.seed, view: self.watcher.view, speed, paused: shown.game_paused, replay: self.plan.replay.is_some(), focus: self.watcher.focus.and_then(|index| Some((index, self.watcher.names.get(index)?.as_str()))), names: &self.watcher.names };
         ui::watch_bar(ctx, &shown.snapshot, &self.map.blueprints, &state, &mut self.range_toggles, &mut asked.actions);
         let observer_state = sim_engine::observer::ObserverState { names: &self.watcher.names, focus: self.watcher.focus, measure: self.watcher.measure };
         sim_engine::observer::panel(ctx, &shown.snapshot, &self.watcher.history, &observer_state, &mut self.watcher.measure, &mut asked.actions);

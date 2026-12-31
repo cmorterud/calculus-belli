@@ -173,6 +173,7 @@ impl SimWorld {
             return;
         }
         self.step_patrols();
+        self.step_attack_move_reclaims();
         self.step_stations();
         self.step_factory_assists();
 

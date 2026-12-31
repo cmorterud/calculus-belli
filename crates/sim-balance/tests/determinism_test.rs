@@ -127,6 +127,24 @@ fn every_wreck_and_reclaim_field_changes_the_checksum() {
     }
 }
 
+/// The wrecks a builder has given up as out of its reach decide which it goes for next.
+#[test]
+fn a_wreck_a_builder_is_cut_off_from_changes_the_checksum() {
+    use sim_core::sim::components::{Builder, SimId, Team};
+    let (_, mut world) = run(scenario::battle(SEED, 20, small_config()), 10, 10);
+    let at = world.unit_position(world.units[0].0).unwrap().xy();
+    let engineer = world.spawn_mobile(world.blueprints.id("t1_engineer"), Team::Blue, at);
+    let entity = world.unit_entity(engineer).unwrap();
+    let baseline = world.compute_checksum();
+    world.ecs.get::<&mut Builder>(entity).unwrap().cut_off.push(SimId(7));
+    let one = world.compute_checksum();
+    assert_ne!(one, baseline);
+    world.ecs.get::<&mut Builder>(entity).unwrap().cut_off[0] = SimId(8);
+    assert_ne!(world.compute_checksum(), one);
+    world.ecs.get::<&mut Builder>(entity).unwrap().cut_off.clear();
+    assert_eq!(world.compute_checksum(), baseline);
+}
+
 /// A shield is hashed only on a generator, so it has a test of its own.
 #[test]
 fn every_area_shield_changes_the_checksum() {
