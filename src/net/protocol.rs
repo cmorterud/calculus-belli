@@ -19,6 +19,9 @@ pub struct MatchSettings {
     pub seed: u64,
     pub map: MapRef,
     pub per_team: usize,
+    /// The number of each seat's start, where the host chose them (`MapSource::at_starts`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub starts: Vec<u8>,
     pub fog: bool,
     /// The players met through Quick Match: what they type to each other shows only for those who
     /// turned that on (`Settings::chat_with_strangers`). Set by the relay, never by a host.

@@ -166,11 +166,16 @@ def check_lobby(browser, url):
         page.get_by_label("Red seat 1: who plays").select_option("hard")
         page.get_by_label("Red seat 1: the AI's strategy").select_option("rush")
         page.get_by_label("Red seat 1: the AI's faction").select_option("breakers")
+        # Blue's first seat to a start the 2v2 leaves free, by its number, and the player to Red's by clicks.
+        page.get_by_label("Blue seat 1: start on the map").select_option("3")
+        page.locator(".spot.mine").click()
+        page.locator("#room-spots").get_by_role("button", name="Start 6: Easy AI, Red").click()
         page.locator("#graphics-fold summary").click()
         page.get_by_role("radio", name="Straight in").check()
         page.get_by_role("button", name="Start match").click()
         page.wait_for_function("window.simEngineStats?.tick > 3", timeout=60_000)
         assert "seats=garrison.easy.balanced,garrison,breakers.hard.rush,garrison.easy.balanced" in page.url, page.url
+        assert "starts=3,6,2,5" in page.url, page.url
         # Where the site has it on, the Play links open it, with the map they name.
         page.goto(f"{url}/#play=highland", wait_until="domcontentloaded")
         if page.locator('meta[name="match-lobby"]').get_attribute("content") == "on":

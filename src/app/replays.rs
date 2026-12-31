@@ -11,7 +11,7 @@ use super::session::Session;
 pub fn open_replay(bytes: &[u8]) -> Result<(&'static Replay, MapSource), String> {
     let replay = Replay::from_bytes(bytes).map_err(|error| error.to_string())?;
     replay.scenario().map_err(|error| error.to_string())?;
-    let source = replay.header.map.resolve(replay.header.per_team)?;
+    let source = replay.map_source()?;
     // Watched until the program ends, and a watcher opens few.
     Ok((Box::leak(Box::new(replay)), source))
 }

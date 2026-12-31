@@ -323,6 +323,44 @@ pub fn into_folder(html: &str) -> String {
         .replace("url(\"portraits", "url(\"../portraits")
 }
 
+/// `assets/web/map-starts.js`, which tells the lobby where the starts are on each map: the bundled
+/// ones by name, and the generated ones by kind, size and players, as only those and lots of water
+/// move their starts. `at` has them in the order of their numbers, in thousandths of the map from the
+/// west and from the north, and `usual` each player's number for each count of players a side.
+/// `examples/map_starts.rs` writes it.
+pub fn map_starts_script() -> String {
+    use crate::replay::MapRef;
+    use crate::sim::maps::{self, Choices, MapSettings};
+    let mut listed: Vec<(String, MapRef, Vec<usize>)> = vec![("skirmish".into(), MapRef::Skirmish, vec![1])];
+    listed.extend(maps::BUNDLED.into_iter().map(|name| (name.to_string(), MapRef::Bundled { name: name.into() }, maps::team_sizes(name))));
+    for kind in MapSettings::KINDS {
+        for size_km in MapSettings::SIZES_KM {
+            for players in (2..=MapSettings::most_players(size_km)).step_by(2) {
+                for lots in [false, true] {
+                    // The passes are dry, and only the lake pushes its starts about.
+                    if lots && kind != "central_lake" {
+                        continue;
+                    }
+                    let choices = Choices { kind: kind.into(), size_km: Some(size_km), players: Some(players), water: lots.then(|| "lots".into()), ..Choices::default() };
+                    let sizes = MapSettings::chosen(&choices).expect("a map the generator makes").team_sizes();
+                    listed.push((format!("{kind}.{size_km}.{players}{}", if lots { ".lots" } else { "" }), MapRef::Generated { choices }, sizes));
+                }
+            }
+        }
+    }
+    let mut out = "// Written by examples/map_starts.rs: where each map's starts are (map_starts_script in src/site.rs).\nwindow.mapStarts = {\n".to_string();
+    for (name, map, sizes) in listed {
+        let source = map.resolve(1).expect("a map the game has");
+        let across = f64::from(source.map_units());
+        let share = |units: f64| (units / across * 1_000.0).round() as i32;
+        let at: Vec<String> = source.every_start().iter().map(|start| format!("[{},{}]", share(start.x.to_num()), 1_000 - share(start.y.to_num()))).collect();
+        let usual: Vec<String> = sizes.into_iter().map(|per_team| format!("\"{per_team}\":{:?}", source.clone().teams(per_team).expect("one of its sizes").starts_taken())).collect();
+        out.push_str(&format!("\"{name}\":{{\"at\":[{}],\"usual\":{{{}}}}},\n", at.join(","), usual.join(",").replace(", ", ",")));
+    }
+    out.push_str("};\n");
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -410,6 +448,13 @@ mod tests {
         assert!(landing.contains("href=\"#quick\"") && landing.contains("data-view=\"quick\"") && landing.contains("src=\"quick-match.js\""));
         assert!(privacy.contains("<strong>Quick Match.</strong>"));
         assert!(!landing.contains("<!--quick-match-->") && !privacy.contains("quick-match-->"));
+    }
+
+    /// The lobby numbers a map's starts as the game does, and shows them where they are.
+    #[test]
+    fn the_lobby_knows_every_maps_starts() {
+        let kept = include_str!("../assets/web/map-starts.js");
+        assert!(kept == map_starts_script(), "assets/web/map-starts.js is out of date: cargo run --release --example map_starts > assets/web/map-starts.js");
     }
 
     /// Its switch (data/site.toml) is what the page's script reads, and off leaves no link to it.
