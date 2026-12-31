@@ -419,26 +419,51 @@ pub fn sam_launcher(mesh: &mut MeshBuilder) {
     }
 }
 
+/// The T2 artillery's mount: round tiers, and a level ring of light held up round the gun's cradle.
 pub fn artillery_pad(mesh: &mut MeshBuilder) {
-    mesh.survey_disc(0.46, -0.36);
+    mesh.survey_disc(0.48, -0.36);
     mesh.paint(Material::Panel);
-    mesh.frustum([0.0, 0.0], [-0.36, -0.34], [0.33, 0.33], 18);
+    mesh.frustum([0.0, 0.0], [-0.36, -0.33], [0.4, 0.4], 18);
     mesh.paint(Material::Hull);
-    mesh.frustum([0.0, 0.0], [-0.34, -0.12], [0.28, 0.2], 16);
+    mesh.frustum([0.0, 0.0], [-0.33, -0.12], [0.34, 0.24], 16);
     mesh.paint(Material::Metal);
-    mesh.frustum([0.0, 0.0], [-0.12, -0.05], [0.18, 0.17], 14);
+    mesh.frustum([0.0, 0.0], [-0.12, 0.04], [0.2, 0.18], 14);
+    for step in 0..4 {
+        let angle = (step as f32 + 0.5) / 4.0 * std::f32::consts::TAU;
+        let at = |reach: f32, z: f32| [angle.cos() * reach, angle.sin() * reach, z];
+        mesh.beam(at(0.4, -0.36), at(0.43, -0.06), 0.03, 0.03);
+    }
+    mesh.survey_ring([0.0, 0.0], [-0.08, 0.0], 0.36, 0.49, 24, true);
 }
 
-/// Artillery: a thin barrel ringed with collars out of a long lens, laid nearly flat. The look
-/// draws it past its box, as every faction's (`UnitLook::gun_reach`).
+/// Artillery: one great ceramic egg over its mount's ring, laid along the thick, collared barrel
+/// that it raises and kicks back with, where a point defense is an upright dome. It is squeezed
+/// into its box (`T2_ARTILLERY_REACH`).
 pub fn artillery_gun(mesh: &mut MeshBuilder) {
-    mesh.paint(Material::Hull);
-    mesh.lens([0.0, -0.2], -0.274, [0.2, 0.26], 0.2);
-    mesh.paint(Material::Trim);
-    mesh.frustum([0.0, -0.26], [-0.13, -0.065], [0.14, 0.07], 14);
-    mesh.paint(Material::Panel);
-    mesh.prism(&ellipse([0.0, -0.2], [0.2, 0.26], 20), [-0.262, -0.245], [1.01, 1.01]);
-    mesh.survey_raised_gun([0.0, -0.16, -0.151], [0.0, 0.485, -0.081], 0.032, &[0.28, 0.4, 0.52, 0.64]);
+    let (from, to) = ([0.0, -0.05, 0.36], [0.0, 1.15, 0.66]);
+    let at = |t: f32| [0.0, from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t];
+    // The egg's middle line runs on along the barrel's.
+    let ring = |t: f32, radius: f32| [at(t)[1], radius, radius, at(t)[2]];
+    mesh.moving(motion::RECOIL, from, |mesh| {
+        mesh.paint(Material::Trim);
+        mesh.body(0.0, &[ring(-0.54, 0.1), ring(-0.47, 0.22), ring(-0.36, 0.32), ring(-0.22, 0.39)], 16);
+        mesh.paint(Material::Hull);
+        mesh.body(0.0, &[ring(-0.22, 0.39), ring(0.0, 0.42), ring(0.12, 0.4)], 16);
+        mesh.paint(Material::Panel);
+        mesh.body(0.0, &[ring(0.11, 0.415), ring(0.16, 0.405)], 16);
+        mesh.paint(Material::Hull);
+        mesh.body(0.0, &[ring(0.15, 0.39), ring(0.28, 0.32), ring(0.38, 0.22), ring(0.43, 0.15)], 16);
+        mesh.paint(Material::Metal);
+        mesh.tube(at(0.36), to, 0.1);
+        for along in [0.48_f32, 0.6, 0.72] {
+            mesh.tube(at(along), at(along + 0.05), 0.16);
+        }
+        mesh.paint(Material::Hull);
+        mesh.tube(at(0.86), to, 0.145);
+        mesh.paint(Material::Glass);
+        mesh.tube(at(0.95), at(1.005), 0.095);
+    });
+    mesh.flash(to, 0.18);
 }
 
 pub fn artillery_emplacement(mesh: &mut MeshBuilder) {

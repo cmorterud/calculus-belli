@@ -318,23 +318,24 @@ pub fn sam_outriggers(mesh: &mut MeshBuilder) {
     }
 }
 
+/// The T2 artillery's mount: a square bastion filling its plot, buttressed at its corners, with a
+/// turntable in the team's color on top and shells stacked behind.
 pub fn artillery_pad(mesh: &mut MeshBuilder) {
     mesh.paint(Material::Hull);
-    mesh.bevel([-0.3, -0.3, -0.5], [0.3, 0.46, -0.36], 0.03);
+    mesh.bevel([-0.48, -0.48, -0.5], [0.48, 0.48, -0.36], 0.03);
+    mesh.bevel([-0.36, -0.36, -0.36], [0.36, 0.36, -0.12], 0.04);
     mesh.paint(Material::Trim);
-    mesh.frustum([0.0, 0.0], [-0.36, -0.3], [0.27, 0.25], 8);
-    mesh.paint(Material::Hull);
-    mesh.frustum([0.0, 0.0], [-0.3, -0.05], [0.2, 0.17], 8);
+    mesh.frustum([0.0, 0.0], [-0.12, -0.07], [0.37, 0.35], 12);
     for x in [-1.0_f32, 1.0] {
-        // A trail back to a spade, and shells stacked beside the pad.
+        for y in [-1.0_f32, 1.0] {
+            // A buttress leaning in on each corner.
+            mesh.paint(Material::Hull);
+            mesh.beam([x * 0.42, y * 0.42, -0.4], [x * 0.3, y * 0.3, -0.13], 0.06, 0.05);
+        }
         mesh.paint(Material::Metal);
-        mesh.beam([x * 0.14, -0.2, -0.34], [x * 0.4, -0.43, -0.45], 0.045, 0.04);
-        mesh.paint(Material::Trim);
-        mesh.bevel([x * 0.4 - 0.09, -0.5, -0.5], [x * 0.4 + 0.09, -0.4, -0.36], 0.02);
-        mesh.paint(Material::Hull);
-        mesh.bevel([x * 0.41 - 0.08, 0.06, -0.5], [x * 0.41 + 0.08, 0.4, -0.36], 0.02);
-        mesh.paint(Material::Metal);
-        mesh.block([x * 0.41 - 0.05, 0.1, -0.36], [x * 0.41 + 0.05, 0.36, -0.33]);
+        for y in [-0.12_f32, 0.0, 0.12] {
+            mesh.frustum([x * 0.42, y], [-0.36, -0.22], [0.04, 0.03], 6);
+        }
     }
 }
 
@@ -638,22 +639,45 @@ pub fn sam_launcher(mesh: &mut MeshBuilder) {
     mesh.sam_rack([0.0, 0.0, -0.1], 1.0);
 }
 
-/// A long barrel laid nearly flat, from a housing at the plot's back out past its edge: a
-/// thick breech jacket, a fume extractor halfway, and a broad muzzle brake, all kicking
-/// back. An ammunition box behind. The look draws it half again as long and as tall as
-/// the plot (`UnitLook::gun_reach`), so it is modeled low in its box to stand where it did.
+/// A siege gun as thick as a tank is wide, between two slabs of sloped armor taller than anything
+/// else on its plot, with a counterweight behind: a thick breech jacket, a fume extractor halfway, and a
+/// broad muzzle brake, all kicking back. The slot between the slabs is open, so the barrel can be
+/// raised through it. It is squeezed into its box (`T2_ARTILLERY_REACH`).
 pub fn artillery_gun(mesh: &mut MeshBuilder) {
-    mesh.block([-0.22, -0.42, -0.274], [0.22, -0.04, -0.1]);
-    mesh.paint(Material::Metal);
-    mesh.moving(motion::RECOIL, [0.0, -0.22, -0.158], |mesh| {
-        mesh.beam([0.0, -0.22, -0.158], [0.0, 0.485, -0.081], 0.042, 0.027);
-        mesh.beam([0.0, -0.22, -0.158], [0.0, 0.04, -0.13], 0.07, 0.045);
-        mesh.beam([0.0, 0.17, -0.1155], [0.0, 0.24, -0.1077], 0.06, 0.039);
-        mesh.beam([0.0, 0.415, -0.089], [0.0, 0.485, -0.081], 0.075, 0.039);
-    });
-    mesh.flash([0.0, 0.49, -0.08], 0.07);
+    for x in [-1.0_f32, 1.0] {
+        let slab = |inner: f32, outer: f32, back: f32, front: f32, z: f32| {
+            let mut corners = [Vec3::new(x * inner, back, z), Vec3::new(x * outer, back, z), Vec3::new(x * outer, front, z), Vec3::new(x * inner, front, z)];
+            if x < 0.0 {
+                corners.reverse();
+            }
+            corners
+        };
+        mesh.paint(Material::Hull);
+        mesh.cuboid(slab(0.18, 0.47, -0.5, 0.42, -0.07), slab(0.18, 0.47, -0.52, 0.36, 0.2));
+        mesh.cuboid(slab(0.18, 0.47, -0.52, 0.36, 0.2), slab(0.18, 0.4, -0.42, 0.04, 0.64));
+        mesh.paint(Material::Trim);
+        mesh.cuboid(slab(0.21, 0.385, -0.39, 0.01, 0.64), slab(0.22, 0.375, -0.38, 0.0, 0.68));
+        // The trunnion's cap, outside.
+        mesh.paint(Material::Metal);
+        mesh.block([(x * 0.46).min(x * 0.5), -0.22, 0.08], [(x * 0.46).max(x * 0.5), 0.06, 0.3]);
+    }
     mesh.paint(Material::Hull);
-    mesh.block([-0.12, -0.5, -0.1774], [0.12, -0.42, -0.1065]);
+    mesh.bevel([-0.32, -0.72, 0.02], [0.32, -0.46, 0.46], 0.05);
+    mesh.paint(Material::Trim);
+    mesh.block([-0.24, -0.66, 0.46], [0.24, -0.52, 0.49]);
+    mesh.paint(Material::Metal);
+    mesh.block([-0.18, -0.46, -0.07], [0.18, 0.2, 0.08]);
+    let (from, to) = ([0.0, -0.15, 0.36], [0.0, 1.15, 0.68]);
+    let at = |t: f32| [0.0, from[1] + (to[1] - from[1]) * t, from[2] + (to[2] - from[2]) * t];
+    mesh.moving(motion::RECOIL, from, |mesh| {
+        mesh.beam(from, to, 0.105, 0.105);
+        mesh.beam(from, at(0.46), 0.155, 0.155);
+        mesh.beam(at(0.62), at(0.72), 0.14, 0.14);
+        mesh.beam(at(0.87), to, 0.19, 0.145);
+        mesh.paint(Material::Glass);
+        mesh.beam(at(0.95), at(1.005), 0.085, 0.085);
+    });
+    mesh.flash(to, 0.16);
 }
 
 /// A dock: two piers with a slip of open water between them, open at both ends, under a crane.

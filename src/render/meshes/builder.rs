@@ -85,22 +85,33 @@ impl MeshBuilder {
     /// Draws parts at `share` of the size they are given, about `about`, for a model whose fins or
     /// barrel would leave its box at the scale the rest of it is written in.
     pub(super) fn shrunk(&mut self, share: f32, about: [f32; 3], draw: impl FnOnce(&mut Self)) {
+        self.squeezed([share; 3], about, draw);
+    }
+
+    /// Draws parts at a `share` of the size they are given across, along and up, about `about`, for
+    /// a model whose look stretches it back out by as much (`UnitLook::gun_reach`), so that it can
+    /// be written in its true proportions.
+    pub(super) fn squeezed(&mut self, share: [f32; 3], about: [f32; 3], draw: impl FnOnce(&mut Self)) {
         let (vertices, faces, muzzles) = (self.vertices.len(), self.faces.len(), self.muzzles.len());
         draw(self);
-        let about = Vec3::from(about);
+        let (about, share) = (Vec3::from(about), Vec3::from(share));
         let moved = |at: Vec3| about + (at - about) * share;
+        // Squeezed one way more than another, a slope faces another way.
+        let turned = |normal: Vec3| if share.x == share.y && share.y == share.z { normal } else { (normal / share).normalize_or_zero() };
         for vertex in &mut self.vertices[vertices..] {
+            vertex.normal = turned(vertex.normal.into()).into();
             vertex.position = moved(vertex.position.into()).into();
             vertex.pivot = moved(vertex.pivot.into()).into();
         }
         for face in &mut self.faces[faces..] {
             face.corners.iter_mut().for_each(|corner| *corner = moved(*corner));
             face.pivot = moved(face.pivot);
+            face.normal = turned(face.normal);
         }
         for muzzle in &mut self.muzzles[muzzles..] {
             muzzle.at = moved(muzzle.at.into()).into();
             muzzle.hinge = moved(muzzle.hinge.into()).into();
-            muzzle.bore *= share;
+            muzzle.bore *= share.y;
         }
     }
 
