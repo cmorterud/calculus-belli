@@ -8,13 +8,12 @@ use sim_engine::settings;
 use sim_engine::driver::{SimDriver, TICK_DURATION};
 use sim_engine::icons::ICON_ALTITUDE;
 use sim_engine::input::feedback::MarkerKind;
-use sim_engine::input::orders::{line_cells, pending_builds, placement_cell, placement_is_valid};
+use sim_engine::input::orders::placement_cell;
 use sim_engine::render::instances;
 use sim_engine::render::pipeline::{FrameScene, UiFrame};
 use sim_engine::render::scene::FrameInputs;
 use sim_engine::sim::blueprints::BlueprintId;
 use sim_engine::sim::components::{SimId, Team};
-use sim_engine::sim::config::TERRAIN_CELL_UNITS;
 use sim_engine::sim::world::{PlanStep, PlanStepKind, SensorRangeView, ShieldView, SimSnapshot, UnitPlanView, UnitView};
 use sim_engine::ui;
 
@@ -346,35 +345,11 @@ impl Game {
                 }
             }
         }
-        if let Some(blueprint) = self.hands.placing {
-            let cell = f64::from(TERRAIN_CELL_UNITS);
-            if let Some(spot) = shown.placement_spot {
-                let unit = self.map.blueprints.get(blueprint);
-                // While Shift-dragging, preview the whole row. Extractors stay where they snapped.
-                let spots = match self.hands.line_start {
-                    Some(start) if unit.requires_deposit || unit.requires_vent => vec![start],
-                    Some(start) => line_cells(start, spot, unit.footprint),
-                    None => vec![spot],
-                };
-                let queued = pending_builds(current);
-                let width = f64::from(unit.footprint) * cell;
-                let faction = ui::team_faction(current, player_team());
-                for spot in spots {
-                    let valid = placement_is_valid(&self.map.placement_map(), blueprint, spot, &current.units, &queued);
-                    let (center_x, center_y) = (f64::from(spot.0) * cell + width * 0.5, f64::from(spot.1) * cell + width * 0.5);
-                    let ground = [center_x, center_y, self.map.heights.height_at(center_x, center_y)];
-                    instances::push_ghost(&mut self.scene_instances, &unit.key, faction, ground, width, valid, eye);
-                }
-            }
-        }
-        // The template in hand: what is there already is left out.
-        for spot in shown.template_spots.iter().filter(|spot| spot.fit != sim_engine::templates::Fit::Standing) {
-            let unit = self.map.blueprints.get(spot.blueprint);
-            let cell = f64::from(TERRAIN_CELL_UNITS);
-            let width = f64::from(unit.footprint) * cell;
-            let (x, y) = (f64::from(spot.cell.0) * cell + width * 0.5, f64::from(spot.cell.1) * cell + width * 0.5);
-            let ground = [x, y, self.map.heights.height_at(x, y)];
-            instances::push_ghost(&mut self.scene_instances, &unit.key, ui::team_faction(current, player_team()), ground, width, spot.fit == sim_engine::templates::Fit::Open, eye);
+        // The structures being placed: the one in hand or its row, or the template's.
+        let faction = ui::team_faction(current, player_team());
+        for site in &shown.placement_sites {
+            let key = &self.map.blueprints.get(site.blueprint).key;
+            instances::push_ghost(&mut self.scene_instances, key, faction, site.center, site.width, site.valid, eye);
         }
         drawn_units_and_shells
     }

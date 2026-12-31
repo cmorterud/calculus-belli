@@ -7,15 +7,16 @@ use sim_engine::{audio, ui};
 use sim_engine::campaign_panel::CampaignAction;
 use sim_engine::driver::SimDriver;
 use sim_engine::game_menu::{MenuAction, MenuOptions};
-use sim_engine::input::orders::{PendingBuild, RightClick, deposit_position, free_deposits, pending_builds, placement_target, site_position};
+use sim_engine::input::orders::{PendingBuild, RightClick, free_deposits, line_cells, pending_builds, placement_is_valid, placement_target, site_position};
 use sim_engine::render::{links, planetfall};
 use sim_engine::render::pipeline::UiFrame;
+use sim_engine::sim::blueprints::BlueprintId;
 use sim_engine::sim::components::SimId;
 use sim_engine::sim::config::TERRAIN_CELL_UNITS;
 use sim_engine::sim::world::SimSnapshot;
-use sim_engine::templates::Spot;
+use sim_engine::templates::Fit;
 use sim_engine::tutorial::{Seen, TutorialAction, View};
-use sim_engine::ui::{ArmedOrder, OrderHandle, UiAction};
+use sim_engine::ui::{ArmedOrder, OrderHandle, PlacementSite, UiAction};
 
 use super::game::Game;
 use super::frame::FELT_TICKS;
@@ -41,8 +42,8 @@ pub struct Shown {
     hovered_handle: Option<usize>,
     /// Where the structure being placed would go.
     pub placement_spot: Option<(u32, u32)>,
-    /// Where the buildings of the template in hand would go.
-    pub template_spots: Vec<Spot>,
+    /// Every structure a click would place: the one in hand or its row, or the template's.
+    pub placement_sites: Vec<PlacementSite>,
     grid_lines: Vec<([f64; 3], [f64; 3])>,
     open_deposits: Vec<[f64; 3]>,
     snapped_deposit: Option<[f64; 3]>,
@@ -110,16 +111,14 @@ impl Game {
         let placement_spot = self.hands.placing.and_then(|blueprint| {
             placement_target(&self.map.placement_map(), blueprint, self.hands.selection.cursor(), cursor_ground, &self.camera, &self.map.heights, &snapshot.units, &pending, self.window.scale_factor())
         });
-        let grid_lines = placement_spot
-            .map(|cell| {
-                let height = deposit_position(cell, &self.map.heights)[2];
-                ui::placement_grid_lines(cell, f64::from(TERRAIN_CELL_UNITS), height, self.map.cells_per_side)
+        let grid_lines = self.hands.placing.zip(placement_spot)
+            .map(|(blueprint, cell)| {
+                // As high as the structure would stand, so that its footprint falls on the lines.
+                let site = self.placement_site(blueprint, cell, true);
+                ui::placement_grid_lines(cell, self.map.blueprints.get(blueprint).footprint, f64::from(TERRAIN_CELL_UNITS), site.center[2], self.map.cells_per_side)
             })
             .unwrap_or_default();
-        let template_spots = match (&self.hands.template, cursor_ground) {
-            (Some(held), Some(ground)) => template_spots(&snapshot, &selected, &self.map, ground, &held.template),
-            _ => Vec::new(),
-        };
+        let placement_sites = self.placement_sites(&snapshot, &selected, placement_spot, cursor_ground);
         // While placing an extractor, mark the deposits it can go on.
         // A geothermal plant marks the free vents the same way.
         let extractor = self.hands.placing.filter(|blueprint| {
@@ -140,7 +139,41 @@ impl Game {
         }
         let nuclear_missiles = ui::nuclear_missiles(&self.session.previous.projectiles, &snapshot.projectiles, alpha);
         let palette = self.session.colors.shown(self.ally_colors);
-        Shown { snapshot, alpha, selected, trails, beams, beam_time, pending, handles, hovered_handle, placement_spot, template_spots, grid_lines, open_deposits, snapped_deposit, group_rows, game_paused, nuclear_missiles, palette, pixels_per_point }
+        Shown { snapshot, alpha, selected, trails, beams, beam_time, pending, handles, hovered_handle, placement_spot, placement_sites, grid_lines, open_deposits, snapped_deposit, group_rows, game_paused, nuclear_missiles, palette, pixels_per_point }
+    }
+
+    /// Every structure a click would place now. While Shift-dragging, that is the whole row;
+    /// extractors stay where they snapped. What a template has standing already is left out.
+    fn placement_sites(&self, snapshot: &SimSnapshot, selected: &[SimId], spot: Option<(u32, u32)>, cursor_ground: Option<[f64; 2]>) -> Vec<PlacementSite> {
+        if let (Some(blueprint), Some(spot)) = (self.hands.placing, spot) {
+            let unit = self.map.blueprints.get(blueprint);
+            let cells = match self.hands.line_start {
+                Some(start) if unit.requires_deposit || unit.requires_vent => vec![start],
+                Some(start) => line_cells(start, spot, unit.footprint),
+                None => vec![spot],
+            };
+            let queued = pending_builds(snapshot);
+            return cells
+                .into_iter()
+                .map(|cell| self.placement_site(blueprint, cell, placement_is_valid(&self.map.placement_map(), blueprint, cell, &snapshot.units, &queued)))
+                .collect();
+        }
+        let (Some(held), Some(ground)) = (&self.hands.template, cursor_ground) else {
+            return Vec::new();
+        };
+        template_spots(snapshot, selected, &self.map, ground, &held.template)
+            .into_iter()
+            .filter(|spot| spot.fit != Fit::Standing)
+            .map(|spot| self.placement_site(spot.blueprint, spot.cell, spot.fit == Fit::Open))
+            .collect()
+    }
+
+    /// A structure with its lowest corner at `cell`, on the ground under its middle.
+    fn placement_site(&self, blueprint: BlueprintId, cell: (u32, u32), valid: bool) -> PlacementSite {
+        let cell_units = f64::from(TERRAIN_CELL_UNITS);
+        let width = f64::from(self.map.blueprints.get(blueprint).footprint) * cell_units;
+        let (x, y) = (f64::from(cell.0) * cell_units + width * 0.5, f64::from(cell.1) * cell_units + width * 0.5);
+        PlacementSite { blueprint, center: [x, y, self.map.heights.height_at(x, y)], width, valid }
     }
 
     /// Runs the interface, and hands back what to draw of it. What the player asks for goes in
@@ -247,6 +280,7 @@ impl Game {
         ui::placement_grid(ctx, &self.camera, &shown.grid_lines, f64::from(TERRAIN_CELL_UNITS), shown.pixels_per_point);
         ui::deposit_highlights(ctx, &self.camera, &shown.open_deposits, shown.snapped_deposit, shown.pixels_per_point);
         ui::pending_build_outlines(ctx, &self.camera, &shown.pending, shown.pixels_per_point);
+        ui::placement_footprints(ctx, &self.camera, &shown.placement_sites, f64::from(TERRAIN_CELL_UNITS), shown.pixels_per_point);
         ui::distant_selection_markers(ctx, &self.camera, &shown.snapshot, &shown.selected, shown.pixels_per_point);
         // Those of ticks that no frame drew, too.
         for (_, skipped) in self.session.steps().rev().skip(1).take(FELT_TICKS) {

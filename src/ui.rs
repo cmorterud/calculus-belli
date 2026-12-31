@@ -37,7 +37,7 @@ const ASSIST_ASIDE_POINTS: f32 = 5.0;
 const MIN_GRID_CELL_POINTS: f32 = 5.0;
 /// Below this on-screen radius, a selected unit's ground ring is too small to see.
 const MIN_SELECTION_RING_POINTS: f32 = 4.0;
-/// The placement grid reaches this many cells from the cursor in each direction.
+/// The placement grid reaches this many cells past the structure in each direction.
 const GRID_REACH_CELLS: i32 = 8;
 
 /// Above this altitude, units are drawn with tactical icons.
@@ -5162,46 +5162,83 @@ pub fn distant_selection_markers(ctx: &egui::Context, camera: &Camera, snapshot:
 /// Draws a dimmed footprint for every queued build, so that the next one can be lined up.
 pub fn pending_build_outlines(ctx: &egui::Context, camera: &Camera, builds: &[PendingBuild], pixels_per_point: f32) {
     let painter = ctx.layer_painter(egui::LayerId::background());
-    let color = marker_color(MarkerKind::Build);
-    let stroke = Stroke::new(2.0_f32, color.gamma_multiply(0.9));
-    let fill = color.gamma_multiply(0.25);
     for build in builds {
-        let half = build.width * 0.5;
-        let [x, y, z] = build.center;
-        let corners = [[x - half, y - half, z], [x + half, y - half, z], [x + half, y + half, z], [x - half, y + half, z]];
-        let points: Vec<Pos2> = corners
-            .into_iter()
-            .filter_map(|corner| camera.world_to_screen(corner))
-            .map(|pixels| Pos2::new(pixels[0] as f32 / pixels_per_point, pixels[1] as f32 / pixels_per_point))
-            .collect();
-        if points.len() == corners.len() {
-            painter.add(egui::Shape::convex_polygon(points, fill, stroke));
-        }
+        draw_footprint(&painter, camera, build.center, build.width, marker_color(MarkerKind::Build), pixels_per_point);
     }
 }
 
-/// The grid lines around a placement, in world coordinates at the given height. Lines
-/// fall on terrain cell edges, which is where structures snap to.
-pub fn placement_grid_lines(center_cell: (u32, u32), cell_units: f64, height: f64, cells_per_side: u32) -> Vec<([f64; 3], [f64; 3])> {
-    let clamp = |cell: i32| f64::from(cell.clamp(0, cells_per_side as i32)) * cell_units;
-    let (center_x, center_y) = (center_cell.0 as i32, center_cell.1 as i32);
-    let (min_x, max_x) = (clamp(center_x - GRID_REACH_CELLS), clamp(center_x + GRID_REACH_CELLS));
-    let (min_y, max_y) = (clamp(center_y - GRID_REACH_CELLS), clamp(center_y + GRID_REACH_CELLS));
-    let mut lines = Vec::new();
-    for offset in -GRID_REACH_CELLS..=GRID_REACH_CELLS {
-        let (x, y) = (center_x + offset, center_y + offset);
-        if (0..=cells_per_side as i32).contains(&x) {
-            lines.push(([clamp(x), min_y, height], [clamp(x), max_y, height]));
-        }
-        if (0..=cells_per_side as i32).contains(&y) {
-            lines.push(([min_x, clamp(y), height], [max_x, clamp(y), height]));
-        }
+/// A square of ground that a structure takes up.
+fn draw_footprint(painter: &egui::Painter, camera: &Camera, center: [f64; 3], width: f64, color: Color32, pixels_per_point: f32) {
+    let half = width * 0.5;
+    let [x, y, z] = center;
+    let corners = [[x - half, y - half, z], [x + half, y - half, z], [x + half, y + half, z], [x - half, y + half, z]];
+    let points: Vec<Pos2> = corners
+        .into_iter()
+        .filter_map(|corner| camera.world_to_screen(corner))
+        .map(|pixels| Pos2::new(pixels[0] as f32 / pixels_per_point, pixels[1] as f32 / pixels_per_point))
+        .collect();
+    if points.len() == corners.len() {
+        painter.add(egui::Shape::convex_polygon(points, color.gamma_multiply(0.25), Stroke::new(2.0_f32, color.gamma_multiply(0.9))));
     }
-    lines
+}
+
+/// A structure being placed, where a click would put it.
+#[derive(Copy, Clone, Debug, PartialEq)]
+pub struct PlacementSite {
+    pub blueprint: BlueprintId,
+    /// The middle of its footprint, on the ground.
+    pub center: [f64; 3],
+    pub width: f64,
+    /// Whether it can go there.
+    pub valid: bool,
+}
+
+/// The lines between the cells of a footprint, leaving out its edges.
+fn footprint_cell_lines(center: [f64; 3], width: f64, cell_units: f64) -> Vec<([f64; 3], [f64; 3])> {
+    let [x, y, z] = [center[0] - width * 0.5, center[1] - width * 0.5, center[2]];
+    let cells = (width / cell_units).round() as u32;
+    (1..cells)
+        .flat_map(|cell| {
+            let along = f64::from(cell) * cell_units;
+            [([x + along, y, z], [x + along, y + width, z]), ([x, y + along, z], [x + width, y + along, z])]
+        })
+        .collect()
+}
+
+/// Draws the grid cells each structure being placed would take up: as a queued build looks where
+/// it can go, and red where it cannot.
+pub fn placement_footprints(ctx: &egui::Context, camera: &Camera, sites: &[PlacementSite], cell_units: f64, pixels_per_point: f32) {
+    let painter = ctx.layer_painter(egui::LayerId::background());
+    for site in sites {
+        let color = marker_color(if site.valid { MarkerKind::Build } else { MarkerKind::Attack });
+        draw_footprint(&painter, camera, site.center, site.width, color, pixels_per_point);
+        let lines = footprint_cell_lines(site.center, site.width, cell_units);
+        draw_grid(&painter, camera, &lines, cell_units, Stroke::new(1.0_f32, color.gamma_multiply(0.6)), ctx.content_rect(), pixels_per_point);
+    }
+}
+
+/// The grid lines around a placement, in world coordinates at the given height. `cell` is the
+/// structure's lowest corner. Lines fall on terrain cell edges, which is where structures snap to.
+pub fn placement_grid_lines(cell: (u32, u32), footprint: u8, cell_units: f64, height: f64, cells_per_side: u32) -> Vec<([f64; 3], [f64; 3])> {
+    let side = cells_per_side as i32;
+    // From a few cells before the structure to as many past it.
+    let span = |cell: u32| (cell as i32 - GRID_REACH_CELLS).max(0)..=(cell as i32 + i32::from(footprint) + GRID_REACH_CELLS).min(side);
+    let (across, up) = (span(cell.0), span(cell.1));
+    let at = |cell: i32| f64::from(cell) * cell_units;
+    let (min_x, max_x, min_y, max_y) = (at(*across.start()), at(*across.end()), at(*up.start()), at(*up.end()));
+    let north = across.map(|x| ([at(x), min_y, height], [at(x), max_y, height]));
+    let east = up.map(|y| ([min_x, at(y), height], [max_x, at(y), height]));
+    north.chain(east).collect()
 }
 
 /// Draws a faint grid around the structure being placed, unless the camera is too far out for it to help.
 pub fn placement_grid(ctx: &egui::Context, camera: &Camera, lines: &[([f64; 3], [f64; 3])], cell_units: f64, pixels_per_point: f32) {
+    let painter = ctx.layer_painter(egui::LayerId::background());
+    draw_grid(&painter, camera, lines, cell_units, Stroke::new(1.0_f32, hud::see_through(255, 255, 255, 46)), ctx.content_rect(), pixels_per_point);
+}
+
+/// Draws lines between cells, unless the cells are too small on screen to tell apart.
+fn draw_grid(painter: &egui::Painter, camera: &Camera, lines: &[([f64; 3], [f64; 3])], cell_units: f64, stroke: Stroke, screen: Rect, pixels_per_point: f32) {
     let to_points = |world: [f64; 3]| {
         camera.world_to_screen(world).map(|pixels| Pos2::new(pixels[0] as f32 / pixels_per_point, pixels[1] as f32 / pixels_per_point))
     };
@@ -5218,9 +5255,7 @@ pub fn placement_grid(ctx: &egui::Context, camera: &Camera, lines: &[([f64; 3], 
     if a.distance(b) < MIN_GRID_CELL_POINTS {
         return;
     }
-    let painter = ctx.layer_painter(egui::LayerId::background());
-    let stroke = Stroke::new(1.0_f32, hud::see_through(255, 255, 255, 46));
-    let bounds = ctx.content_rect().expand(16.0);
+    let bounds = screen.expand(16.0);
     for &(from, to) in lines {
         if let (Some(from), Some(to)) = (to_points(from), to_points(to)) {
             if let Some((start, end)) = clip_segment(from, to, bounds) {
@@ -7398,8 +7433,8 @@ mod tests {
 
     #[test]
     fn placement_grid_falls_on_cell_edges_and_stays_on_the_map() {
-        let lines = placement_grid_lines((50, 50), 20.0, 3.0, 512);
-        assert_eq!(lines.len(), (GRID_REACH_CELLS as usize * 2 + 1) * 2);
+        let lines = placement_grid_lines((50, 50), 3, 20.0, 3.0, 512);
+        assert_eq!(lines.len(), (GRID_REACH_CELLS as usize * 2 + 3 + 1) * 2);
         for (from, to) in &lines {
             for value in [from[0], from[1], to[0], to[1]] {
                 assert_eq!(value % 20.0, 0.0, "{value} is not on a cell edge");
@@ -7407,9 +7442,23 @@ mod tests {
             assert_eq!(from[2], 3.0);
         }
         // At the map's corner, lines that would fall outside it are dropped or cut short.
-        for (from, to) in placement_grid_lines((1, 1), 20.0, 0.0, 512) {
+        for (from, to) in placement_grid_lines((1, 1), 1, 20.0, 0.0, 512) {
             assert!(from[0] >= 0.0 && from[1] >= 0.0 && to[0] >= 0.0 && to[1] >= 0.0);
         }
+    }
+
+    #[test]
+    fn a_placements_cells_fall_on_the_grid_around_it() {
+        // Three cells wide with its lowest corner at (50, 50), so its middle is at cell 51.5.
+        let cells = footprint_cell_lines([1_030.0, 1_030.0, 3.0], 60.0, 20.0);
+        assert_eq!(cells.len(), 4, "two lines each way, and none on the edges");
+        let grid = placement_grid_lines((50, 50), 3, 20.0, 3.0, 512);
+        for (from, to) in cells {
+            let across = usize::from(from[0] != to[0]);
+            assert_eq!([from[1 - across], to[1 - across]], [1_000.0, 1_060.0], "a line crosses the whole footprint");
+            assert!(grid.iter().any(|line| line.0[across] == from[across] && line.1[across] == from[across]), "{from:?} is off the grid");
+        }
+        assert!(footprint_cell_lines([1_010.0, 1_010.0, 3.0], 20.0, 20.0).is_empty(), "one cell has no lines inside it");
     }
 
     #[test]
