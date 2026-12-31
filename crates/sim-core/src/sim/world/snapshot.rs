@@ -458,6 +458,10 @@ impl SimWorld {
                     units: tallies[index].0,
                     army: tallies[index].1,
                     mass_income: known(team).then(|| self.economies[index].view().mass_income),
+                    stores: known(team).then(|| {
+                        let economy = self.economies[index].view();
+                        Stores { mass: economy.mass, mass_capacity: economy.mass_capacity, energy: economy.energy, energy_capacity: economy.energy_capacity }
+                    }),
                     start: known(team).then(|| [start.x.to_bits(), start.y.to_bits()]),
                 }
             })
@@ -556,6 +560,7 @@ impl SimWorld {
             team_economies,
             strategic_launches,
             game_enders: self.game_ender_news.clone(),
+            gifts: self.gifts.iter().filter(|gift| known(self.players[gift.from.index()])).copied().collect(),
             campaign: None,
             replay_parted: None,
             detonations,

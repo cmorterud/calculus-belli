@@ -135,6 +135,8 @@ pub struct Game {
     /// Which kinds of range are outlined for all the viewer's units, and those outlines' rings,
     /// gathered again only when the snapshot, the toggles, or the view changes.
     pub range_toggles: ui::RangeToggles,
+    /// The panel for sharing with allies.
+    pub sharing: sim_engine::sharing::Sharing,
     pub overlay_cache: ((u32, ui::RangeToggles, Option<Team>), ui::RangeRings),
     /// Whether allies each show in their own color or all in one, which the person switches with
     /// F9 or the button at the top. It lasts through a restart.
@@ -381,6 +383,7 @@ impl Game {
             quick_select: QuickSelectState::default(),
             summary_state: SummaryState::default(),
             range_toggles,
+            sharing: sim_engine::sharing::Sharing::default(),
             overlay_cache: ((u32::MAX, range_toggles, None), Vec::new()),
             ally_colors: AllyColors::default(),
             orders_view_strength: 0.0,

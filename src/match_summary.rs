@@ -342,7 +342,7 @@ mod tests {
     }
 
     fn player(team: Team, out: bool) -> PlayerView {
-        PlayerView { team, out, units: 0, army: 0, mass_income: None, start: None }
+        PlayerView { team, out, units: 0, army: 0, mass_income: None, stores: None, start: None }
     }
 
     #[test]

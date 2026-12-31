@@ -345,6 +345,8 @@ impl SimWorld {
             }
             SimCommand::Move { .. }
             | SimCommand::Enhance { .. }
+            | SimCommand::SendResources { .. }
+            | SimCommand::GiveUnits { .. }
             | SimCommand::Teleport { .. }
             | SimCommand::SelfDestruct { .. }
             | SimCommand::Refit { .. }

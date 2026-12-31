@@ -10,7 +10,7 @@ use sim_engine::game_menu::{MenuAction, MenuOptions};
 use sim_engine::input::orders::{PendingBuild, RightClick, deposit_position, free_deposits, pending_builds, placement_target, site_position};
 use sim_engine::render::{links, planetfall};
 use sim_engine::render::pipeline::UiFrame;
-use sim_engine::sim::components::SimId;
+use sim_engine::sim::components::{PlayerId, SimId};
 use sim_engine::sim::config::TERRAIN_CELL_UNITS;
 use sim_engine::sim::world::SimSnapshot;
 use sim_engine::templates::Spot;
@@ -368,15 +368,29 @@ impl Game {
         ui::watch_end_window(ctx, shown.snapshot.match_result, stopped, shown.snapshot.tick, self.plan.seed, self.plan.replay.is_some(), &mut asked.actions);
     }
 
+    /// Which of the match's players the person is.
+    pub fn me(&self) -> Option<PlayerId> {
+        let seat = self.session.online_end.as_ref().map(|end| PlayerId(end.slot));
+        sim_engine::sharing::person(&self.session.current, player_team(), seat)
+    }
+
+    /// What an online match's players are called, by player. None against the AI.
+    pub fn player_names(&self) -> Vec<String> {
+        match (&self.session.chat, self.session.online.as_ref().and_then(|status| status.lock().ok())) {
+            (Some(chat), Some(status)) => chat.names(&status),
+            _ => Vec::new(),
+        }
+    }
+
     /// The panels of someone who plays.
     fn playing_panels(&mut self, ctx: &egui::Context, shown: &Shown, asked: &mut Asked) {
         ui::world_overlay(ctx, &self.camera, &shown.snapshot, &shown.selected, &self.map.blueprints, shown.pixels_per_point);
         let sound_label = self.hearing.sound.as_ref().map(|_| self.preferences.settings.sound_label());
-        let names = match (&self.session.chat, self.session.online.as_ref().and_then(|status| status.lock().ok())) {
-            (Some(chat), Some(status)) => chat.names(&status),
-            _ => Vec::new(),
-        };
-        ui::resource_bar(ctx, &shown.snapshot, &self.map.blueprints, &self.plan.map_name, sound_label.as_deref(), shown.game_paused, self.session.driver.as_ref().map_or(1, SimDriver::speed), player_team(), self.session.online_end.as_ref().map(|end| sim_engine::sim::components::PlayerId(end.slot)), &names, &mut self.range_toggles, &mut asked.actions);
+        let names = self.player_names();
+        ui::resource_bar(ctx, &shown.snapshot, &self.map.blueprints, &self.plan.map_name, sound_label.as_deref(), shown.game_paused, self.session.driver.as_ref().map_or(1, SimDriver::speed), player_team(), self.session.online_end.as_ref().map(|end| PlayerId(end.slot)), &names, &mut self.range_toggles, &mut asked.actions);
+        if let Some(me) = self.me() {
+            self.sharing.show(ctx, &shown.snapshot, &shown.selected, &self.map.blueprints, me, &names, &mut asked.actions);
+        }
         self.minimap.show(ctx, &self.camera, &self.map.heights, f64::from(self.map.water_level), &self.climate, &shown.snapshot, self.map.fog_side, &mut asked.actions);
         ui::commander_alert(ctx, self.hearing.attack_alarm.alert_strength());
         ui::alert_feed(ctx, &self.hearing.alerts, &mut asked.actions);

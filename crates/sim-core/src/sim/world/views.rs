@@ -234,8 +234,19 @@ pub struct PlayerView {
     pub army: i64,
     /// Mass income a second, as `EconomyView::mass_income`.
     pub mass_income: Option<i64>,
+    /// What they have stored and room for, to share with them.
+    pub stores: Option<Stores>,
     /// Their start, as raw `Fp` bits.
     pub start: Option<[i32; 2]>,
+}
+
+/// What a player has stored, and the most they can store, in whole units.
+#[derive(Copy, Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Stores {
+    pub mass: i64,
+    pub mass_capacity: i64,
+    pub energy: i64,
+    pub energy_capacity: i64,
 }
 
 /// What a player has destroyed and lost in the match so far, for watchers and replays. Kept
@@ -583,6 +594,10 @@ pub struct SimSnapshot {
     /// where it stands.
     #[serde(default)]
     pub game_enders: Vec<GameEnderNews>,
+    /// What players of the viewer's team gave each other in the last few seconds, oldest first.
+    /// Everyone's, for a viewer who sees everything.
+    #[serde(default)]
+    pub gifts: Vec<Gift>,
     /// How the campaign level stands, when the match is one (`crate::campaign::Director`). The
     /// driver fills it in; the world knows nothing of a level's script.
     /// Not sent from the worker, which never runs a campaign level.

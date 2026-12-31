@@ -61,7 +61,8 @@ pub enum Rule {
     /// A unit only becomes what its blueprint upgrades to, and never turns from a structure into
     /// a unit or back. The Strategic Missile Submarine once replaced the dock that built it.
     BlueprintChange,
-    /// A unit changes hands only by being captured, and its team is its owner's.
+    /// A unit changes hands only by being captured, or given to an ally, and its team is its
+    /// owner's. A commander never does.
     Ownership,
     /// A player's commander, while they are in the match, is a live commander of theirs.
     Commanders,
@@ -322,7 +323,10 @@ impl Invariants {
                         found.push((Rule::BlueprintChange, Some(id), format!("{} turned into {name}, from a {} into a {}", before.key, kind(was.structure), kind(memory.structure))));
                     }
                 }
-                if was.owner != memory.owner && !was.being_captured && !memory.being_captured {
+                let given = world.players.get(was.owner.index()) == Some(&stats.team);
+                if was.owner != memory.owner && blueprint.is_commander() {
+                    found.push((Rule::Ownership, Some(id), format!("{name}, a commander, went from player {} to player {}", was.owner.0, memory.owner.0)));
+                } else if was.owner != memory.owner && !given && !was.being_captured && !memory.being_captured {
                     found.push((Rule::Ownership, Some(id), format!("{name} went from player {} to player {} without being captured", was.owner.0, memory.owner.0)));
                 }
             }

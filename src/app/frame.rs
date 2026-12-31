@@ -58,6 +58,10 @@ impl Game {
         self.preferences.apply(&mut self.renderer, &self.egui_context);
         self.take_snapshots(now);
         self.hands.selection.retain_alive(&self.session.current.units);
+        if self.plan.is_match && !self.plan.watching {
+            self.hands.selection.retain_own(&self.session.current.units, player_team());
+            self.hands.control_groups.retain_own(&self.session.current.units, player_team());
+        }
         let alpha = self.session.playback.alpha();
         self.pan(dt);
         let progress = self.steer_test(now);

@@ -35,6 +35,7 @@ pub mod saves;
 pub mod scenario_page;
 pub mod seats;
 pub mod settings;
+pub mod sharing;
 pub mod sim_worker;
 pub mod site;
 pub mod templates;

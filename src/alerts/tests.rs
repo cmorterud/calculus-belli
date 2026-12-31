@@ -192,3 +192,27 @@ fn the_feed_stays_short_and_lines_go() {
     alerts.age(FEED_SECONDS);
     assert!(alerts.feed().is_empty());
 }
+
+#[test]
+fn gifts_are_told_to_both_and_add_up() {
+    let me = PlayerId(0);
+    let gift = |tick, from, to, mass, energy, units, at| Gift { tick, from: PlayerId(from), to: PlayerId(to), mass, energy, units, at };
+    let name = |player: PlayerId| format!("Ally {}", player.0);
+    let mut alerts = Alerts::default();
+    let mut now = snapshot(10, &[]);
+    now.gifts = vec![gift(10, 1, 0, 250, 0, 0, None), gift(10, 1, 2, 90, 0, 0, None)];
+    alerts.observe_gifts(&now, me, name);
+    // The same gift is in the next snapshots too, and is told once.
+    now.tick = 11;
+    alerts.observe_gifts(&now, me, name);
+    let texts = |alerts: &Alerts| alerts.feed.iter().map(|alert| alert.text.clone()).collect::<Vec<_>>();
+    assert_eq!(texts(&alerts), ["Ally 1 sent you 250 materiel"], "and nothing of what others share");
+    now.tick = 13;
+    now.gifts.push(gift(12, 1, 0, 50, 1_000, 0, None));
+    now.gifts.push(gift(13, 1, 0, 0, 0, 3, Some([4_096 * 700, 4_096 * 800])));
+    now.gifts.push(gift(13, 0, 1, 0, 0, 1, Some([4_096 * 20, 4_096 * 30])));
+    alerts.observe_gifts(&now, me, name);
+    assert_eq!(texts(&alerts), ["Ally 1 sent you 300 materiel, 1000 energy and 3 units", "Sent Ally 1 1 unit"]);
+    assert_eq!(alerts.feed[0].at, Some([700.0, 800.0]), "somewhere to jump to");
+    assert_eq!(alerts.feed[1].at, None);
+}

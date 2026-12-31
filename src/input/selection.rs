@@ -241,6 +241,17 @@ impl Selection {
     pub fn retain_alive(&mut self, units: &[UnitView]) {
         self.selected.retain(|id| units.binary_search_by_key(id, |unit| unit.id).is_ok());
     }
+
+    /// Leaves out units that are somebody else's now, given to an ally or captured: the player can
+    /// no longer order them.
+    pub fn retain_own(&mut self, units: &[UnitView], team: Team) {
+        self.selected.retain(|id| !changed_hands(*id, units, team));
+    }
+}
+
+/// Whether a unit that was the player's is still about but not theirs.
+fn changed_hands(id: SimId, units: &[UnitView], team: Team) -> bool {
+    units.binary_search_by_key(&id, |unit| unit.id).is_ok_and(|index| !own(&units[index], team))
 }
 
 fn screen_position(unit: &UnitView, camera: &Camera) -> Option<[f64; 2]> {
@@ -280,6 +291,13 @@ impl ControlGroups {
         let had_units = !self.groups[group].is_empty();
         self.groups[group].clear();
         had_units
+    }
+
+    /// Leaves out of every group units that are somebody else's now.
+    pub fn retain_own(&mut self, units: &[UnitView], team: Team) {
+        for group in &mut self.groups {
+            group.retain(|id| !changed_hands(*id, units, team));
+        }
     }
 
     /// Every group, by its number, to keep with a saved match.

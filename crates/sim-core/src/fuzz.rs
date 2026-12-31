@@ -378,6 +378,16 @@ pub fn random_order(world: &SimWorld, player: PlayerId, rng: &mut SimRng) -> Opt
             let units: Vec<SimId> = all_ids(&some_of(rng, &chosen, 2)).into_iter().filter(|id| rng.below(20) == 0 || !commanders.iter().any(|commander| commander.id == *id)).collect();
             SimCommand::SelfDestruct { units }
         }
+        // Sharing with an ally, in a team match.
+        950..=964 => {
+            let allies: Vec<PlayerId> = world.players_of(world.players[player.index()]).filter(|&other| other != player).collect();
+            let to = pick(rng, &allies)?;
+            if rng.below(2) == 0 {
+                SimCommand::SendResources { from: player, to, mass: rng.below(2_000), energy: rng.below(20_000) }
+            } else {
+                SimCommand::GiveUnits { units: all_ids(&some_of(rng, &chosen, 6)), to }
+            }
+        }
         _ => SimCommand::AttackMove { units: all_ids(&aircraft), goal: point(world, rng, None) },
     };
     Some(command)
@@ -437,7 +447,7 @@ pub fn hostile_order(world: &SimWorld, player: PlayerId, rng: &mut SimRng) -> Op
     };
     let count = if rng.below(2) == 0 { u32::MAX } else { rng.below(300) };
     let yes = rng.below(2) == 0;
-    Some(match rng.below(44) {
+    Some(match rng.below(46) {
         0 => SimCommand::Move { units, goal: wild_point(rng) },
         1 => SimCommand::AttackMove { units, goal: wild_point(rng) },
         2 => SimCommand::Follow { units, target: any_unit(rng) },
@@ -486,6 +496,8 @@ pub fn hostile_order(world: &SimWorld, player: PlayerId, rng: &mut SimRng) -> Op
         40 => SimCommand::Discharge { unit: one, target: any_unit(rng) },
         41 => SimCommand::AddRally { factory: one, stop: RallyStop { point: wild_point(rng), kind: rally_kind(rng) }, queued: yes },
         42 => SimCommand::MoveRally { factory: one, index: rng.below(40), point: wild_point(rng) },
+        43 => SimCommand::SendResources { from: PlayerId(rng.below(14) as u8), to: PlayerId(rng.below(14) as u8), mass: count, energy: rng.below(u32::MAX) },
+        44 => SimCommand::GiveUnits { units, to: PlayerId(rng.below(14) as u8) },
         _ => SimCommand::SetPaused { units, paused: yes },
     })
 }

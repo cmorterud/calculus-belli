@@ -19,7 +19,7 @@ unit. It only reads the world, so a match plays exactly the same with the checks
 | `in-play` | Nothing is past the outer margin; nothing but aircraft is off the map |
 | `aircraft-off-map` | No aircraft stays off the map for 60 s |
 | `blueprint-change` | A unit only turns into what it upgrades to, never a structure into a unit |
-| `ownership` | A unit changes hands only by being captured, and is on its owner's team |
+| `ownership` | A unit changes hands only by being captured or given to an ally, a commander never does, and each is on its owner's team |
 | `commanders` | A player still in the match has a live commander of theirs |
 | `weapon-idle` | No weapon sits loaded for 20 s with an enemy it can certainly hit within 3/4 of its reach (weapons never idle, 2026-11-28) |
 | `books` | Every tenth tick: the world's own lists (carried units, patrols, guards, factories, fields, footprints and routes) agree with the units themselves (`sim/consistency.rs`) |
