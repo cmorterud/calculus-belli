@@ -134,36 +134,6 @@ weapons = [
 ]
 factions = ["breakers"]
 
-[[experimental]]
-id = "drophammer"
-name = "Drophammer"
-domain = "land"
-movement = "land"
-role = "heavy"
-cost = 8000
-speed_over_line = 0.75
-answer = "t3_strategic_bomber"
-weapons = [
-    { job = "surface", kind = "gun", share = 0.85, guns = 1, blast = 60, reload_seconds = 3 },
-    { job = "air", kind = "flak", share = 0.15 },
-]
-factions = ["garrison"]
-
-[[experimental]]
-id = "gatehouse"
-name = "Gatehouse"
-domain = "land"
-movement = "land"
-role = "heavy"
-cost = 8000
-speed_over_line = 0.75
-answer = "cleaver"
-weapons = [
-    { job = "surface", kind = "gun", share = 0.55, guns = 2, blast = 20, reload_seconds = 1.5 },
-    { job = "air", kind = "flak", share = 0.45 },
-]
-factions = ["garrison"]
-
 # The Breakers' giant killer (2026-12-30, the design owner's ask for a T4 bot, and their pick): it walks,
 # on land alone, with a rail gun for each arm that fires one great shot every three seconds. A shot
 # kills any T3 land unit but the largest, and is wasted on a small one, so it beats the T3 line and
