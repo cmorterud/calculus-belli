@@ -805,6 +805,14 @@ pub enum Shape {
     BreakersCourser,
     /// One of the Courser's four guns, squat and wide.
     BreakersCourserGun,
+    /// The Drophammer, a Garrison T4 bot, above its waist, and its one colossal gun.
+    Drophammer,
+    DrophammerGun,
+    /// The Gatehouse, a Garrison T4 bot, above its waist, and one of its two guns.
+    Gatehouse,
+    GatehouseGun,
+    /// The legs of the Garrison's T4 bots.
+    GreatWalkerLegs,
     /// The Cleaver, the Breakers' T4 bot, above its waist: two halves parted on its drive core.
     BreakersCleaver,
     /// Its legs.
@@ -939,7 +947,7 @@ pub enum Shape {
 }
 
 impl Shape {
-    pub const ALL: [Self; 453] = [
+    pub const ALL: [Self; 458] = [
         Self::Cube,
         Self::Commander,
         Self::CommanderLegs,
@@ -1309,6 +1317,11 @@ impl Shape {
         Self::BreakersCutter,
         Self::BreakersCourser,
         Self::BreakersCourserGun,
+        Self::Drophammer,
+        Self::DrophammerGun,
+        Self::Gatehouse,
+        Self::GatehouseGun,
+        Self::GreatWalkerLegs,
         Self::BreakersCleaver,
         Self::BreakersCleaverLegs,
         Self::BreakersCleaverGun,
@@ -1696,7 +1709,7 @@ impl Shape {
     /// Whether the shape is a pair of legs, which swing as the unit walks.
     pub const fn walks(self) -> bool {
         matches!(self, Self::CommanderLegs | Self::BotLegs | Self::HeavyWalkerLegs | Self::FieldRigLegs | Self::SurveyBotLegs | Self::SurveyHeavyWalkerLegs | Self::SurveyCommanderLegs | Self::SurveyFieldRigLegs | Self::SurveyIsobathLegs
-            | Self::BreakersBotLegs | Self::BreakersHeavyWalkerLegs | Self::BreakersShearLegs | Self::BreakersCleaverLegs | Self::BreakersCommanderLegs | Self::BreakersFieldRigLegs)
+            | Self::BreakersBotLegs | Self::BreakersHeavyWalkerLegs | Self::BreakersShearLegs | Self::GreatWalkerLegs | Self::BreakersCleaverLegs | Self::BreakersCommanderLegs | Self::BreakersFieldRigLegs)
     }
 
     /// Whether the shape is a rig's three or four legs, spread wide, which lean from the knee or
@@ -1720,6 +1733,7 @@ impl Shape {
             Self::SurveyFieldRigLegs => 0.44,
             Self::SurveyIsobathLegs => 0.38,
             Self::BreakersCleaverLegs => 0.42 * CLEAVER_SHARE,
+            Self::GreatWalkerLegs => 0.44 * GREAT_WALKER_SHARE,
             // From the knee, for legs that step from there.
             Self::BreakersCommanderLegs => 0.52,
             Self::BreakersFieldRigLegs => 0.74,
@@ -2237,6 +2251,8 @@ impl Muzzle {
 /// its look (`unit_look`) draws them as much larger.
 pub(super) const CLEAVER_SHARE: f32 = 0.86;
 pub(super) const CLEAVER_GUN_SHARE: f32 = 0.6;
+pub(super) const GREAT_WALKER_SHARE: f32 = 0.8;
+pub(super) const GREAT_WALKER_GUN_SHARE: f32 = 0.55;
 const CLEAVER_FEET: [f32; 3] = [0.0, 0.0, -0.5];
 
 /// The T2 artillery's guns are written in their pads' own measure, a plot to a unit, and reach well past
@@ -2343,6 +2359,11 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::BreakersCutter => breakers::ships::cutter(mesh),
         Shape::BreakersCourser => breakers::land::courser(mesh),
         Shape::BreakersCourserGun => breakers::land::courser_gun(mesh),
+        Shape::Drophammer => mesh.shrunk(GREAT_WALKER_SHARE, CLEAVER_FEET, garrison::land::drophammer),
+        Shape::DrophammerGun => mesh.shrunk(GREAT_WALKER_GUN_SHARE, [0.0; 3], garrison::land::drophammer_gun),
+        Shape::Gatehouse => mesh.shrunk(GREAT_WALKER_SHARE, CLEAVER_FEET, garrison::land::gatehouse),
+        Shape::GatehouseGun => mesh.shrunk(GREAT_WALKER_GUN_SHARE, [0.0; 3], garrison::land::gatehouse_gun),
+        Shape::GreatWalkerLegs => mesh.shrunk(GREAT_WALKER_SHARE, CLEAVER_FEET, garrison::land::great_walker_legs),
         Shape::BreakersCleaver => mesh.shrunk(CLEAVER_SHARE, CLEAVER_FEET, breakers::land::cleaver),
         Shape::BreakersCleaverLegs => mesh.shrunk(CLEAVER_SHARE, CLEAVER_FEET, breakers::land::cleaver_legs),
         Shape::BreakersCleaverGun => mesh.shrunk(CLEAVER_GUN_SHARE, [0.0; 3], breakers::land::cleaver_gun),

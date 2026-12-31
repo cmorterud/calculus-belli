@@ -3028,3 +3028,52 @@ extra_weapons = [
     { range = 1088, reload_ticks = 3, projectile_speed = 90, damage = "229.1", turn_rate = 180, targets = "air" },
 ]
 # experimental end: cleaver
+
+# experimental begin: drophammer
+# Derived from data/experimentals.toml by `--balance-derive experimental drophammer` (src/experimentals.rs).
+[[unit]]
+id = "drophammer"
+name = "Drophammer"
+class = "bot"
+tier = 4
+factions = ["garrison"]
+mass = 8000
+energy = 40000
+build_time = 48000
+health = 44040
+speed = "4.6"
+turn_rate = 90
+turn_radius = 203
+radius = 61
+field_built = true
+vision = 580
+weapon = { range = 759, reload_ticks = 30, projectile_speed = 139, damage = 3269, turn_rate = 163, splash_radius = 60 }
+extra_weapons = [
+    { range = 1088, reload_ticks = 3, projectile_speed = 40, damage = "57.7", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
+]
+# experimental end: drophammer
+
+# experimental begin: gatehouse
+# Derived from data/experimentals.toml by `--balance-derive experimental gatehouse` (src/experimentals.rs).
+[[unit]]
+id = "gatehouse"
+name = "Gatehouse"
+class = "bot"
+tier = 4
+factions = ["garrison"]
+mass = 8000
+energy = 40000
+build_time = 48000
+health = 89371
+speed = "4.6"
+turn_rate = 90
+turn_radius = 203
+radius = 61
+field_built = true
+vision = 580
+weapon = { range = 759, reload_ticks = 15, projectile_speed = 139, damage = "1073.1", turn_rate = 163, splash_radius = 20 }
+extra_weapons = [
+    { range = 759, reload_ticks = 15, projectile_speed = 139, damage = "1073.1", turn_rate = 163, splash_radius = 20 },
+    { range = 1088, reload_ticks = 3, projectile_speed = 40, damage = "351.2", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
+]
+# experimental end: gatehouse

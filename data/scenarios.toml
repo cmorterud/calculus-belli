@@ -1072,6 +1072,22 @@ blue = [
 red = [{ unit = "t1_medium_tank", count = 40, at = [4_700, 4_500], columns = 10 }]
 
 [[scenario]]
+id = "t4_garrison_bots_up_close"
+title = "T4 up close: Garrison bots"
+theme = "land"
+blue_faction = "garrison"
+shows = "Sketches."
+try = "Look."
+blue = [
+    { unit = "drophammer", count = 1, at = [2_400, 700] },
+    { unit = "gatehouse", count = 1, at = [2_680, 700] },
+    { unit = "rampart", count = 1, at = [2_960, 760] },
+    { unit = "t3_heavy_walker", count = 4, at = [2_440, 850], columns = 4 },
+    { unit = "t1_medium_tank", count = 5, at = [2_640, 850], columns = 5 },
+]
+red = [{ unit = "t1_medium_tank", count = 40, at = [4_700, 4_500], columns = 10 }]
+
+[[scenario]]
 id = "t4_breakers_up_close"
 title = "T4 up close: the Breakers' Union's Courser and Cleaver"
 theme = "coast"

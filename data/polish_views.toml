@@ -441,3 +441,27 @@ scenario = "isochrone_against_a_base"
 factions = ["directorate", "garrison"]
 tick = 100
 look_at = [360, 2640, 420]
+
+[[view]]
+name = "gb_front"
+scenario = "t4_garrison_bots_up_close"
+factions = ["garrison", "breakers"]
+tick = 20
+look_at = [2590, 700, 300]
+orbit = [198, 20]
+
+[[view]]
+name = "gb_side"
+scenario = "t4_garrison_bots_up_close"
+factions = ["garrison", "breakers"]
+tick = 20
+look_at = [2590, 700, 300]
+orbit = [150, 24]
+
+[[view]]
+name = "gb_top"
+scenario = "t4_garrison_bots_up_close"
+factions = ["garrison", "breakers"]
+tick = 20
+look_at = [2590, 720, 460]
+orbit = [180, 50]
