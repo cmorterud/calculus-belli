@@ -4,7 +4,7 @@
 
 use super::{closeness, Listener, OneShot, SoundEvent};
 use crate::render::domes::{fallen, risen, strike_weight};
-use crate::render::instances::{great_shot, Gunnery, ShotLook};
+use crate::render::instances::{great_shot, has_great_gun, Gunnery, ShotLook};
 use crate::sim::blueprints::{BlueprintDb, BlueprintId};
 use crate::sim::components::{SimId, WreckKind};
 use crate::sim::world::{DetonationKind, ProjectileKind, ShieldView, SimSnapshot, UnitView};
@@ -164,6 +164,8 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
                 let shooter = find(&current.units, projectile.source);
                 let size = if projectile.kind == ProjectileKind::Discharge {
                     0.9
+                } else if shooter.is_some_and(|unit| unit.blueprint != u16::MAX && has_great_gun(blueprints.get(BlueprintId(unit.blueprint)))) {
+                    1.0
                 } else {
                     let tier = shooter.filter(|unit| unit.blueprint != u16::MAX).map_or(1, |unit| blueprints.get(BlueprintId(unit.blueprint)).tier);
                     (0.15 + 0.22 * f32::from(tier.saturating_sub(1)) + units_of(projectile.splash) / 200.0).clamp(0.0, 1.0)
