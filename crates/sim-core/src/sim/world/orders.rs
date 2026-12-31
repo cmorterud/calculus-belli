@@ -78,6 +78,8 @@ impl SimWorld {
                 SimCommand::Dock { units, staging, queued } => self.command_dock(units, *staging, *queued),
                 SimCommand::Load { units, transport } => self.command_load(units, *transport, true),
                 SimCommand::Unload { transports, point } => self.command_unload(transports, *point),
+                SimCommand::SendResources { from, to, mass, energy } => self.send_resources(*from, *to, *mass, *energy),
+                SimCommand::GiveUnits { units, to } => self.give_units(units, *to),
                 other => self.apply_production_command(other),
             }
         }

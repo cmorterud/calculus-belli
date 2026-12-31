@@ -390,6 +390,8 @@ pub enum Glyph {
     Menu,
     /// Refuel and repair at an airfield: a drop of fuel, with a green plus beside it.
     Refuel,
+    /// Share with an ally: one arrow each way.
+    Share,
 }
 
 /// Draws a glyph inside `rect`. Each order has its own shape as well as its own color, so that
@@ -593,6 +595,13 @@ pub fn draw_glyph(painter: &egui::Painter, rect: Rect, glyph: Glyph) {
             let plus = Stroke::new((r * 0.22).max(1.8), green);
             painter.line_segment([at(0.6, -0.5), at(0.6, 0.3)], plus);
             painter.line_segment([at(0.2, -0.1), at(1.0, -0.1)], plus);
+        }
+        Glyph::Share => {
+            // An arrow to the right over one to the left, each in its own color.
+            for (y, way, color) in [(-0.4, 1.0, green), (0.4, -1.0, blue)] {
+                painter.line_segment([at(-0.85 * way, y), at(0.55 * way, y)], line(color));
+                painter.add(Shape::convex_polygon(vec![at(0.98 * way, y), at(0.45 * way, y - 0.34), at(0.45 * way, y + 0.34)], color, Stroke::NONE));
+            }
         }
         Glyph::Menu => {
             let gray = Color32::from_rgb(200, 210, 222);

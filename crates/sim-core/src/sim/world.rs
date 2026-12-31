@@ -34,6 +34,7 @@ mod orders;
 mod projectiles;
 mod routes;
 mod sensing;
+mod sharing;
 mod shut_in;
 mod snapshot;
 mod veterancy;
@@ -41,9 +42,10 @@ mod views;
 
 use movement::straight_way_is_clear;
 pub use sensing::decoy_spot;
+pub use sharing::Gift;
 use snapshot::projectile_view;
 pub use veterancy::{COMMANDER_PROMOTION_HEAL_PERMILLE, COMMANDER_VET_MASS, MAX_RANK, PROMOTION_HEAL_PERMILLE, RANK_HEALTH_PERMILLE, VET_MASS_PERMILLE_BY_TIER, VET_MASS_PERMILLE_SUPPORT, VET_REGEN_ROWS, vet_regen_per_second, vet_threshold};
-pub use views::{BlastView, BuildQueueView, ContactView, Detonation, DetonationKind, EconomyView, FactoryView, GameEnderNews, KnownStructure, MissileQueueView, OrderStopView, PlanStep, PlanStepKind, PlayerStatsView, PlayerTally, PlayerView, ProjectileKind, ProjectileView, RallyStopView, RefitView, SensorRangeView, ShieldImpactView, ShieldView, SimSnapshot, StormView, UnitPlanView, UnitRatesView, UnitSpendingView, UnitView, WorkLinkView, WreckMotion, WreckView, point_blank};
+pub use views::{BlastView, BuildQueueView, ContactView, Detonation, DetonationKind, EconomyView, FactoryView, GameEnderNews, KnownStructure, MissileQueueView, OrderStopView, PlanStep, PlanStepKind, PlayerStatsView, PlayerTally, PlayerView, ProjectileKind, ProjectileView, RallyStopView, RefitView, SensorRangeView, ShieldImpactView, ShieldView, SimSnapshot, Stores, StormView, UnitPlanView, UnitRatesView, UnitSpendingView, UnitView, WorkLinkView, WreckMotion, WreckView, point_blank};
 
 /// How far under the water a dived submarine's middle is: its radius, so that its top is just
 /// under, but never deeper than the sea's floor, which a T4 submarine is too tall for.
@@ -486,6 +488,10 @@ pub struct SimWorld {
     /// The T4 structures begun and finished this tick, for everyone to be told of. Only told, so
     /// neither hashed nor saved.
     pub(super) game_ender_news: Vec<GameEnderNews>,
+    /// What allies gave each other lately, oldest first (`Gift`). Only told, so neither hashed nor
+    /// saved.
+    #[serde(skip)]
+    gifts: Vec<Gift>,
 }
 
 impl SimWorld {
@@ -612,6 +618,7 @@ impl SimWorld {
             commander_blasts: Vec::new(),
             launched: Vec::new(),
             game_ender_news: Vec::new(),
+            gifts: Vec::new(),
         }
     }
 
@@ -790,6 +797,7 @@ impl SimWorld {
     /// in slice order, so callers must supply the same order on every instance.
     pub fn advance_tick(&mut self, commands: &[SimCommand]) {
         self.game_ender_news.clear();
+        self.forget_old_gifts();
         self.step_commands(commands);
         self.rebuild_grid();
         self.step_movement();

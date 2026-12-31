@@ -134,6 +134,11 @@ impl Game {
             self.hearing.alerts_tick = Some(self.session.current.tick);
             alert_chime = self.hearing.alerts.observe(&self.session.previous, &self.session.current, player_team(), &self.map.blueprints, commander.map(|(id, _)| id));
         }
+        if let Some(me) = self.me().filter(|_| self.plan.is_match && !self.plan.watching) {
+            let names = self.player_names();
+            let snapshot = std::sync::Arc::clone(&self.session.current);
+            self.hearing.alerts.observe_gifts(&snapshot, me, |player| sim_engine::sharing::ally_name(&snapshot, player, &names));
+        }
         // New alert lines, and the commander's alarm, read out to a screen reader.
         let new_lines = self.hearing.alerts.take_new_lines();
         if self.preferences.settings.announcements {

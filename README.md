@@ -150,6 +150,7 @@ Destroy the enemy commander to win. Yours explodes if it dies, and your whole te
 | Ctrl (or Cmd) + U, then left-click | Unload: the selected transports fly there and set everything down |
 | U, R, K | With a factory selected: Upgrade, Repeat, Clear queue |
 | Space | Tap: jump to your commander and select it. Hold and move the mouse: turn the camera round the middle of the view (left and right turn it, up and down tilt it); let go and it looks as it usually does again |
+| Ctrl (or Cmd) + G, or the arrows button at the top | In a team match: share with allies. Send them a part of your stored materiel or energy, or give them the units and buildings you have selected |
 | Ctrl (or Cmd) + P, or the Pause button at the top right | Pause or resume the game. Orders given while paused are carried out when it resumes |
 | Scroll | Zoom, towards the cursor |
 | Arrow keys, or click or drag on the minimap | Pan |

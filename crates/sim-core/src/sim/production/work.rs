@@ -249,21 +249,12 @@ impl SimWorld {
     /// Hands a unit to the team that captured it, as it is, with nothing to do.
     fn capture_unit(&mut self, id: SimId, entity: hecs::Entity, owner: PlayerId) {
         let team = self.players[owner.index()];
-        self.clear_unit_plans(&[id]);
-        self.set_order(id, Order::IDLE);
+        self.drop_orders_of_old_owner(id, entity);
         let _ = self.ecs.remove_one::<BeingCaptured>(entity);
         self.being_captured.retain(|unit| unit.0 != id);
-        let _ = self.ecs.remove_one::<Paused>(entity);
-        if self.ecs.remove_one::<super::super::components::SelfDestructing>(entity).is_ok() {
-            self.self_destructing.retain(|unit| unit.0 != id);
-        }
         if let Ok(mut factory) = self.ecs.get::<&mut Factory>(entity) {
             factory.queue.clear();
-            factory.repeat = false;
             factory.progress = Res::ZERO;
-            factory.rally = None;
-            factory.rally_route.clear();
-            factory.ferry = None;
         }
         if let Ok(mut queue) = self.ecs.get::<&mut MissileQueue>(entity) {
             (queue.ordered, queue.repeat, queue.progress) = (0, false, Res::ZERO);

@@ -11,8 +11,8 @@
 //! alerts of a kind that come together are merged into one line with a count.
 
 use crate::sim::blueprints::{BlueprintDb, BlueprintId};
-use crate::sim::components::{SimId, Team};
-use crate::sim::world::{EconomyView, SimSnapshot, UnitView};
+use crate::sim::components::{PlayerId, SimId, Team};
+use crate::sim::world::{EconomyView, Gift, SimSnapshot, UnitView};
 
 /// How long a line stays in the feed, in seconds; the last second it fades.
 pub const FEED_SECONDS: f64 = 8.0;
@@ -64,6 +64,8 @@ pub enum AlertKind {
     EnemyGameEnderBegun,
     /// And has it finished.
     EnemyGameEnderFinished,
+    /// An ally gave the player something, or the player them: whose it was, and whose it is.
+    Gift { from: PlayerId, to: PlayerId },
 }
 
 impl AlertKind {
@@ -86,7 +88,7 @@ impl AlertKind {
             Self::FactoryIdle => 45.0,
             Self::ShortOf(_) => 45.0,
             Self::StorageFull(_) => 90.0,
-            Self::StructureFinished | Self::EnemyLaunch | Self::EnemyGameEnderBegun | Self::EnemyGameEnderFinished => 0.0,
+            Self::StructureFinished | Self::EnemyLaunch | Self::EnemyGameEnderBegun | Self::EnemyGameEnderFinished | Self::Gift { .. } => 0.0,
         }
     }
 
@@ -105,6 +107,8 @@ impl AlertKind {
             (Self::EnemyGameEnderBegun, count) => format!("The enemy has begun {count} T4 artillery pieces"),
             (Self::EnemyGameEnderFinished, 1) => format!("The enemy's {name} is finished"),
             (Self::EnemyGameEnderFinished, count) => format!("{count} enemy T4 artillery pieces are finished"),
+            // Worked out from all of it (`observe_gifts`).
+            (Self::Gift { .. }, _) => name.to_string(),
             (Self::EnemyLaunch, 1) => "Enemy strategic missile launched".to_string(),
             (Self::EnemyLaunch, count) => format!("{count} enemy strategic missiles launched"),
         }
@@ -114,6 +118,16 @@ impl AlertKind {
 fn capitalized(word: &str) -> String {
     let mut chars = word.chars();
     chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
+}
+
+/// "250 materiel, 1,000 energy and 3 units", with only what there is of them.
+fn describe_gift(gift: &Gift) -> String {
+    let units = if gift.units == 1 { "1 unit".to_string() } else { format!("{} units", gift.units) };
+    let parts: Vec<String> = [(gift.mass > 0, format!("{} materiel", gift.mass)), (gift.energy > 0, format!("{} energy", gift.energy)), (gift.units > 0, units)].into_iter().filter(|part| part.0).map(|part| part.1).collect();
+    match parts.as_slice() {
+        [first @ .., last] if !first.is_empty() => format!("{} and {last}", first.join(", ")),
+        parts => parts.concat(),
+    }
 }
 
 /// One line in the feed.
@@ -152,6 +166,10 @@ pub struct Alerts {
     /// New lines not yet handed to a screen reader (`take_new_lines`), by serial.
     new_lines: Vec<u64>,
     serial: u64,
+    /// The latest tick whose gifts have been told, and what each line still taking more in has come
+    /// to.
+    gifts_told: u32,
+    gifts: Vec<Gift>,
 }
 
 fn raw(value: i32) -> f64 {
@@ -275,7 +293,7 @@ impl Alerts {
             alert.kind == kind
                 && alert.age < MERGE_SECONDS
                 && match (alert.at, at) {
-                    (Some(place), Some(at)) => near(place, at) || kind == AlertKind::StructureFinished || kind == AlertKind::FactoryIdle,
+                    (Some(place), Some(at)) => near(place, at) || matches!(kind, AlertKind::StructureFinished | AlertKind::FactoryIdle | AlertKind::Gift { .. }),
                     _ => true,
                 }
         });
@@ -293,6 +311,26 @@ impl Alerts {
         self.feed.push(Alert { kind, at, count, text: kind.text(count, name), age: 0.0, shown: 0.0, serial: self.serial });
         self.new_lines.push(self.serial);
         true
+    }
+
+    /// Tells the player of what allies gave them since last asked, and of what they gave: `me` is
+    /// the player, and `name` says what the others are called. Several gifts from one to the other
+    /// close together are one line, with what they come to.
+    pub fn observe_gifts(&mut self, current: &SimSnapshot, me: PlayerId, name: impl Fn(PlayerId) -> String) {
+        let told = self.gifts_told;
+        for gift in current.gifts.iter().filter(|gift| gift.tick > told && (gift.from == me || gift.to == me)) {
+            let kind = AlertKind::Gift { from: gift.from, to: gift.to };
+            let open = self.feed.iter().any(|alert| alert.kind == kind && alert.age < MERGE_SECONDS);
+            let before = self.gifts.iter().position(|sum| sum.from == gift.from && sum.to == gift.to).map(|index| self.gifts.swap_remove(index)).filter(|_| open);
+            let sum = before.map_or(*gift, |sum| Gift { mass: sum.mass + gift.mass, energy: sum.energy + gift.energy, units: sum.units + gift.units, ..*gift });
+            self.gifts.push(sum);
+            // Only units are somewhere to look, and only for whoever has them now.
+            let at = gift.at.filter(|_| gift.to == me).map(|[x, y]| [raw(x), raw(y)]);
+            let what = describe_gift(&sum);
+            let line = if gift.to == me { format!("{} sent you {what}", name(gift.from)) } else { format!("Sent {} {what}", name(gift.to)) };
+            self.post(kind, at, 1, &line);
+        }
+        self.gifts_told = self.gifts_told.max(current.tick);
     }
 
     /// Looks at what changed from one snapshot to the next, for `team`, the commander left to

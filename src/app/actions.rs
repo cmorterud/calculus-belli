@@ -335,6 +335,16 @@ impl Game {
                 self.ally_colors = self.ally_colors.toggled();
                 self.hands.feedback.set_label(MarkerKind::Move, self.ally_colors.name().to_string());
             }
+            UiAction::ToggleSharing => {
+                let snapshot = &self.session.current;
+                if self.me().is_some_and(|me| !sim_engine::sharing::allies(snapshot, me).is_empty()) {
+                    self.sharing.open = !self.sharing.open;
+                } else {
+                    self.hands.feedback.show_rejected(None, "No allies to share with");
+                }
+            }
+            // The alerts say what came of it, once it is done.
+            UiAction::Share(command) => self.session.send(command),
             UiAction::ToggleReclaimValues => {
                 self.range_toggles.reclaim = !self.range_toggles.reclaim;
                 self.hands.feedback.set_label(MarkerKind::Move, if self.range_toggles.reclaim { "Reclaim values shown" } else { "Reclaim values hidden" }.to_string());

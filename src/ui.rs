@@ -255,6 +255,10 @@ pub enum UiAction {
     SetMissileRepeat { silos: Vec<SimId>, repeat: bool },
     /// Stop these structures' upgrades, from their upgrade queue.
     CancelUpgrade { units: Vec<SimId> },
+    /// Open or close the panel for sharing with allies (`crate::sharing`).
+    ToggleSharing,
+    /// Send an ally resources, or give them units: the command that does it.
+    Share(crate::sim::commands::SimCommand),
 }
 
 fn find_unit(snapshot: &SimSnapshot, id: SimId) -> Option<&UnitView> {
@@ -2948,6 +2952,7 @@ pub fn resource_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintD
                 hud::square_button(ui, Vec2::splat(ORDER_BUTTON), false, true, |painter, rect| hud::draw_glyph(painter, rect.shrink(2.0), Glyph::Sound)).on_hover_text(sound);
             }
             range_menu(ui, ranges);
+            share_button(ui, snapshot, you, seat, actions);
             ally_colors_button(ui, snapshot, actions);
             save_replay_button(ui, actions);
         });
@@ -4703,6 +4708,16 @@ pub fn draw_range_outlines(ctx: &egui::Context, camera: &Camera, heights: &crate
             named.push(top);
             painter.text(top, Align2::CENTER_BOTTOM, format!("{} {}", kind.name(), radius.round() as i64), hud::regular(hud::BODY), kind.color());
         }
+    }
+}
+
+/// With allies to share with, the button at the top that opens the panel for it.
+fn share_button(ui: &mut egui::Ui, snapshot: &SimSnapshot, you: Team, seat: Option<PlayerId>, actions: &mut Vec<UiAction>) {
+    if crate::sharing::person(snapshot, you, seat).is_none_or(|me| crate::sharing::allies(snapshot, me).is_empty()) {
+        return;
+    }
+    if glyph_button(ui, Glyph::Share, "", false, "[Ctrl+G] Share with allies\nSend an ally materiel or energy, or give them the units and buildings you have selected.").clicked() {
+        actions.push(UiAction::ToggleSharing);
     }
 }
 
@@ -7380,7 +7395,7 @@ mod tests {
     #[test]
     fn a_team_match_lists_each_player_under_their_team() {
         let raw = |x: i32, y: i32| Some([x << FP_FRAC_BITS, y << FP_FRAC_BITS]);
-        let player = |team, out, units, army, mass_income, start| PlayerView { team, out, units, army, mass_income, start };
+        let player = |team, out, units, army, mass_income, start| PlayerView { team, out, units, army, mass_income, stores: None, start };
         let players = [
             player(Team::Blue, false, 10, 500, Some(20), raw(100, 200)),
             player(Team::Blue, true, 0, 0, Some(5), raw(300, 200)),

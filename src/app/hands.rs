@@ -753,6 +753,7 @@ impl Hands {
                     self.feedback.show_rejected(None, "No units selected that can move");
                 }
             }
+            KeyCode::KeyG if key.pressed && !key.repeat && self.command_held && field.is_match => self.actions.push(UiAction::ToggleSharing),
             // Ctrl+T arms a teleport, and Ctrl+K starts or stops a self-destruct.
             KeyCode::KeyT if key.pressed && !key.repeat && self.command_held && field.is_match => {
                 if ui::teleporters(&field.session.current, self.selection.selected(), &field.map.blueprints).is_empty() {

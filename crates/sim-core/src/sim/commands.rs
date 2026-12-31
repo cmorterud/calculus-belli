@@ -129,6 +129,12 @@ pub enum SimCommand {
     AddRally { factory: SimId, stop: RallyStop, queued: bool },
     /// Move one of a factory's rally stops, by its place in their order, somewhere else.
     MoveRally { factory: SimId, index: u32, point: Vec2Fp },
+    /// Send an ally some of what `from` has stored, in whole units: as much of it as `from` has
+    /// and `to` has room for. The one command that says who gives it, as no unit does. Last, so
+    /// that replays saved before it still read.
+    SendResources { from: PlayerId, to: PlayerId, mass: u32, energy: u32 },
+    /// Give units and structures to an ally, for good: finished ones, and never a commander.
+    GiveUnits { units: Vec<SimId>, to: PlayerId },
 }
 
 impl SimCommand {
@@ -170,7 +176,8 @@ impl SimCommand {
             | Self::BuildMissiles { silos: units, .. }
             | Self::RemoveMissiles { silos: units, .. }
             | Self::SetMissileRepeat { silos: units, .. }
-            | Self::CancelUpgrade { units } => Some(units),
+            | Self::CancelUpgrade { units }
+            | Self::GiveUnits { units, .. } => Some(units),
             Self::Unload { transports, .. } => Some(transports),
             Self::Faced { .. }
             | Self::Discharge { .. }
@@ -182,7 +189,8 @@ impl SimCommand {
             | Self::SetRally { .. }
             | Self::AddRally { .. }
             | Self::MoveRally { .. }
-            | Self::SetFerry { .. } => None,
+            | Self::SetFerry { .. }
+            | Self::SendResources { .. } => None,
         }
     }
 }

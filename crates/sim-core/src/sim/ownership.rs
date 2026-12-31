@@ -37,6 +37,9 @@ impl SimWorld {
             | SimCommand::SetRally { factory, .. }
             | SimCommand::AddRally { factory, .. }
             | SimCommand::MoveRally { factory, .. } => one(*factory)?,
+            // Only out of their own store. Who may be given anything is for the order itself
+            // (`world/sharing.rs`).
+            SimCommand::SendResources { from, .. } => (*from == player).then_some(())?,
             SimCommand::SetFerry { factory, transport } => {
                 one(*factory)?;
                 one(*transport)?;

@@ -194,6 +194,14 @@ player sends past 8 in 10 s; the game stops at 6 and says so. Whose chat and pin
 my team, nobody) is in the menu under Settings, Sharing. A player who reloads the page loses the
 lines from before.
 
+## Sharing with allies
+
+Sending an ally resources (`SimCommand::SendResources`) and giving them units
+(`SimCommand::GiveUnits`) are commands like any other, so they go through the turns and into
+replays, and the relay needs to know nothing of them. `SimWorld::owned_by` drops one that sends
+from another player's stores, as it drops units that are not the sender's, and the simulation
+itself refuses anyone but a living ally (`sim/world/sharing.rs`).
+
 ## When online play is full
 
 The relay runs on a plan that allows only so much a day (server/README.md, "How many players it can
