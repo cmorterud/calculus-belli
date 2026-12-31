@@ -32,6 +32,7 @@ whose a unit is (`liveries_are_darker_than_every_players_color`). They are in `s
 | Aircraft | Straight or swept wings, one plated body, never two booms | Smooth delta, or an egg in a ring; the Strategic Bomber is a round-bodied jet that carries a halo, and the T4 Ecliptic a black scythe about a black sun in a ring of light | Twin booms, wings swept forward |
 | Structures | Square, buttressed, bolted down | Round, in tiers, under rings and domes | Two halves leaning in on a lit core |
 | T2 artillery | A square barrel between two slabs of sloped armor, on a bastion | One egg laid along its collared barrel, over a level ring | Two rails between two tall cheeks |
+| Point defenses | T1 one square tube on a ring; T2 a square bastion, two thick tubes; T3 a keep with four corner towers, four barrels two over two | T1 a small dome; T2 a drum and a dome nearly as wide as its plot, two collared tubes; T3 a tower in tiers under a halo, one great gun through three hoops | T1 a pair of rails in a split ring; T2 two deep crescents, a pair a side; T3 a tower split on a lit core, two pairs of rails, one over the other |
 | T4 artillery | The Bombard: a keep between four furnaces, one square barrel as thick as a house | The Isochrone: a black glass eye on terraces, under a halo, its barrel run through five great rings | The Riveter: two halves of a foundry, two rails clamped into one down to the muzzle |
 | Going up | Scaffolding | Rises whole through a ring of light | Scaffolding |
 
@@ -61,6 +62,14 @@ shells from four guns; the Cleaver stands tall on two legs, a rail gun for each 
 blows every three seconds. A direct shot that does more than 600 damage, as the Cleaver's do, is drawn
 bigger the more it does, goes off with a blast, strikes with a fire of its own, and is heard as an
 installation's (`great_shot` in `src/render/instances.rs`). That holds for any faction's.
+
+The three point defenses share a one-cell plot, so their size says which is which: a T2's model takes up
+about four times the room of a T1's, and a T3's is bigger again (`bigger_point_defenses_are_far_bulkier`).
+The Heavy Point Defense's shots are light and quick, but it is the greatest direct gun a base has, and it
+should be plain that one is firing (the design owner, 2026-12-31): it fires a volley nothing else does, four bolts from the
+Garrison's barrels, a great pearl trailing three rings, or a pair over a pair of needles, whose light
+hangs along the way they flew for half a second (`has_great_gun`, `Afterglow`). That light is in the
+color of the faction's fire, not the team's, so it is not a laser.
 
 At sea, two have a T4 ship. The Garrison Corps' Dreadnought fires eight heavy shells as one blow; the
 Survey Directorate's Meridian dives, and comes up to fire two lasers. The Breakers' Union has none.

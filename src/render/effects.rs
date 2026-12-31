@@ -9,7 +9,7 @@ use std::collections::{BTreeMap, VecDeque};
 use super::instances::{
     merge_by_id, painted, Gunnery, InstanceBatches, Launch, Moves, ShotLook, ShotStyle, UnitLook, RAW_TO_WORLD, STRUCTURE_SHARE,
 };
-use super::instances::{great_shot, light_ring_instance, LEVEL, BREAKERS_TRACER_GLOW, SURVEY_TRACER_GLOW};
+use super::instances::{great_shot, light_bar, light_ring_instance, LEVEL, BREAKERS_TRACER_GLOW, SURVEY_TRACER_GLOW};
 use super::meshes::Shape;
 use crate::sim::blueprints::FactionId;
 use crate::sim::components::{SimId, WreckKind};
@@ -343,6 +343,7 @@ pub struct Effects {
     debris: VecDeque<Debris>,
     /// Rings of light the Directorate's weapons leave, each opening and thinning as it goes.
     rings: VecDeque<Ring>,
+    afterglows: VecDeque<Afterglow>,
     /// When stacks and cooling towers last sent up smoke or steam (`vent_smoke`).
     vents_at: Option<f64>,
     /// Glowing bits of burning stuff thrown out of explosions, arcing down as they cool.
@@ -477,6 +478,16 @@ struct Flash {
     color: [f32; 3],
 }
 
+/// A length of the light that hangs along the way a great gun's volley flew, fading where it is.
+#[derive(Copy, Clone, Debug, PartialEq)]
+struct Afterglow {
+    from: [f64; 3],
+    to: [f64; 3],
+    width: f32,
+    color: [f32; 3],
+    born: f64,
+}
+
 /// A puff of smoke blown out of a muzzle or a launcher at `velocity`, which slows as the puff
 /// spreads and rises.
 #[derive(Copy, Clone, Debug, PartialEq)]
@@ -500,11 +511,33 @@ enum Trail {
     Solid(Puff),
     Soft(Drift),
     Light(Ring),
+    /// From the last piece's end to this one's.
+    Glow(Afterglow),
 }
 
 /// Lays a trail as far as what it follows, known by an id, has come: the effects, the id, where it is
 /// now, how far apart the pieces are, and the piece (`Effects::trail`).
 type LayTrail<'a> = dyn FnMut(&mut Effects, SimId, [f64; 3], f64, Trail) + 'a;
+
+/// Where a great gun's volley leaves its light, for a shot at `at` flying `along`: each line's place, an
+/// id to follow it by, and its width.
+fn afterglow_lines(gunnery: Gunnery, at: [f64; 3], along: [f32; 3], id: SimId) -> impl Iterator<Item = ([f64; 3], SimId, f32)> {
+    let (apart, width) = match gunnery {
+        Gunnery::Powder => (None, AFTERGLOW_WIDTH),
+        Gunnery::Field => (None, AFTERGLOW_WIDTH * 0.6),
+        Gunnery::Rail => (Some(AFTERGLOW_WIDTH * 0.45), AFTERGLOW_WIDTH * 0.6),
+    };
+    let lines = apart.map_or([Some(at), None], |apart| super::instances::pair(at, along, apart).map(Some));
+    lines.into_iter().zip(PAIR_IDS).filter_map(move |(at, line)| at.map(|at| (at, SimId(id.0 ^ line), width)))
+}
+
+fn afterglow_color(gunnery: Gunnery) -> [f32; 3] {
+    match gunnery {
+        Gunnery::Powder => FIRE_LIGHT,
+        Gunnery::Field => SURVEY_TRACER_GLOW,
+        Gunnery::Rail => BREAKERS_TRACER_GLOW,
+    }
+}
 
 impl Drift {
     /// Where it is, how big, what color, and how opaque, at `time`, or `None` once it has gone
@@ -557,6 +590,8 @@ const SURVEY_SPARK: [f32; 3] = [0.72, 0.88, 1.0];
 const SURVEY_POP: f32 = 1.4;
 /// How much wider than its shot is thicker the burst where a great gun's shot strikes is (`great_shot`).
 const GREAT_SHOT_BURST: f32 = 2.2;
+/// And how great, at most, one of a great gun's light, quick shots is taken for where it strikes.
+const QUICK_GREAT_BURST: f32 = 2.2;
 /// A Breakers' rail gun's flash: near white, a lance this many times as long as a Garrison gun's
 /// flash, with arcs of its drive's pink off the ends of the rails; and its rounds' sparks.
 const RAIL_FLASH: [f32; 3] = [1.0, 0.90, 0.96];
@@ -567,6 +602,15 @@ const RAIL_SPARK: [f32; 3] = [1.0, 0.68, 0.86];
 /// one at a gun's muzzle opens, in flash lengths; and how far apart those in a missile's wake
 /// are, in their own widths.
 const MAX_RINGS: usize = 1_200;
+const MAX_AFTERGLOWS: usize = 1_200;
+/// How long a great gun's volley leaves its light hanging, in seconds, how thick, and how long each piece of
+/// it is, in world units. Its shots cross a screen in a fifth of a second, so without it they are
+/// hardly seen; and it is most of the way gone when the next one flies.
+const AFTERGLOW_LIFE: f64 = 0.5;
+const AFTERGLOW_WIDTH: f32 = 5.0;
+const AFTERGLOW_PIECE: f64 = 40.0;
+/// How far apart the rings a Directorate great gun's shot leaves open.
+const AFTERGLOW_RINGS: f64 = 70.0;
 const MUZZLE_RING: f32 = 0.95;
 const WAKE_RING_APART: f64 = 1.25;
 /// The mist its blasts leave, where powder leaves smoke; and the thin grey a Breakers' does.
@@ -741,6 +785,13 @@ impl Effects {
         self.rings.push_back(ring);
     }
 
+    fn add_afterglow(&mut self, glow: Afterglow) {
+        if self.afterglows.len() >= MAX_AFTERGLOWS {
+            self.afterglows.pop_front();
+        }
+        self.afterglows.push_back(glow);
+    }
+
     fn add_drift(&mut self, drift: Drift) {
         if self.drifts.len() >= MAX_DRIFTS {
             self.drifts.pop_front();
@@ -804,6 +855,10 @@ impl Effects {
                     // A great gun's shot (`great_shot`) goes off with a blast, and the light guns beside it do not.
                     let great = matches!(style.look, ShotLook::Tracer | ShotLook::Cannon) && style.scale > 1.0;
                     let blown = launch.blast.filter(|_| great || style.look != ShotLook::Tracer);
+                    // A great gun that fires quick, light shots, the Heavy Point Defense's: its smoke is gone
+                    // before its next few shots, or it would stand hidden in a cloud of its own.
+                    let quick = style.quick;
+                    let linger = if quick { 0.35 } else { 1.0 };
                     if style.gunnery == Gunnery::Rail {
                         // A rail gun has no powder to burn: a short lance of light as the slug leaves,
                         // and an arc leaping off the end of each rail, up and out to either side.
@@ -818,7 +873,7 @@ impl Effects {
                         }
                         self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: flash_life * 1.8, size: bore * flash * if great { 0.4 } else { 0.75 }, growth: 0.4, height_share: 1.0, color: RAIL_FLASH, fade_to: RAIL_ARC, dense: false });
                         if let Some((strength, foot)) = blown {
-                            self.muzzle_blast(at, along, bore, strength * 0.6, foot, style.gunnery, time, seed);
+                            self.muzzle_blast(at, along, bore, strength * 0.6, foot, linger, style.gunnery, time, seed);
                         }
                         continue;
                     }
@@ -826,11 +881,11 @@ impl Effects {
                         // A Directorate gun fires clean: a long, thin lance of blue-white light,
                         // a bright point at the muzzle, and only a breath of haze after.
                         self.add_flash(Flash { at, direction, length: bore * flash * SURVEY_LANCE, width: bore * flash * 0.3, born: time, life: flash_life * 0.8, color: SURVEY_FLASH });
-                        self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: flash_life * 1.5, size: bore * flash * 0.7, growth: 0.6, height_share: 1.0, color: SURVEY_FLASH, fade_to: SURVEY_GLOW, dense: false });
+                        self.add(Puff { shape: Shape::Flare, at, rise: 0.0, born: time, life: flash_life * 1.5, size: bore * flash * if quick { 0.3 } else { 0.7 }, growth: 0.6, height_share: 1.0, color: SURVEY_FLASH, fade_to: SURVEY_GLOW, dense: false });
                         // And its ring, opening round the muzzle.
                         self.add_ring(Ring { at, direction: LEVEL, born: time, life: 0.18 + flash_life, size: bore * flash * MUZZLE_RING * 0.4, growth: 1.5, strength: 1.0, color: SURVEY_TRACER_GLOW });
                         if let Some((strength, foot)) = blown {
-                            self.muzzle_blast(at, along, bore, strength * 0.6, foot, style.gunnery, time, seed);
+                            self.muzzle_blast(at, along, bore, strength * 0.6, foot, linger, style.gunnery, time, seed);
                         }
                         self.add_drift(Drift { at, velocity: along.map(|axis| axis * f64::from(bore) * 4.0), rise: f64::from(bore) * 0.8, born: time, life: life * 0.6, size: bore * smoke * 0.7, growth: 1.8, color: SURVEY_HAZE, fade_to: SURVEY_HAZE, opacity: 0.2 });
                         continue;
@@ -844,7 +899,7 @@ impl Effects {
                         life: flash_life,
                         color: MUZZLE_HOT,
                     });
-                    if blast {
+                    if blast || quick {
                         // A long gun's blast: a ball of fire at the muzzle, and smoke blown far out.
                         let ball = [
                             at[0] + along[0] * f64::from(bore) * 1.5,
@@ -866,14 +921,15 @@ impl Effects {
                         });
                     }
                     if let Some((strength, foot)) = blown {
-                        self.muzzle_blast(at, along, bore, strength, foot, style.gunnery, time, seed);
+                        self.muzzle_blast(at, along, bore, strength, foot, linger, style.gunnery, time, seed);
                     }
                     let (color, fade_to) = if dark {
                         (FLAK_BLACK.map(|channel| channel * 2.5), SMOKE_DARK)
                     } else {
                         (GUNSMOKE, GUNSMOKE_OLD)
                     };
-                    for index in 0..puffs {
+                    // The blast above has smoke enough for a quick gun.
+                    for index in 0..if quick { 1 } else { puffs } {
                         let vary = |salt: u64| noise(seed ^ (index * 31 + salt)) - 0.5;
                         // Out after the shell, and a little to either side, the first fastest.
                         let speed =
@@ -1165,7 +1221,7 @@ impl Effects {
     /// and dust blown off the ground under the muzzle by the shock. A dozen or so particles a shot, and the gun
     /// fires every several seconds, so it costs next to nothing.
     #[allow(clippy::too_many_arguments)]
-    fn muzzle_blast(&mut self, at: [f64; 3], along: [f64; 3], bore: f32, strength: f32, foot: [f64; 3], gunnery: Gunnery, time: f64, seed: u64) {
+    fn muzzle_blast(&mut self, at: [f64; 3], along: [f64; 3], bore: f32, strength: f32, foot: [f64; 3], linger: f64, gunnery: Gunnery, time: f64, seed: u64) {
         let burn = gunnery.burn();
         let (smoke, smoke_old, thick) = match gunnery {
             Gunnery::Powder => (GUNSMOKE, GUNSMOKE_OLD, 0.5),
@@ -1205,7 +1261,7 @@ impl Effects {
                 velocity,
                 rise: bore * 0.5,
                 born: time + 0.03 * index as f64,
-                life: (2.5 + 2.5 * f64::from(strength)) * (0.8 + 0.4 * (vary(5) + 0.5)),
+                life: linger * (2.5 + 2.5 * f64::from(strength)) * (0.8 + 0.4 * (vary(5) + 0.5)),
                 size: (bore * (1.3 + 0.9 * f64::from(strength)) * (0.8 + 0.4 * (vary(6) + 0.5))) as f32,
                 growth: 2.2,
                 color: smoke,
@@ -1229,7 +1285,7 @@ impl Effects {
                 velocity: [(flat[0] - flat[1] * sideways) * speed, (flat[1] + flat[0] * sideways) * speed, bore * 0.6],
                 rise: bore * 0.4,
                 born: time,
-                life: 1.4 + 1.0 * f64::from(strength),
+                life: linger * (1.4 + 1.0 * f64::from(strength)),
                 size: (bore * (0.9 + 0.8 * f64::from(strength))) as f32,
                 growth: 2.0,
                 color: DUST,
@@ -1636,13 +1692,25 @@ impl Effects {
             // The fireball is as wide as the blast that does the damage, so that a bomb or a
             // heavy shell shows how far it reaches.
             let blast = (f64::from(projectile.splash) * RAW_TO_WORLD * 2.0) as f32;
-            let great = if projectile.kind == ProjectileKind::Shell { great_shot(projectile.damage) } else { 1.0 };
+            let style = self.shot(projectile);
+            let great = match style.look {
+                _ if projectile.kind != ProjectileKind::Shell => 1.0,
+                // A light shot off a great gun strikes with a fire too, but one kept near its small blast.
+                _ if style.quick => QUICK_GREAT_BURST,
+                _ => great_shot(projectile.damage),
+            };
             let size = (least * if great > 1.0 { great * GREAT_SHOT_BURST } else { 1.0 }).max(blast);
             let at = raw_point(projectile.x, projectile.y, projectile.z);
             let seed = u64::from(projectile.id.0);
+            if style.quick {
+                // Its light hangs all the way in to what it struck.
+                let from = raw_point(last_seen.x, last_seen.y, last_seen.z);
+                for ((from, _, width), (to, ..)) in afterglow_lines(style.gunnery, from, flown_to(from, at), projectile.id).zip(afterglow_lines(style.gunnery, at, flown_to(from, at), projectile.id)) {
+                    self.add_afterglow(Afterglow { from, to, width, color: afterglow_color(style.gunnery), born: time });
+                }
+            }
             // On the water, or just over it, a shell throws up spray rather than earth.
             let on_water = water.is_some_and(|water| ground(at[0], at[1]) < water && at[2] <= water + SCAR_REACH);
-            let style = self.shot(projectile);
             // A missile that ends high in the air was shot down, or is an interceptor that met its
             // missile: it bursts there, with no mushroom cloud, ring of dust, or mark below.
             let missile = matches!(projectile.kind, ProjectileKind::TacticalMissile | ProjectileKind::StrategicMissile | ProjectileKind::Interceptor);
@@ -2075,11 +2143,13 @@ impl Effects {
                 let steps = (distance / spacing) as usize;
                 for step in 1..=steps {
                     let share = step as f64 * spacing / distance;
+                    let from = end;
                     end = std::array::from_fn(|axis| last[axis] + (at[axis] - last[axis]) * share);
                     match trail {
                         Trail::Solid(puff) => effects.add(Puff { at: end, ..puff }),
                         Trail::Soft(drift) => effects.add_drift(Drift { at: end, ..drift }),
                         Trail::Light(ring) => effects.add_ring(Ring { at: end, ..ring }),
+                        Trail::Glow(glow) => effects.add_afterglow(Afterglow { from, to: end, ..glow }),
                     }
                 }
             }
@@ -2153,6 +2223,26 @@ impl Effects {
                             lay(self, second, at, AIR_MISSILE_TRAIL_SPACING, Trail::Soft(smoke));
                         } else {
                             self.missile_wake(gunnery, projectile.id, at, flown(then, now), 2.4, 1.0, time, &mut lay);
+                        }
+                    }
+                    // A great gun's volley leaves its light hanging along the way it came: a bar from a
+                    // Garrison one, a thread through opening rings from a Directorate one, and two lines
+                    // from a Breakers' one.
+                    style @ ShotStyle { quick: true, .. } => {
+                        // One just fired has come from its gun.
+                        let then = before.map_or(projectile.from.unwrap_or(now), |_| then);
+                        let (at, along) = (interpolate(then, now), flown(then, now));
+                        let muzzle = raw_point(then[0], then[1], then[2]);
+                        for ((from, ..), (at, id, width)) in afterglow_lines(style.gunnery, muzzle, along, projectile.id).zip(afterglow_lines(style.gunnery, at, along, projectile.id)) {
+                            if before.is_none() && ends.binary_search_by_key(&id, |end| end.0).is_err() {
+                                // However far it had come by the first frame that showed it.
+                                self.add_afterglow(Afterglow { from, to: at, width, color: afterglow_color(style.gunnery), born: time });
+                            }
+                            lay(self, id, at, AFTERGLOW_PIECE, Trail::Glow(Afterglow { from: at, to: at, width, color: afterglow_color(style.gunnery), born: time }));
+                        }
+                        if style.gunnery == Gunnery::Field {
+                            let ring = Ring { at, direction: LEVEL, born: time, life: AFTERGLOW_LIFE, size: 5.0, growth: 1.4, strength: 0.8, color: SURVEY_TRACER_GLOW };
+                            lay(self, projectile.id, at, AFTERGLOW_RINGS, Trail::Light(ring));
                         }
                     }
                     // A torpedo under the water shows by bubbles on the surface over it.
@@ -2487,6 +2577,7 @@ impl Effects {
             .retain(|flash| time - flash.born < flash.life && flash.born - time < 10.0);
         self.rings
             .retain(|ring| time - ring.born < ring.life && ring.born - time < 10.0);
+        self.afterglows.retain(|glow| time - glow.born < AFTERGLOW_LIFE && glow.born - time < 10.0);
         self.drifts
             .retain(|drift| time - drift.born < drift.life && drift.born - time < 10.0);
         self.debris
@@ -2523,6 +2614,14 @@ impl Effects {
         for ring in &self.rings {
             if let Some((width, strength)) = ring.at_time(time) {
                 out.push(Shape::LightRing, light_ring_instance(ring.at, ring.direction, width, ring.color, strength, eye));
+            }
+        }
+        for glow in &self.afterglows {
+            let left = 1.0 - (time - glow.born) / AFTERGLOW_LIFE;
+            if (0.0..=1.0).contains(&left) {
+                if let Some(bar) = light_bar(glow.from, glow.to, glow.width * (0.5 + 0.5 * left as f32), glow.color, (left * left) as f32, false, eye) {
+                    out.push(Shape::Streak, bar);
+                }
             }
         }
         for flash in &self.flashes {
@@ -3357,7 +3456,7 @@ mod tests {
         effects.trail(&before, &after, 1.0, &[], None, 0.05);
         assert!(count(&mut effects, 0.05, Shape::Fireball) > 0, "a flame at its tail");
         let mut effects = land("t2_artillery", None);
-        effects.shots = vec![(SimId(7), ShotStyle { look: ShotLook::Artillery, scale: 1.0, gunnery: Gunnery::Powder })];
+        effects.shots = vec![(SimId(7), ShotStyle { look: ShotLook::Artillery, scale: 1.0, gunnery: Gunnery::Powder, quick: false })];
         let (mut before, mut after) = (snapshot(1), snapshot(2));
         before.projectiles = vec![shell(7, ProjectileKind::Shell)];
         let mut moved = shell(7, ProjectileKind::Shell);
@@ -3367,6 +3466,30 @@ mod tests {
         effects.trail(&before, &after, 0.0, &[], None, 0.2);
         effects.trail(&before, &after, 1.0, &[], None, 0.25);
         assert!(count(&mut effects, 0.25, Shape::Smoke) > smoke, "a wisp behind the round");
+    }
+
+    /// The Heavy Point Defense's volley leaves its light hanging behind it, for longer than its shots take
+    /// to land; a tank's shot leaves none (the design owner, 2026-12-31).
+    #[test]
+    fn a_great_guns_volley_leaves_its_light_hanging() {
+        let bars = |gunnery: Gunnery, quick: bool, at: f64| {
+            let (mut before, mut after) = (snapshot(1), snapshot(2));
+            before.projectiles = vec![shell(7, ProjectileKind::Shell)];
+            let mut moved = shell(7, ProjectileKind::Shell);
+            moved.x += 4096 * 265;
+            after.projectiles = vec![moved];
+            let mut effects = Effects::new();
+            effects.shots = vec![(SimId(7), ShotStyle { look: ShotLook::Cannon, scale: 1.0, gunnery, quick })];
+            effects.trail(&before, &after, 0.0, &[], None, 0.0);
+            effects.trail(&before, &after, 1.0, &[], None, 0.1);
+            count(&mut effects, at, Shape::Streak)
+        };
+        for gunnery in [Gunnery::Powder, Gunnery::Field, Gunnery::Rail] {
+            assert!(bars(gunnery, true, 0.4) >= 5, "{gunnery:?}'s hangs in the air");
+            assert_eq!(bars(gunnery, true, 1.0), 0, "{gunnery:?}'s fades");
+            assert_eq!(bars(gunnery, false, 0.1), 0, "{gunnery:?}'s common guns leave none");
+        }
+        assert_eq!(bars(Gunnery::Rail, true, 0.2), 2 * bars(Gunnery::Powder, true, 0.2), "a Breakers' pair leaves two");
     }
 
     #[test]
@@ -3386,7 +3509,7 @@ mod tests {
         let fire = |gunnery: Gunnery| {
             let mut effects = Effects::new();
             let shot = launch(ProjectileKind::Shell, 4096 * 3);
-            effects.shots.push((shot.projectile.id, ShotStyle { look: ShotLook::Cannon, scale: 1.0, gunnery }));
+            effects.shots.push((shot.projectile.id, ShotStyle { look: ShotLook::Cannon, scale: 1.0, gunnery, quick: false }));
             effects.muzzle(&[shot], 1.0, None);
             let mut out = InstanceBatches::default();
             effects.build(1.0, [0.0; 3], &mut out);
@@ -3400,7 +3523,7 @@ mod tests {
         assert!(survey_smoke < garrison_smoke * 0.5, "far less smoke: {survey_smoke} against {garrison_smoke}");
         let pops = |gunnery: Gunnery| {
             let mut effects = Effects::new();
-            effects.burst([0.0, 0.0, 5.0], ShotStyle { look: ShotLook::Tracer, scale: 1.0, gunnery }, 3.0, false, 1.0, 7);
+            effects.burst([0.0, 0.0, 5.0], ShotStyle { look: ShotLook::Tracer, scale: 1.0, gunnery, quick: false }, 3.0, false, 1.0, 7);
             let mut out = InstanceBatches::default();
             effects.build(1.02, [0.0; 3], &mut out);
             out.shape(Shape::Fireball).iter().map(|puff| puff.hull).collect::<Vec<_>>()
@@ -3415,7 +3538,7 @@ mod tests {
     fn a_breakers_gun_arcs_and_its_rounds_spark() {
         let mut effects = Effects::new();
         let shot = launch(ProjectileKind::Shell, 4096 * 3);
-        effects.shots.push((shot.projectile.id, ShotStyle { look: ShotLook::Cannon, scale: 1.0, gunnery: Gunnery::Rail }));
+        effects.shots.push((shot.projectile.id, ShotStyle { look: ShotLook::Cannon, scale: 1.0, gunnery: Gunnery::Rail, quick: false }));
         effects.muzzle(&[shot], 1.0, None);
         assert_eq!(effects.flashes.len(), 3, "a lance and two arcs");
         let across: Vec<f32> = effects.flashes.iter().skip(1).map(|arc| glam::Vec3::from(arc.direction).dot(glam::Vec3::from(shot.direction).cross(glam::Vec3::Z))).collect();
@@ -3423,7 +3546,7 @@ mod tests {
         assert!(effects.flashes[1].color[0] > effects.flashes[1].color[1] && effects.flashes[1].color[2] > effects.flashes[1].color[1], "pink");
         assert!(effects.drifts.is_empty(), "no powder smoke");
         let mut effects = Effects::new();
-        effects.burst([0.0, 0.0, 5.0], ShotStyle { look: ShotLook::Tracer, scale: 1.0, gunnery: Gunnery::Rail }, 3.0, false, 1.0, 7);
+        effects.burst([0.0, 0.0, 5.0], ShotStyle { look: ShotLook::Tracer, scale: 1.0, gunnery: Gunnery::Rail, quick: false }, 3.0, false, 1.0, 7);
         assert_eq!(effects.flashes.len(), SPARKS as usize, "a spray of sparks");
         assert!(effects.flashes.iter().all(|spark| spark.direction[2] > 0.0), "up out of the hit");
         let mut out = InstanceBatches::default();
@@ -3450,7 +3573,7 @@ mod tests {
         for (kind, look) in shells.into_iter().chain(others) {
             for faction in FACTIONS {
                 let what = format!("{kind:?} {look:?} of {faction:?}");
-                let style = ShotStyle { look, scale: 1.0, gunnery: Gunnery::of(faction) };
+                let style = ShotStyle { look, scale: 1.0, gunnery: Gunnery::of(faction), quick: false };
                 let at = |x: i32| ProjectileView { x: 4096 * x, faction, splash: 4096 * 12, ..shell(7, kind) };
                 let mut flight = InstanceBatches::default();
                 build_projectile_instances(&[at(100)], &[at(130)], &[], 0.5, [0.0; 3], &|_| style, &|_| None, None, &mut flight);
@@ -3585,6 +3708,7 @@ mod tests {
                 look: ShotLook::Bomb,
                 scale: 1.0,
                 gunnery: Gunnery::Powder,
+                quick: false,
             },
         ));
         bomb.bore = 0.0;
