@@ -179,6 +179,10 @@ pub enum OrderKind {
 pub struct Transport {
     pub cargo: Vec<SimId>,
     pub unload: Option<(Vec2Fp, u32)>,
+    /// It is taking units on, and goes to those that cannot come to it, until it is given another
+    /// order.
+    #[serde(default)]
+    pub gathering: bool,
 }
 
 /// A land unit on its way to board a transport, by the route it was given to follow it. Any

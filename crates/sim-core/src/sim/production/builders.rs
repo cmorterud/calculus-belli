@@ -187,6 +187,13 @@ impl SimWorld {
                         order.slot_ticks = order.slot_ticks.min(POST_PATIENCE_TICKS);
                     }
                 }
+                // As near its work as it can walk, and out of reach of it still, as a naval factory
+                // far from the shore is for an engineer on land: it lets it go. It was given the
+                // same walk again on every tick (2026-12-31).
+                if idle && post.is_none() && self.can_walk_no_nearer(entity, here, goal) {
+                    self.ecs.get::<&mut Builder>(entity).expect("builder list only holds builders").tasks.remove(0);
+                    return;
+                }
                 if idle {
                     match post {
                         Some(post) => self.send_to_post(id, entity, post),
@@ -303,6 +310,21 @@ impl SimWorld {
             }
         }
         None
+    }
+
+    /// Whether a unit stands where its way to `goal`, on ground it cannot walk on, would end.
+    fn can_walk_no_nearer(&mut self, entity: hecs::Entity, here: Vec2Fp, goal: Vec2Fp) -> bool {
+        let (class, radius) = {
+            let stats = self.ecs.get::<&UnitStats>(entity).expect("units have stats");
+            (stats.move_class, stats.radius)
+        };
+        if self.terrain.passable_for(class, goal) {
+            return false;
+        }
+        let clearance = super::super::flowfield::clearance_for_radius(radius);
+        let goal = self.goal_outside_pockets(class, clearance, here, goal);
+        let end = self.flow_field.nearest_fit(class, clearance, &self.terrain, goal);
+        end.is_some_and(|end| self.terrain.unit_cell_of(end) == self.terrain.unit_cell_of(here))
     }
 
     fn halt(&mut self, id: SimId, entity: hecs::Entity) {

@@ -21,3 +21,4 @@ pub mod math;
 pub mod replay;
 pub mod save;
 pub mod sim;
+pub mod stuck;

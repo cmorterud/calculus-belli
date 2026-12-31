@@ -84,7 +84,12 @@ impl FuzzOutcome {
 }
 
 /// Plays one fuzzed match for `seed`, checking `invariants` after every tick.
-pub fn fuzz_match(settings: &FuzzSettings, seed: u64, mut invariants: Invariants) -> Result<FuzzOutcome, String> {
+pub fn fuzz_match(settings: &FuzzSettings, seed: u64, invariants: Invariants) -> Result<FuzzOutcome, String> {
+    fuzz_match_watched(settings, seed, invariants, &mut |_| {})
+}
+
+/// `fuzz_match`, with `watch` shown the world after every tick.
+pub fn fuzz_match_watched(settings: &FuzzSettings, seed: u64, mut invariants: Invariants, watch: &mut dyn FnMut(&SimWorld)) -> Result<FuzzOutcome, String> {
     let source = settings.map.resolve(settings.per_team)?;
     let mut world = source.scenario(seed).world;
     let mut rng = SimRng::new(seed ^ 0xF0F0_5EED_0DDE_57A7);
@@ -140,6 +145,7 @@ pub fn fuzz_match(settings: &FuzzSettings, seed: u64, mut invariants: Invariants
             panic = Some((tick, message));
             break;
         }
+        watch(&world);
         if invariants.check(&world) > 0 {
             break;
         }

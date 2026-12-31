@@ -719,7 +719,17 @@ impl SimWorld {
                 let grounded = !flight.airborne() && flight.speed == Fp::ZERO;
                 let land_at_goal = order.kind == OrderKind::Move && !patrolling && (grounded || queue.is_none_or(|queue| queue.0.is_empty()));
                 let reach = if land_at_goal { stopping_distance(stats.max_speed, stats.max_speed) + close } else { close };
-                if ends && here.distance_squared(&spot) <= wide_mul(reach, reach) {
+                // The last goal of an attack-move, inside the circle a plane turns in, is as near as
+                // makes no odds: it lands there. Turning in each time the goal came out of its
+                // circle, and flying on each time it was in it, a bomber went round it until its
+                // fuel ran out (2026-12-31).
+                let passing = order.kind == OrderKind::AttackMove
+                    && !flight.hovers
+                    && !patrolling
+                    && flight.speed > Fp::ZERO
+                    && queue.is_none_or(|queue| queue.0.is_empty())
+                    && inside_turn(turning.facing, spot - here, air_turn.radius(flight.speed));
+                if ends && (passing || here.distance_squared(&spot) <= wide_mul(reach, reach)) {
                     if land_at_goal {
                         if let Some(spot) = free_spot(id, spot, turning.facing, stats.radius, &taken, fits) {
                             flight.spot = Some(spot);
@@ -848,6 +858,11 @@ impl SimWorld {
             let dive_ticks = if flight.dive > Fp::ZERO { (height - foot).saturating_div(dive_rate).to_num::<i32>() + DIVE_LEVEL_TICKS } else { 0 };
             let run_in = bomb_throw(foot, stats.max_speed).saturating_add(stats.max_speed.saturating_mul(fp_int(dive_ticks)));
             let coming_down = final_speed.is_some_and(|(speed, _)| speed < top_speed);
+            // With the spot it is landing on inside its turning circle, it slows until it can turn in
+            // to it, a plane once it is slowing to land, and a gunship wherever it is going. Slowing only as
+            // the spot came nearer, one that was as far off as its circle was wide flew round it
+            // for good, down at ground level (2026-12-31).
+            let turning_in_to_land = (coming_down || flight.hovers && !attacking) && heading_for.is_some_and(|point| inside_turn(turning.facing, point - here, air_turn.radius(flight.speed)));
             if landing {
                 // On its spot, it has stopped, and settles onto it.
                 flight.speed = Fp::ZERO;
@@ -870,7 +885,7 @@ impl SimWorld {
                 flight.speed = down(flight.speed, stats.max_speed, Fp::ZERO);
                 flight.altitude = up(flight.altitude, flight.elevation, height);
             } else {
-                let slowing = final_speed.map_or(top_speed, |(speed, _)| speed);
+                let slowing = if turning_in_to_land { Fp::ZERO } else { final_speed.map_or(top_speed, |(speed, _)| speed) };
                 let pace = formation_pace.unwrap_or(top_speed);
                 flight.speed = up(flight.speed, stats.max_speed, tailing.unwrap_or(top_speed).min(turning_in.unwrap_or(top_speed)).min(slowing).min(pace));
                 // A dive bomber comes down on its target as it nears it, as steeply as it can and
