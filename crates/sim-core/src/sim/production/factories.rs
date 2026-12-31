@@ -66,10 +66,19 @@ impl SimWorld {
         bay_heading(on_water, flies, center, self.bay_target(rally))
     }
 
-    /// Where a factory sends what it makes: its own rally point, or else, while it helps
-    /// another factory, that one's.
-    pub(in crate::sim) fn rally_of(&self, factory: &Factory) -> Option<Vec2Fp> {
-        factory.rally.or_else(|| factory.assisting.and_then(|helped| self.factory_entity(helped)).and_then(|entity| self.ecs.get::<&Factory>(entity).ok().and_then(|factory| factory.rally)))
+    /// The factory whose rally point `factory` sends what it makes to: itself, or else, while it
+    /// helps another, the nearest it helps that has one (`helped_factories`).
+    pub(super) fn rally_source(&self, factory: hecs::Entity) -> hecs::Entity {
+        let has_rally = |&entity: &hecs::Entity| self.ecs.get::<&Factory>(entity).is_ok_and(|factory| factory.rally.is_some());
+        if has_rally(&factory) {
+            return factory;
+        }
+        self.helped_factories(factory).into_iter().find(has_rally).unwrap_or(factory)
+    }
+
+    /// Where a factory sends what it makes (`rally_source`).
+    pub(in crate::sim) fn rally_of(&self, factory: hecs::Entity) -> Option<Vec2Fp> {
+        self.ecs.get::<&Factory>(self.rally_source(factory)).ok().and_then(|factory| factory.rally)
     }
 
     pub(super) fn finish_factory_item(&mut self, entity: hecs::Entity, finished: BlueprintId, rally: Option<Vec2Fp>, route: Vec<super::super::components::RallyStop>, ferry: Option<SimId>) {

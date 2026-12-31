@@ -28,9 +28,11 @@ const RALLY_OPACITY: f32 = 0.5;
 const RALLY_ROUTE_OPACITY: f32 = 0.75;
 const DASH_POINTS: f32 = 8.0;
 const GAP_POINTS: f32 = 5.0;
-/// The size of the chevrons on a patrol's way back to its first point, and how far apart they are.
-const LOOP_ARROW_POINTS: f32 = 9.0;
-const LOOP_ARROW_SPACING_POINTS: f32 = 90.0;
+/// The size of the chevrons on a leg drawn with arrows, and how far apart they are.
+const LEG_ARROW_POINTS: f32 = 9.0;
+const LEG_ARROW_SPACING_POINTS: f32 = 90.0;
+/// How far to one side of the straight way between two factories an assist line runs.
+const ASSIST_ASIDE_POINTS: f32 = 5.0;
 /// Below this on-screen size, a terrain cell is too small for a placement grid to help.
 const MIN_GRID_CELL_POINTS: f32 = 5.0;
 /// Below this on-screen radius, a selected unit's ground ring is too small to see.
@@ -4170,9 +4172,10 @@ pub struct TrailLeg {
     pub unit: SimId,
     /// For the selection's moves, how many seconds until the unit gets to the leg's end.
     pub eta: Option<f64>,
-    /// The leg a patrol takes from its last point back to its first, which the unit is never
-    /// ordered to walk as such: drawn with arrows, so the loop shows.
-    pub loop_back: bool,
+    /// Drawn with arrows along it and no dot at its end: the leg a patrol takes from its last
+    /// point back to its first, which the unit is never ordered to walk as such, so the loop
+    /// shows, and the line from a factory to the one it assists, so it shows which helps which.
+    pub arrows: bool,
 }
 
 fn trail_marker_kind(kind: PlanStepKind) -> MarkerKind {
@@ -4196,7 +4199,7 @@ pub fn build_trails(previous: &SimSnapshot, current: &SimSnapshot, alpha: f64, s
 /// `strength` runs from 1 down to 0 as they fade out afterwards.
 pub fn other_units_trails(previous: &SimSnapshot, current: &SimSnapshot, alpha: f64, selected: &[SimId], strength: f32) -> Vec<TrailLeg> {
     let mut ids: Vec<SimId> = current.plans.iter().map(|plan| plan.id).collect();
-    ids.extend(current.factories.iter().filter(|factory| factory.rally.is_some()).map(|factory| factory.id));
+    ids.extend(current.factories.iter().filter(|factory| factory.rally.is_some() || factory.assisting.is_some()).map(|factory| factory.id));
     ids.sort_unstable();
     ids.dedup();
     ids.retain(|id| !selected.contains(id));
@@ -4222,7 +4225,7 @@ fn trails_for(previous: &SimSnapshot, current: &SimSnapshot, alpha: f64, selecte
         if let Some(factory) = current.factories.iter().find(|factory| factory.id == id) {
             let stops = factory.rally_stops();
             let opacity = if factory.rally_route.is_empty() { RALLY_OPACITY } else { RALLY_ROUTE_OPACITY };
-            let leg = |from, to, kind, number, loop_back| TrailLeg { from, to, kind: rally_marker(kind), opacity, number, unit: id, eta: None, loop_back };
+            let leg = |from, to, kind, number, arrows| TrailLeg { from, to, kind: rally_marker(kind), opacity, number, unit: id, eta: None, arrows };
             let mut from = start;
             for (index, &(kind, point)) in stops.iter().enumerate() {
                 let to = point.map(raw);
@@ -4234,6 +4237,10 @@ fn trails_for(previous: &SimSnapshot, current: &SimSnapshot, alpha: f64, selecte
             if let Some(first) = stops.iter().position(|stop| stop.0 == RallyKind::Patrol) {
                 let back = if first > 0 { stops[first - 1].1.map(raw) } else if stops.len() > 1 { stops[0].1.map(raw) } else { start };
                 legs.push(leg(from, back, RallyKind::Patrol, 0, true));
+            }
+            if let Some(helped) = factory.assisting.and_then(|helped| find_unit(current, helped)) {
+                let to = [raw(helped.x), raw(helped.y), raw(helped.z)];
+                legs.push(TrailLeg { from: start, to, kind: MarkerKind::Support, opacity: TRAIL_OPACITY, number: 0, unit: id, eta: None, arrows: true });
             }
         }
         let Ok(index) = current.plans.binary_search_by_key(&id, |plan| plan.id) else {
@@ -4267,14 +4274,14 @@ fn trails_for(previous: &SimSnapshot, current: &SimSnapshot, alpha: f64, selecte
                 number: if steps.len() > 1 { position + 1 } else { 0 },
                 unit: id,
                 eta: None,
-                loop_back: false,
+                arrows: false,
             });
             from = to;
         }
         if let Some((x, y, z)) = loop_start.filter(|_| steps.len() > patrol_from) {
             let to = [raw(x), raw(y), raw(z)];
             if to[..2] != from[..2] {
-                legs.push(TrailLeg { from, to, kind: MarkerKind::Patrol, opacity: TRAIL_OPACITY, number: 0, unit: id, eta: None, loop_back: true });
+                legs.push(TrailLeg { from, to, kind: MarkerKind::Patrol, opacity: TRAIL_OPACITY, number: 0, unit: id, eta: None, arrows: true });
             }
         }
     }
@@ -4319,17 +4326,16 @@ pub fn eta_text(seconds: f64) -> String {
     format!("ETA {}:{:02}", whole / 60, whole % 60)
 }
 
-/// Chevrons along a patrol's way back from its last point to its first, pointing the way the
-/// unit goes round, on the part of the leg that is on screen (`start` to `end`, of the whole
+/// Chevrons along a leg drawn with arrows (`TrailLeg::arrows`), pointing the way it goes, on the part of the leg that is on screen (`start` to `end`, of the whole
 /// leg `from` to `to`). Spaced along the leg itself, so that they do not crawl as it is clipped.
-fn loop_back_arrows(start: Pos2, end: Pos2, from: Pos2, to: Pos2, color: Color32) -> Vec<egui::Shape> {
+fn leg_arrows(start: Pos2, end: Pos2, from: Pos2, to: Pos2, color: Color32, width: f32) -> Vec<egui::Shape> {
     let length = (to - from).length();
-    if length < LOOP_ARROW_SPACING_POINTS * 0.5 {
+    if length < LEG_ARROW_SPACING_POINTS * 0.5 {
         return Vec::new();
     }
     let along = (to - from) / length;
     let across = along.rot90();
-    let count = (length / LOOP_ARROW_SPACING_POINTS).floor().max(1.0);
+    let count = (length / LEG_ARROW_SPACING_POINTS).floor().max(1.0);
     let spacing = length / count;
     let (shown_from, shown_to) = ((start - from).dot(along), (end - from).dot(along));
     let mut shapes = Vec::new();
@@ -4338,10 +4344,10 @@ fn loop_back_arrows(start: Pos2, end: Pos2, from: Pos2, to: Pos2, color: Color32
         if distance < shown_from || distance > shown_to {
             continue;
         }
-        let tip = from + along * (distance + LOOP_ARROW_POINTS * 0.5);
-        let back = tip - along * LOOP_ARROW_POINTS;
-        let stroke = Stroke::new(2.0_f32, color);
-        shapes.push(egui::Shape::line(vec![back + across * (LOOP_ARROW_POINTS * 0.6), tip, back - across * (LOOP_ARROW_POINTS * 0.6)], stroke));
+        let tip = from + along * (distance + LEG_ARROW_POINTS * 0.5);
+        let back = tip - along * LEG_ARROW_POINTS;
+        let stroke = Stroke::new(width, color);
+        shapes.push(egui::Shape::line(vec![back + across * (LEG_ARROW_POINTS * 0.6), tip, back - across * (LEG_ARROW_POINTS * 0.6)], stroke));
     }
     shapes
 }
@@ -4369,18 +4375,24 @@ pub fn order_trails(ctx: &egui::Context, camera: &Camera, legs: &[TrailLeg], pix
     let mut arrivals: Vec<(Pos2, f64)> = Vec::new();
     let mut numbers: Vec<(Pos2, usize)> = Vec::new();
     for leg in legs {
+        if leg.arrows && leg.kind == MarkerKind::Support {
+            if let (Some(from), Some(to)) = (to_points(leg.from), to_points(leg.to)) {
+                painter.extend(assist_line(from, to, bounds, marker_color(leg.kind).gamma_multiply(leg.opacity), leg.opacity));
+            }
+            continue;
+        }
         let own = if leg.opacity == TRAIL_OPACITY && is_walk(leg.kind) { crowd.max(CROWD_FAINTEST_LINE) } else { 1.0 };
         let color = marker_color(leg.kind).gamma_multiply(leg.opacity * own);
         let stroke = Stroke::new(2.0_f32, color);
         if let (Some(from), Some(to)) = (to_points(leg.from), to_points(leg.to)) {
             if let Some((start, end)) = clip_segment(from, to, bounds) {
                 painter.extend(egui::Shape::dashed_line(&[start, end], stroke, DASH_POINTS, GAP_POINTS));
-                if leg.loop_back {
-                    painter.extend(loop_back_arrows(start, end, from, to, color));
+                if leg.arrows {
+                    painter.extend(leg_arrows(start, end, from, to, color, 2.0));
                 }
             }
         }
-        if leg.loop_back {
+        if leg.arrows {
             // It ends at a stop another leg already marks.
             continue;
         }
@@ -4403,6 +4415,22 @@ pub fn order_trails(ctx: &egui::Context, camera: &Camera, legs: &[TrailLeg], pix
     for (end, eta) in arrivals {
         hud::outlined_text(&painter, end + Vec2::new(8.0, 4.0), Align2::LEFT_TOP, &eta_text(eta), hud::regular(hud::SMALL), Color32::WHITE);
     }
+}
+
+/// The line from a factory to the one it assists, with arrows toward that one. Dark edges keep it
+/// clear of the slabs and team colors it crosses, and it runs a little to one side, so that two
+/// factories assisting each other show two lines, not one with arrows both ways.
+fn assist_line(from: Pos2, to: Pos2, bounds: Rect, color: Color32, opacity: f32) -> Vec<egui::Shape> {
+    let aside = (to - from).normalized().rot90() * ASSIST_ASIDE_POINTS;
+    let (from, to) = (from + aside, to + aside);
+    let Some((start, end)) = clip_segment(from, to, bounds) else {
+        return Vec::new();
+    };
+    let edge = Color32::from_black_alpha((170.0 * opacity) as u8);
+    let mut shapes = vec![egui::Shape::line_segment([start, end], Stroke::new(5.0_f32, edge)), egui::Shape::line_segment([start, end], Stroke::new(2.0_f32, color))];
+    shapes.extend(leg_arrows(start, end, from, to, edge, 5.0));
+    shapes.extend(leg_arrows(start, end, from, to, color, 2.0));
+    shapes
 }
 
 /// Counts an arrival with one whose time would be written over it, showing the slower of the
@@ -5574,7 +5602,7 @@ mod tests {
     }
 
     fn factory_view(id: u32, queue: Vec<u16>, repeat: bool, progress_permille: u16) -> FactoryView {
-        FactoryView { id: SimId(id), queue, repeat, progress_permille, rally: None, rally_route: vec![] }
+        FactoryView { id: SimId(id), queue, repeat, progress_permille, rally: None, rally_route: vec![], assisting: None }
     }
 
     /// One T1 factory, one T2 factory, and a T1 factory still under construction.
@@ -5855,7 +5883,7 @@ mod tests {
             maker.blueprint = def.id.0;
             let made = def.builds[0];
             let mut current = snapshot(vec![maker], vec![]);
-            current.factories = vec![FactoryView { id: SimId(20), queue: vec![made.0], repeat: false, progress_permille: 350, rally: None, rally_route: vec![] }];
+            current.factories = vec![FactoryView { id: SimId(20), queue: vec![made.0], repeat: false, progress_permille: 350, rally: None, rally_route: vec![], assisting: None }];
             assert_eq!(production_progress(&current, SimId(20), &db), Some(0.35), "{} making {}", def.key, db.get(made).key);
             current.factories[0].queue.clear();
             assert_eq!(production_progress(&current, SimId(20), &db), None, "{} making nothing", def.key);
@@ -7053,7 +7081,7 @@ mod tests {
     #[test]
     fn factories_sharing_a_rally_point_share_a_handle() {
         let mut current = snapshot(vec![], vec![]);
-        let rally = |id: u32, x: i32| FactoryView { id: SimId(id), queue: vec![], repeat: false, progress_permille: 0, rally: Some([x, 0, 0]), rally_route: vec![] };
+        let rally = |id: u32, x: i32| FactoryView { id: SimId(id), queue: vec![], repeat: false, progress_permille: 0, rally: Some([x, 0, 0]), rally_route: vec![], assisting: None };
         current.factories = vec![rally(1, 4096), rally(2, 4096), rally(3, 8192), factory_view(4, vec![], false, 0)];
         let handles = order_handles(&current);
         assert_eq!(handles.len(), 2, "the one with no rally point has no handle");
@@ -7069,7 +7097,7 @@ mod tests {
         ally.ally = true;
         let mut current = snapshot(vec![own, ally], vec![]);
         current.order_stops = vec![stop(1, walk(7), 100.0), stop(2, walk(8), 200.0)];
-        let rally = |id: u32, x: i32| FactoryView { id: SimId(id), queue: vec![], repeat: false, progress_permille: 0, rally: Some([x, 0, 0]), rally_route: vec![] };
+        let rally = |id: u32, x: i32| FactoryView { id: SimId(id), queue: vec![], repeat: false, progress_permille: 0, rally: Some([x, 0, 0]), rally_route: vec![], assisting: None };
         current.factories = vec![rally(1, 4096), rally(2, 4096)];
         let orders: Vec<DraggableOrder> = order_handles(&current).into_iter().map(|handle| handle.order).collect();
         assert_eq!(orders, vec![DraggableOrder::Walk { units: vec![SimId(1)], task: walk(7) }, DraggableOrder::Rally { factories: vec![SimId(1)], index: 0 }]);
@@ -7405,10 +7433,25 @@ mod tests {
         let steps = vec![step(PlanStepKind::Move, 100.0, 0.0), step(PlanStepKind::Patrol, 200.0, 0.0), step(PlanStepKind::Patrol, 300.0, 0.0), step(PlanStepKind::Patrol, 400.0, 0.0)];
         let current = snapshot(vec![unit(1, 0.0)], vec![UnitPlanView { id: SimId(1), steps }]);
         let legs = build_trails(&current, &current, 1.0, &[SimId(1)]);
-        let ends: Vec<(f64, f64, bool)> = legs.iter().map(|leg| (leg.from[0], leg.to[0], leg.loop_back)).collect();
+        let ends: Vec<(f64, f64, bool)> = legs.iter().map(|leg| (leg.from[0], leg.to[0], leg.arrows)).collect();
         assert_eq!(ends, [(0.0, 100.0, false), (100.0, 200.0, false), (200.0, 300.0, false), (300.0, 400.0, false), (400.0, 200.0, true)]);
         assert_eq!(legs[4].number, 0, "the way back is not an order of its own");
         assert_eq!(legs[4].kind, MarkerKind::Patrol);
+    }
+
+    /// A row of factories helping each other showed nothing, even with Shift held.
+    #[test]
+    fn a_factory_shows_a_line_to_the_one_it_assists() {
+        let mut current = snapshot(vec![unit(1, 0.0), unit(2, 100.0), unit(3, 200.0)], vec![]);
+        current.factories = (1..=3).map(|id| factory_view(id, vec![], false, 0)).collect();
+        current.factories[1].assisting = Some(SimId(1));
+        current.factories[2].assisting = Some(SimId(2));
+        let ends = |legs: &[TrailLeg]| legs.iter().map(|leg| (leg.unit, leg.from[0], leg.to[0], leg.arrows)).collect::<Vec<_>>();
+        assert_eq!(ends(&other_units_trails(&current, &current, 1.0, &[], 1.0)), [(SimId(2), 100.0, 0.0, true), (SimId(3), 200.0, 100.0, true)], "all of them, while Shift is held");
+        assert_eq!(ends(&build_trails(&current, &current, 1.0, &[SimId(3)])), [(SimId(3), 200.0, 100.0, true)], "the selected one's at any time");
+        // One it assists that is gone, or out of sight, has no line.
+        current.factories[2].assisting = Some(SimId(9));
+        assert!(build_trails(&current, &current, 1.0, &[SimId(3)]).is_empty());
     }
 
     #[test]
@@ -7417,27 +7460,27 @@ mod tests {
         let steps = vec![step(PlanStepKind::AttackMove, 300.0, 0.0), step(PlanStepKind::Patrol, 400.0, 0.0), step(PlanStepKind::Patrol, 200.0, 0.0), step(PlanStepKind::Patrol, 300.0, 0.0)];
         let current = snapshot(vec![unit(1, 0.0)], vec![UnitPlanView { id: SimId(1), steps }]);
         let legs = build_trails(&current, &current, 1.0, &[SimId(1)]);
-        let ends: Vec<(f64, f64, bool)> = legs.iter().map(|leg| (leg.from[0], leg.to[0], leg.loop_back)).collect();
+        let ends: Vec<(f64, f64, bool)> = legs.iter().map(|leg| (leg.from[0], leg.to[0], leg.arrows)).collect();
         assert_eq!(ends, [(0.0, 300.0, false), (300.0, 400.0, false), (400.0, 200.0, false), (200.0, 300.0, true)]);
         let numbers: Vec<usize> = legs.iter().map(|leg| leg.number).collect();
         assert_eq!(numbers, [1, 2, 3, 0]);
     }
 
     #[test]
-    fn loop_back_arrows_point_along_the_leg_and_skip_what_is_off_screen() {
-        let (from, to) = (Pos2::new(0.0, 0.0), Pos2::new(LOOP_ARROW_SPACING_POINTS * 4.0, 0.0));
-        let all = loop_back_arrows(from, to, from, to, Color32::WHITE);
+    fn leg_arrows_point_along_the_leg_and_skip_what_is_off_screen() {
+        let (from, to) = (Pos2::new(0.0, 0.0), Pos2::new(LEG_ARROW_SPACING_POINTS * 4.0, 0.0));
+        let all = leg_arrows(from, to, from, to, Color32::WHITE, 2.0);
         assert_eq!(all.len(), 4);
         let egui::Shape::Path(path) = &all[0] else { panic!("a chevron") };
         assert!(path.points[1].x > path.points[0].x && path.points[1].x > path.points[2].x, "the tip is ahead, towards the first point");
-        let clipped = loop_back_arrows(from, Pos2::new(LOOP_ARROW_SPACING_POINTS * 2.0, 0.0), from, to, Color32::WHITE);
+        let clipped = leg_arrows(from, Pos2::new(LEG_ARROW_SPACING_POINTS * 2.0, 0.0), from, to, Color32::WHITE, 2.0);
         assert_eq!(clipped.len(), 2);
     }
 
     #[test]
     fn shift_view_covers_every_other_unit_and_fades() {
         let plan = |id: u32| UnitPlanView { id: SimId(id), steps: vec![step(PlanStepKind::Move, 100.0, 0.0)] };
-        let factory = FactoryView { id: SimId(3), queue: vec![], repeat: false, progress_permille: 0, rally: Some([raw(500.0), 0, 0]), rally_route: vec![] };
+        let factory = FactoryView { id: SimId(3), queue: vec![], repeat: false, progress_permille: 0, rally: Some([raw(500.0), 0, 0]), rally_route: vec![], assisting: None };
         let mut current = snapshot(vec![unit(1, 0.0), unit(2, 0.0), unit(3, 0.0), unit(4, 0.0)], vec![plan(1), plan(2)]);
         current.factories = vec![factory];
         let legs = other_units_trails(&current, &current, 1.0, &[SimId(1)], 0.5);
@@ -7464,7 +7507,7 @@ mod tests {
 
     #[test]
     fn a_factorys_rally_line_is_dimmer_than_an_order() {
-        let factory = FactoryView { id: SimId(2), queue: vec![], repeat: false, progress_permille: 0, rally: Some([raw(500.0), 0, 0]), rally_route: vec![] };
+        let factory = FactoryView { id: SimId(2), queue: vec![], repeat: false, progress_permille: 0, rally: Some([raw(500.0), 0, 0]), rally_route: vec![], assisting: None };
         let plan = UnitPlanView { id: SimId(1), steps: vec![step(PlanStepKind::Move, 100.0, 0.0)] };
         let mut current = snapshot(vec![unit(1, 0.0), unit(2, 50.0)], vec![plan]);
         current.factories = vec![factory];
@@ -7561,13 +7604,13 @@ mod tests {
     fn every_stop_of_a_rally_is_drawn_and_can_be_dragged() {
         let mut current = snapshot(vec![unit(1, 0.0)], vec![]);
         let stops = vec![(RallyKind::Move, [4096, 0, 0]), (RallyKind::Patrol, [8192, 0, 0]), (RallyKind::Patrol, [8192, 4096, 0])];
-        current.factories = vec![FactoryView { id: SimId(1), queue: vec![], repeat: false, progress_permille: 0, rally: Some([4096, 0, 0]), rally_route: stops }];
+        current.factories = vec![FactoryView { id: SimId(1), queue: vec![], repeat: false, progress_permille: 0, rally: Some([4096, 0, 0]), rally_route: stops, assisting: None }];
         let handles = order_handles(&current);
         assert_eq!(handles.iter().map(|handle| handle.kind).collect::<Vec<_>>(), [MarkerKind::Rally, MarkerKind::Patrol, MarkerKind::Patrol]);
         assert_eq!(handles[2].order, DraggableOrder::Rally { factories: vec![SimId(1)], index: 2 });
         let legs = build_trails(&current, &current, 1.0, &[SimId(1)]);
         assert_eq!(legs.len(), 4, "a leg to each, and back round");
-        assert!(legs[3].loop_back);
+        assert!(legs[3].arrows);
         assert_eq!(legs[3].to, [1.0, 0.0, 0.0], "to the stop the patrol starts from");
     }
 }
