@@ -77,6 +77,8 @@ pub struct FactoryView {
     pub rally: Option<[i32; 3]>,
     /// Every stop of its rally, `rally` the first, when it is more than one plain move.
     pub rally_route: Vec<RallyStopView>,
+    /// The factory this one helps with its queue.
+    pub assisting: Option<SimId>,
 }
 
 impl FactoryView {

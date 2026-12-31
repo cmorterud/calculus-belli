@@ -396,6 +396,72 @@ camera = [
 ]
 
 [[piece]]
+name = "isochrone"
+title = "Survey Directorate T4 artillery: the Isochrone fires twenty-four shells that close in rings on a base across the map"
+map = "sunken_road"
+blue_faction = "directorate"
+red_faction = "garrison"
+blue = [
+    { unit = "t2_heavy_tank", count = 12, at = [3900, 13600], columns = 6 },
+    { unit = "isochrone", cell = [170, 680] },
+    { unit = "power_generator_t3", cell = [172, 676] },
+    { unit = "power_generator_t3", cell = [172, 688] },
+    { unit = "power_generator_t3", cell = [166, 682] },
+    { unit = "power_generator_t3", cell = [178, 682] },
+]
+red = [
+    # The nearest to the gun, so its rings close on them, with the base all round.
+    { unit = "t2_heavy_tank", count = 18, at = [6480, 13620], columns = 6 },
+    { unit = "t2_heavy_tank", count = 12, at = [6780, 13360], columns = 6 },
+    { unit = "t3_heavy_point_defense", cell = [330, 688] },
+    { unit = "land_factory_t2", cell = [317, 667] },
+    { unit = "land_factory_t3", cell = [326, 672] },
+    { unit = "power_generator_t2", cell = [314, 690] },
+    { unit = "power_generator_t2", cell = [321, 692] },
+    { unit = "mass_fabricator_t3", cell = [328, 682] },
+    { unit = "power_generator_t3", cell = [336, 676] },
+    { unit = "power_generator_t3", cell = [336, 686] },
+    { unit = "air_factory_t3", cell = [326, 661] },
+]
+start = 110
+end = 190
+camera = [
+    { tick = 110, look_at = [3480, 13680, 165], yaw = 40, pitch = 10 },
+    { tick = 139, look_at = [3480, 13680, 190], yaw = 50, pitch = 9 },
+    { tick = 140, look_at = [6490, 13590, 235], yaw = 35, pitch = 22, cut = true },
+    { tick = 190, look_at = [6490, 13590, 285], yaw = 50, pitch = 24 },
+]
+
+[[piece]]
+name = "point_defense"
+title = "Garrison Corps T3 point defenses hold a line against a charge of tanks"
+map = "highland"
+red_faction = "breakers"
+blue = [
+    { unit = "t2_mobile_flak", count = 3, at = [2840, 8020], columns = 1 },
+    { unit = "t3_heavy_point_defense", cell = [150, 392] },
+    { unit = "t3_heavy_point_defense", cell = [150, 398] },
+    { unit = "t3_heavy_point_defense", cell = [150, 404] },
+    { unit = "t3_heavy_point_defense", cell = [150, 410] },
+    { unit = "t2_point_defense", cell = [153, 395] },
+    { unit = "t2_point_defense", cell = [153, 401] },
+    { unit = "t2_point_defense", cell = [153, 407] },
+    { unit = "power_generator_t3", cell = [138, 398] },
+    { unit = "power_generator_t3", cell = [138, 406] },
+]
+red = [
+    { unit = "t2_heavy_tank", count = 48, at = [4300, 8020], columns = 16 },
+    { unit = "t1_medium_tank", count = 60, at = [4450, 8020], columns = 20 },
+]
+order = [{ tick = 0, side = "red", kind = "attack_move", at = [2700, 8020] }]
+start = 110
+end = 190
+camera = [
+    { tick = 110, look_at = [3122, 8030, 82], yaw = 53, pitch = 13 },
+    { tick = 190, look_at = [3132, 8030, 88], yaw = 65, pitch = 13 },
+]
+
+[[piece]]
 name = "meridian"
 title = "Survey Directorate T4: Meridians cut a battle line apart with lasers"
 map = "lantern_atoll"
