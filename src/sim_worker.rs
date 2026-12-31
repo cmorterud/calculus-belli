@@ -9,6 +9,9 @@
 //! and each tick's snapshot comes out, as bytes (`postcard`). Everything about pacing, pausing,
 //! whose sight and how fast is `driver::Inline`'s, run inside the worker instead of on the page.
 //!
+//! An online match goes to the worker as well, connection and all but the socket the page opened for
+//! it (`net::handover`): the worker runs each turn as the page hands it on.
+//!
 //! This is presentation code: nothing here reaches the simulation but ticks and their commands.
 
 use serde::{Deserialize, Serialize};
@@ -16,6 +19,8 @@ use serde::{Deserialize, Serialize};
 use crate::ai::Difficulty;
 use crate::ai_strategy::Strategy;
 use crate::driver::{CommandSource, DriverOptions, DriverResult};
+#[cfg(any(test, target_arch = "wasm32"))]
+use crate::net::handover::{Handover, PageSays, WorkerSays};
 use crate::sim::blueprints::FactionId;
 use crate::replay::MapRef;
 use crate::sim::commands::PlayerCommand;
@@ -102,6 +107,12 @@ pub enum ToWorker {
     Paused(bool),
     Viewer(Option<Team>),
     Speed(u32),
+    /// Build an online match and go on with it, in place of `Start`. `open` is whether the page
+    /// has its connection.
+    #[cfg(any(test, target_arch = "wasm32"))]
+    StartOnline { handover: Box<Handover>, open: bool, viewer: Option<Team>, checksum: u64 },
+    #[cfg(any(test, target_arch = "wasm32"))]
+    Online(PageSays),
 }
 
 /// What a tick in the worker applied, for the page to record.
@@ -124,6 +135,8 @@ pub enum FromWorker {
     Saved { tick: u32, bytes: Result<Vec<u8>, String> },
     /// The worker cannot run the match: the page runs it itself.
     Failed(String),
+    #[cfg(any(test, target_arch = "wasm32"))]
+    Online(WorkerSays),
 }
 
 pub fn encode<T: Serialize>(message: &T) -> Vec<u8> {
@@ -142,13 +155,21 @@ mod web {
     use std::cell::{Cell, RefCell};
     use std::collections::VecDeque;
     use std::rc::Rc;
+    use std::sync::atomic::Ordering;
     use std::sync::Arc;
+    use std::time::Duration;
 
     use wasm_bindgen::prelude::*;
     use wasm_bindgen::JsCast;
+    use web_time::Instant;
 
-    use super::{decode, encode, FromWorker, MatchRecipe, SourceRecipe, Tick, ToWorker};
+    use super::{decode, encode, FromWorker, Handover, MatchRecipe, PageSays, SourceRecipe, Tick, ToWorker, WorkerSays};
     use crate::driver::{CommandSource, DriverOptions, DriverResult, Inline, Start, MAX_SPEED};
+    use crate::net::handover::{SentStatus, Shown};
+    use crate::net::lockstep::OnlineStatus;
+    use crate::net::protocol::ClientMessage;
+    use crate::net::socket::{Incoming, Inlet, Socket};
+    use crate::net::OnlineMatch;
     use crate::sim::commands::SimCommand;
     use crate::sim::components::Team;
     use crate::sim::scenario::Scenario;
@@ -165,6 +186,33 @@ mod web {
         last_tick: u32,
     }
 
+    /// The page's part in an online match that a worker runs.
+    struct OnlineEnd {
+        /// The connection the match started on, until it is lost.
+        socket: RefCell<Option<Socket>>,
+        shown: Shown,
+        /// The match as it was handed over, and what has come in since, until the worker shows
+        /// that it runs it: the page can go on with it until then.
+        spare: RefCell<Option<(Handover, Vec<Incoming>)>>,
+        /// When the page last pinged the relay, which it does until the worker is there to.
+        pinged: Cell<Instant>,
+    }
+
+    impl OnlineEnd {
+        fn hear(&self, says: WorkerSays) {
+            match says {
+                WorkerSays::Send(text) => {
+                    if let Some(socket) = &*self.socket.borrow() {
+                        socket.send(text);
+                    }
+                }
+                WorkerSays::Close => drop(self.socket.take()),
+                WorkerSays::Status(status) => *self.shown.status.lock().expect("nothing panics holding it") = status.read(),
+                WorkerSays::Heard(heard) => self.shown.talk.put_heard(heard),
+            }
+        }
+    }
+
     /// The page's end of a simulation in a worker.
     pub struct Remote {
         worker: web_sys::Worker,
@@ -174,6 +222,17 @@ mod web {
         paused: Cell<bool>,
         viewer: Cell<Option<Team>>,
         speed: Cell<u32>,
+        online: Option<Rc<OnlineEnd>>,
+    }
+
+    fn post(worker: &web_sys::Worker, message: &ToWorker) {
+        let bytes = js_sys::Uint8Array::from(encode(message).as_slice());
+        let _ = worker.post_message_with_transfer(&bytes, &js_sys::Array::of1(&bytes.buffer()));
+    }
+
+    /// Whether the page's tab does not show, and so takes no snapshots.
+    fn page_is_hidden() -> bool {
+        web_sys::window().and_then(|window| window.document()).is_some_and(|document| document.hidden())
     }
 
     /// The game's JavaScript and WebAssembly, as the page loaded them: the links trunk puts in
@@ -190,7 +249,66 @@ mod web {
     impl Remote {
         /// Starts the match in a worker, or nothing where the page cannot have one.
         pub fn start(recipe: MatchRecipe, scenario: &Scenario, source: CommandSource, paced: bool, options: DriverOptions, saved: Option<&[u8]>) -> Option<Self> {
-            let sent_source = SourceRecipe::of(source)?;
+            let source = SourceRecipe::of(source)?;
+            let remote = Self::spawn(options, None)?;
+            remote.post(&ToWorker::Start { recipe: Box::new(recipe), source, paced, options, checksum: scenario.world.compute_checksum(), saved: saved.map(<[u8]>::to_vec) });
+            Some(remote)
+        }
+
+        /// Hands an online match that has not begun to a worker, or back where the page cannot
+        /// have one.
+        pub fn start_online(online: OnlineMatch, scenario: &Scenario, viewer: Option<Team>) -> Result<Self, Box<OnlineMatch>> {
+            let shown = online.shown();
+            let (handover, socket) = online.hand_over();
+            let end = Rc::new(OnlineEnd { socket: RefCell::new(socket), shown, spare: RefCell::new(Some((handover.clone(), Vec::new()))), pinged: Cell::new(Instant::now()) });
+            let options = DriverOptions { viewer, ..DriverOptions::default() };
+            let Some(remote) = Self::spawn(options, Some(Rc::clone(&end))) else {
+                return Err(Box::new(Self::back(&end).expect("nothing has run it").expect("read as it was written")));
+            };
+            remote.post(&ToWorker::StartOnline { handover: Box::new(handover), open: end.socket.borrow().is_some(), viewer, checksum: scenario.world.compute_checksum() });
+            if let Some(socket) = &*end.socket.borrow() {
+                let (worker, end) = (remote.worker.clone(), Rc::downgrade(&end));
+                socket.forward(move |incoming| {
+                    if let Some((_, since)) = end.upgrade().as_ref().and_then(|end| end.spare.try_borrow_mut().ok()).as_deref_mut().and_then(Option::as_mut) {
+                        since.push(incoming.clone());
+                    }
+                    let says = match incoming {
+                        Incoming::Text(text) => PageSays::Heard(text),
+                        Incoming::Closed(why) => PageSays::Closed(why),
+                    };
+                    post(&worker, &ToWorker::Online(says));
+                });
+            }
+            Ok(remote)
+        }
+
+        /// The online match for the page to run itself, unless the worker has begun it.
+        fn back(end: &OnlineEnd) -> Option<Result<OnlineMatch, String>> {
+            let (handover, since) = end.spare.take()?;
+            let socket = end.socket.take();
+            if let Some(socket) = &socket {
+                socket.stop_forwarding(since);
+            }
+            Some(OnlineMatch::take_over(handover, socket).map(|mut online| {
+                online.show_through(&end.shown);
+                online
+            }))
+        }
+
+        /// After the worker failed, `back` for an online match. One it had begun is over for this
+        /// page: playing it again from the start takes the relay's log, which reloading asks for.
+        pub fn take_online_back(&self) -> Option<Result<OnlineMatch, String>> {
+            let end = self.online.as_ref()?;
+            let back = Self::back(end);
+            if back.is_none() {
+                self.worker.terminate();
+                end.socket.take();
+                end.shown.status.lock().expect("nothing panics holding it").ended.get_or_insert_with(|| "the game stopped working; reload the page to come back to the match".into());
+            }
+            back
+        }
+
+        fn spawn(options: DriverOptions, online: Option<Rc<OnlineEnd>>) -> Option<Self> {
             let (glue, wasm) = module_urls()?;
             // Messages that come before the game's WebAssembly is running in the worker wait.
             let script = format!(
@@ -211,6 +329,7 @@ mod web {
             let worker = web_sys::Worker::new_with_options(&url, &worker_options).ok()?;
             let inbox = Rc::new(RefCell::new(Inbox::default()));
             let heard = Rc::clone(&inbox);
+            let end = online.clone();
             let on_message = Closure::<dyn FnMut(web_sys::MessageEvent)>::new(move |event: web_sys::MessageEvent| {
                 let data = event.data();
                 let mut inbox = heard.borrow_mut();
@@ -220,11 +339,26 @@ mod web {
                 };
                 // Only the tag and the tick time are read now; the snapshot when a frame asks.
                 match bytes.first() {
-                    Some(0) => inbox.snapshots.push_back(bytes),
+                    Some(0) => {
+                        if let Some(end) = &end {
+                            end.spare.take();
+                            // Nobody takes them in a hidden tab, where the match goes on: only how
+                            // things stand now matters when it shows again.
+                            if page_is_hidden() {
+                                inbox.snapshots.clear();
+                            }
+                        }
+                        inbox.snapshots.push_back(bytes);
+                    }
                     _ => match decode::<FromWorker>(&bytes) {
                         Ok(FromWorker::Finished(result)) => inbox.finished = Some(result),
                         Ok(FromWorker::Saved { tick, bytes }) => inbox.saved = Some((tick, bytes)),
                         Ok(FromWorker::Failed(why)) => inbox.failed = Some(why),
+                        Ok(FromWorker::Online(says)) => {
+                            if let Some(end) = &end {
+                                end.hear(says);
+                            }
+                        }
                         Ok(FromWorker::Snapshot { .. }) => unreachable!("tag 0"),
                         Err(why) => inbox.failed = Some(why),
                     },
@@ -239,7 +373,7 @@ mod web {
                 erred.borrow_mut().failed.get_or_insert(message);
             });
             worker.set_onerror(Some(on_error.as_ref().unchecked_ref()));
-            let remote = Self {
+            Some(Self {
                 worker,
                 inbox,
                 _on_message: on_message,
@@ -247,19 +381,49 @@ mod web {
                 paused: Cell::new(options.start_paused),
                 viewer: Cell::new(options.viewer),
                 speed: Cell::new(1),
-            };
-            remote.post(&ToWorker::Start { recipe: Box::new(recipe), source: sent_source, paced, options, checksum: scenario.world.compute_checksum(), saved: saved.map(<[u8]>::to_vec) });
-            Some(remote)
+                online,
+            })
         }
 
         fn post(&self, message: &ToWorker) {
-            let bytes = js_sys::Uint8Array::from(encode(message).as_slice());
-            let _ = self.worker.post_message_with_transfer(&bytes, &js_sys::Array::of1(&bytes.buffer()));
+            post(&self.worker, message);
         }
 
-        /// Why the worker cannot run the match, once it has said so.
-        pub fn failure(&self) -> Option<String> {
-            self.inbox.borrow().failed.clone()
+        /// Passes on what the interface asks of an online match's connection, and keeps it alive
+        /// while the worker loads, or the relay would take the player for gone.
+        pub fn tend_connection(&self) {
+            let Some(end) = &self.online else { return };
+            if end.spare.borrow().is_some() && end.pinged.get().elapsed() >= Duration::from_secs(1) {
+                end.pinged.set(Instant::now());
+                // The worker's own pings count from 1.
+                let ping = ClientMessage::Ping { id: 0, tick: Some(0), out: false };
+                end.hear(WorkerSays::Send(serde_json::to_string(&ping).expect("messages serialize")));
+            }
+            for (team, said) in end.shown.talk.take_to_send() {
+                self.post(&ToWorker::Online(PageSays::Say { team, said }));
+            }
+            if end.shown.rematch.swap(false, Ordering::Relaxed) {
+                self.post(&ToWorker::Online(PageSays::Rematch));
+            }
+        }
+
+        /// Tells the other players of an online match that this one is leaving it for good. On the
+        /// page's own socket at once, as the page may be gone before the worker gets to it.
+        pub fn leave(&self) {
+            let Some(end) = &self.online else { return };
+            let told = match &*end.socket.borrow() {
+                Some(socket) => {
+                    socket.send(serde_json::to_string(&ClientMessage::Leave).expect("messages serialize"));
+                    true
+                }
+                None => false,
+            };
+            self.post(&ToWorker::Online(PageSays::Leave { told }));
+        }
+
+        /// Why the worker cannot run the match, once after it has said so.
+        pub fn take_failure(&self) -> Option<String> {
+            self.inbox.borrow_mut().failed.take()
         }
 
         pub fn request_save(&self) {
@@ -277,6 +441,7 @@ mod web {
 
         /// The oldest snapshot not yet taken, with what the tick behind it applied.
         pub fn try_snapshot(&self) -> Option<(Arc<SimSnapshot>, Option<Tick>)> {
+            self.tend_connection();
             let bytes = self.inbox.borrow_mut().snapshots.pop_front()?;
             match decode::<FromWorker>(&bytes) {
                 Ok(FromWorker::Snapshot { tick_micros, tick, snapshot }) => {
@@ -357,6 +522,62 @@ mod web {
     struct Running {
         inline: Inline,
         reported_finish: bool,
+        online: Option<OnlineRun>,
+    }
+
+    /// The worker's part in an online match.
+    struct OnlineRun {
+        /// Where what comes in on the page's socket goes.
+        inlet: Inlet,
+        shown: Shown,
+        /// What the page was last told of the connection.
+        told: OnlineStatus,
+    }
+
+    impl Running {
+        /// Ticks what is due and tells the page how things stand.
+        fn go_on(&mut self) {
+            self.inline.advance();
+            send_snapshots(self);
+            let Some(online) = &mut self.online else { return };
+            let heard = online.shown.talk.take_heard();
+            if !heard.is_empty() {
+                reply(&FromWorker::Online(WorkerSays::Heard(heard)));
+            }
+            let status = online.shown.status.lock().expect("nothing panics holding it").clone();
+            if status != online.told {
+                reply(&FromWorker::Online(WorkerSays::Status(Box::new(SentStatus::of(&status)))));
+                online.told = status;
+            }
+        }
+
+        fn hear(&mut self, says: PageSays) {
+            let (Some(run), Some(online)) = (&self.online, &mut self.inline.online) else { return };
+            match says {
+                PageSays::Heard(text) => run.inlet.put(Incoming::Text(text)),
+                PageSays::Closed(why) => run.inlet.put(Incoming::Closed(why)),
+                PageSays::Say { team, said } => run.shown.talk.say(team, said),
+                PageSays::Rematch => run.shown.rematch.store(true, Ordering::Relaxed),
+                PageSays::Leave { told: true } => online.left(),
+                PageSays::Leave { told: false } => online.leave(),
+            }
+            self.go_on();
+        }
+    }
+
+    /// The online match the page handed over, ready to run.
+    fn run_online(handover: Handover, open: bool, viewer: Option<Team>, checksum: u64) -> Result<Running, String> {
+        let (socket, inlet) = Socket::elsewhere(|text| reply(&FromWorker::Online(text.map_or(WorkerSays::Close, WorkerSays::Send))));
+        let online = OnlineMatch::take_over(handover, open.then_some(socket))?;
+        let scenario = online.scenario()?;
+        if scenario.world.compute_checksum() != checksum {
+            return Err("the worker's world differs from the page's".into());
+        }
+        let shown = online.shown();
+        let options = DriverOptions { viewer, ..DriverOptions::default() };
+        let mut inline = Inline::new(scenario, CommandSource::Player, true, options, Start::default(), true).map_err(|error| error.to_string())?;
+        inline.online = Some(online);
+        Ok(Running { inline, reported_finish: false, online: Some(OnlineRun { inlet, shown, told: OnlineStatus::default() }) })
     }
 
     fn scope() -> web_sys::DedicatedWorkerGlobalScope {
@@ -402,7 +623,7 @@ mod web {
                             Ok(inline) => inline,
                             Err(why) => return reply(&FromWorker::Failed(why.to_string())),
                         };
-                        *slot = Some(Running { inline, reported_finish: false });
+                        *slot = Some(Running { inline, reported_finish: false, online: None });
                         drop(slot);
                         schedule(&pump, 0);
                     }
@@ -434,6 +655,19 @@ mod web {
                             running.inline.speed = speed.clamp(1, MAX_SPEED);
                         }
                     }
+                    ToWorker::StartOnline { handover, open, viewer, checksum } => match run_online(*handover, open, viewer, checksum) {
+                        Ok(running) => {
+                            *slot = Some(running);
+                            drop(slot);
+                            schedule(&pump, 0);
+                        }
+                        Err(why) => reply(&FromWorker::Failed(why)),
+                    },
+                    ToWorker::Online(says) => {
+                        if let Some(running) = slot.as_mut() {
+                            running.hear(says);
+                        }
+                    }
                 }
             }
         };
@@ -446,8 +680,7 @@ mod web {
                 let delay = {
                     let mut slot = running.borrow_mut();
                     let Some(state) = slot.as_mut() else { return };
-                    state.inline.advance();
-                    send_snapshots(state);
+                    state.go_on();
                     if state.inline.finished && !state.reported_finish {
                         state.reported_finish = true;
                         reply(&FromWorker::Finished(state.inline.result()));

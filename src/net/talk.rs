@@ -7,7 +7,7 @@ use std::sync::{Arc, Mutex};
 
 use super::protocol::{ClientMessage, MarkKind};
 
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub enum Said {
     Text(String),
     /// A ping, at a place in world units.
@@ -15,7 +15,7 @@ pub enum Said {
 }
 
 /// Something a player said, this one included: the relay sends everyone their own back.
-#[derive(Clone, Debug, PartialEq)]
+#[derive(Clone, Debug, PartialEq, serde::Serialize, serde::Deserialize)]
 pub struct Heard {
     pub slot: u8,
     /// Said to the speaker's team alone.
@@ -26,7 +26,8 @@ pub struct Heard {
 #[derive(Debug, Default)]
 struct Waiting {
     heard: Vec<Heard>,
-    to_send: Vec<ClientMessage>,
+    /// To this player's team (true) or everyone.
+    to_send: Vec<(bool, Said)>,
 }
 
 /// A handle on what is waiting to be shown and to be sent.
@@ -36,12 +37,8 @@ pub struct Talk(Arc<Mutex<Waiting>>);
 impl Talk {
     /// Sends a line or a ping, to this player's team or to everyone.
     pub fn say(&self, team: bool, said: Said) {
-        let message = match said {
-            Said::Text(text) => ClientMessage::Chat { team, text },
-            Said::Mark { kind, at } => ClientMessage::Mark { team, kind, at: at.map(|value| value.round() as i32) },
-        };
         if let Ok(mut waiting) = self.0.lock() {
-            waiting.to_send.push(message);
+            waiting.to_send.push((team, said));
         }
     }
 
@@ -50,11 +47,27 @@ impl Talk {
         self.0.lock().map(|mut waiting| std::mem::take(&mut waiting.heard)).unwrap_or_default()
     }
 
+    /// What is waiting to go out, for a connection on another thread to `say`.
+    #[cfg(any(test, target_arch = "wasm32"))]
+    pub fn take_to_send(&self) -> Vec<(bool, Said)> {
+        self.0.lock().map(|mut waiting| std::mem::take(&mut waiting.to_send)).unwrap_or_default()
+    }
+
+    /// Leaves what came in on another thread's connection.
+    #[cfg(any(test, target_arch = "wasm32"))]
+    pub fn put_heard(&self, mut heard: Vec<Heard>) {
+        self.0.lock().expect("nothing panics holding it").heard.append(&mut heard);
+    }
+
     /// The connection's side: leaves what came in, and takes what is to go out.
     pub(crate) fn exchange(&self, heard: &mut Vec<Heard>) -> Vec<ClientMessage> {
         self.0.lock().map(|mut waiting| {
             waiting.heard.append(heard);
-            std::mem::take(&mut waiting.to_send)
+            let to_send = std::mem::take(&mut waiting.to_send);
+            to_send.into_iter().map(|(team, said)| match said {
+                Said::Text(text) => ClientMessage::Chat { team, text },
+                Said::Mark { kind, at } => ClientMessage::Mark { team, kind, at: at.map(|value| value.round() as i32) },
+            }).collect()
         }).unwrap_or_default()
     }
 }

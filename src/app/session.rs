@@ -143,15 +143,24 @@ impl Session {
         }
     }
 
-    pub fn start_online(scenario: Scenario, online: OnlineMatch, viewer: Option<Team>) -> Self {
+    /// `in_worker` is whether the browser may run it off the page's thread.
+    pub fn start_online(scenario: Scenario, online: OnlineMatch, viewer: Option<Team>, in_worker: bool) -> Self {
         let status = online.status();
         let online_end = OnlineEnd { seat: online.seat(), slot: online.player.0, name: online.name().to_string(), rematch: online.rematch_switch(), joining: std::cell::Cell::new(false) };
         let chat = sim_engine::chat::Chat::new(online.talk(), online.player, online.settings.per_team, online.settings.strangers);
+        let colors = PlayerColors::assign(&scenario.world.players);
+        #[cfg(target_arch = "wasm32")]
+        let driver = SimDriver::start_online(scenario, online, viewer, in_worker);
+        #[cfg(not(target_arch = "wasm32"))]
+        let driver = {
+            let _ = in_worker;
+            SimDriver::start_online(scenario, online, viewer)
+        };
         Self {
             online_end: Some(online_end),
             chat: Some(chat),
-            colors: PlayerColors::assign(&scenario.world.players),
-            driver: Some(SimDriver::start_online(scenario, online, viewer)),
+            colors,
+            driver: Some(driver),
             previous: Arc::new(SimSnapshot::default()),
             current: Arc::new(SimSnapshot::default()),
             playback: sim_engine::playback::Playback::default(),

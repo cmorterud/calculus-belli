@@ -233,7 +233,7 @@ impl Game {
                 // Each player reports the match under its id, and it counts once.
                 let seat = online.seat();
                 let slot = online.player.0;
-                let mut session = Session::start_online(scenario, online, viewer);
+                let mut session = Session::start_online(scenario, online, viewer, !plan.options.no_worker);
                 session.tally = plan.counts_in_tally().then(|| sim_engine::world_tally::Reporter::online(&seat.server, &seat.match_id));
                 session.counts = plan.counts(usize::from(slot));
                 session
