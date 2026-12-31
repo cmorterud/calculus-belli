@@ -265,3 +265,22 @@ fn a_plane_on_an_attack_move_to_a_spot_beside_it_lands_there() {
         }
     }
 }
+
+/// By this wall on Hoarfrost Sound the route led over a sector's border at the wrong end, and
+/// back, and a tank, turning too wide for that, went round there for good.
+#[test]
+fn a_tank_gets_away_from_the_wall_it_went_round_at_on_hoarfrost_sound() {
+    use sim_core::sim::maps::bundled;
+    use sim_core::sim::scenario::MapSource;
+    let map = MapSource::Map(std::sync::Arc::new(bundled("hoarfrost_sound").expect("a bundled map")));
+    let mut world = map.scenario(1).world;
+    let across = |x, y| point(world.config.map_units - x, world.config.map_units - y);
+    let sent = [(point(9_200, 2_590), point(10_622, 13_858)), (across(9_200, 2_590), across(10_622, 13_858))];
+    let blueprint = id(&world, "t1_medium_tank");
+    for (start, goal) in sent {
+        let tank = world.spawn_mobile(blueprint, Team::Blue, start);
+        world.advance_tick(&[SimCommand::Move { units: vec![tank], goal }]);
+        run(&mut world, 300);
+        assert!(!near(at(&world, tank), start, 1_000), "it is still at {:?}", at(&world, tank));
+    }
+}

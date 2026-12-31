@@ -776,6 +776,10 @@ mod tests {
             let passable = |point: Vec2Fp| !closed.contains(&(point.x.to_num::<i32>().div_euclid(size), point.y.to_num::<i32>().div_euclid(size)));
             let mut spot = || Vec2Fp::new(Fp::from_bits(random(400 << FP_FRAC_BITS)), Fp::from_bits(random(400 << FP_FRAC_BITS)));
             let (from, to) = (spot(), spot());
+            // One may start in a closed cell, against a wall, and walk out of it.
+            if !passable(from) {
+                continue;
+            }
             if !straight_way_is_clear(&passable, from, to, Fp::ZERO) {
                 closed_ways += 1;
                 continue;

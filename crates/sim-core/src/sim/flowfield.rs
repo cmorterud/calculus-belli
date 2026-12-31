@@ -1040,7 +1040,7 @@ impl FlowField {
         let origin = self.sector_origin(sector);
         let route = &self.routes[&id];
         // How far it is to the goal from each cell just over the border, by the portal, where the
-        // ground there is not open: measured as if it were, units crossed at the end of a border
+        // ground there is not open (used where it matters, `WALLED_OFF_DETOUR`): measured as if it were, units crossed at the end of a border
         // nearest the goal though a wall stood behind it, and had to come back along it. Tanks,
         // turning too wide, came back over the border, and went round and round (2026-12-31).
         let mut walks: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
@@ -1099,28 +1099,28 @@ impl FlowField {
             }
             let portal = &self.portals[index];
             let exit = portal.exit_direction(sector);
-            for offset in 0..portal.length {
-                let here = portal.side_cell(sector, offset);
-                let there = portal.side_cell(onward, offset);
-                // Look one step ahead so that cells along the span differ in value.
-                // Without this, units cross each border head-on and walk in staircases.
-                let mut value = UNREACHED;
-                if let Some(walks) = walks.get(&portal_id) {
-                    value = walks[offset as usize].saturating_add(10);
-                } else if route.reaches_goal_directly[index] {
-                    value = octile(there, route.goal_cell) + 10;
-                } else {
-                    for edge in &self.adjacency[index] {
-                        let next = edge.to as usize;
-                        if edge.sector == onward && route.portal_distance[next] < distance {
-                            let ahead = route.portal_distance[next] + octile(there, self.portals[next].mid(onward, self.cells)) + 10;
-                            value = value.min(ahead);
-                        }
-                    }
+            // Look one step ahead so that cells along the span differ in value.
+            // Without this, units cross each border head-on and walk in staircases.
+            let mut values: Vec<u32> = (0..portal.length)
+                .map(|offset| {
+                    let there = portal.side_cell(onward, offset);
+                    let ahead = if route.reaches_goal_directly[index] {
+                        Some(octile(there, route.goal_cell) + 10)
+                    } else {
+                        let on = self.adjacency[index].iter().filter(|edge| edge.sector == onward && route.portal_distance[edge.to as usize] < distance);
+                        on.map(|edge| route.portal_distance[edge.to as usize] + octile(there, self.portals[edge.to as usize].mid(onward, self.cells)) + 10).min()
+                    };
+                    ahead.unwrap_or(distance)
+                })
+                .collect();
+            if let Some(walks) = walks.get(&portal_id) {
+                let detours = || walks.iter().zip(&values).filter(|(&walk, _)| walk != UNREACHED).map(|(&walk, &value)| i64::from(walk) + 10 - i64::from(value));
+                if detours().max().unwrap_or(0) - detours().min().unwrap_or(0) >= WALLED_OFF_DETOUR {
+                    values = walks.iter().map(|walk| walk.saturating_add(10)).collect();
                 }
-                if value == UNREACHED {
-                    value = distance;
-                }
+            }
+            for (offset, value) in values.into_iter().enumerate() {
+                let here = portal.side_cell(sector, offset as u32);
                 self.search.seed_exit(local_index(here, origin), value, exit, origin, cells);
             }
         }
@@ -1282,6 +1282,10 @@ fn walks_from(known: &mut BTreeMap<(u16, u16), u32>, search: &mut SectorSearch, 
         .collect()
 }
 
+/// How much further, in path cost, the way on from one cell over a border has to be than from another,
+/// against straight lines, for the walking distances to be used: 8 cells. A structure or two in the way
+/// makes less, and units go round those as they come to them.
+const WALLED_OFF_DETOUR: i64 = 80;
 /// How many cells `edges_from` measures the way to: along each of a sector's four sides.
 const EDGE_CELLS: usize = SECTOR_CELLS * 4;
 /// The cells a sector remembers the way to its edges from before it starts over: 64 KB.
