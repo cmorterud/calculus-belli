@@ -124,6 +124,27 @@ impl HeightField {
     }
 }
 
+/// Where world points land on the screen, as the camera stood when it was made (`Camera::projector`).
+pub struct Projector {
+    eye: [f64; 3],
+    matrix: Mat4,
+    viewport: [f64; 2],
+}
+
+impl Projector {
+    /// In pixels, or `None` if it is behind the camera.
+    pub fn to_screen(&self, world: [f64; 3]) -> Option<[f64; 2]> {
+        let eye = self.eye;
+        let relative = Vec3::new((world[0] - eye[0]) as f32, (world[1] - eye[1]) as f32, (world[2] - eye[2]) as f32);
+        let clip = self.matrix * relative.extend(1.0);
+        if clip.w <= 0.0 {
+            return None;
+        }
+        let (ndc_x, ndc_y) = (f64::from(clip.x / clip.w), f64::from(clip.y / clip.w));
+        Some([(ndc_x + 1.0) * 0.5 * self.viewport[0], (1.0 - ndc_y) * 0.5 * self.viewport[1]])
+    }
+}
+
 pub struct Camera {
     map_units: f64,
     viewport: [f64; 2],
@@ -405,14 +426,12 @@ impl Camera {
 
     /// Where a world point lands on screen in pixels, or `None` if it is behind the camera.
     pub fn world_to_screen(&self, world: [f64; 3]) -> Option<[f64; 2]> {
-        let eye = self.eye();
-        let relative = Vec3::new((world[0] - eye[0]) as f32, (world[1] - eye[1]) as f32, (world[2] - eye[2]) as f32);
-        let clip = self.view_projection() * relative.extend(1.0);
-        if clip.w <= 0.0 {
-            return None;
-        }
-        let (ndc_x, ndc_y) = (f64::from(clip.x / clip.w), f64::from(clip.y / clip.w));
-        Some([(ndc_x + 1.0) * 0.5 * self.viewport[0], (1.0 - ndc_y) * 0.5 * self.viewport[1]])
+        self.projector().to_screen(world)
+    }
+
+    /// `world_to_screen` for many points of one frame, without working out the view for each.
+    pub fn projector(&self) -> Projector {
+        Projector { eye: self.eye(), matrix: self.view_projection(), viewport: self.viewport }
     }
 
     /// The point on the ground under a screen position, found by marching the view ray over the height map.

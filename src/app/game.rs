@@ -135,7 +135,7 @@ pub struct Game {
     /// Which kinds of range are outlined for all the viewer's units, and those outlines' rings,
     /// gathered again only when the snapshot, the toggles, or the view changes.
     pub range_toggles: ui::RangeToggles,
-    pub overlay_cache: ((u32, ui::RangeToggles, Option<Team>), ui::RangeRings),
+    pub overlay_cache: ((u32, ui::RangeToggles, Option<Team>), Vec<ui::RangeOutline>),
     /// Whether allies each show in their own color or all in one, which the person switches with
     /// F9 or the button at the top. It lasts through a restart.
     pub ally_colors: AllyColors,
