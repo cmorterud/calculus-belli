@@ -91,21 +91,26 @@ impl SimWorld {
         let reach = factory_radius + unit.radius + fp_int(6);
         let toward = self.bay_target(rally);
         let heading = self.bay_heading_of(entity, finished, center, rally);
-        // Out the way it faces, unless that is blocked.
-        let exit = exits_after(heading, center, toward)
-            .into_iter()
-            .map(|(x, y)| ((x, y), center + Vec2Fp::new(reach * x, reach * y)))
-            .find(|(_, point)| self.terrain.in_bounds(*point) && self.terrain.passable_for(unit.move_class(), *point))
-            .map(|(way, point)| (Some(way), point))
+        // Out the way it faces, unless that is blocked, or leads into a gap that structures have
+        // closed off, which it could not leave.
+        let (class, team) = (unit.move_class(), self.ecs.get::<&UnitStats>(entity).expect("units have stats").team);
+        let mut exits: Vec<_> = exits_after(heading, center, toward).into_iter().map(|(x, y)| ((x, y), center + Vec2Fp::new(reach * x, reach * y))).collect();
+        exits.retain(|(_, point)| self.terrain.in_bounds(*point) && self.terrain.passable_for(class, *point));
+        let flies = class == super::super::components::MoveClass::Air;
+        let exit = exits
+            .iter()
+            .find(|(_, point)| flies || !self.is_shut_in(class, *point, rally))
+            .map(|&(way, point)| (Some(way), point))
+            .or_else(|| self.way_out(class, 0, team, center, toward).map(|point| (None, point)))
+            .or_else(|| exits.first().map(|&(way, point)| (Some(way), point)))
             .or_else(|| {
-                super::super::flowfield::nearest_passable_cell_for(&self.terrain, unit.move_class(), center).map(|(x, y)| (None, cell_center(x as u32, y as u32, 1)))
+                super::super::flowfield::nearest_passable_cell_for(&self.terrain, class, center).map(|(x, y)| (None, cell_center(x as u32, y as u32, 1)))
             });
         let Some((way, exit)) = exit else {
             return;
         };
         // It is built in the bay, so it starts there. An aircraft lifts off and flies; anything
         // else drives out of the open end first (`LeavingFactory`), then heads for the rally.
-        let flies = unit.move_class() == super::super::components::MoveClass::Air;
         let id = self.spawn_mobile_inner(finished, self.owner_of(entity), center, true);
         self.tally_built(self.find_unit(id).expect("just spawned").1);
         // It faces the way it stood in the bay, which is the way it leaves.

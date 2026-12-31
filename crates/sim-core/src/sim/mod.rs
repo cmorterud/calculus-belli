@@ -20,6 +20,7 @@ pub mod lessons;
 pub mod maps;
 pub mod ownership;
 pub mod playtest;
+pub mod pockets;
 pub mod playtest_scenarios;
 pub mod production;
 pub mod scenario;

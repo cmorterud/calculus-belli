@@ -176,6 +176,10 @@ impl SimWorld {
         if members.is_empty() {
             return Vec::new();
         }
+        let goal = match walkers.first() {
+            Some(&(_, start, _)) if follow.is_none() && matches!(kind, OrderKind::Move | OrderKind::AttackMove) => self.goal_outside_pockets(class, clearance, start, goal),
+            _ => goal,
+        };
         // Large groups stop further out, because they cannot all fit at the goal.
         let spread = (members.len() as u64).isqrt().max(1) as i64;
         let mut arrive_radius = Fp::from_bits((i64::from(largest_radius) * spread * 6 / 5) as i32);
@@ -291,6 +295,7 @@ impl SimWorld {
             let here = self.ecs.get::<&Position>(entity).expect("units have positions").0.xy();
             (here, stats.radius, stats.max_speed, stats.move_class, stats.owner)
         };
+        let rally = self.goal_outside_pockets(class, crate::sim::flowfield::clearance_for_radius(radius), here, rally);
         let Some(slot) = self.free_rally_spot(id, exit, rally, radius, class, owner, false) else {
             self.assign_route(&[id], OrderKind::Move, rally, None);
             return;
@@ -426,6 +431,7 @@ impl SimWorld {
             self.terrain.in_bounds(point)
                 && self.terrain.passable_for(class, point)
                 && taken.iter().all(|&(other, room)| !within(point, other, room))
+                && !self.is_shut_in(class, point, Some(exit))
         })
     }
 
