@@ -9,6 +9,13 @@
 //! area where it has one, which a fight still going on there keeps running, so a long fight in
 //! one place is one alert, not one a second; and
 //! alerts of a kind that come together are merged into one line with a count.
+//!
+//! What goes to waste for a while keeps a quiet line of its own until it ends (`Lasting`):
+//! materiel storage full, and factories and engineers with nothing to do. Its alert is gone in
+//! `FEED_SECONDS`, and in the design owner's match of 2026-12-31 the store then sat full for four
+//! minutes with nothing said.
+
+use std::collections::BTreeMap;
 
 use crate::sim::blueprints::{BlueprintDb, BlueprintId};
 use crate::sim::components::{SimId, Team};
@@ -31,6 +38,14 @@ const MERGE_SECONDS: f64 = 4.0;
 /// defenses and the larger works, not every extractor, generator and storage, which go up by
 /// the dozen and were half of all lines in a 30-minute AI match (2026-12-19).
 pub const FINISHED_MIN_MATERIEL: i64 = 150;
+/// How long materiel storage has been full, and a factory or engineer idle, before it gets a
+/// lasting line, in ticks: 10 and 30 seconds, long enough that ordinary gaps between orders say
+/// nothing.
+const LASTING_FULL_TICKS: u32 = 100;
+const LASTING_IDLE_TICKS: u32 = 300;
+/// Storage that dips below full for less than this, in ticks, has been full all along: what is
+/// spent changes from tick to tick.
+const FULL_LAPSE_TICKS: u32 = 30;
 /// How many places Tab remembers to jump back through.
 const JUMP_HISTORY: usize = 8;
 
@@ -139,6 +154,23 @@ impl Alert {
     }
 }
 
+/// What a lasting line is about.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Hash)]
+pub enum LastingKind {
+    MaterielFull,
+    FactoriesIdle,
+    EngineersIdle,
+}
+
+/// A line that stays for as long as what it says goes on.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Lasting {
+    pub kind: LastingKind,
+    pub text: String,
+    /// The units idle that long, to select with a click.
+    pub units: Vec<SimId>,
+}
+
 /// The feed, the cooldowns, and where Tab jumps.
 #[derive(Clone, Debug, Default)]
 pub struct Alerts {
@@ -152,6 +184,11 @@ pub struct Alerts {
     /// New lines not yet handed to a screen reader (`take_new_lines`), by serial.
     new_lines: Vec<u64>,
     serial: u64,
+    lasting: Vec<Lasting>,
+    /// When materiel storage filled, and when it was last seen full.
+    full: Option<(u32, u32)>,
+    /// Since when each idle factory and engineer has been.
+    idle: BTreeMap<SimId, u32>,
 }
 
 fn raw(value: i32) -> f64 {
@@ -165,6 +202,11 @@ fn near(a: [f64; 2], b: [f64; 2]) -> bool {
 /// Whether a unit is the player's own, here now and not remembered.
 fn own(unit: &UnitView, team: Team) -> bool {
     unit.team == team && !unit.ally && !unit.remembered && unit.blueprint != u16::MAX
+}
+
+/// How long something has gone on, as minutes and seconds.
+fn lasted(ticks: u32) -> String {
+    format!("{}:{:02}", ticks / 600, ticks / 10 % 60)
 }
 
 /// Nearly empty: under one part in a hundred of what can be stored.
@@ -189,6 +231,46 @@ fn economy_states(economy: &EconomyView) -> [(AlertKind, bool); 4] {
 impl Alerts {
     pub fn feed(&self) -> &[Alert] {
         &self.feed
+    }
+
+    /// What is still going on, a line each, always in the same order.
+    pub fn lasting(&self) -> &[Lasting] {
+        &self.lasting
+    }
+
+    /// Works out the lasting lines from a new snapshot. None once the match is over.
+    fn note_lasting(&mut self, current: &SimSnapshot, blueprints: &BlueprintDb) {
+        self.lasting.clear();
+        if current.match_result.is_some() {
+            return;
+        }
+        let (tick, e) = (current.tick, &current.economy);
+        if full(e.mass, e.mass_capacity, e.mass_income, e.mass_demand) {
+            self.full = Some((self.full.map_or(tick, |(since, _)| since), tick));
+        } else if self.full.is_some_and(|(_, last)| tick - last > FULL_LAPSE_TICKS) {
+            self.full = None;
+        }
+        if let Some((since, _)) = self.full.filter(|(since, _)| tick - since >= LASTING_FULL_TICKS) {
+            self.lasting.push(Lasting { kind: LastingKind::MaterielFull, text: format!("Materiel storage full · {}", lasted(tick - since)), units: Vec::new() });
+        }
+        self.idle.retain(|id, _| current.idle_factories.binary_search(id).is_ok() || current.idle_engineers.binary_search(id).is_ok());
+        for (kind, ids, many) in [(LastingKind::FactoriesIdle, &current.idle_factories, "factories"), (LastingKind::EngineersIdle, &current.idle_engineers, "engineers")] {
+            let mut longest = 0;
+            let mut units = Vec::new();
+            for &id in ids {
+                let ticks = tick - *self.idle.entry(id).or_insert(tick);
+                if ticks >= LASTING_IDLE_TICKS {
+                    longest = longest.max(ticks);
+                    units.push(id);
+                }
+            }
+            let what = match units[..] {
+                [] => continue,
+                [one] => current.units.binary_search_by_key(&one, |unit| unit.id).map_or_else(|_| format!("1 of your {many}"), |index| blueprints.get(BlueprintId(current.units[index].blueprint)).name.clone()),
+                _ => format!("{} {many}", units.len()),
+            };
+            self.lasting.push(Lasting { kind, text: format!("{what} idle · {}", lasted(longest)), units });
+        }
     }
 
     /// The lines added since last asked, as they read now, for a screen reader: each new line
@@ -301,6 +383,7 @@ impl Alerts {
         if current.tick <= previous.tick {
             return false;
         }
+        self.note_lasting(current, blueprints);
         let mut chime = false;
         let mut finished: Vec<(SimId, [f64; 2], &str)> = Vec::new();
         let mut hit_units = None;

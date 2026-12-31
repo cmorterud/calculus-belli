@@ -2398,6 +2398,9 @@ pub fn commander_alert(ctx: &egui::Context, strength: f32) {
 
 const SIDE_PANEL: &str = "side panel bottom";
 
+/// The color of what is still going on (`Alerts::lasting`): amber, neither news nor an alarm.
+const LASTING: Color32 = Color32::from_rgb(232, 196, 120);
+
 /// Remembers where a panel under the score panel ends, a tutorial's or a mission's, for the
 /// alerts to go under. Each frame it shows, so that it is forgotten once it does not.
 pub(crate) fn note_side_panel(ctx: &egui::Context, bottom: f32) {
@@ -2406,16 +2409,30 @@ pub(crate) fn note_side_panel(ctx: &egui::Context, bottom: f32) {
 
 /// The battlefield alerts (`crate::alerts`): a few short lines down the right, beside the quick
 /// select column, newest at the bottom, each fading after its time. Clicking a line with a
-/// place looks there, as Tab does for the latest.
+/// place looks there, as Tab does for the latest. Above them, what is still going to waste, for
+/// as long as it is (`Alerts::lasting`); clicking what is idle selects it.
 pub fn alert_feed(ctx: &egui::Context, alerts: &crate::alerts::Alerts, actions: &mut Vec<UiAction>) {
     let side_panel = ctx.data_mut(|data| data.remove_temp::<f32>(egui::Id::unique(SIDE_PANEL)));
-    if alerts.feed().is_empty() {
+    if alerts.feed().is_empty() && alerts.lasting().is_empty() {
         return;
     }
     let top = side_panel.unwrap_or_else(|| below_score_top(ctx));
     egui::Area::new(egui::Id::unique("alert feed")).anchor(Align2::RIGHT_TOP, Vec2::new(-(QUICK_BUTTON + 22.0), top)).show(ctx, |ui| {
         ui.with_layout(egui::Layout::top_down(egui::Align::Max), |ui| {
             ui.spacing_mut().item_spacing.y = 3.0;
+            // First, what is still going on, so that the news coming and going never moves it.
+            for lasting in alerts.lasting() {
+                let text = egui::RichText::new(&lasting.text).size(hud::BODY).color(LASTING);
+                let frame = egui::Frame::NONE.fill(Color32::from_black_alpha(130)).corner_radius(3).inner_margin(egui::Margin::symmetric(8, 2));
+                let line = frame.show(ui, |ui| one_line_label(ui, text)).response;
+                if lasting.units.is_empty() {
+                    continue;
+                }
+                let line = ui.interact(line.rect, egui::Id::unique(("lasting line", lasting.kind)), egui::Sense::click()).on_hover_text("Click to select them. Hold Shift to add.");
+                if line.clicked() {
+                    actions.push(UiAction::QuickSelect { units: lasting.units.clone(), add: ui.input(|input| input.modifiers.shift) });
+                }
+            }
             for (index, alert) in alerts.feed().iter().enumerate() {
                 let strength = alert.strength();
                 let color = if alert.kind.urgent() { STALLED } else { hud::TEXT };
@@ -2760,9 +2777,10 @@ pub struct ScoreLine {
 
 /// The score panel's lines in a team match: each team with its players' totals, and under it a
 /// line for each player, in order. Playing, the person is the first of Blue's players, "You",
-/// and the others on Blue are their allies; watching, everyone is an AI. Each player's swatch is
-/// in their color as the palette shows it, as their units are.
-pub fn team_match_lines(players: &[PlayerView], result: Option<MatchResult>, watching: bool, palette: &crate::player_colors::Palette) -> Vec<ScoreLine> {
+/// and the others on Blue are their allies; watching, everyone is an AI but for those `names`
+/// has, by player. Each player's swatch is in their color as the palette shows it, as their
+/// units are.
+pub fn team_match_lines(players: &[PlayerView], result: Option<MatchResult>, watching: bool, names: &[String], palette: &crate::player_colors::Palette) -> Vec<ScoreLine> {
     let mut lines = Vec::new();
     for team in [Team::Blue, Team::Red] {
         let ids: Vec<PlayerId> = players.iter().enumerate().filter(|(_, player)| player.team == team).map(|(index, _)| PlayerId(index as u8)).collect();
@@ -2791,12 +2809,13 @@ pub fn team_match_lines(players: &[PlayerView], result: Option<MatchResult>, wat
             jump: None,
         });
         for (number, player) in theirs.iter().enumerate() {
-            let name = match (team, number, watching) {
+            let given = names.get(ids[number].index()).cloned();
+            let name = given.unwrap_or_else(|| match (team, number, watching) {
                 (Team::Blue, 0, false) => "You".to_string(),
                 (Team::Blue, _, false) => format!("Ally {} (AI)", number + 1),
                 (Team::Blue, _, true) => format!("Blue {} (AI)", number + 1),
                 (Team::Red, _, _) => format!("Red {} (AI)", number + 1),
-            };
+            });
             let color = palette.player(team, ids[number]).ui;
             let state = match (result, player.out) {
                 (Some(_), _) => {
@@ -2910,10 +2929,11 @@ fn score_columns(ui: &mut egui::Ui) {
 
 /// Where each figure of a score row ends, from the row's left: far enough apart that the
 /// headings clear each other ("Units" and "Materiel/s" ran together at 150 and 196), and the
-/// last clear of the state at the right, "Victorious" the longest.
+/// last clear of the state at the right, "2 of 3 playing" the longest.
 const SCORE_COLUMNS: [f32; 3] = [128.0, 190.0, 234.0];
 
-const SCORE_WIDTH: f32 = 300.0;
+/// As wide as the observer panel under it.
+const SCORE_WIDTH: f32 = 330.0;
 
 /// A team's figures for its score row: units that can be seen, its mass income if known, and
 /// the mass its mobile units that can be seen cost.
@@ -3013,13 +3033,7 @@ pub fn resource_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintD
         score_header(ui, SLIM_WIDTH, snapshot.tick, &format!("{name}{count}"));
         panel_rule(ui, SLIM_WIDTH);
         let lines = if snapshot.players.len() > 2 {
-            let mut lines = team_match_lines(&snapshot.players, snapshot.match_result, false, &crate::player_colors::Palette::of(ui.ctx()));
-            // Each side's players in order, as the lines are: people, not AIs, with their names.
-            let by_side = [Team::Blue, Team::Red].into_iter().flat_map(|team| snapshot.players.iter().zip(names).filter(move |(player, _)| player.team == team));
-            for (line, (_, name)) in lines.iter_mut().filter(|line| line.player).zip(by_side) {
-                line.name.clone_from(name);
-            }
-            lines
+            team_match_lines(&snapshot.players, snapshot.match_result, false, names, &crate::player_colors::Palette::of(ui.ctx()))
         } else {
             let line = |team: Team, name: &str, income: Option<i64>| {
                 let (state, color) = team_state(snapshot.match_result, team);
@@ -3634,6 +3648,8 @@ pub struct WatchState<'a> {
     pub replay: bool,
     /// The player picked in the observer panel, by name, whose economy shows at the top left.
     pub focus: Option<(usize, &'a str)>,
+    /// What each player is called, by player.
+    pub names: &'a [String],
 }
 
 /// The views a watcher can pick, in the order V steps through them.
@@ -3743,7 +3759,7 @@ pub fn watch_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, 
         panel_rule(ui, SCORE_WIDTH);
         score_columns(ui);
         if snapshot.players.len() > 2 {
-            for line in team_match_lines(&snapshot.players, snapshot.match_result, true, &crate::player_colors::Palette::of(ui.ctx())) {
+            for line in team_match_lines(&snapshot.players, snapshot.match_result, true, state.names, &crate::player_colors::Palette::of(ui.ctx())) {
                 score_line(ui, &line, actions);
             }
         } else {
@@ -3754,7 +3770,8 @@ pub fn watch_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, 
                     _ => None,
                 };
                 let figures = team_figures(snapshot, team, db, economy.map(|economy| economy.mass_income));
-                score_row(ui, team_color(team), &format!("{} (AI)", team_name(team)), figures, team_state(snapshot.match_result, team));
+                let name = snapshot.players.iter().position(|player| player.team == team).and_then(|index| state.names.get(index)).cloned().unwrap_or_else(|| format!("{} (AI)", team_name(team)));
+                score_row(ui, team_color(team), &name, figures, team_state(snapshot.match_result, team));
             }
         }
         panel_rule(ui, SCORE_WIDTH);
@@ -7611,7 +7628,7 @@ mod tests {
             player(Team::Red, false, 0, 0, None, None),
         ];
         let palette = crate::player_colors::PlayerColors::assign(&players.map(|player| player.team)).shown(crate::player_colors::AllyColors::Unique);
-        let lines = team_match_lines(&players, None, false, &palette);
+        let lines = team_match_lines(&players, None, false, &[], &palette);
         // Name, figures, state, whether a player's line, and where a click takes the camera.
         type Summary<'a> = (&'a str, [&'a str; 3], &'a str, bool, Option<[i32; 2]>);
         let summary: Vec<Summary> = lines
@@ -7637,14 +7654,18 @@ mod tests {
 
         // Watching, everyone is an AI, and a watcher seeing everything can look at any base.
         let seen_by_all = players.map(|player| PlayerView { mass_income: player.mass_income.or(Some(7)), start: player.start.or(raw(900, 900)), ..player });
-        let watched = team_match_lines(&seen_by_all, None, true, &palette);
+        let watched = team_match_lines(&seen_by_all, None, true, &[], &palette);
         let names: Vec<&str> = watched.iter().map(|line| line.name.as_str()).collect();
         assert_eq!(names, ["Blue", "Blue 1 (AI)", "Blue 2 (AI)", "Red", "Red 1 (AI)", "Red 2 (AI)"]);
         assert!(watched.iter().filter(|line| line.player).all(|line| line.jump.is_some()));
+        // A replay says who played, by the names it was saved with.
+        let saved = ["Player", "Blue 2 (AI)", "Red 1 (AI)", "Red 2 (AI)"].map(String::from);
+        let names: Vec<String> = team_match_lines(&seen_by_all, None, true, &saved, &palette).into_iter().map(|line| line.name).collect();
+        assert_eq!(names, ["Blue", "Player", "Blue 2 (AI)", "Red", "Red 1 (AI)", "Red 2 (AI)"]);
         assert_eq!(watched[3].figures[1], "+14", "a team's income is its players' together");
 
         // Decided, every line says how it ended, out or not.
-        let decided = team_match_lines(&players, Some(MatchResult::Winner(Team::Red)), false, &palette);
+        let decided = team_match_lines(&players, Some(MatchResult::Winner(Team::Red)), false, &[], &palette);
         let states: Vec<&str> = decided.iter().map(|line| line.state.0.as_str()).collect();
         assert_eq!(states, ["Defeated", "Defeated", "Defeated", "Victorious", "Victorious", "Victorious"]);
     }

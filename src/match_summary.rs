@@ -21,10 +21,10 @@ const GRAPH_HEIGHT: f32 = 150.0;
 /// The table's columns after the name: their right edges from the window's left, headings and
 /// what each means.
 const COLUMNS: [(f32, &str, &str); 5] = [
-    (250.0, "Destroyed", "Enemy units and structures they made the final hit on, and what those cost in mass."),
-    (340.0, "Lost", "Their own units and structures destroyed, and what those cost in mass."),
-    (410.0, "Top army", "The most their mobile units were worth at once, in mass."),
-    (480.0, "Mass/s", "Their mass income a second, on average over the match."),
+    (250.0, "Destroyed", "Enemy units and structures they made the final hit on, and what those cost in materiel."),
+    (340.0, "Lost", "Their own units and structures destroyed, and what those cost in materiel."),
+    (410.0, "Top army", "The most their mobile units were worth at once, in materiel."),
+    (480.0, "Materiel/s", "Their materiel income a second, on average over the match."),
     (560.0, "Result", "Whether they won, lost, or were still standing at the end."),
 ];
 

@@ -192,3 +192,59 @@ fn the_feed_stays_short_and_lines_go() {
     alerts.age(FEED_SECONDS);
     assert!(alerts.feed().is_empty());
 }
+
+/// Storage that stays full keeps a line for as long as it is, through dips of a moment, and
+/// loses it once materiel is being spent again. Energy, full for most of a match, gets none.
+#[test]
+fn full_storage_keeps_a_line_until_it_is_spent() {
+    let db = db();
+    let full = EconomyView { mass: 650, mass_capacity: 650, mass_income: 70, mass_demand: 40, energy: 4_000, energy_capacity: 4_000, energy_income: 100, energy_demand: 10, ..EconomyView::default() };
+    let spending = EconomyView { mass: 600, mass_demand: 90, ..full };
+    let mut alerts = Alerts::default();
+    let mut look = |tick: u32, economy: EconomyView| {
+        let at = |tick| SimSnapshot { tick, economy, ..SimSnapshot::default() };
+        alerts.observe(&at(tick - 1), &at(tick), Team::Blue, &db, None);
+        alerts.lasting().iter().map(|line| line.text.clone()).collect::<Vec<_>>()
+    };
+    for tick in 2..102 {
+        assert!(look(tick, full).is_empty(), "nothing for the first ten seconds");
+    }
+    assert_eq!(look(102, full), ["Materiel storage full · 0:10"]);
+    look(110, spending);
+    assert_eq!(look(1_002, spending), [""; 0]);
+    look(1_003, full);
+    for tick in 1_004..2_003 {
+        // A dip each second, as builders start and stop.
+        look(tick, if tick % 10 == 0 { spending } else { full });
+    }
+    assert_eq!(look(2_003, full), ["Materiel storage full · 1:40"]);
+}
+
+/// Factories and engineers left idle get a line each kind, which selects them, one by its name;
+/// one given work leaves it, and starts from nothing when next idle. None once the match is over.
+#[test]
+fn what_is_left_idle_keeps_a_line_that_selects_it() {
+    let db = db();
+    let factory = unit(1, Team::Blue, "land_factory_t2", &db, [0.0, 0.0]);
+    let engineers = [2, 3].map(|id| unit(id, Team::Blue, "t2_engineer", &db, [100.0, 0.0]));
+    let at = |tick: u32, idle: &[u32]| {
+        let mut now = snapshot(tick, &[factory, engineers[0], engineers[1]]);
+        now.idle_factories = vec![SimId(1)];
+        now.idle_engineers = idle.iter().map(|&id| SimId(id)).collect();
+        now
+    };
+    let mut alerts = Alerts::default();
+    alerts.observe(&at(1, &[2, 3]), &at(2, &[2, 3]), Team::Blue, &db, None);
+    alerts.observe(&at(300, &[2, 3]), &at(301, &[2, 3]), Team::Blue, &db, None);
+    assert!(alerts.lasting().is_empty(), "nothing for the first thirty seconds");
+    alerts.observe(&at(301, &[2, 3]), &at(302, &[2, 3]), Team::Blue, &db, None);
+    let name = &db.get(db.id("land_factory_t2")).name;
+    assert_eq!(alerts.lasting().iter().map(|line| line.text.clone()).collect::<Vec<_>>(), [format!("{name} idle · 0:30"), "2 engineers idle · 0:30".to_string()]);
+    assert_eq!(alerts.lasting()[1].units, [SimId(2), SimId(3)]);
+    alerts.observe(&at(302, &[2, 3]), &at(303, &[3]), Team::Blue, &db, None);
+    alerts.observe(&at(303, &[3]), &at(304, &[2, 3]), Team::Blue, &db, None);
+    assert_eq!(alerts.lasting()[1].units, [SimId(3)]);
+    let over = SimSnapshot { match_result: Some(crate::sim::world::MatchResult::Winner(Team::Blue)), ..at(400, &[2, 3]) };
+    alerts.observe(&at(399, &[2, 3]), &over, Team::Blue, &db, None);
+    assert!(alerts.lasting().is_empty());
+}
