@@ -254,6 +254,14 @@ fn a_plane_on_an_attack_move_to_a_spot_beside_it_lands_there() {
             run(&mut world, 500);
             let flight = *world.ecs.get::<&Flight>(world.unit_entity(plane).unwrap()).unwrap();
             assert!(idle(&world, plane) && flight.speed == fp_int(0), "{key} sent {ahead}, {aside} still flies at {}", flight.speed);
+            // With another place to go to after it, it goes on there.
+            world.advance_tick(&[SimCommand::Move { units: vec![plane], goal: point(1_000, 2_500) }]);
+            run(&mut world, 80);
+            let goal = at(&world, plane) - point(ahead, aside);
+            world.advance_tick(&[SimCommand::AttackMove { units: vec![plane], goal }]);
+            world.advance_tick(&[SimCommand::QueueMove { units: vec![plane], goal: point(3_000, 4_000), attack: false }]);
+            run(&mut world, 700);
+            assert!(near(at(&world, plane), point(3_000, 4_000), 150), "{key} sent {ahead}, {aside} never went on");
         }
     }
 }

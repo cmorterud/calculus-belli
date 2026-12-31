@@ -6,7 +6,7 @@
 //! units need them, from those distances.
 
 use std::cmp::Reverse;
-use std::collections::{BTreeMap, BinaryHeap, VecDeque};
+use std::collections::{BTreeMap, BTreeSet, BinaryHeap, VecDeque};
 use std::hash::Hasher;
 use std::ops::Deref;
 use std::sync::Arc;
@@ -381,6 +381,9 @@ pub struct FlowField {
     /// so it is never hashed, never saved, and never changes a result.
     #[serde(skip)]
     link_cache: Vec<BTreeMap<(u16, u16), u32>>,
+    /// The same from a cell to every cell along the sector's edges (`edge_place`), by that cell.
+    #[serde(skip)]
+    edge_cache: Vec<BTreeMap<u16, Box<[u32; EDGE_CELLS]>>>,
     routes: BTreeMap<u32, Route>,
     next_route: u32,
     /// Sector fields waiting to be built, a queue for each player, by route and sector.
@@ -409,6 +412,7 @@ impl FlowField {
             adjacency: Vec::new(),
             graph_dirty: true,
             link_cache: vec![BTreeMap::new(); (cells / SECTOR_CELLS) * (cells / SECTOR_CELLS)],
+            edge_cache: vec![BTreeMap::new(); (cells / SECTOR_CELLS) * (cells / SECTOR_CELLS)],
             routes: BTreeMap::new(),
             next_route: 1,
             queues: Vec::new(),
@@ -422,6 +426,7 @@ impl FlowField {
     /// Puts back what a saved match leaves out: caches worked out again from the cost grids.
     pub(super) fn wake(&mut self) {
         self.link_cache = vec![BTreeMap::new(); self.sectors_per_side * self.sectors_per_side];
+        self.edge_cache = vec![BTreeMap::new(); self.sectors_per_side * self.sectors_per_side];
         for other in self.naval.iter_mut().chain(&mut self.amphibious).chain(self.wide.values_mut()) {
             other.wake();
         }
@@ -576,6 +581,9 @@ impl FlowField {
         for links in &mut self.link_cache {
             links.clear();
         }
+        for edges in &mut self.edge_cache {
+            edges.clear();
+        }
     }
 
     /// Call after the cost of a square of cells changes, as when a structure goes up or comes
@@ -597,6 +605,7 @@ impl FlowField {
         for sy in low_y..=high_y {
             for sx in low_x..=high_x {
                 self.link_cache[sy * self.sectors_per_side + sx].clear();
+                self.edge_cache[sy * self.sectors_per_side + sx].clear();
             }
         }
     }
@@ -1030,6 +1039,39 @@ impl FlowField {
         let cells = self.cells;
         let origin = self.sector_origin(sector);
         let route = &self.routes[&id];
+        // How far it is to the goal from each cell just over the border, by the portal, where the
+        // ground there is not open: measured as if it were, units crossed at the end of a border
+        // nearest the goal though a wall stood behind it, and had to come back along it. Tanks,
+        // turning too wide, came back over the border, and went round and round (2026-12-31).
+        let mut walks: BTreeMap<u32, Vec<u32>> = BTreeMap::new();
+        let leads_out = |portal: u32, sector: u32| route.portal_distance[portal as usize] != UNREACHED && route.onward_sector[portal as usize] != sector;
+        let over: BTreeSet<u32> = self.sector_portals[sector as usize].iter().filter(|&&portal| leads_out(portal, sector) && self.portals[portal as usize].length > 1).map(|&portal| route.onward_sector[portal as usize]).collect();
+        for onward in over {
+            let origin = self.sector_origin(onward);
+            if uniform_cost(cost, cells, origin).is_some() {
+                continue;
+            }
+            let mut starts: Vec<(u16, u32)> = self.sector_portals[onward as usize]
+                .iter()
+                .filter(|&&portal| leads_out(portal, onward))
+                .map(|&portal| (local_index(self.portals[portal as usize].mid(onward, cells), origin) as u16, route.portal_distance[portal as usize]))
+                .collect();
+            if route.goal_sector == onward {
+                starts.push((local_index(route.goal_cell, origin) as u16, 0));
+            }
+            let spans: Vec<u32> = self.sector_portals[sector as usize].iter().copied().filter(|&portal| leads_out(portal, sector) && route.onward_sector[portal as usize] == onward).collect();
+            for (start, distance) in starts {
+                let edges = edges_from(&mut self.edge_cache[onward as usize], &mut self.search, cost, cells, origin, start);
+                for &portal in &spans {
+                    let span = &self.portals[portal as usize];
+                    let walks = walks.entry(portal).or_insert_with(|| vec![UNREACHED; span.length as usize]);
+                    let first = edge_place(local_index(span.side_cell(onward, 0), origin), span.crosses_x);
+                    for (walk, &edge) in walks.iter_mut().zip(&edges[first..]) {
+                        *walk = (*walk).min(distance.saturating_add(edge));
+                    }
+                }
+            }
+        }
         self.search.reset();
         if route.goal_sector == sector {
             self.search.seed(local_index(route.goal_cell, origin), 0, DIR_NONE);
@@ -1063,7 +1105,9 @@ impl FlowField {
                 // Look one step ahead so that cells along the span differ in value.
                 // Without this, units cross each border head-on and walk in staircases.
                 let mut value = UNREACHED;
-                if route.reaches_goal_directly[index] {
+                if let Some(walks) = walks.get(&portal_id) {
+                    value = walks[offset as usize].saturating_add(10);
+                } else if route.reaches_goal_directly[index] {
                     value = octile(there, route.goal_cell) + 10;
                 } else {
                     for edge in &self.adjacency[index] {
@@ -1236,6 +1280,42 @@ fn walks_from(known: &mut BTreeMap<(u16, u16), u32>, search: &mut SectorSearch, 
             walk
         })
         .collect()
+}
+
+/// How many cells `edges_from` measures the way to: along each of a sector's four sides.
+const EDGE_CELLS: usize = SECTOR_CELLS * 4;
+/// The cells a sector remembers the way to its edges from before it starts over: 64 KB.
+const MOST_EDGES: usize = 64;
+
+/// Where a cell on a sector's edge comes in `edges_from`: the left side, the right, the top and the
+/// bottom, each in order.
+fn edge_place(local: usize, side_in_x: bool) -> usize {
+    let (x, y) = (local % SECTOR_CELLS, local / SECTOR_CELLS);
+    let (side, along) = if side_in_x { (usize::from(x != 0), y) } else { (2 + usize::from(y != 0), x) };
+    side * SECTOR_CELLS + along
+}
+
+/// How far it is within a sector from one of its cells to each cell along its edges, from what it
+/// remembers (`FlowField::edge_cache`) or by a search.
+fn edges_from<'k>(known: &'k mut BTreeMap<u16, Box<[u32; EDGE_CELLS]>>, search: &mut SectorSearch, cost: &[u8], cells: usize, origin: (usize, usize), start: u16) -> &'k [u32; EDGE_CELLS] {
+    if known.len() >= MOST_EDGES && !known.contains_key(&start) {
+        known.clear();
+    }
+    known.entry(start).or_insert_with(|| {
+        search.reset();
+        search.seed(usize::from(start), 0, DIR_NONE);
+        search.run(cost, cells, origin);
+        let last = SECTOR_CELLS - 1;
+        Box::new(std::array::from_fn(|place| {
+            let along = place % SECTOR_CELLS;
+            search.values[match place / SECTOR_CELLS {
+                0 => along * SECTOR_CELLS,
+                1 => along * SECTOR_CELLS + last,
+                2 => along,
+                _ => last * SECTOR_CELLS + along,
+            }]
+        }))
+    })
 }
 
 /// Returns the sector's cost if every cell shares one passable cost.
@@ -1690,6 +1770,32 @@ mod tests {
         let field = flow.holder_mut(wide).unwrap();
         assert_eq!(field.grid(&terrain)[60 * field.cells + 60], COST_IMPASSABLE, "two cells from the new structure");
         assert_ne!(field.grid(&terrain)[60 * field.cells + 59], COST_IMPASSABLE, "three cells from it");
+    }
+
+    /// A wall one cell over a border, open only at its left end: the way over the border slants
+    /// toward it, and does not go over where the goal behind the wall is nearest, and back. Tanks went round and round at the other end.
+    #[test]
+    fn a_border_with_a_wall_behind_it_is_crossed_where_the_way_goes_on() {
+        let mut terrain = flat(SECTOR_UNITS * 4);
+        let border = SECTOR_UNITS * 2;
+        terrain.add_box_obstacle(rect(200, border - 100, SECTOR_UNITS * 4, border - 20));
+        for goal in [point(1_100, border - 400), point(1_100, 300)] {
+            let mut flow = FlowField::new(&terrain);
+            let route = flow.create_route(&terrain, 0, goal, 1, fp_int(1), None, 0).unwrap();
+            let mut position = point(1_100, border + 600);
+            let mut crossed = None;
+            for step in 0..2_000 {
+                flow.build_pending(&terrain, step);
+                if let FlowSample::Direction(direction) = flow.sample(route, step, position, &terrain) {
+                    position = position + direction.scaled(fp_int(5));
+                }
+                if position.y < fp_int(border) && crossed.is_none() {
+                    crossed = Some(position.x.to_num::<i32>());
+                }
+            }
+            assert!(position.distance_squared(&goal).to_num::<i64>() < 900, "it stopped at {position:?}");
+            assert!(crossed.is_some_and(|x| x < 700), "it crossed at {crossed:?}");
+        }
     }
 
     #[test]

@@ -719,15 +719,14 @@ impl SimWorld {
                 let grounded = !flight.airborne() && flight.speed == Fp::ZERO;
                 let land_at_goal = order.kind == OrderKind::Move && !patrolling && (grounded || queue.is_none_or(|queue| queue.0.is_empty()));
                 let reach = if land_at_goal { stopping_distance(stats.max_speed, stats.max_speed) + close } else { close };
-                // The last goal of an attack-move, inside the circle a plane turns in, is as near as
-                // makes no odds: it lands there. Turning in each time the goal came out of its
+                // The goal of an attack-move, inside the circle a plane turns in, is as near as makes
+                // no odds: it lands there, or goes on to its next. Turning in each time the goal came out of its
                 // circle, and flying on each time it was in it, a bomber went round it until its
                 // fuel ran out (2026-12-31).
                 let passing = order.kind == OrderKind::AttackMove
                     && !flight.hovers
                     && !patrolling
                     && flight.speed > Fp::ZERO
-                    && queue.is_none_or(|queue| queue.0.is_empty())
                     && inside_turn(turning.facing, spot - here, air_turn.radius(flight.speed));
                 if ends && (passing || here.distance_squared(&spot) <= wide_mul(reach, reach)) {
                     if land_at_goal {

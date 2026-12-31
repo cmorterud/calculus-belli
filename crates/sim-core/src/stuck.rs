@@ -4,7 +4,7 @@
 use std::collections::BTreeMap;
 
 use crate::math::fp::{Fp, Vec2Fp};
-use crate::sim::components::{Blueprinted, Builder, BuildTask, Combat, Construction, LeavingFactory, MoveClass, Order, OrderKind, Position, SimId, UnitStats};
+use crate::sim::components::{Blueprinted, Boarding, Builder, BuildTask, Combat, Construction, LeavingFactory, MoveClass, Order, OrderKind, Position, SimId, UnitStats};
 use crate::sim::world::SimWorld;
 
 /// How often, in ticks, units are looked at.
@@ -195,6 +195,11 @@ fn means_to_move(world: &SimWorld, id: SimId, entity: hecs::Entity) -> Option<&'
         if world.ecs.get::<&crate::sim::components::ExtraWeapons>(entity).is_ok_and(|extras| extras.0.iter().any(|weapon| weapon.target.is_some() && weapon.target == forced)) {
             return None;
         }
+    }
+    // Its transport is on its way to it.
+    let carrier = world.ecs.get::<&Boarding>(entity).ok().and_then(|boarding| world.unit_entity(boarding.transport));
+    if carrier.is_some_and(|carrier| world.ecs.get::<&Order>(carrier).is_ok_and(|order| order.kind != OrderKind::Idle)) {
+        return None;
     }
     let goal = world.flow_field.goal(order.route)?;
     if world.flow_field.is_following(order.route) {
