@@ -114,8 +114,8 @@ seat, the map, the rules and Start. Alone (`#lobby`), Start opens the match agai
 seat to a friend opens the game's online page (`?online=&host&lobby`), which shows the same screen
 over the loading page while friends arrive. From then on the relay has the match: the screen asks it for
 each change (`simLobbySend`, sent on by `src/app/online.rs`) and shows what it answers. The host's
-Start is their word that they are ready. **Until `on = true` under `[lobby]` in `data/site.toml`, the
-site's Play links open the older setup form**, and only the address `#lobby` opens this one.
+Start is their word that they are ready. The site's Play links (`#play`) open it while `[lobby]` in
+`data/site.toml` has `on = true`; with `on = false` they open the older setup form.
 
 Alone, the same choices are `--seats`, or `?seats=` (`src/seats.rs`): who plays each seat, and as what.
 

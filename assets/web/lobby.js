@@ -276,6 +276,8 @@
       : host ? 'Send the invite link to your friends. You can still change everything until the match starts.'
       : 'Take the seat you want, pick your faction, and say when you are ready.');
 
+    at('room-new').hidden = online;
+
     for (const radio of sizes) {
       const per = Number(radio.value);
       radio.checked = per === room.per;
