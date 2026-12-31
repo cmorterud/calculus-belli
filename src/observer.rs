@@ -42,10 +42,10 @@ impl Measure {
 
     pub const fn hint(self) -> &'static str {
         match self {
-            Self::Army => "What each player's mobile units cost, in mass.",
-            Self::Income => "Each player's mass income a second.",
-            Self::Destroyed => "The mass of enemy units and structures each player has destroyed, all match.",
-            Self::Lost => "The mass of each player's own units and structures destroyed, all match.",
+            Self::Army => "What each player's mobile units cost, in materiel.",
+            Self::Income => "Each player's materiel income a second.",
+            Self::Destroyed => "The materiel of enemy units and structures each player has destroyed, all match.",
+            Self::Lost => "The materiel of each player's own units and structures destroyed, all match.",
         }
     }
 
@@ -169,9 +169,9 @@ const WIDTH: f32 = 330.0;
 const GRAPH_HEIGHT: f32 = 96.0;
 /// The table's columns after the name: their right edges, from the panel's left, and headings.
 const COLUMNS: [(f32, &str, &str); 5] = [
-    (168.0, "Mass/s", "Mass income a second."),
+    (162.0, "Materiel/s", "Materiel income a second."),
     (214.0, "Energy/s", "Energy income a second."),
-    (256.0, "Army", "What their mobile units cost, in mass."),
+    (256.0, "Army", "What their mobile units cost, in materiel."),
     (293.0, "Kills", "Enemy units and structures they made the final hit on."),
     (330.0, "Lost", "Their own units and structures destroyed."),
 ];
