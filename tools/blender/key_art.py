@@ -1,11 +1,14 @@
-"""Draws the game's own models as a poster would show them, with Cycles, for still art:
+"""Draws the game's own models as a poster would show them, with Blender's Cycles, for still art. Blender comes as a
+Python package, which wants the Python it was built for, 3.13 for 5.2, so the program itself is not needed:
 
+    uv venv --python 3.13 /tmp/blender && uv pip install --python /tmp/blender/bin/python bpy==5.2.6
     cargo run --release --example unit_obj -- <models> t2_heavy_tank t1_medium_tank
     cargo run --release --example unit_obj -- <models>/directorate --faction directorate t3_air_superiority
-    python tools/blender/key_art.py <models> <picture.png> [<width>] [<samples>]
+    /tmp/blender/bin/python tools/blender/key_art.py <models> <picture.png> [<width>] [<samples>]
 
 The shapes are the game's, triangle for triangle; the light, the ground and the paint are not, so a picture from
-here is art and is never to be shown as a screenshot.
+here is art and is never to be shown as a screenshot. The scene, its units and its camera are written below. At
+1920 wide and 40 samples it takes about two minutes on four processor cores.
 """
 import math
 import pathlib

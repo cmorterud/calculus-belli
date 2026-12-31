@@ -324,6 +324,104 @@ pub fn tank(mesh: &mut MeshBuilder) {
     });
 }
 
+pub fn heavy_tank_hull(mesh: &mut MeshBuilder) {
+    // A wide slab, wider than it is long: tracks out to the edges, under skirts.
+    mesh.paint(Material::Metal);
+    // Tracks or wheels, crawling as it drives.
+    mesh.motion = motion::TREAD;
+    for (low, high) in [(-0.47_f32, -0.31_f32), (0.31, 0.47)] {
+        mesh.bevel([low, -0.46, -0.5], [high, 0.3, -0.26], 0.05);
+    }
+    // Armored skirts over the upper run of the tracks, team-colored along their length:
+    // the heavy tank's mark from above.
+    mesh.motion = 0;
+    mesh.paint(Material::Hull);
+    for x in [-0.39_f32, 0.39] {
+        mesh.armor([x, 0.1], [-0.44, 0.28], [-0.38, -0.2], 0.06, 0.16, 0.88);
+    }
+    mesh.paint(Material::Trim);
+    for x in [-0.395_f32, 0.395] {
+        mesh.armor([x, 0.085], [-0.42, 0.26], [-0.2, -0.17], 0.04, 0.09, 1.0);
+    }
+    // The body, faceted: flat sloped sides and a long glacis to a blunt nose.
+    mesh.paint(Material::Hull);
+    mesh.armor([0.0, 0.31], [-0.44, 0.32], [-0.46, -0.26], 0.08, 0.2, 1.0);
+    mesh.armor([0.0, 0.31], [-0.44, 0.32], [-0.26, -0.06], 0.08, 0.2, 0.68);
+    // Engine grilles on the back deck.
+    mesh.paint(Material::Panel);
+    for y in [-0.39_f32, -0.31, -0.23] {
+        mesh.block([-0.2, y - 0.025, -0.06], [0.2, y + 0.025, -0.05]);
+    }
+    mesh.detail(|mesh| {
+        // Road wheels under the skirts, the skirts split into plates, lamps, twin exhausts and a tow bar.
+        road_wheels(mesh, 0.474, &[-0.36, -0.23, -0.1, 0.03, 0.16], -0.42, 0.055);
+        headlamps(mesh, 0.2, 0.33, -0.2);
+        mesh.paint(Material::Panel);
+        for x in [-0.482_f32, 0.482] {
+            for y in [-0.3_f32, -0.16, -0.02, 0.12] {
+                mesh.block([x - 0.012, y - 0.007, -0.37], [x + 0.012, y + 0.007, -0.21]);
+            }
+        }
+        mesh.paint(Material::Metal);
+        for x in [-0.27_f32, 0.27] {
+            mesh.rod([x, -0.48, -0.12], [x, -0.26, -0.12], 0.032);
+            mesh.rod([x * 0.55, 0.3, -0.33], [x * 0.55, 0.365, -0.33], 0.018);
+        }
+    });
+}
+
+pub fn heavy_tank(mesh: &mut MeshBuilder) {
+    // A wide wedge, sharp in front and long behind, over the gun's mantlet.
+    mesh.paint(Material::Hull);
+    mesh.prism(&[[-0.24, -0.42], [0.24, -0.42], [0.3, -0.12], [0.3, 0.02], [0.14, 0.18], [-0.14, 0.18], [-0.3, 0.02], [-0.3, -0.12]], [-0.06, 0.16], [1.0, 0.85]);
+    mesh.paint(Material::Metal);
+    mesh.block([-0.1, 0.13, -0.02], [0.1, 0.2, 0.11]);
+    mesh.moving(motion::RECOIL, [0.0, 0.18, 0.045], |mesh| {
+        mesh.body(0.0, &[[0.18, 0.046, 0.046, 0.045], [0.44, 0.038, 0.038, 0.045]], 6);
+        mesh.body(0.0, &[[0.43, 0.058, 0.058, 0.045], [0.5, 0.058, 0.058, 0.045]], 6);
+    });
+    mesh.flash([0.0, 0.46, 0.045], 0.07);
+    // A commander's cupola, a vision slit, and a stowage rack at the end of the bustle.
+    mesh.paint(Material::Hull);
+    mesh.frustum([0.1, -0.16], [0.14, 0.22], [0.07, 0.06], 8);
+    mesh.paint(Material::Glass);
+    mesh.block([-0.16, 0.12, 0.07], [-0.06, 0.135, 0.1]);
+    mesh.paint(Material::Panel);
+    mesh.block([-0.2, -0.47, -0.02], [0.2, -0.41, 0.1]);
+    // The team's stripe down the roof, on the plate raised over it close up.
+    mesh.paint(Material::Trim);
+    mesh.block([-0.12, -0.31, 0.15], [-0.06, 0.02, 0.186]);
+    mesh.detail(|mesh| {
+        // Slabs of armor stood off the cheeks, a raised roof plate with the team's stripe down it, a
+        // machine gun on the cupola, smoke tubes, periscopes, and rails round the bustle.
+        for side in [-1.0_f32, 1.0] {
+            mesh.paint(Material::Hull);
+            mesh.cuboid(
+                [[0.29, -0.3, -0.05], [0.325, -0.3, -0.05], [0.335, 0.02, -0.05], [0.3, 0.02, -0.05]].map(|[x, y, z]| Vec3::new(side * x, y, z)),
+                [[0.265, -0.28, 0.12], [0.3, -0.28, 0.12], [0.31, 0.01, 0.12], [0.275, 0.01, 0.12]].map(|[x, y, z]| Vec3::new(side * x, y, z)),
+            );
+            mesh.cuboid(
+                [[0.17, 0.17, -0.05], [0.31, 0.05, -0.05], [0.335, 0.07, -0.05], [0.19, 0.2, -0.05]].map(|[x, y, z]| Vec3::new(side * x, y, z)),
+                [[0.14, 0.13, 0.12], [0.265, 0.02, 0.12], [0.29, 0.04, 0.12], [0.16, 0.16, 0.12]].map(|[x, y, z]| Vec3::new(side * x, y, z)),
+            );
+            mesh.paint(Material::Panel);
+            mesh.block([side * 0.23 - 0.012, -0.5, 0.03], [side * 0.23 + 0.012, -0.36, 0.05]);
+        }
+        smoke_tubes(mesh, 0.26, -0.08, 0.13);
+        mesh.paint(Material::Hull);
+        mesh.bevel([-0.2, -0.33, 0.155], [0.02, 0.04, 0.18], 0.016);
+        mesh.paint(Material::Metal);
+        mesh.rod([0.1, -0.14, 0.24], [0.1, 0.06, 0.25], 0.013);
+        mesh.block([0.075, -0.19, 0.22], [0.125, -0.11, 0.25]);
+        mesh.rod([-0.075, 0.18, 0.085], [-0.075, 0.29, 0.085], 0.014);
+        mesh.beam([0.21, -0.38, 0.14], [0.24, -0.44, 0.42], 0.005, 0.005);
+        mesh.paint(Material::Glass);
+        for x in [0.03_f32, 0.17] {
+            mesh.block([x - 0.02, 0.0, 0.155], [x + 0.02, 0.025, 0.18]);
+        }
+    });
+}
+
 pub fn mallet_hull(mesh: &mut MeshBuilder) {
     // A block: hardly longer than it is wide, on short, deep tracks behind flat plates, with a ram
     // across its front.

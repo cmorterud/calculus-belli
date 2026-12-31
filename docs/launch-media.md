@@ -76,9 +76,13 @@ To look for a better moment, change its tick and take that one again.
 `scripts/launch_art.py` draws the YouTube banner, channel picture and thumbnail from them. The
 website's link preview is drawn the same way, by `scripts/site_media.sh card`.
 
+`tools/blender/key_art.py` draws a poster of the game's own unit models in Blender, with a light and a ground
+the game does not have. Its first comment says how. Call such a picture art, never a screenshot.
+
 ## What to keep in mind
 
-- Everything in it is the game as it plays: real units with their real numbers, no mock-ups.
+- Everything in the trailer and the screenshots is the game as it plays: real units with their real
+  numbers, no mock-ups.
 - Name no other game, in the pictures, the descriptions or the posts.
 - White ground (Saltreach) and big explosions together wash the picture out: stage fights on
   darker ground.

@@ -7,7 +7,6 @@ mod breakers;
 mod builder;
 mod directorate;
 mod garrison;
-mod modeled;
 mod scenery;
 
 use builder::*;
@@ -2249,8 +2248,8 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::HeavyWalkerLegs => garrison::land::heavy_walker_legs(mesh),
         Shape::TankHull => garrison::land::tank_hull(mesh),
         Shape::Tank => garrison::land::tank(mesh),
-        Shape::HeavyTankHull => modeled::draw(mesh, &modeled::model!("heavy_tank_hull.model")),
-        Shape::HeavyTank => modeled::draw(mesh, &modeled::model!("heavy_tank_turret.model")),
+        Shape::HeavyTankHull => garrison::land::heavy_tank_hull(mesh),
+        Shape::HeavyTank => garrison::land::heavy_tank(mesh),
         Shape::HoverHull => garrison::land::hover_hull(mesh),
         Shape::WheeledHull => garrison::land::wheeled_hull(mesh),
         Shape::HeavyArtillery => garrison::land::heavy_artillery(mesh),
@@ -2611,7 +2610,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::SurveyAircraft => directorate::aircraft::aircraft(mesh),
         Shape::SurveyScout => directorate::aircraft::scout(mesh),
         Shape::SurveyBomber => directorate::aircraft::bomber(mesh),
-        Shape::SurveyAirSuperiority => modeled::draw(mesh, &modeled::model!("survey_air_superiority.model")),
+        Shape::SurveyAirSuperiority => directorate::aircraft::air_superiority(mesh),
         Shape::SurveyFighterBomber => directorate::aircraft::fighter_bomber(mesh),
         Shape::SurveyTorpedoBomber => directorate::aircraft::torpedo_bomber(mesh),
         Shape::SurveyEcliptic => directorate::aircraft::ecliptic(mesh),
