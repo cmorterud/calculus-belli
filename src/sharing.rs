@@ -239,7 +239,8 @@ mod tests {
         let mut frame = |events: Vec<egui::Event>, time: f64| {
             let mut actions = Vec::new();
             let input = egui::RawInput { events, time: Some(time), screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1_280.0, 720.0))), ..Default::default() };
-            let output = ctx.run_ui(input, |ui| sharing.show(ui.ctx(), snapshot, selected, &db, PlayerId(0), &[], &mut actions));
+            let mut output = ctx.run_ui(input, |ui| sharing.show(ui.ctx(), snapshot, selected, &db, PlayerId(0), &[], &mut actions));
+            output.textures_delta.clear();
             (actions, output)
         };
         // Twice first, for the panel to find its size.
