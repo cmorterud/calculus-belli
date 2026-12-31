@@ -34,6 +34,7 @@ mod orders;
 mod projectiles;
 mod routes;
 mod sensing;
+mod shut_in;
 mod snapshot;
 mod veterancy;
 mod views;
