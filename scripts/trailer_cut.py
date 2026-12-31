@@ -60,8 +60,8 @@ TRAILER = [
     ("ecliptic", 3.6, 1.5, ("T4 \u00b7 Survey Directorate", "Ecliptic")),
     ("ecliptic", 9.3, 1.5, None),
     ("isochrone", 0.9, 1.5, ("T4 \u00b7 Survey Directorate", "Isochrone")),
-    ("isochrone", 3.25, 3.0, None),
-    ("nuke", 1.8, 3.0, None),
+    ("isochrone", 3.25, 4.5, None),
+    ("nuke", 3.0, 1.5, None),
     ("nuke", 7.1, 4.5, None),
     ("nuke", 18.5, 3.0, None),
 ]
