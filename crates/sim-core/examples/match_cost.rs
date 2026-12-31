@@ -6,6 +6,8 @@
 //! what the AIs' thinking, the simulation and one player's snapshot were of each. With <csv>, each
 //! tick goes there. With <saves>, a folder, the match is saved there every minute of play.
 
+#![allow(clippy::disallowed_types)] // it times the simulation from outside
+
 use std::fmt::Write as _;
 use std::time::Instant;
 

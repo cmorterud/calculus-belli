@@ -158,7 +158,7 @@ impl SectorSearch {
             steps
         };
         let mut around = [COST_IMPASSABLE; SIDE * SIDE];
-        for (y, row) in around.chunks_exact_mut(SIDE).skip(1).take(SECTOR_CELLS).enumerate() {
+        for (y, row) in around.as_chunks_mut::<SIDE>().0.iter_mut().skip(1).take(SECTOR_CELLS).enumerate() {
             let from = (origin.1 + y) * cells + origin.0;
             row[1..=SECTOR_CELLS].copy_from_slice(&cost[from..from + SECTOR_CELLS]);
         }
