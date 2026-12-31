@@ -2,7 +2,7 @@ id = "hoarfrost_sound"
 name = "Hoarfrost Sound"
 kind = "shaped"
 size_km = 15
-players = 6
+players = 8
 seed = 7718
 resources = "normal"
 reclaim = "some"
@@ -13,6 +13,7 @@ start = [2700, 6900]
 teams = [
   [[2500, 1900], [2600, 12600]],
   [[2500, 1900], [2700, 6900], [2600, 12600]],
+  [[2500, 1900], [5800, 1500], [2700, 6900], [2600, 12600]],
 ]
 deposits = [
   [5100, 7000], [5200, 7100], [5150, 7400],

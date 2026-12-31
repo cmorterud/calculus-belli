@@ -125,7 +125,7 @@ fn check_image(map: &MapData) {
 /// out in the water, over it.
 #[test]
 fn the_hand_shaped_maps_are_fair_and_join_every_start() {
-    for (id, players, wet) in [("caldera", 4, false), ("sunken_road", 6, false), ("lantern_atoll", 8, true), ("whetstone", 2, false), ("dovetail", 4, false), ("hoarfrost_sound", 6, true), ("saltreach", 8, false)] {
+    for (id, players, wet) in [("caldera", 6, false), ("sunken_road", 8, false), ("lantern_atoll", 8, true), ("whetstone", 2, false), ("dovetail", 6, false), ("hoarfrost_sound", 8, true), ("saltreach", 12, false)] {
         let map = bundled(id).expect(id);
         check(&map);
         assert_eq!(map, bundled(id).expect(id), "{id}: the same every time");
@@ -185,18 +185,20 @@ fn whetstones_table_and_saltreachs_pan_are_reached_only_by_their_ramps() {
     }
 }
 
-/// In a 2v2 on Dovetail the teams interlock: every player's nearest neighbor is an enemy.
+/// In a 2v2 and a 3v3 on Dovetail the teams interlock: every player's nearest neighbor is an enemy.
 #[test]
 fn dovetails_nearest_neighbors_are_enemies() {
     let map = bundled("dovetail").expect("dovetail");
-    let layout = &map.layouts[0];
-    for (player, &start) in layout.iter().enumerate() {
-        let far = |other: usize| {
-            let (dx, dy) = ((layout[other].x - start.x).to_num::<i64>(), (layout[other].y - start.y).to_num::<i64>());
-            dx * dx + dy * dy
-        };
-        let nearest = (0..layout.len()).filter(|&other| other != player).min_by_key(|&other| far(other)).expect("three others");
-        assert_ne!(nearest / 2, player / 2, "player {player}'s nearest neighbor is their ally");
+    for layout in &map.layouts {
+        let per_team = layout.len() / 2;
+        for (player, &start) in layout.iter().enumerate() {
+            let far = |other: usize| {
+                let (dx, dy) = ((layout[other].x - start.x).to_num::<i64>(), (layout[other].y - start.y).to_num::<i64>());
+                dx * dx + dy * dy
+            };
+            let nearest = (0..layout.len()).filter(|&other| other != player).min_by_key(|&other| far(other)).expect("three others");
+            assert_ne!(nearest / per_team, player / per_team, "{per_team}v{per_team}: player {player}'s nearest neighbor is their ally");
+        }
     }
 }
 
@@ -214,6 +216,8 @@ fn shaped_map_files_that_cannot_be_made_say_why() {
         ("players = 2\nstart = [20000, 8500]", "off the"),
         ("players = 2\nstart = [5000, 5000]", "too near"),
         ("players = 4\nstart = [1500, 8500]\nteams = [[[1500, 8500]]]", "team of 2"),
+        ("players = 6\nstart = [1500, 8500]\nteams = [[[1500, 8500], [1500, 5000], [1500, 2000]]]", "team of 2"),
+        ("players = 8\nstart = [1500, 8500]\nteams = [[[1500, 8500], [1500, 2000]], [[1500, 8500], [1500, 5500], [4500, 8500], [1500, 2000]]]", "holds at most 6 players"),
         ("players = 2\nstart = [1500, 8500]\n[[sea]]\npoints = [[5000, 5000]]\nwidth = 500", "water_level"),
         ("players = 2\nstart = [1500, 8500]\n[[raise]]\npoints = [[5000, 5000]]\nwidth = 500\nheight = 80\nprofile = \"spiky\"", "flat or round"),
         ("players = 2\nstart = [1500, 8500]\n[[level]]\npoints = [[5000, 5000]]\nwidth = 500\nheight = [1, 2, 3]", "height"),
@@ -240,6 +244,12 @@ fn highland_is_fair_open_where_it_matters_and_the_same_every_time() {
     assert!((1_000..40_000).contains(&steep), "outcrops and ridges block some ground: {steep} cells");
     let rocks = map.scenery.iter().filter(|(kind, _)| *kind == WreckKind::Rock).count();
     assert!(rocks > 800, "{rocks} rocks");
+    // A 2v2 and a 3v3, each player with a base's share, joined by land.
+    assert_eq!(map.layouts.iter().map(Vec::len).collect::<Vec<_>>(), [4, 6]);
+    for &start in map.layouts.iter().flatten() {
+        assert!(near(&map, start, 1_000).0 >= 4, "{start:?} has a base's deposits");
+        assert!(connected(&map, cell_of(&map, map.starts[0]), cell_of(&map, start)), "{start:?} cannot be reached");
+    }
 }
 
 /// Deposits and vents within reach of a start, by kind.
@@ -425,7 +435,7 @@ fn check_lake(map: &MapData) -> (usize, usize) {
 }
 
 #[test]
-fn stillwater_is_a_lake_ringed_by_land_fair_for_one_on_one_and_two_on_two() {
+fn stillwater_is_a_lake_ringed_by_land_fair_for_one_on_one_up_to_three_on_three() {
     let map = stillwater();
     check(&map);
     check_four(&map);
@@ -437,17 +447,55 @@ fn stillwater_is_a_lake_ringed_by_land_fair_for_one_on_one_and_two_on_two() {
     // A 1v1 uses two opposite corners of the four team starts.
     let team = &map.layouts[0];
     assert_eq!(map.starts, [team[0], team[3]]);
+    // A 3v3 adds the middle of each team's shore, and changes nothing but the ground there.
+    assert_eq!(map.layouts.iter().map(Vec::len).collect::<Vec<_>>(), [4, 6]);
+    let three = &map.layouts[1];
+    assert_eq!([three[0], three[2]], [team[0], team[1]]);
+    let four = central_lake(&MapSettings { players: 4, ..settings("stillwater").expect("data/maps/stillwater.toml") });
+    assert_eq!(four.layouts, map.layouts[..1]);
+    let middle_bases = [cell_of(&map, three[1]), cell_of(&map, three[4])];
+    let elsewhere = |&(x, y): &(u32, u32)| middle_bases.iter().all(|&(bx, by)| (x as usize).abs_diff(bx).max((y as usize).abs_diff(by)) > 22);
+    let kept = |cells: &[(u32, u32)]| cells.iter().copied().filter(elsewhere).collect::<Vec<_>>();
+    assert_eq!(kept(&four.deposits), kept(&map.deposits));
+    assert_eq!(kept(&four.vents), kept(&map.vents));
     // The richest ground on land is between the teams, north and south of the lake.
     let cells = (map.map_units / TERRAIN_CELL_UNITS) as usize;
     let between = |&&(x, y): &&(u32, u32)| (x as usize).abs_diff(cells / 2) < 40 && ((y as usize) < neck || (y as usize) >= cells - neck);
     assert!(map.deposits.iter().filter(between).count() >= 8, "deposits on the necks between the teams");
 }
 
+/// How many starts each of a generated map's team layouts has: four, and one for every player.
+fn layout_sizes(players: u32) -> Vec<usize> {
+    match players {
+        2 => vec![],
+        4 => vec![4],
+        more => vec![4, more as usize],
+    }
+}
+
+/// A map's settings say which sizes of match it has starts for, as making it finds.
+#[test]
+fn every_bundled_maps_team_sizes_are_those_it_has_starts_for() {
+    for name in BUNDLED {
+        let map = bundled(name).expect(name);
+        let made: Vec<usize> = std::iter::once(1).chain(map.layouts.iter().map(|layout| layout.len() / 2)).collect();
+        assert_eq!(team_sizes(name), made, "{name}");
+        // Every 10 km map holds a 3v3, every 15 km one a 4v4, and Saltreach a 6v6.
+        let most = match map.map_units / 1024 {
+            5 => 1,
+            10 => 3,
+            15 => 4,
+            _ => match name { "twin_passes" => 1, "saltreach" => 6, _ => 4 },
+        };
+        assert_eq!(made.last(), Some(&most), "{name}");
+    }
+}
+
 /// The generator makes a fair Central Lake from any settings the game offers: every size,
 /// amount of water, kind of terrain, and a spread of seeds.
 #[test]
 fn every_central_lake_is_fair_and_joined_round_its_shore() {
-    for (size_km, players) in [(5, 2), (10, 4), (20, 4)] {
+    for (size_km, players) in [(5, 2), (10, 4), (10, 6), (15, 8), (20, 4)] {
         for (index, (water, terrain, resources)) in [("some", "flat", "sparse"), ("lots", "hilly", "normal"), ("some", "rugged", "rich"), ("lots", "rugged", "normal")].into_iter().enumerate() {
             // The largest maps take longest to make, so fewer of them are tried.
             if size_km == 20 && index % 2 == 0 {
@@ -470,7 +518,7 @@ fn every_central_lake_is_fair_and_joined_round_its_shore() {
             let map = generate(&settings);
             let label = format!("{size_km} km, {water} water, {terrain}, seed {}", settings.seed);
             assert_eq!(map.map_units, size_km as i32 * 1024, "{label}");
-            assert_eq!(map.layouts.len(), usize::from(players >= 4), "{label}");
+            assert_eq!(map.layouts.iter().map(Vec::len).collect::<Vec<_>>(), layout_sizes(players), "{label}");
             let (share, neck) = check_lake(&map);
             assert!((12..=45).contains(&share), "{label}: the lake is {share}% of the map");
             assert!(neck >= 20, "{label}: the land north of the lake is {neck} cells wide");
@@ -550,7 +598,7 @@ fn scattered_isles_is_two_home_islands_across_a_sea_of_small_ones() {
 /// The generator makes a fair Islands map from any settings the game offers.
 #[test]
 fn every_islands_map_is_fair_and_has_no_land_route_between_its_home_islands() {
-    for (size_km, players) in [(5, 2), (10, 4), (20, 8)] {
+    for (size_km, players) in [(5, 2), (10, 4), (10, 6), (15, 8), (20, 8)] {
         for (index, (water, terrain, resources)) in [("some", "flat", "sparse"), ("lots", "hilly", "normal"), ("some", "rugged", "rich")].into_iter().enumerate() {
             // The largest maps take longest to make, so fewer of them are tried.
             if size_km == 20 && index != 1 {
@@ -573,7 +621,7 @@ fn every_islands_map_is_fair_and_has_no_land_route_between_its_home_islands() {
             let map = generate(&settings);
             let label = format!("{size_km} km, {water} water, {terrain}, seed {}", settings.seed);
             assert_eq!(map.map_units, size_km as i32 * 1024, "{label}");
-            assert_eq!(map.layouts.iter().map(Vec::len).collect::<Vec<_>>(), [4, 8][..(players as usize / 4).min(2)], "{label}");
+            assert_eq!(map.layouts.iter().map(Vec::len).collect::<Vec<_>>(), layout_sizes(players), "{label}");
             let (land, ..) = check_isles(&map);
             assert!((25..=55).contains(&land), "{label}: {land}% of the map is land");
             let full = fp_int(map.map_units);
@@ -609,8 +657,8 @@ fn a_generated_maps_settings_are_checked() {
         (choose("archipelago"), "passes, central_lake, islands"),
         (Choices { size_km: Some(12), ..choose("passes") }, "5, 10, 15, or 20 km"),
         (Choices { size_km: Some(5), players: Some(4), ..choose("islands") }, "a 5 km map holds 2 players"),
-        (Choices { players: Some(8), ..choose("central_lake") }, "a 10 km map holds 2 or 4 players"),
-        (Choices { size_km: Some(20), players: Some(6), ..choose("islands") }, "2, 4, or 8 players"),
+        (Choices { players: Some(8), ..choose("central_lake") }, "a 10 km map holds 2, 4, or 6 players"),
+        (Choices { size_km: Some(20), players: Some(10), ..choose("islands") }, "2, 4, 6, or 8 players"),
         (Choices { resources: Some("plenty".into()), ..choose("islands") }, "sparse, normal, rich"),
         (Choices { reclaim: Some("much".into()), ..choose("islands") }, "none, some, lots"),
         (Choices { terrain: Some("mountains".into()), ..choose("islands") }, "flat, hilly, rugged"),
@@ -629,7 +677,7 @@ fn a_generated_maps_settings_are_checked() {
 fn every_kind_of_map_is_fair_at_every_size_for_every_count_of_players() {
     for kind in MapSettings::KINDS {
         for size_km in MapSettings::SIZES_KM {
-            for players in [2, 4, 8].into_iter().filter(|&players| players <= MapSettings::most_players(size_km)) {
+            for players in [2, 4, 6, 8].into_iter().filter(|&players| players <= MapSettings::most_players(size_km)) {
                 let choices = Choices { kind: kind.into(), size_km: Some(size_km), players: Some(players), seed: Some(u64::from(size_km * 7 + players)), ..Choices::default() };
                 let settings = MapSettings::chosen(&choices).expect("settings the game offers");
                 let map = generate(&settings);
@@ -637,7 +685,7 @@ fn every_kind_of_map_is_fair_at_every_size_for_every_count_of_players() {
                 assert_eq!(map, generate(&settings), "{label}: the same every time");
                 assert_eq!(map.map_units, size_km as i32 * 1024, "{label}");
                 check_image(&map);
-                assert_eq!(map.layouts.iter().map(Vec::len).collect::<Vec<_>>(), [4, 8][..(players as usize / 4).min(2)], "{label}: starts for each count of players");
+                assert_eq!(map.layouts.iter().map(Vec::len).collect::<Vec<_>>(), layout_sizes(players), "{label}: starts for each count of players");
                 let share = near(&map, map.starts[0], 1_500);
                 assert_eq!(share, near(&map, map.starts[1], 1_500), "{label}: the 1v1 starts have the same share");
                 assert!(share.0 >= 4 && share.1 >= 1, "{label}: a start has {} deposits and {} vents in reach", share.0, share.1);

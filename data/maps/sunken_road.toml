@@ -2,7 +2,7 @@ id = "sunken_road"
 name = "Sunken Road"
 kind = "shaped"
 size_km = 15
-players = 6
+players = 8
 seed = 2207
 resources = "normal"
 reclaim = "some"
@@ -12,6 +12,7 @@ start = [2600, 12760]
 teams = [
   [[1500, 6600], [8700, 13900]],
   [[1500, 6600], [2600, 12760], [8700, 13900]],
+  [[1500, 6600], [2600, 12760], [5600, 9500], [8700, 13900]],
 ]
 deposits = [
   [3000, 3150], [3100, 3250],

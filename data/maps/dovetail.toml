@@ -2,16 +2,20 @@ id = "dovetail"
 name = "Dovetail"
 kind = "shaped"
 size_km = 10
-players = 4
+players = 6
 seed = 6407
 resources = "normal"
 reclaim = "lots"
 terrain = "hilly"
 
 start = [1300, 1400]
-# The teams interlock: Blue in the south-west corner and past the middle, Red the other way
-# about, so that every player's nearest neighbor is an enemy.
-teams = [[[1300, 1400], [6940, 5340]]]
+# The teams interlock: Blue in the south-west corner and past the middle, and in a 3v3 in the
+# West Mortise too, and Red the other way about, so that every player's nearest neighbor is an
+# enemy.
+teams = [
+  [[1300, 1400], [6940, 5340]],
+  [[1300, 1400], [6940, 5340], [1900, 8900]],
+]
 deposits = [
   [1500, 8300], [1600, 8400], [1400, 8450],
   [2700, 9200], [2800, 9300],

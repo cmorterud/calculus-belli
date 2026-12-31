@@ -51,18 +51,17 @@
 
   // Maps. The picker is the setup form's; a map is known here by its MapRef.
   const radioOf = (map) => document.querySelector(`input[name="map"][value="${map === 'Skirmish' ? 'skirmish' : map.Bundled ? CSS.escape(map.Bundled.name) : map.Generated ? 'generate' : 'file'}"]`);
-  const holds = (most) => [1, 2, 3, 4].filter((per) => per * 2 <= most && (per !== 3 || most === 6));
   /** What a map is called, says of itself and looks like, and how many a side it has starts for. */
   const aboutMap = (map) => {
     const card = radioOf(map)?.closest('.map');
     const picture = card?.querySelector('img').getAttribute('src') ?? 'maps/generate.png';
     if (map.Generated) {
       const { kind, size_km, players } = map.Generated.choices;
-      return { name: `${kindNames[kind] ?? 'Generated map'}, ${size_km} km`, facts: `Generated, up to ${players} players`, picture, sizes: holds(players) };
+      return { name: `${kindNames[kind] ?? 'Generated map'}, ${size_km} km`, facts: `Generated, up to ${players} players`, picture, sizes: sizesFor(players) };
     }
     if (map.Custom) {
       const file = readMapFile(map.Custom.toml);
-      return { name: file.name, facts: `A map file, up to ${file.players} players`, picture, sizes: holds(file.players) };
+      return { name: file.name, facts: `A map file, up to ${file.players} players`, picture, sizes: file.sizes };
     }
     return { name: card?.querySelector('strong').textContent ?? 'A map', facts: card?.querySelector('.facts').textContent ?? '', picture, sizes: (card?.querySelector('input').dataset.teams ?? '1v1').split(' ').map((teams) => Number(teams[0])) };
   };
@@ -193,7 +192,7 @@
   // stays there when a friend arrives.
   const nameOf = (list, value) => list.find(([key]) => key === value)?.[1] ?? value;
   const select = (choices) => make('select', {}, ...choices.map(([value, textContent]) => make('option', { value, textContent })));
-  const rows = Array.from({ length: 8 }, (_, slot) => {
+  const rows = Array.from({ length: 12 }, (_, slot) => {
     const row = { item: make('li'), who: make('span', { className: 'who' }), pick: select([...LEVELS, ['open', 'A friend (open seat)']]), tag: make('span', { className: 'tag' }), plays: make('span', { className: 'plays' }), strategy: select(STRATEGIES), faction: select(FACTIONS), take: make('button', { type: 'button', className: 'button ghost small take', textContent: 'Take this seat' }) };
     row.sitting = make('option', { value: 'person', hidden: true });
     row.pick.prepend(row.sitting);
@@ -253,7 +252,7 @@
   };
 
   // How many a side.
-  const sizes = [1, 2, 3, 4].map((per) => {
+  const sizes = [1, 2, 3, 4, 6].map((per) => {
     const radio = make('input', { type: 'radio', name: 'room-size', value: String(per) });
     radio.addEventListener('change', () => setSize(per));
     at('room-size').append(make('label', {}, radio, `${per}v${per}`));

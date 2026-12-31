@@ -2,7 +2,9 @@
 
 use super::*;
 
-/// Highland, 10 km: rolling hills on a plateau, steep outcrops and ridges, rock fields.
+/// Highland, 10 km: rolling hills on a plateau, steep outcrops and ridges, rock fields. Beside its
+/// 1v1 starts it has two more a side for a 2v2 and a 3v3, on open ground picked by eye: all but
+/// that ground is as it was when the map was only for two.
 pub fn highland() -> MapData {
     const CELLS: usize = 512;
     let mut draft = Draft::new(CELLS, 0x4849_4748, 300);
@@ -11,6 +13,7 @@ pub fn highland() -> MapData {
     draft.hills(8, 6);
     draft.symmetrize();
     let start = (143, 404);
+    let allies = [(285, 425), (52, 270)];
     let last = CELLS as i32 - 1;
     let clear_of_start = |cell: (i32, i32), cells: i32| chebyshev(cell, start) > cells && chebyshev(cell, (last - start.0, last - start.1)) > cells;
 
@@ -39,6 +42,10 @@ pub fn highland() -> MapData {
     }
     draft.flatten(start, 30);
     draft.flatten(draft.turned(start), 30);
+    for ally in allies {
+        draft.flatten(ally, 30);
+        draft.flatten(draft.turned(ally), 30);
+    }
 
     let blocked = draft.blocked(i32::MIN);
     let mut layout = Layout { cells: CELLS as i32, blocked: &blocked, deposits: Vec::new(), vents: Vec::new(), scenery: Vec::new() };
@@ -72,7 +79,18 @@ pub fn highland() -> MapData {
             layout.clump(&mut draft.rng, kind, center, per_group, spread, &away);
         }
     }
+    // The allies' bases, in place of what the map had there.
+    let ally_cells: Vec<(i32, i32)> = allies.iter().flat_map(|&ally| [ally, layout.turned(ally)]).collect();
+    layout.clear(&ally_cells, 22);
+    for ally in allies {
+        for offset in [(-6, -4), (5, -6), (-4, 7), (7, 5)] {
+            layout.deposit((ally.0 + offset.0, ally.1 + offset.1));
+        }
+    }
+    // Each of the second team's starts is the image of the first's, turned about the center.
+    let team = |cells: &[(i32, i32)]| cells.iter().map(|&cell| cell_point(cell)).chain(cells.iter().map(|&cell| cell_point(layout.turned(cell)))).collect();
+    let layouts = vec![team(&[start, allies[0]]), team(&[start, allies[0], allies[1]])];
     let starts = [cell_point(start), cell_point((last - start.0, last - start.1))];
     let (deposits, vents, scenery) = (layout.deposits, layout.vents, layout.scenery);
-    MapData { name: "highland".into(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(-1000), deposits, vents, starts, layouts: Vec::new(), scenery, landmarks: Vec::new() }
+    MapData { name: "highland".into(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(-1000), deposits, vents, starts, layouts, scenery, landmarks: Vec::new() }
 }

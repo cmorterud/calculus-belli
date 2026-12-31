@@ -346,8 +346,8 @@ test("the world tally counts each match's new totals once, capped", async () => 
   assert.equal(end.body.totals.destroyed, before.destroyed + 130);
   // A made-up tick does not open the gates: a new match adds at most about 7 minutes' worth.
   const greedy = await report({ match: `${match}b`, tick: 200_000, totals: counts(10_000_000, 0, 50, 0) });
-  assert.ok(greedy.body.added.built <= 1500 * 7, `added ${greedy.body.added.built}`);
-  assert.equal(greedy.body.added.commanders, 8);
+  assert.ok(greedy.body.added.built <= 2250 * 7, `added ${greedy.body.added.built}`);
+  assert.equal(greedy.body.added.commanders, 12);
   // Badly formed reports, and online matches the relay never saw, are refused.
   assert.equal((await report({ match: "x", tick: 0, totals: counts(1, 1, 1, 1) })).status, 400);
   assert.equal((await report({ match: "m:nosuchmatch", tick: 10, totals: counts(1, 0, 0, 0) })).status, 400);

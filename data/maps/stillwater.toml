@@ -4,14 +4,14 @@
 # A lake filling about the middle two fifths of the map, inside a ring of land that is narrowest
 # at the middle of each side and widest in the corners, where the starts are. In 1v1 the starts
 # are opposite corners; in 2v2 each team holds the two corners of one shore, west or east, with
-# the lake between the teams. Land armies go round the lake either way, through the narrow
+# the lake between the teams, and in 3v3 the middle of that shore as well. Land armies go round the lake either way, through the narrow
 # ground north and south of it, where the richest deposits on land are; ships and hovercraft
 # cross it. Five small islands in the lake hold deposits that only they can take and hold.
 id = "stillwater"
 name = "Stillwater"
 kind = "central_lake"
 size_km = 10
-players = 4
+players = 6
 seed = 1398033772
 # sparse, normal, or rich: deposits and vents.
 resources = "normal"

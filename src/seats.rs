@@ -13,8 +13,8 @@ use crate::ai_strategy::Strategy;
 use crate::sim::blueprints::{BlueprintDb, FactionId};
 use crate::sim::components::PlayerId;
 
-/// The most seats a match has: a 4v4.
-pub const MOST_SEATS: usize = 8;
+/// The most seats a match has: a 6v6.
+pub const MOST_SEATS: usize = 12;
 
 /// How well an AI plays, and what.
 #[derive(Copy, Clone, Debug)]
@@ -97,8 +97,8 @@ impl SeatPlan {
                 _ => return Err(format!("{seat:?} is neither a faction nor faction.level.strategy")),
             });
         }
-        if ais.len() % 2 != 0 || ais.len() > MOST_SEATS {
-            return Err(format!("a match has 2, 4, 6 or {MOST_SEATS} seats, not {}", ais.len()));
+        if ![2, 4, 6, 8, MOST_SEATS].contains(&ais.len()) {
+            return Err(format!("a match has 2, 4, 6, 8 or {MOST_SEATS} seats, not {}", ais.len()));
         }
         let seats = human.and_then(|human| Seats::new(human, &ais)).ok_or("one seat must be a person's: a faction with no level")?;
         Ok(Self { factions, seats })

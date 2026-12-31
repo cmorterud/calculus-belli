@@ -49,6 +49,15 @@ pub fn bundled(name: &str) -> Option<MapData> {
     }
 }
 
+/// The sizes of match a bundled map has starts for, in players a side, without making it.
+pub fn team_sizes(name: &str) -> Vec<usize> {
+    match name {
+        "highland" => vec![1, 2, 3],
+        "twin_passes" => vec![1],
+        _ => settings(name).map(|settings| settings.team_sizes()).unwrap_or_default(),
+    }
+}
+
 /// A map from its settings, by its kind.
 pub fn generate(settings: &MapSettings) -> MapData {
     match settings.kind.as_str() {
@@ -128,13 +137,28 @@ impl MapSettings {
     /// The sizes it makes them, in km: those that come to a whole, even number of cells.
     pub const SIZES_KM: [u32; 4] = [5, 10, 15, 20];
 
-    /// The most players a map of a size holds: 2 at 5 km, 4 up to 15 km, and 8 at 20 km.
+    /// The most players a generated map of a size holds: 2 at 5 km, 6 at 10 km, and 8 from 15 km.
+    /// A shaped map of 20 km may hold 12 (`shaped::most_players`).
     pub const fn most_players(size_km: u32) -> u32 {
         match size_km {
             0..=5 => 2,
-            6..=15 => 4,
+            6..=10 => 6,
             _ => 8,
         }
+    }
+
+    /// The sizes of match the map has starts for, in players a side, from a 1v1 up. A shaped map
+    /// lists its own; a generated one holds a 2v2 as well as a match for all its players.
+    pub fn team_sizes(&self) -> Vec<usize> {
+        let mut sizes = vec![1];
+        if self.kind == "shaped" {
+            sizes.extend(self.shape.teams.iter().map(Vec::len));
+        } else {
+            sizes.extend([2, self.players as usize / 2].into_iter().filter(|&size| size * 2 <= self.players as usize && size > 1));
+        }
+        sizes.sort_unstable();
+        sizes.dedup();
+        sizes
     }
 
     /// A generated map's settings from what a player chose, or what is wrong with the choice.
@@ -155,8 +179,8 @@ impl MapSettings {
         }
         let most = Self::most_players(size_km);
         let players = choices.players.unwrap_or_else(|| most.min(4));
-        if ![2, 4, 8].contains(&players) || players > most {
-            return Err(format!("a {size_km} km map holds 2{} players, not {players}", if most >= 8 { ", 4, or 8" } else if most >= 4 { " or 4" } else { "" }));
+        if ![2, 4, 6, 8].contains(&players) || players > most {
+            return Err(format!("a {size_km} km map holds 2{} players, not {players}", if most >= 8 { ", 4, 6, or 8" } else if most >= 6 { ", 4, or 6" } else { "" }));
         }
         let water = if kind == "passes" {
             match choices.water.as_deref() {
@@ -195,12 +219,10 @@ impl MapSettings {
         if !given.shape.is_empty() {
             return Err(format!("only a shaped map lays out its own starts, ground, deposits and scenery, not a {} map", given.kind));
         }
-        // A Passes map of 10 km or more also holds six, three a side, as Saddleback does.
-        let six = given.players == 6 && given.kind == "passes" && given.size_km >= 10;
         let usual = Self::chosen(&Choices {
             kind: given.kind.clone(),
             size_km: Some(given.size_km),
-            players: Some(if six { 4 } else { given.players }),
+            players: Some(given.players),
             resources: Some(given.resources.clone()),
             reclaim: Some(given.reclaim.clone()),
             terrain: Some(given.terrain.clone()),
@@ -225,7 +247,7 @@ impl MapSettings {
             0
         };
         let name = given.name.trim();
-        Ok(Self { id: id.to_string(), name: if name.is_empty() { id.to_string() } else { name.chars().take(64).collect() }, valleys, players: given.players, ..usual })
+        Ok(Self { id: id.to_string(), name: if name.is_empty() { id.to_string() } else { name.chars().take(64).collect() }, valleys, ..usual })
     }
 
     /// A shaped map's file, checked by making the map.

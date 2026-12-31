@@ -2,14 +2,17 @@ id = "caldera"
 name = "Caldera"
 kind = "shaped"
 size_km = 10
-players = 4
+players = 6
 seed = 4011
 resources = "normal"
 reclaim = "some"
 terrain = "hilly"
 
 start = [1500, 8740]
-teams = [[[1300, 2400], [1500, 8740]]]
+teams = [
+  [[1300, 2400], [1500, 8740]],
+  [[1300, 2400], [1400, 5600], [1500, 8740]],
+]
 deposits = [
   [4300, 4380], [4380, 4300],
   [5900, 4260], [5980, 4340],

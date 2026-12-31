@@ -131,6 +131,18 @@ describe("the lobby", { concurrency: true }, () => {
     close(ann, ben, cat);
   });
 
+  test("a match grows to a 6v6, every seat of which can be set, and no other size past a 4v4", async () => {
+    const id = await open();
+    const ann = await join(id, "Ann");
+    await change(ann, { t: "setup", per_team: 6, seats: Array.from({ length: 11 }, (_, at) => ({ slot: at + 1, computer: at === 10 ? null : HARD })) });
+    assert.deepEqual(seats(ann), ["Ann", ...Array(10).fill("Hard AI"), "-"]);
+    const ben = await join(id, "Ben");
+    assert.equal(ben.slot, 11);
+    await change(ann, { t: "setup", per_team: 5 });
+    assert.equal(ann.settings.per_team, 6);
+    close(ann, ben);
+  });
+
   test("only the host changes the match, and the next player is host once they go", async () => {
     const id = await open();
     const ann = await join(id, "Ann");

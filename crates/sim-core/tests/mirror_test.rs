@@ -142,7 +142,7 @@ fn matches_on_the_maps_from_files_play_mirror_images_into_the_first_fights() {
     use sim_core::sim::maps::bundled;
     use sim_core::sim::scenario::MapSource;
     const TICKS: u32 = 9_000;
-    for (name, per_team, seed) in [("highland", 1, 2), ("twin_passes", 1, 4), ("stillwater", 2, 1), ("saddleback", 3, 1)] {
+    for (name, per_team, seed) in [("highland", 1, 2), ("twin_passes", 1, 4), ("stillwater", 2, 1), ("saddleback", 3, 1), ("highland", 3, 1), ("saltreach", 6, 1)] {
         let map = MapSource::Map(Arc::new(bundled(name).expect("a bundled map"))).teams(per_team).expect("starts for the match");
         let mut world = map.scenario(seed).world;
         let mut brains: Vec<AiBrain> = (0..world.players.len()).map(|player| AiBrain::for_player(&world, PlayerId(player as u8), seed, Difficulty::Normal, Strategy::balanced())).collect();
@@ -176,14 +176,15 @@ fn the_teams_of_a_team_match_play_mirror_images_through_the_opening() {
     const TICKS: u32 = 4_000;
     let shaped = |name: &str| bundled(name).expect("a bundled map");
     for (name, map, per_team) in [
-        ("caldera", shaped("caldera"), 2),
-        ("sunken_road", shaped("sunken_road"), 3),
+        ("highland", shaped("highland"), 3),
+        ("caldera", shaped("caldera"), 3),
+        ("sunken_road", shaped("sunken_road"), 4),
         ("lantern_atoll", shaped("lantern_atoll"), 2),
-        ("dovetail", shaped("dovetail"), 2),
-        ("hoarfrost_sound", shaped("hoarfrost_sound"), 3),
-        ("saltreach", shaped("saltreach"), 4),
+        ("dovetail", shaped("dovetail"), 3),
+        ("hoarfrost_sound", shaped("hoarfrost_sound"), 4),
+        ("saltreach", shaped("saltreach"), 6),
         ("saddleback", saddleback(), 2),
-        ("stillwater", stillwater(), 2),
+        ("stillwater", stillwater(), 3),
         ("scattered_isles", scattered_isles(), 2),
         ("saddleback", saddleback(), 3),
         ("scattered_isles", scattered_isles(), 4),

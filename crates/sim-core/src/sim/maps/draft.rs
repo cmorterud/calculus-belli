@@ -228,6 +228,16 @@ impl Layout<'_> {
         true
     }
 
+    /// Takes away the deposits, vents and scenery within `cells` of any of these places, to make
+    /// room for bases put on ground that was laid out without them. The places come with their
+    /// images, so that what is left is as fair as it was.
+    pub(super) fn clear(&mut self, places: &[(i32, i32)], cells: i32) {
+        let away = |at: (i32, i32)| places.iter().all(|&place| chebyshev(at, place) > cells);
+        self.deposits.retain(|&(x, y)| away((x as i32, y as i32)));
+        self.vents.retain(|&(x, y)| away((x as i32, y as i32)));
+        self.scenery.retain(|(_, at)| away((at.x.to_num::<i32>() / TERRAIN_CELL_UNITS, at.y.to_num::<i32>() / TERRAIN_CELL_UNITS)));
+    }
+
     pub(super) fn near_deposit(&self, cell: (i32, i32), cells: i32) -> bool {
         self.deposits.iter().any(|&(x, y)| (x as i32 - cell.0).abs() <= cells && (y as i32 - cell.1).abs() <= cells)
     }
