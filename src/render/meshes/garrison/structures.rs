@@ -242,36 +242,61 @@ pub fn storage(mesh: &mut MeshBuilder) {
     });
 }
 
+/// A square `half` either side of the middle with its corners cut off by `cut`.
+fn chamfered(half: f32, cut: f32) -> [[f32; 2]; 8] {
+    let near = half - cut;
+    [[-near, -half], [near, -half], [half, -near], [half, near], [near, half], [-near, half], [-half, near], [-half, -near]]
+}
+
 /// A stepped plinth with a team-colored ring, for turrets to stand on.
 pub fn point_defense_base(mesh: &mut MeshBuilder) {
     mesh.defense_ring();
 }
 
+/// The T2's: a square bastion of battered walls filling its plot, a buttress capped in the team's color
+/// at each corner.
 pub fn point_defense_base_t2(mesh: &mut MeshBuilder) {
-    mesh.defense_ring();
-    for (x, y) in [(-0.37_f32, -0.37_f32), (0.37, -0.37), (0.37, 0.37), (-0.37, 0.37)] {
-        mesh.paint(Material::Hull);
-        mesh.bevel([x - 0.12, y - 0.12, -0.5], [x + 0.12, y + 0.12, -0.2], 0.04);
-        mesh.paint(Material::Trim);
-        mesh.block([x - 0.05, y - 0.05, -0.2], [x + 0.05, y + 0.05, -0.16]);
+    mesh.paint(Material::Hull);
+    mesh.bevel([-0.5, -0.5, -0.5], [0.5, 0.5, -0.36], 0.03);
+    mesh.prism(&chamfered(0.48, 0.12), [-0.36, 0.12], [1.0, 0.94]);
+    mesh.paint(Material::Trim);
+    mesh.prism(&chamfered(0.43, 0.14), [0.12, 0.16], [1.0, 0.96]);
+    for x in [-1.0_f32, 1.0] {
+        for y in [-1.0_f32, 1.0] {
+            mesh.paint(Material::Hull);
+            mesh.bevel([x * 0.4 - 0.095, y * 0.4 - 0.095, -0.36], [x * 0.4 + 0.095, y * 0.4 + 0.095, 0.05], 0.05);
+            mesh.paint(Material::Trim);
+            mesh.block([x * 0.4 - 0.045, y * 0.4 - 0.045, 0.05], [x * 0.4 + 0.045, y * 0.4 + 0.045, 0.08]);
+        }
+        // A barred vent in each side wall.
+        mesh.paint(Material::Panel);
+        mesh.block([x * 0.47 - 0.02, -0.16, -0.3], [x * 0.47 + 0.02, 0.16, -0.02]);
     }
 }
 
+/// The T3's: a keep as tall as its plot is wide, its battered walls between four corner towers, over a
+/// stepped foot, with lamps in its firing slits.
 pub fn heavy_defense_base(mesh: &mut MeshBuilder) {
-    let eight = |radius: f32| -> Vec<[f32; 2]> {
-        (0..8).map(|side| { let angle = (side as f32 + 0.5) * std::f32::consts::FRAC_PI_4; [radius * angle.cos(), radius * angle.sin()] }).collect()
-    };
     mesh.paint(Material::Hull);
-    mesh.prism(&eight(0.5), [-0.5, -0.32], [1.0, 0.9]);
+    mesh.bevel([-0.5, -0.5, -0.5], [0.5, 0.5, -0.34], 0.03);
+    mesh.prism(&chamfered(0.46, 0.1), [-0.34, 0.3], [1.0, 0.9]);
     mesh.paint(Material::Trim);
-    mesh.prism(&eight(0.4), [-0.32, -0.25], [1.0, 0.95]);
-    mesh.paint(Material::Hull);
-    mesh.frustum([0.0, 0.0], [-0.25, -0.05], [0.3, 0.26], 8);
-    // A buttress against each side.
-    for (x, y) in [(0.0_f32, 0.38_f32), (0.38, 0.0), (0.0, -0.38), (-0.38, 0.0)] {
-        let (half_x, half_y) = if x == 0.0 { (0.09, 0.1) } else { (0.1, 0.09) };
-        mesh.paint(Material::Hull);
-        mesh.bevel([x - half_x, y - half_y, -0.34], [x + half_x, y + half_y, -0.14], 0.04);
+    mesh.prism(&chamfered(0.43, 0.14), [0.3, 0.37], [1.0, 1.0]);
+    mesh.paint(Material::Metal);
+    mesh.frustum([0.0, 0.0], [0.37, 0.43], [0.36, 0.34], 12);
+    for x in [-1.0_f32, 1.0] {
+        for y in [-1.0_f32, 1.0] {
+            // A tower at each corner, stepping in as it climbs.
+            mesh.paint(Material::Hull);
+            mesh.bevel([x * 0.385 - 0.11, y * 0.385 - 0.11, -0.34], [x * 0.385 + 0.11, y * 0.385 + 0.11, 0.02], 0.04);
+            mesh.bevel([x * 0.37 - 0.075, y * 0.37 - 0.075, 0.0], [x * 0.37 + 0.075, y * 0.37 + 0.075, 0.22], 0.04);
+        }
+        mesh.paint(Material::Panel);
+        mesh.block([x * 0.43 - 0.03, -0.17, -0.28], [x * 0.43 + 0.03, 0.17, 0.12]);
+        mesh.block([-0.17, x * 0.43 - 0.03, -0.28], [0.17, x * 0.43 + 0.03, 0.12]);
+        mesh.paint(Material::Glow);
+        mesh.block([x * 0.445 - 0.02, -0.12, 0.0], [x * 0.445 + 0.02, 0.12, 0.04]);
+        mesh.block([-0.12, x * 0.445 - 0.02, 0.0], [0.12, x * 0.445 + 0.02, 0.04]);
     }
 }
 
@@ -339,19 +364,44 @@ pub fn artillery_pad(mesh: &mut MeshBuilder) {
     }
 }
 
+/// The T3's gun: four heavy barrels, two over two, out of a slab-sided turret as wide as the keep it
+/// stands on, with armor hung off its sides and its magazine behind. It is squeezed into its box
+/// (`HEAVY_POINT_DEFENSE_REACH`).
 pub fn heavy_point_defense(mesh: &mut MeshBuilder) {
-    mesh.prism(&[[-0.26, -0.3], [0.26, -0.3], [0.32, -0.02], [0.2, 0.18], [-0.2, 0.18], [-0.32, -0.02]], [-0.05, 0.3], [1.0, 0.85]);
-    mesh.paint(Material::Metal);
-    mesh.moving(motion::RECOIL, [0.0, 0.16, 0.12], |mesh| {
-        for (dx, dz) in [(-0.045_f32, 0.0_f32), (0.045, 0.0), (0.0, 0.07), (0.0, -0.05)] {
-            mesh.body(dx, &[[0.16, 0.026, 0.026, 0.12 + dz], [0.48, 0.022, 0.022, 0.12 + dz]], 5);
+    mesh.paint(Material::Hull);
+    mesh.prism(&[[-0.32, -0.46], [0.32, -0.46], [0.4, -0.3], [0.4, 0.12], [0.27, 0.4], [-0.27, 0.4], [-0.4, 0.12], [-0.4, -0.3]], [0.42, 0.96], [1.0, 0.82]);
+    // Armor hung off either side, and the magazine behind.
+    for x in [-1.0_f32, 1.0] {
+        mesh.bevel([x * 0.43 - 0.055, -0.36, 0.44], [x * 0.43 + 0.055, 0.24, 0.84], 0.04);
+    }
+    mesh.bevel([-0.26, -0.62, 0.5], [0.26, -0.4, 0.82], 0.05);
+    mesh.paint(Material::Trim);
+    mesh.prism(&[[-0.2, -0.36], [0.2, -0.36], [0.27, -0.22], [0.27, 0.06], [0.17, 0.26], [-0.17, 0.26], [-0.27, 0.06], [-0.27, -0.22]], [0.95, 0.985], [1.0, 0.94]);
+    // The mantlet the barrels run out of.
+    mesh.paint(Material::Panel);
+    mesh.bevel([-0.24, 0.3, 0.46], [0.24, 0.46, 0.88], 0.04);
+    mesh.moving(motion::RECOIL, [0.0, 0.3, 0.67], |mesh| {
+        for x in [-0.115_f32, 0.115] {
+            for z in [0.575_f32, 0.775] {
+                mesh.paint(Material::Hull);
+                mesh.block([x - 0.085, 0.42, z - 0.08], [x + 0.085, 0.68, z + 0.08]);
+                mesh.paint(Material::Metal);
+                mesh.body(x, &[[0.66, 0.062, 0.062, z], [1.0, 0.056, 0.056, z]], 8);
+                mesh.block([x - 0.078, 0.94, z - 0.072], [x + 0.078, 1.07, z + 0.072]);
+            }
         }
     });
-    mesh.flash([0.0, 0.47, 0.12], 0.08);
+    mesh.flash([0.0, 1.05, 0.67], 0.17);
+    // The rangefinder across its roof, a lamp at each end.
     mesh.paint(Material::Hull);
-    mesh.bevel([-0.12, -0.24, 0.3], [0.12, 0.0, 0.42], 0.03);
+    mesh.bevel([-0.11, -0.26, 0.97], [0.11, 0.0, 1.12], 0.03);
+    mesh.paint(Material::Metal);
+    mesh.block([-0.34, -0.17, 1.02], [0.34, -0.09, 1.09]);
     mesh.paint(Material::Glow);
-    mesh.block([-0.1, 0.0, 0.34], [0.1, 0.012, 0.38]);
+    for x in [-0.31_f32, 0.31] {
+        mesh.block([x - 0.03, -0.092, 1.025], [x + 0.03, -0.078, 1.085]);
+    }
+    mesh.block([-0.09, 0.0, 1.03], [0.09, 0.012, 1.08]);
 }
 
 pub fn wall(mesh: &mut MeshBuilder) {
@@ -1256,22 +1306,29 @@ pub fn sonar_t3(mesh: &mut MeshBuilder) {
     mesh.ball([0.0, 0.0, -0.22], 0.12, 10, 5);
 }
 
+/// The T2's gun: two thick barrels out of a broad, sloped gun house between armored cheeks. It is
+/// squeezed into its box (`T2_POINT_DEFENSE_REACH`).
 pub fn point_defense_t2(mesh: &mut MeshBuilder) {
-    mesh.prism(&[[-0.26, -0.26], [0.26, -0.26], [0.3, -0.02], [0.2, 0.18], [-0.2, 0.18], [-0.3, -0.02]], [-0.05, 0.26], [1.0, 0.85]);
-    // Armored cheeks either side.
     mesh.paint(Material::Hull);
-    for x in [-0.3_f32, 0.3] {
-        mesh.bevel([x - 0.045, -0.22, -0.04], [x + 0.045, 0.12, 0.2], 0.02);
+    mesh.prism(&[[-0.36, -0.46], [0.36, -0.46], [0.41, -0.1], [0.3, 0.34], [-0.3, 0.34], [-0.41, -0.1]], [0.15, 0.62], [1.0, 0.86]);
+    for x in [-0.44_f32, 0.44] {
+        mesh.bevel([x - 0.055, -0.34, 0.16], [x + 0.055, 0.22, 0.5], 0.03);
     }
-    mesh.paint(Material::Metal);
-    for x in [-0.09_f32, 0.09] {
-        mesh.moving(motion::RECOIL, [x, 0.12, 0.12], |mesh| mesh.body(x, &[[0.12, 0.042, 0.042, 0.12], [0.48, 0.035, 0.035, 0.12]], 6));
-        mesh.flash([x, 0.47, 0.12], 0.05);
+    mesh.paint(Material::Trim);
+    mesh.prism(&[[-0.24, -0.35], [0.24, -0.35], [0.28, -0.09], [0.2, 0.19], [-0.2, 0.19], [-0.28, -0.09]], [0.615, 0.645], [1.0, 0.94]);
+    for x in [-0.14_f32, 0.14] {
+        mesh.paint(Material::Metal);
+        mesh.moving(motion::RECOIL, [x, 0.26, 0.37], |mesh| {
+            mesh.body(x, &[[0.26, 0.092, 0.092, 0.37], [0.5, 0.086, 0.086, 0.37]], 8);
+            mesh.body(x, &[[0.5, 0.064, 0.064, 0.37], [0.8, 0.058, 0.058, 0.37]], 8);
+            mesh.block([x - 0.078, 0.72, 0.298], [x + 0.078, 0.82, 0.442]);
+        });
+        mesh.flash([x, 0.8, 0.37], 0.085);
     }
     mesh.paint(Material::Hull);
-    mesh.bevel([-0.08, -0.2, 0.26], [0.08, 0.0, 0.38], 0.03);
+    mesh.bevel([-0.1, -0.26, 0.63], [0.1, -0.02, 0.76], 0.03);
     mesh.paint(Material::Glow);
-    mesh.block([-0.06, 0.0, 0.3], [0.06, 0.012, 0.34]);
+    mesh.block([-0.075, -0.02, 0.675], [0.075, -0.008, 0.72]);
 }
 
 /// On its emplacement's turntable: a sloped casemate between trunnion braces, an
