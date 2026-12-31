@@ -53,6 +53,10 @@ impl AiBrain {
             // A giant still being raised is a site, not a unit yet.
             if !finished && unit.field_built {
                 forces.giants_building += 1;
+                let progress = world.ecs.get::<&Construction>(entity).map_or(Res::ZERO, |building| building.progress);
+                if forces.giant_site.is_none_or(|(most, _)| progress > most) {
+                    forces.giant_site = Some((progress, id));
+                }
                 continue;
             }
             // Ships and submarines are the fleet's, whatever their class.
@@ -72,6 +76,7 @@ impl AiBrain {
                         forces.commander = Some(id);
                     } else {
                         forces.engineers += 1;
+                        forces.engineer_power += unit.build_power.to_num::<i64>();
                         forces.engineers_by_tier[usize::from(unit.tier.clamp(1, 3) - 1)] += 1;
                         forces.builder_tier = forces.builder_tier.max(unit.tier);
                     }
@@ -81,7 +86,7 @@ impl AiBrain {
                             *forces.repairing.entry(*target).or_default() += 1;
                         }
                         if let BuildTask::Build { site: Some(target), .. } | BuildTask::Finish { target, .. } = task {
-                            *forces.helping.entry(*target).or_default() += 1;
+                            *forces.helping.entry(*target).or_default() += unit.build_power.to_num::<i64>();
                         }
                     }
                     let upgrading = world.ecs.get::<&crate::sim::components::Enhancing>(entity).is_ok();

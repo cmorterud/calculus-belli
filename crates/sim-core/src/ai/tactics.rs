@@ -14,9 +14,17 @@ const GIANT_ENERGY_SECONDS: i64 = 60;
 /// The generators the gun runs on come as its income grows meanwhile. Waiting for those as well, it
 /// started one in the 35th minute and matches ended before it was done (2026-12-30).
 const GAME_ENDER_SECONDS: i64 = 400;
-/// The T3 engineers it makes for that, besides those it keeps: with four of its own on one it was a
-/// quarter done in ten minutes, with the materiel for it lying in store (2026-12-30).
-pub(super) const GAME_ENDER_ENGINEERS: usize = 8;
+/// The T3 engineers it makes for a T4 unit, besides those it keeps, and from what mass income: made
+/// only once one was begun, they came two minutes late.
+const GIANT_ENGINEERS: usize = 6;
+const GIANT_ENGINEERS_INCOME: i64 = 150;
+/// And for its T4 artillery: one for each this much mass income, as many as can spend it on that,
+/// between these. With eight, 4 of the 44 begun in 36 matches were finished; with these, 7 of 35
+/// in the same matches (2026-12-31).
+const GAME_ENDER_ENGINEER_INCOME: i64 = 30;
+const GAME_ENDER_ENGINEERS: (i64, i64) = (8, 24);
+/// The share of what its engineers build at together that goes on a T4 unit or artillery it has begun.
+pub(super) const T4_BUILDERS_PERCENT: i64 = 80;
 /// The strike aircraft it wants, by worth, to answer an enemy's: enough to destroy it in one pass
 /// with half of them lost on the way.
 const GAME_ENDER_ANSWER: i64 = 20_000;
@@ -116,6 +124,19 @@ impl AiBrain {
         None
     }
 
+    /// The T3 engineers it makes for its T4 units and artillery, besides those it keeps.
+    pub(super) fn t4_engineers(&self, forces: &Forces, mass_income: i64) -> usize {
+        if !self.skill.finer {
+            0
+        } else if forces.game_ender_site.is_some() {
+            (mass_income / GAME_ENDER_ENGINEER_INCOME).clamp(GAME_ENDER_ENGINEERS.0, GAME_ENDER_ENGINEERS.1) as usize
+        } else if forces.giants_building > 0 || mass_income >= GIANT_ENGINEERS_INCOME {
+            GIANT_ENGINEERS
+        } else {
+            0
+        }
+    }
+
     /// Whether it builds T4 units and its faction's own by now.
     pub(super) fn builds_own_units(&self, world: &SimWorld) -> bool {
         self.skill.own_units_tick.is_some_and(|from| world.current_tick >= from)
@@ -126,6 +147,10 @@ impl AiBrain {
     /// cheapest first.
     pub(super) fn giant_choice(&self, world: &SimWorld, forces: &Forces, builder: hecs::Entity, planned: &[(u32, u32)], planned_blueprints: &[BlueprintId]) -> Option<(BlueprintId, (u32, u32))> {
         let roster = self.roster();
+        // Hard finishes one T4 thing before it begins another.
+        if self.skill.finer && forces.game_ender_site.is_some() {
+            return None;
+        }
         if forces.giants_building > 0 || planned_blueprints.iter().any(|item| roster.giants.contains(item)) {
             return None;
         }
@@ -147,13 +172,17 @@ impl AiBrain {
                 MoveClass::Land if !self.land_route => None,
                 _ => self.site_near_home(world, giant, 1, planned),
             };
-            site.map(|cell| (giant, cell))
+            // Not under fire: with an army at its base, it began one again and again, each destroyed at once.
+            site.filter(|&cell| self.foes_near(cell_center(cell), DEFEND_RADIUS_UNITS) <= COMMANDER_DANGER_WORTH).map(|cell| (giant, cell))
         })
     }
 
     /// Its faction's T4 artillery, one at a time, once the income pays for it in `GAME_ENDER_SECONDS`.
     pub(super) fn game_ender_choice(&self, world: &SimWorld, forces: &Forces, builder: hecs::Entity, planned: &[(u32, u32)], planned_blueprints: &[BlueprintId]) -> Option<(BlueprintId, (u32, u32))> {
         let roster = self.roster();
+        if self.skill.finer && (forces.giants_building > 0 || planned_blueprints.iter().any(|item| roster.giants.contains(item))) {
+            return None;
+        }
         if forces.game_enders > 0 || planned_blueprints.iter().any(|item| roster.game_enders.contains(item)) {
             return None;
         }

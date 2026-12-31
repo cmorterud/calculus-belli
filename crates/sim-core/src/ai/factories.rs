@@ -58,7 +58,7 @@ impl AiBrain {
         // With no land route to the enemy, land units that cannot cross water only guard home.
         let mut landbound = forces.landbound + busy(&forces.factories);
         let engineers_wanted = self.skill.max_engineers.min(2 + mass_income as usize / 5);
-        let raising_game_ender = self.skill.finer && forces.game_ender_site.is_some();
+        let t3_engineers = self.skill.tier_engineers.1 + self.t4_engineers(forces, mass_income);
         let rally = self.rally_point();
         let headquarters = forces.headquarters_tier;
         // Mobile shields cost a great deal of energy to run, so there are never many, and none
@@ -135,7 +135,7 @@ impl AiBrain {
             } else if tier == 2 && by_tier[1] + by_tier[2] < self.skill.tier_engineers.0 {
                 by_tier[1] += 1;
                 roster.engineers[1]
-            } else if tier == 3 && by_tier[2] < self.skill.tier_engineers.1 + if raising_game_ender { tactics::GAME_ENDER_ENGINEERS } else { 0 } {
+            } else if tier == 3 && by_tier[2] < t3_engineers {
                 by_tier[2] += 1;
                 roster.engineers[2]
             } else if upgrade_wanted && (!upgrade_under_way || self.rich(&economy)) {
