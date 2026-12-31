@@ -2135,6 +2135,15 @@ pub fn closest_unit(snapshot: &SimSnapshot, units: &[SimId], point: [f64; 2]) ->
     best.map(|(_, id)| id)
 }
 
+/// Which of these idle factories a click goes to: the next one by age while one of them is all
+/// that is selected, so that clicking again goes round them, or else the closest to the view.
+fn next_idle(snapshot: &SimSnapshot, idle: &[SimId], selected: &[SimId], view_center: [f64; 2]) -> Option<SimId> {
+    match selected {
+        [current] if idle.contains(current) => idle.iter().copied().filter(|id| id > current).min().or_else(|| idle.iter().copied().min()),
+        _ => closest_unit(snapshot, idle, view_center),
+    }
+}
+
 /// What the quick select bar remembers between frames.
 #[derive(Clone, Debug, Default)]
 pub struct QuickSelectState {
@@ -2161,6 +2170,8 @@ impl QuickSelectState {
 const QUICK_BUTTON: f32 = 48.0;
 /// The height of a tier's button, under its kind of factory.
 const QUICK_TIER_HEIGHT: f32 = 24.0;
+/// The height of the idle button on the bottom of each kind of factory.
+const QUICK_IDLE_HEIGHT: f32 = 20.0;
 
 /// Where a quick select square's idle badge sits, in its top right corner, for this many idle.
 fn idle_badge_rect(button: Rect, idle: usize) -> Rect {
@@ -2192,6 +2203,24 @@ fn quick_square(ui: &mut egui::Ui, db: &BlueprintDb, key: &str, count: Option<us
     })
 }
 
+/// The button on the bottom of a kind of factory's square that selects its idle ones: red and
+/// hatched while there are any, and dark with none.
+fn idle_button(ui: &mut egui::Ui, family: &str, idle: usize, chosen: bool) -> egui::Response {
+    let button = hud::square_button(ui, Vec2::new(QUICK_BUTTON, QUICK_IDLE_HEIGHT), chosen, idle > 0, |painter, rect| {
+        if idle > 0 {
+            hud::hatched(painter, rect, IDLE, IDLE_STRIPE);
+            hud::outlined_text(painter, rect.center(), Align2::CENTER_CENTER, &format!("{idle} IDLE"), hud::strong(hud::CAPTION), Color32::WHITE);
+        } else {
+            painter.text(rect.center(), Align2::CENTER_CENTER, "0 IDLE", hud::regular(hud::CAPTION), hud::DIM_TEXT);
+        }
+    });
+    button.on_hover_text(if idle > 0 {
+        format!("{family}, nothing to build: {idle}. Click for the closest to your view, and again for the next. Double-click for all. [/] goes to the next one of any kind.")
+    } else {
+        format!("{family}: none idle.")
+    })
+}
+
 #[allow(clippy::too_many_arguments)]
 fn quick_rows(
     ui: &mut egui::Ui,
@@ -2220,37 +2249,45 @@ fn quick_rows(
         let key = family.tiers.first().and_then(|tier| tier.units.first()).map_or_else(|| family.name.to_lowercase().replace(' ', "_"), |id| key_of(*id));
         let idle: Vec<SimId> = family.tiers.iter().flat_map(|tier| &tier.units).copied().filter(|id| snapshot.idle_factories.binary_search(id).is_ok()).collect();
         let shown = if open { "hide" } else { "show" };
-        let hint = if idle.is_empty() {
-            format!("{}: {total}. Click to {shown} the tech levels.", family.name)
-        } else {
-            format!("{}: {total}, {} with nothing to build. Click the red tag to select those ([/] for the next one), or elsewhere to {shown} the tech levels.", family.name, idle.len())
-        };
-        let square = quick_square(ui, db, &key, Some(total), open, None, idle.len());
-        let on_badge = !idle.is_empty() && square.interact_pointer_pos().is_some_and(|at| idle_badge_rect(square.rect, idle.len()).expand(2.0).contains(at));
-        if square.on_hover_text(hint).clicked() {
-            if on_badge {
-                actions.push(UiAction::QuickSelect { units: idle, add: shift });
-            } else if open {
+        if quick_square(ui, db, &key, Some(total), open, None, 0).on_hover_text(format!("{}: {total}. Click to {shown} the tech levels.", family.name)).clicked() {
+            if open {
                 state.expanded.remove(&family.name);
             } else {
                 state.expanded.insert(family.name.clone());
             }
+        }
+        // Joined to its square, and there even with none idle, so that nothing moves as they come
+        // and go.
+        ui.add_space(-ui.spacing().item_spacing.y);
+        if idle_button(ui, &family.name, idle.len(), idle.iter().any(|id| selected.contains(id))).clicked() {
+            let units = if state.register_click(&format!("{} idle", family.name), now) { idle.clone() } else { next_idle(snapshot, &idle, selected, view_center).into_iter().collect() };
+            actions.push(UiAction::QuickSelect { units, add: shift });
         }
         if !open {
             continue;
         }
         for tier in &family.tiers {
             let any_selected = tier.units.iter().any(|id| selected.contains(id));
-            let hint = "Click for the closest to your view. Double-click for all.";
+            let idle: Vec<SimId> = tier.units.iter().copied().filter(|id| idle.contains(id)).collect();
+            let hint = if idle.is_empty() {
+                "None idle. Click for the closest to your view. Double-click for all.".to_string()
+            } else {
+                format!("{} idle. Click for an idle one, and again for the next. Double-click for all, idle or not.", idle.len())
+            };
             let button = hud::square_button(ui, Vec2::new(QUICK_BUTTON, QUICK_TIER_HEIGHT), any_selected, true, |painter, rect| {
                 painter.text(rect.center(), Align2::CENTER_CENTER, tier.label.replace(" x", " \u{d7}"), hud::regular(hud::BODY), hud::TEXT);
+                if !idle.is_empty() {
+                    // A red edge below says that some of this tech level are idle.
+                    painter.rect_filled(Rect::from_min_max(Pos2::new(rect.left(), rect.bottom() - 3.0), rect.right_bottom()), 1.0, IDLE_STRIPE);
+                }
             });
             if button.on_hover_text(hint).clicked() {
                 let row = format!("{} {}", family.name, tier.label.split(' ').next().unwrap_or(""));
                 let units = if state.register_click(&row, now) {
                     tier.units.clone()
                 } else {
-                    closest_unit(snapshot, &tier.units, view_center).into_iter().collect()
+                    // One with nothing to do before one that is busy.
+                    next_idle(snapshot, &idle, selected, view_center).or_else(|| closest_unit(snapshot, &tier.units, view_center)).into_iter().collect()
                 };
                 actions.push(UiAction::QuickSelect { units, add: shift });
             }
@@ -6859,6 +6896,7 @@ mod tests {
         current: SimSnapshot,
         groups: QuickSelect,
         state: QuickSelectState,
+        selected: Vec<SimId>,
         time: f64,
     }
 
@@ -6867,7 +6905,7 @@ mod tests {
             let db = BlueprintDb::standard();
             let current = base_with_factories(&db);
             let groups = quick_select_groups(&current, Team::Blue, &db);
-            let mut test = Self { ctx: egui::Context::default(), current, groups, state: QuickSelectState::default(), time: 10.0 };
+            let mut test = Self { ctx: egui::Context::default(), current, groups, state: QuickSelectState::default(), selected: vec![], time: 10.0 };
             install_fonts(&test.ctx);
             test.frame(vec![], egui::Modifiers::NONE);
             test
@@ -6882,19 +6920,20 @@ mod tests {
                 ..egui::RawInput::default()
             };
             let mut actions = Vec::new();
-            let (current, groups, state) = (&self.current, &self.groups, &mut self.state);
+            let (current, groups, selected, state) = (&self.current, &self.groups, &self.selected, &mut self.state);
             self.ctx.run_ui(input, |root| {
                 egui::CentralPanel::default().show(root, |ui| {
-                    quick_rows(ui, current, &BlueprintDb::standard(), groups, BLUE, &[], [680.0, 0.0], state, &mut actions);
+                    quick_rows(ui, current, &BlueprintDb::standard(), groups, BLUE, selected, [680.0, 0.0], state, &mut actions);
                 });
             }).drop_without_applying_deltas();
             actions
         }
 
         /// Row 0 is the commander, row 1 the factory kind, and rows 2 and 3 its tiers: two big squares,
-        /// then two short buttons, each 4 points apart, inside the panel's 8 point margin.
+        /// the second with its idle button joined on below, then two short buttons, each 4 points
+        /// apart, inside the panel's 8 point margin.
         fn click(&mut self, row: usize, modifiers: egui::Modifiers) -> Vec<UiAction> {
-            let middles = [32.0, 84.0, 124.0, 152.0];
+            let middles = [32.0, 84.0, 144.0, 172.0];
             self.click_at(egui::pos2(32.0, middles[row]), modifiers)
         }
 
@@ -6916,24 +6955,44 @@ mod tests {
         assert_eq!(bar.click(0, egui::Modifiers::SHIFT), [UiAction::QuickSelect { units: vec![SimId(1)], add: true }]);
     }
 
-    #[test]
-    fn the_idle_tag_selects_the_idle_factories_and_the_rest_of_the_square_opens_the_kind() {
-        // The kind's square runs from 8 to 56 across and 60 to 108 down; the tag is in its top
-        // right corner.
-        let corner = egui::pos2(48.0, 66.0);
-        let mut bar = BarTest::new();
-        assert!(bar.click_at(corner, egui::Modifiers::NONE).is_empty(), "with none idle there is no tag, so the corner opens the kind");
-        assert!(bar.state.expanded.contains("Land Factory"));
+    /// The idle button of the bar's one kind of factory, which runs from 108 to 128 down.
+    const IDLE_BUTTON: Pos2 = Pos2::new(32.0, 118.0);
 
+    fn picks(units: &[u32]) -> Vec<UiAction> {
+        vec![UiAction::QuickSelect { units: units.iter().map(|&id| SimId(id)).collect(), add: false }]
+    }
+
+    #[test]
+    fn the_idle_button_goes_round_the_idle_factories_and_a_double_click_selects_them_all() {
         let mut bar = BarTest::new();
-        bar.current.idle_factories = vec![SimId(2), SimId(5)];
-        assert_eq!(bar.click_at(corner, egui::Modifiers::NONE), [UiAction::QuickSelect { units: vec![SimId(2), SimId(5)], add: false }]);
-        assert!(!bar.state.expanded.contains("Land Factory"), "the tag selects without opening the kind");
+        assert!(bar.click_at(IDLE_BUTTON, egui::Modifiers::NONE).is_empty(), "with none idle it does nothing");
+
+        bar.current.idle_factories = vec![SimId(2), SimId(4), SimId(5)];
+        // The view's centre is at 680 across, closest to factory 5. Then round by age.
+        for (selected, next) in [(vec![], 5), (vec![SimId(5)], 2), (vec![SimId(2)], 4), (vec![SimId(4)], 5), (vec![SimId(3)], 5), (vec![SimId(2), SimId(4)], 5)] {
+            bar.time += 1.0;
+            bar.selected = selected.clone();
+            assert_eq!(bar.click_at(IDLE_BUTTON, egui::Modifiers::NONE), picks(&[next]), "with {selected:?} selected");
+        }
         bar.time += 1.0;
-        assert_eq!(bar.click_at(corner, egui::Modifiers::SHIFT), [UiAction::QuickSelect { units: vec![SimId(2), SimId(5)], add: true }]);
+        bar.click_at(IDLE_BUTTON, egui::Modifiers::NONE);
+        assert_eq!(bar.click_at(IDLE_BUTTON, egui::Modifiers::NONE), picks(&[2, 4, 5]));
         bar.time += 1.0;
-        assert!(bar.click(1, egui::Modifiers::NONE).is_empty(), "the rest of the square still opens it");
+        assert_eq!(bar.click_at(IDLE_BUTTON, egui::Modifiers::SHIFT), [UiAction::QuickSelect { units: vec![SimId(5)], add: true }]);
+        assert!(bar.state.expanded.is_empty(), "it never opens the kind");
+        assert!(bar.click(1, egui::Modifiers::NONE).is_empty(), "the square above it does");
         assert!(bar.state.expanded.contains("Land Factory"));
+    }
+
+    #[test]
+    fn a_tech_level_picks_an_idle_factory_before_a_busy_one() {
+        let mut bar = BarTest::new();
+        bar.click(1, egui::Modifiers::NONE);
+        assert_eq!(bar.click(3, egui::Modifiers::NONE), picks(&[5]), "with none idle, the closest T2 to the view");
+        bar.time += 1.0;
+        bar.current.idle_factories = vec![SimId(2), SimId(4)];
+        assert_eq!(bar.click(3, egui::Modifiers::NONE), picks(&[4]), "the idle T2, though a busy one is closer");
+        assert_eq!(bar.click(3, egui::Modifiers::NONE), picks(&[4, 5]), "a double-click still selects every T2");
     }
 
     #[test]
@@ -6967,7 +7026,7 @@ mod tests {
         }
         bar.current.idle_engineers = vec![SimId(30), SimId(31)];
         // Under the commander and the factory kind: the view's centre is at 680 across.
-        let square = egui::pos2(32.0, 136.0);
+        let square = egui::pos2(32.0, 156.0);
         assert_eq!(bar.click_at(square, egui::Modifiers::NONE), [UiAction::QuickSelect { units: vec![SimId(31)], add: false }]);
         assert_eq!(bar.click_at(square, egui::Modifiers::NONE), [UiAction::QuickSelect { units: vec![SimId(30), SimId(31)], add: false }]);
         bar.time += 1.0;
