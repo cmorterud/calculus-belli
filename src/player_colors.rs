@@ -70,19 +70,19 @@ pub const BLUE_SIDE: [PlayerColor; MOST_A_TEAM] = [
     color([0.69, 0.54, 1.00], [195, 165, 255]),
     color([0.07, 0.89, 0.81], [40, 235, 220]),
     BLUE_ALLIES,
-    color([0.12, 0.52, 0.58], [74, 178, 186]),
-    color([0.76, 0.96, 0.98], [226, 250, 250]),
+    color([0.05, 0.52, 0.64], [50, 178, 194]),
+    color([0.68, 0.96, 0.98], [210, 250, 250]),
 ];
 
-/// Red's players' colors, in the order they take them: red, yellow, ochre, orange, cream, and
-/// rose, with its allies' shared shade (`RED_ALLIES`) fourth, as on Blue's side.
+/// Red's players' colors, in the order they take them: red, yellow, ochre, orange, lemon, and
+/// peach, with its allies' shared shade (`RED_ALLIES`) fourth, as on Blue's side.
 pub const RED_SIDE: [PlayerColor; MOST_A_TEAM] = [
     color([1.00, 0.27, 0.22], [255, 120, 100]),
     color([1.00, 0.79, 0.07], [255, 215, 40]),
     color([0.79, 0.54, 0.20], [215, 165, 80]),
     RED_ALLIES,
-    color([0.96, 0.94, 0.42], [250, 250, 170]),
-    color([0.64, 0.33, 0.27], [202, 154, 138]),
+    color([0.96, 0.94, 0.22], [250, 250, 114]),
+    color([0.98, 0.42, 0.28], [250, 170, 138]),
 ];
 
 /// With ally colors shared, every player of Blue's but its first in this lighter shade of its
