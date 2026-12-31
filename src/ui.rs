@@ -4611,7 +4611,7 @@ pub fn placement_ranges(unit: &crate::sim::blueprints::Blueprint) -> Vec<(RangeK
 /// where it would go, each named at its top.
 pub fn draw_placement_ranges(ctx: &egui::Context, camera: &Camera, heights: &crate::render::camera::HeightField, center: [f64; 2], ranges: &[(RangeKind, f64)], pixels_per_point: f32) {
     let kinds: Vec<(RangeKind, Vec<Circle>)> = ranges.iter().map(|&(kind, radius)| (kind, vec![(center, radius)])).collect();
-    draw_range_outlines(ctx, camera, heights, &kinds, RingStyle::Labelled, pixels_per_point);
+    draw_range_outlines(ctx, camera, heights, &outline_ranges(&kinds, heights), RingStyle::Labelled, pixels_per_point);
 }
 
 /// The most selected units whose ranges are drawn, so that a whole army does not bury the map.
@@ -4684,13 +4684,38 @@ pub enum RingStyle {
     Faint,
 }
 
+/// A kind of range as it is drawn: the pieces of its outline, on the ground.
+pub struct RangeOutline {
+    kind: RangeKind,
+    pieces: Vec<[[f64; 3]; 2]>,
+    /// The ring that reaches furthest from the camera, which carries the name.
+    furthest: Option<Circle>,
+}
+
+/// The outlines of these rings, which stand until the rings change.
+pub fn outline_ranges(rings: &RangeRings, heights: &crate::render::camera::HeightField) -> Vec<RangeOutline> {
+    rings
+        .iter()
+        .map(|(kind, circles)| RangeOutline {
+            kind: *kind,
+            pieces: coverage_outline(circles).into_iter().map(|piece| piece.map(|point| above_ground(heights, point))).collect(),
+            furthest: circles.iter().max_by(|a, b| (a.0[1] + a.1).total_cmp(&(b.0[1] + b.1))).copied(),
+        })
+        .collect()
+}
+
+/// Just off the ground, where a ring runs.
+fn above_ground(heights: &crate::render::camera::HeightField, point: [f64; 2]) -> [f64; 3] {
+    [point[0], point[1], heights.height_at(point[0], point[1]) + 1.5]
+}
+
 /// Rings on the ground for each kind of range, those of one kind merged into one outline around
 /// the group, so that an army shows where it reaches rather than a tangle of circles.
-pub fn draw_range_outlines(ctx: &egui::Context, camera: &Camera, heights: &crate::render::camera::HeightField, kinds: &[(RangeKind, Vec<Circle>)], style: RingStyle, pixels_per_point: f32) {
+pub fn draw_range_outlines(ctx: &egui::Context, camera: &Camera, heights: &crate::render::camera::HeightField, outlines: &[RangeOutline], style: RingStyle, pixels_per_point: f32) {
     let painter = ctx.layer_painter(egui::LayerId::background());
-    let to_points = |point: [f64; 2]| {
-        let world = [point[0], point[1], heights.height_at(point[0], point[1]) + 1.5];
-        camera.world_to_screen(world).map(|pixels| Pos2::new(pixels[0] as f32 / pixels_per_point, pixels[1] as f32 / pixels_per_point))
+    let projector = camera.projector();
+    let to_points = |world: [f64; 3]| {
+        projector.to_screen(world).map(|pixels| Pos2::new(pixels[0] as f32 / pixels_per_point, pixels[1] as f32 / pixels_per_point))
     };
     let (width, shadow, opacity) = match style {
         RingStyle::Labelled => (1.8_f32, 0.35, 1.0),
@@ -4698,9 +4723,9 @@ pub fn draw_range_outlines(ctx: &egui::Context, camera: &Camera, heights: &crate
     };
     let labels = style == RingStyle::Labelled && camera.altitude() < ICON_ALTITUDE;
     let mut named: Vec<Pos2> = Vec::new();
-    for (kind, circles) in kinds {
+    for RangeOutline { kind, pieces, furthest } in outlines {
         let color = kind.color().gamma_multiply(opacity);
-        for [from, to] in coverage_outline(circles) {
+        for &[from, to] in pieces {
             if let (Some(from), Some(to)) = (to_points(from), to_points(to)) {
                 painter.line_segment([from, to], Stroke::new(width + 1.7, Color32::BLACK.gamma_multiply(shadow)));
                 painter.line_segment([from, to], Stroke::new(width, color));
@@ -4708,10 +4733,10 @@ pub fn draw_range_outlines(ctx: &egui::Context, camera: &Camera, heights: &crate
         }
         // On the ring's far side from the camera, where it is least in the way, and above any
         // other label already there, as for a gun that reaches the ground and the air alike.
-        let Some(&(center, radius)) = circles.iter().max_by(|a, b| (a.0[1] + a.1).total_cmp(&(b.0[1] + b.1))) else {
+        let Some((center, radius)) = *furthest else {
             continue;
         };
-        if let Some(mut top) = to_points([center[0], center[1] + radius]).filter(|_| labels) {
+        if let Some(mut top) = to_points(above_ground(heights, [center[0], center[1] + radius])).filter(|_| labels) {
             top.y -= 3.0;
             while named.iter().any(|other| (other.x - top.x).abs() < 60.0 && (other.y - top.y).abs() < 13.0) {
                 top.y -= 14.0;
@@ -5310,6 +5335,7 @@ pub fn world_overlay(ctx: &egui::Context, camera: &Camera, snapshot: &SimSnapsho
     let show_icons = camera.altitude() >= ICON_ALTITUDE;
     let palette = crate::player_colors::Palette::of(ctx);
     let to_points = |pixels: [f64; 2]| Pos2::new(pixels[0] as f32 / pixels_per_point, pixels[1] as f32 / pixels_per_point);
+    let projector = camera.projector();
     let raw = |value: i32| f64::from(value) / 4096.0;
     let viewport = ctx.content_rect();
     let time = ctx.input(|input| input.time);
@@ -5319,7 +5345,7 @@ pub fn world_overlay(ctx: &egui::Context, camera: &Camera, snapshot: &SimSnapsho
         if unit.blueprint == u16::MAX {
             continue;
         }
-        let Some(pixels) = camera.world_to_screen([raw(unit.x), raw(unit.y), raw(unit.z)]) else {
+        let Some(pixels) = projector.to_screen([raw(unit.x), raw(unit.y), raw(unit.z)]) else {
             continue;
         };
         let center = to_points(pixels);
@@ -5382,7 +5408,7 @@ pub fn world_overlay(ctx: &egui::Context, camera: &Camera, snapshot: &SimSnapsho
         let hurt = unit.health_permille < 1000;
         let building = unit.built_permille < 1000;
         let upgrading = snapshot.upgrading.binary_search(&unit.id).is_ok();
-        let edge = camera.world_to_screen([raw(unit.x) + raw(unit.radius), raw(unit.y), raw(unit.z)]);
+        let edge = projector.to_screen([raw(unit.x) + raw(unit.radius), raw(unit.y), raw(unit.z)]);
         let apparent = edge.map_or(8.0, |edge| ((edge[0] - pixels[0]).hypot(edge[1] - pixels[1]) as f32 / pixels_per_point).max(8.0));
         if upgrading {
             // The same pulsing ring on every upgrade, the enemy's included, as long as it is in sight.
