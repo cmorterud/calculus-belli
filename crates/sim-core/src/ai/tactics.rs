@@ -47,7 +47,7 @@ const STRATEGIC_DEFENSE_TICKS: u32 = 17_000;
 const GUARD_PERCENT: i64 = 60;
 /// From this mass income of its own, by when an enemy could be near one, seen or not.
 const GUARD_INCOME: i64 = 150;
-/// A T4 siege unit sets out with at least this many of its army round it.
+/// A T4 siege unit, or a slow T4 land unit, sets out with at least this many of its army round it.
 const SIEGE_ESCORT: usize = 15;
 /// It fires from this many hundredths of its reach off its target.
 const SIEGE_REACH_PERCENT: i32 = 85;
@@ -292,9 +292,10 @@ impl AiBrain {
         wanted > 0 && forces.gunships.iter().map(|&id| worth(world, id)).sum::<i64>() < wanted
     }
 
-    /// Its idle T4 siege units go for the enemy structure nearest home, with the waiting army round
+    /// Its idle T4 siege units and slow T4 land units go for the enemy structure nearest home, with the waiting army round
     /// them, and stop where they can just reach it: alone, one marched into the enemy's army, or
-    /// stood at home. Whether they set out.
+    /// stood at home, and of the first 71 Drophammers, sent in waves with each unit at its own speed,
+    /// twelve were destroyed before they destroyed anything (2026-12-31). Whether they set out.
     pub(super) fn command_siege(&self, world: &SimWorld, forces: &Forces, escort: &[SimId], sightings: &[Sighting], commands: &mut Vec<SimCommand>) -> bool {
         if escort.len() < SIEGE_ESCORT || !self.land_route {
             return false;

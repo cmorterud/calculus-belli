@@ -122,7 +122,7 @@ impl AiBrain {
                     if order.kind == OrderKind::AttackMove {
                         forces.attacking.push(id);
                     }
-                    if order.kind == OrderKind::Idle && unit.field_built && unit.class == UnitClass::Artillery {
+                    if order.kind == OrderKind::Idle && roster.escorted.contains(&blueprint) {
                         forces.idle_siege.push(id);
                     } else if order.kind == OrderKind::Idle {
                         forces.idle_combat.push(id);
