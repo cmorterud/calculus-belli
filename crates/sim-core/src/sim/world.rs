@@ -436,7 +436,7 @@ pub struct SimWorld {
     pub(super) economy_dirty: bool,
     /// Who worked on what this tick. Rebuilt every tick and only used for drawing,
     /// so it is not part of the checksum.
-    pub(super) work_links: Vec<WorkLink>,
+    pub(crate) work_links: Vec<WorkLink>,
     /// What each factory spent this tick. Rebuilt every tick and only used for showing,
     /// so it is not part of the checksum.
     pub(super) factory_spending: Vec<(SimId, Res, Res)>,

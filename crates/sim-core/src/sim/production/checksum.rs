@@ -309,6 +309,9 @@ impl SimWorld {
             for id in &transport.cargo {
                 hasher.write(&id.0.to_le_bytes());
             }
+            if transport.gathering {
+                hasher.write(b"gathering");
+            }
             if let Some((point, route)) = transport.unload {
                 hasher.write(&point.x.to_bits().to_le_bytes());
                 hasher.write(&point.y.to_bits().to_le_bytes());

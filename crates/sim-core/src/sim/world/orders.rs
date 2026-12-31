@@ -408,6 +408,7 @@ impl SimWorld {
             }
             if let Ok(mut transport) = self.ecs.get::<&mut Transport>(entity) {
                 transport.unload = None;
+                transport.gathering = false;
             }
             self.release_waiting_orders(id, entity);
             if let Ok(mut builder) = self.ecs.get::<&mut Builder>(entity) {

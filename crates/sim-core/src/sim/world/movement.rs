@@ -8,6 +8,8 @@ const CROWD_SETTLE_RADII: i32 = 30;
 /// while it is not, and now and then while it is, in case something has been built in the way.
 const DIRECT_CHECK_TICKS: u32 = 16;
 const DIRECT_RECHECK_TICKS: u32 = 64;
+/// How often a unit near its group's goal looks whether the way to its own spot is clear, in ticks.
+const SPOT_CHECK_TICKS: u32 = 4;
 /// It looks no further than this, in map units, the width of the largest maps. A goal further off
 /// is followed by its route until it is nearer.
 const DIRECT_REACH_UNITS: i32 = 20_480;
@@ -17,7 +19,7 @@ const DIRECT_REACH_UNITS: i32 = 20_480;
 const DIRECT_HANDOVER_UNITS: i32 = 100;
 const DIRECT_FACING_COSINE: f64 = 0.95;
 
-/// Whether a unit of `radius` could walk in a straight line from `from` to `to`: every point along
+/// Whether a unit of `radius` could walk in a straight line from `from` to `to`: every cell along
 /// the way, and as far to each side as the unit is wide, can be walked on.
 pub(super) fn straight_way_is_clear(passable: &impl Fn(Vec2Fp) -> bool, from: Vec2Fp, to: Vec2Fp, radius: Fp) -> bool {
     let away = to - from;
@@ -30,14 +32,51 @@ pub(super) fn straight_way_is_clear(passable: &impl Fn(Vec2Fp) -> bool, from: Ve
     }
     let along = away.normalized();
     let side = Vec2Fp::new(-along.y, along.x).scaled(radius);
-    // Every cell's width: the lines to each side, as wide apart as the unit, catch a corner the
-    // middle line steps over.
-    let step = fp_int(super::super::config::TERRAIN_CELL_UNITS);
-    let steps = (length / step).to_num::<i32>() + 1;
-    (1..=steps).all(|index| {
-        let point = from + along.scaled((step * index).min(length));
-        passable(point) && passable(point + side) && passable(point - side)
-    })
+    // The lines to each side start a cell on: a unit beside a wall may walk away from it.
+    let start = from + along.scaled(fp_int(super::super::config::TERRAIN_CELL_UNITS).min(length));
+    let beside_is_open = |side: Vec2Fp| passable(start + side) && every_cell_is_open(passable, start + side, to + side);
+    every_cell_is_open(passable, from, to) && (radius == Fp::ZERO || (beside_is_open(side) && beside_is_open(side.scaled(-Fp::ONE))))
+}
+
+/// Whether every cell a straight line crosses, after the one it starts in, can be walked on: a unit
+/// against a wall may be a hair inside it, and can walk out. Where it passes exactly through
+/// a corner, both cells beside the corner must be too. A look at a point every cell's width missed
+/// a line of cliff one cell wide, laid aslant: an engineer that took the way for clear stood
+/// against it for good (2026-12-31).
+fn every_cell_is_open(passable: &impl Fn(Vec2Fp) -> bool, from: Vec2Fp, to: Vec2Fp) -> bool {
+    let size = i64::from(super::super::config::TERRAIN_CELL_UNITS) << FP_FRAC_BITS;
+    let (from_x, from_y) = (i64::from(from.x.to_bits()), i64::from(from.y.to_bits()));
+    let (to_x, to_y) = (i64::from(to.x.to_bits()), i64::from(to.y.to_bits()));
+    let (across_x, across_y) = ((to_x - from_x).abs(), (to_y - from_y).abs());
+    let (step_x, step_y) = ((to_x - from_x).signum(), (to_y - from_y).signum());
+    // A point exactly between two cells is in the one behind it, whichever way the line goes, so
+    // that mirror images come out the same; a line that runs between two rows needs both.
+    let cell = |point: i64, step: i64| (point - i64::from(step > 0)).div_euclid(size);
+    let (mut x, mut y) = (cell(from_x, step_x), cell(from_y, step_y));
+    let (end_x, end_y) = (cell(to_x, step_x), cell(to_y, step_y));
+    let (between_x, between_y) = (step_x == 0 && from_x % size == 0, step_y == 0 && from_y % size == 0);
+    let is_open = |x: i64, y: i64| passable(Vec2Fp::new(Fp::from_bits((x * size + size / 2) as i32), Fp::from_bits((y * size + size / 2) as i32)));
+    let open = |x: i64, y: i64| is_open(x, y) && (!between_x || is_open(x - 1, y)) && (!between_y || is_open(x, y - 1));
+    // How far along each axis the line goes to leave the cell it is in.
+    let edge = |cell: i64, step: i64, from: i64| if step > 0 { (cell + 1) * size - from } else { from - cell * size };
+    while (x, y) != (end_x, end_y) {
+        let (by_x, by_y) = (edge(x, step_x, from_x) * across_y, edge(y, step_y, from_y) * across_x);
+        let turn_x = x != end_x && (y == end_y || by_x <= by_y);
+        let turn_y = y != end_y && (x == end_x || by_y <= by_x);
+        if turn_x && turn_y && !(open(x + step_x, y) && open(x, y + step_y)) {
+            return false;
+        }
+        if turn_x {
+            x += step_x;
+        }
+        if turn_y {
+            y += step_y;
+        }
+        if !open(x, y) {
+            return false;
+        }
+    }
+    true
 }
 
 /// How far ahead, in ticks, a unit on the ground or the water looks for friends about to cross
@@ -128,7 +167,8 @@ const UNREACHABLE_CHASE_TICKS: u32 = 300;
 
 impl SimWorld {
     pub fn step_movement(&mut self) {
-        self.step_formations();
+        // Formations whose leader waits this tick, by their routes.
+        let waiting = self.step_formations();
         let tick = self.current_tick;
         let formations = &self.formations;
         let units = &self.units;
@@ -149,6 +189,10 @@ impl SimWorld {
         // Units whose routes have no way on from where they are.
         let mut no_way = Vec::new();
         let mut chases = Vec::new();
+        // Units near their group's goal that need a route of their own to their spot.
+        let mut to_spots = Vec::new();
+        // Units told to attack what they cannot get in reach of.
+        let mut out_of_reach = Vec::new();
         let patrols = &self.patrols;
         // Units that have driven out of their factory, with where they were sent.
         let mut left_factory = Vec::new();
@@ -283,6 +327,8 @@ impl SimWorld {
 
             // Steering from the unit's order.
             let mut desired = Vec2Fp::ZERO;
+            // Its spot in a formation that waits, which it has to come to rest on.
+            let mut waiting_spot = None;
             if let Some(point) = chasing_toward {
                 desired = (point - here).normalized().scaled(stats.max_speed);
             } else if order.kind != OrderKind::Idle {
@@ -293,10 +339,39 @@ impl SimWorld {
                 let in_goal_cell = flow.goal_cell(order.route) == Some(terrain.unit_cell_of(here));
                 let goal_is_here = in_goal_cell && terrain.in_bounds(goal) && terrain.unit_cell_of(goal) == terrain.unit_cell_of(here);
                 let arrived = here.distance_squared(&goal) <= wide_mul(arrive_radius, arrive_radius) || (in_goal_cell && !goal_is_here);
-                // Its spot may be past a structure, though near: it keeps to its route until the
-                // way to it is open, rather than push against the wall until its time is up.
-                let spot_is_walled_off = arrived && !order.direct && !in_goal_cell && order.slot.is_some_and(|slot| !straight_way_is_clear(&passable, here, slot, Fp::ZERO));
+                // Its spot may be past a structure, though near, or, moved off a structure or
+                // water, further from the goal than where the group leaves its route. It takes a
+                // route of its own there (`route_to_spots`), rather than push against the wall until
+                // its time is up, or go back and forth between its spot and the goal. On that
+                // route it stays until the way to its spot is open.
+                let spot_width = if super::super::flowfield::clearance_for_radius(stats.radius) > 0 { stats.radius } else { Fp::ZERO };
+                let walled_off = |slot: Vec2Fp| !straight_way_is_clear(&passable, here, slot, spot_width);
+                let spot_is_walled_off = arrived && order.slot.is_some_and(|slot| {
+                    if goal == slot || flow.goal_cell(order.route) == Some(terrain.unit_cell_of(slot)) {
+                        return !order.direct && !in_goal_cell && walled_off(slot);
+                    }
+                    let strays = stats.phase.wrapping_add(tick).is_multiple_of(SPOT_CHECK_TICKS) && (!within(goal, slot, arrive_radius) || walled_off(slot));
+                    if strays {
+                        to_spots.push((id, entity));
+                    }
+                    strays
+                });
                 let arrived = arrived && !spot_is_walled_off;
+                // Told to attack a structure that is out of its reach from the nearest it can get,
+                // it lets the order go once there. It kept it, pushing at the shore, for the rest
+                // of the match.
+                let too_far = || {
+                    let target = grid.entry(units.binary_search_by_key(&combat.forced_target?, |unit| unit.0).ok()?);
+                    let (x, y) = flow.goal_cell(order.route)?;
+                    let middle = |cell: usize| fp_int(cell as i32 * TERRAIN_CELL_UNITS + TERRAIN_CELL_UNITS / 2);
+                    let end = Vec2Fp::new(middle(x), middle(y));
+                    let reach = extras.into_iter().flat_map(|extras| extras.0.iter().map(|weapon| weapon.range)).fold(combat.range, Fp::max) + Fp::from_bits(target.radius);
+                    let there = Vec2Fp::new(Fp::from_bits(target.x), Fp::from_bits(target.y));
+                    Some(target.is_structure && within(here, end, stats.radius * 6) && !within(end, there, reach) && !within(here, there, reach))
+                };
+                if order.kind == OrderKind::Attack && stats.phase.wrapping_add(tick).is_multiple_of(DIRECT_CHECK_TICKS) && too_far().unwrap_or(false) {
+                    out_of_reach.push((id, entity));
+                }
                 let walk_to_goal = |speed: Fp| {
                     let direction = (goal - here).normalized();
                     let speed = speed.min(sqrt_wide(here.distance_squared(&goal)));
@@ -345,13 +420,18 @@ impl SimWorld {
                     } else if may_walk {
                         // On a formation move, a member keeps to its spot unless it has fallen too far behind.
                         let spot = formations.get(&order.route).filter(|_| !spot_is_walled_off).and_then(|travel| {
-                            travel.spot(id).filter(|spot| within(here, *spot, travel.catch_up_distance) && passable(*spot))
+                            travel.spot(id).filter(|spot| within(here, *spot, travel.catch_up_distance) && straight_way_is_clear(&passable, here, *spot, Fp::ZERO))
                         });
                         if goal_is_here {
                             desired = walk_to_goal(stats.max_speed);
                         } else if let Some(spot) = spot {
                             let remaining = sqrt_wide(here.distance_squared(&spot));
-                            if remaining > Fp::ZERO {
+                            // While the formation waits, one on its spot stands there, and one
+                            // near it slows to turn in to it: tanks drove round and round theirs.
+                            let waits = waiting.binary_search(&order.route).is_ok();
+                            let stands = waits && remaining <= stats.radius;
+                            waiting_spot = waits.then_some(spot);
+                            if remaining > Fp::ZERO && !stands {
                                 let direction = (spot - here).normalized();
                                 let speed = stats.max_speed.min(remaining);
                                 desired = direction.scaled(speed);
@@ -418,6 +498,8 @@ impl SimWorld {
                     point
                 } else if order.kind == OrderKind::Idle {
                     here
+                } else if let Some(spot) = waiting_spot {
+                    spot
                 } else {
                     order.slot.filter(|_| desired != Vec2Fp::ZERO).unwrap_or_else(|| flow.goal(order.route).unwrap_or(here))
                 };
@@ -570,7 +652,17 @@ impl SimWorld {
                 }
             }
         }
-        let unreachable = self.free_shut_in(no_way);
+        self.route_to_spots(to_spots);
+        no_way.retain(|unit| !out_of_reach.contains(unit));
+        let mut unreachable = self.free_shut_in(no_way);
+        for (id, entity) in out_of_reach {
+            let order = std::mem::replace(&mut *self.ecs.get::<&mut Order>(entity).expect("units have orders"), Order::IDLE);
+            if order.kind != OrderKind::Idle {
+                self.flow_field.release(order.route);
+            }
+            unreachable.push(id);
+        }
+        unreachable.sort_unstable();
         self.step_aircraft();
         self.start_chases(chases);
         self.cancel_unreachable(unreachable);
@@ -659,5 +751,50 @@ impl SimWorld {
             self.orders_cancelled[owner.index()] = self.orders_cancelled[owner.index()].saturating_add(1);
         }
         self.unreachable = units;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A way taken for clear has no closed cell on it, however the closed cells lie: a look at a
+    /// point every cell's width missed the corners of some, and a unit stood against them for good.
+    #[test]
+    fn a_way_past_the_corner_of_a_closed_cell_is_not_clear() {
+        let size = TERRAIN_CELL_UNITS;
+        let mut state = 0x9E37_79B9_7F4A_7C15u64;
+        let mut random = |below: u64| {
+            state ^= state << 13;
+            state ^= state >> 7;
+            state ^= state << 17;
+            (state % below) as i32
+        };
+        let (mut clear, mut closed_ways) = (0, 0);
+        for _ in 0..3_000 {
+            let closed: Vec<(i32, i32)> = (0..12).map(|_| (random(20), random(20))).collect();
+            let passable = |point: Vec2Fp| !closed.contains(&(point.x.to_num::<i32>().div_euclid(size), point.y.to_num::<i32>().div_euclid(size)));
+            let mut spot = || Vec2Fp::new(Fp::from_bits(random(400 << FP_FRAC_BITS)), Fp::from_bits(random(400 << FP_FRAC_BITS)));
+            let (from, to) = (spot(), spot());
+            // One may start in a closed cell, against a wall, and walk out of it.
+            if !passable(from) {
+                continue;
+            }
+            if !straight_way_is_clear(&passable, from, to, Fp::ZERO) {
+                closed_ways += 1;
+                continue;
+            }
+            clear += 1;
+            let away = to - from;
+            let length = sqrt_wide(away.length_squared());
+            for step in 0..length.to_num::<i32>() {
+                let point = from + away.normalized().scaled(fp_int(step));
+                // A point worked out along the line may be a hair to one side of it.
+                let hair = Fp::ONE / 8;
+                let beside = [(hair, hair), (-hair, hair), (hair, -hair), (-hair, -hair)];
+                assert!(beside.iter().any(|&(x, y)| passable(Vec2Fp::new(point.x + x, point.y + y))), "{from:?} to {to:?} is closed at {point:?}");
+            }
+        }
+        assert!(clear > 500 && closed_ways > 500, "{clear} clear, {closed_ways} closed");
     }
 }
