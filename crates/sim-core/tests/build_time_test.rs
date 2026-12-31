@@ -469,3 +469,25 @@ fn a_yard_queues_only_what_its_faction_fields() {
         assert_eq!(queue(&world).first(), Some(&taken), "{faction:?}");
     }
 }
+
+/// A naval factory floats well over small debris on the lake's floor, and is begun over it, but
+/// debris big enough to break the surface is reclaimed first.
+#[test]
+fn only_debris_that_reaches_the_surface_is_in_a_floating_structures_way() {
+    use sim_core::sim::components::{Wreck, WreckKind};
+    for (radius, in_the_way) in [(10, false), (50, true)] {
+        let mut world = world();
+        let factory = world.blueprints.id("naval_factory");
+        let (cell_x, cell_y) = (LAKE_X as u32 / 20 + 4, 200);
+        let engineer = world.spawn_mobile(world.blueprints.id("t1_engineer"), Team::Blue, Vec2Fp::new(fp_int(LAKE_X + 40), fp_int(4_000)));
+        let debris = world.spawn_scenery(WreckKind::Rock, Vec2Fp::new(fp_int(cell_x as i32 * 20 + 30), fp_int(4_030)), fp_int(radius));
+        world.ecs.get::<&mut Wreck>(world.wrecks[0].1).unwrap().kind = WreckKind::Debris;
+        world.advance_tick(&[SimCommand::Build { units: vec![engineer], blueprint: factory, cell_x, cell_y, queued: false }]);
+        let begun = (0..600).any(|_| {
+            world.advance_tick(&[]);
+            !world.structures.is_empty()
+        });
+        assert!(begun, "the factory is begun, over debris of radius {radius}");
+        assert_eq!(world.wrecks.iter().any(|wreck| wreck.0 == debris), !in_the_way, "debris of radius {radius}");
+    }
+}

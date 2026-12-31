@@ -413,6 +413,7 @@ impl SimWorld {
             self.release_waiting_orders(id, entity);
             if let Ok(mut builder) = self.ecs.get::<&mut Builder>(entity) {
                 builder.tasks.clear();
+                builder.cut_off.clear();
             }
             self.end_patrol(id, entity);
         }

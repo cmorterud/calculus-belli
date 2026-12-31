@@ -5,7 +5,7 @@
 use sim_core::math::fp::{fp_int, Fp, Vec2Fp};
 use sim_core::sim::blueprints::{Blueprint, Res};
 use sim_core::sim::commands::SimCommand;
-use sim_core::sim::components::{Builder, Health, Team, UnitStats, Wreck, WreckKind};
+use sim_core::sim::components::{BuildTask, Builder, Health, SimId, Team, UnitStats, Wreck, WreckKind};
 use sim_core::sim::config::{SimConfig, TerrainStyle};
 use sim_core::sim::world::SimWorld;
 
@@ -191,4 +191,160 @@ fn an_engineer_whose_place_is_taken_works_from_beside_it() {
         world.advance_tick(&[]);
     }
     assert!(world.ecs.get::<&Health>(factory.1).unwrap().current > hurt, "it never began");
+}
+
+/// The tick each wreck went, and the tick the generator at cell (150, 150) was begun, for an order
+/// to build it given to the first of `builders` engineers, which the others assist.
+fn build_over(world: &mut SimWorld, wrecks: &[SimId], builders: usize) -> (Vec<Option<u32>>, Option<u32>) {
+    let ids: Vec<SimId> = (0..builders).map(|index| world.spawn_mobile(world.blueprints.id("t1_engineer"), Team::Blue, Vec2Fp::new(fp_int(2_975), fp_int(2_990 + 25 * index as i32)))).collect();
+    let mut commands = vec![SimCommand::Build { units: vec![ids[0]], blueprint: world.blueprints.id("power_generator"), cell_x: 150, cell_y: 150, queued: false }];
+    if builders > 1 {
+        commands.push(SimCommand::Assist { units: ids[1..].to_vec(), target: ids[0] });
+    }
+    world.advance_tick(&commands);
+    let mut gone = vec![None; wrecks.len()];
+    for tick in 1..400 {
+        world.advance_tick(&[]);
+        for (at, wreck) in wrecks.iter().enumerate() {
+            if gone[at].is_none() && world.wrecks.binary_search_by_key(wreck, |wreck| wreck.0).is_err() {
+                gone[at] = Some(tick);
+            }
+        }
+        if !world.structures.is_empty() {
+            return (gone, Some(tick));
+        }
+    }
+    (gone, None)
+}
+
+/// A rock of radius 8, holding 40 materiel, made into debris if asked.
+fn lying_at(world: &mut SimWorld, x: i32, y: i32, debris: bool) -> SimId {
+    let id = world.spawn_scenery(WreckKind::Rock, Vec2Fp::new(fp_int(x), fp_int(y)), fp_int(8));
+    if debris {
+        let index = world.wrecks.binary_search_by_key(&id, |wreck| wreck.0).unwrap();
+        world.ecs.get::<&mut Wreck>(world.wrecks[index].1).unwrap().kind = WreckKind::Debris;
+    }
+    id
+}
+
+/// The generator's ground is from (3000, 3000) to (3020, 3020).
+#[test]
+fn a_builder_reclaims_what_a_structure_would_touch_before_it_starts() {
+    let mut world = world();
+    let before = world.economies[0].mass;
+    // Debris on the ground, debris and a rock reaching onto it, and debris that only meets its edge.
+    let touching = [lying_at(&mut world, 3_010, 3_010, true), lying_at(&mut world, 3_026, 3_010, true), lying_at(&mut world, 3_010, 3_027, false)];
+    let beside = lying_at(&mut world, 2_992, 3_010, true);
+    let (gone, begun) = build_over(&mut world, &touching, 1);
+    let begun = begun.expect("the generator is begun");
+    assert!(gone.iter().all(|gone| gone.is_some_and(|gone| gone <= begun)), "{gone:?}, begun at {begun}");
+    // 120 materiel at 10 a second.
+    assert!((120..=130).contains(&begun), "begun at {begun}");
+    assert!(world.wrecks.iter().any(|wreck| wreck.0 == beside), "what does not touch it stays");
+    let gained = (world.economies[0].mass - before).to_num::<f64>();
+    assert!((115.0..=121.0).contains(&gained), "gained {gained} materiel");
+}
+
+#[test]
+fn builders_assisting_help_to_clear_the_ground() {
+    let mut alone = world();
+    let wreck = lying_at(&mut alone, 3_010, 3_010, true);
+    let (_, alone) = build_over(&mut alone, &[wreck], 1);
+    let mut helped = world();
+    let wreck = lying_at(&mut helped, 3_010, 3_010, true);
+    let (_, helped) = build_over(&mut helped, &[wreck], 2);
+    let (alone, helped) = (alone.unwrap(), helped.unwrap());
+    assert!(helped + 15 < alone, "begun at {helped} with help, and {alone} alone");
+}
+
+/// A structure that could not start on its ground is given up at once, with nothing reclaimed.
+#[test]
+fn nothing_is_reclaimed_for_a_structure_that_cannot_start() {
+    let mut world = world();
+    let wreck = lying_at(&mut world, 3_010, 3_010, true);
+    world.deposits.push((150, 150));
+    world.deposits.sort_unstable();
+    let (gone, begun) = build_over(&mut world, &[wreck], 1);
+    assert_eq!((gone[0], begun), (None, None));
+}
+
+fn spot(x: i32, y: i32) -> Vec2Fp {
+    Vec2Fp::new(fp_int(x), fp_int(y))
+}
+
+/// An engineer told to attack-move, or to move, past two wrecks near its way and one far from it:
+/// how many are left when it gets there, or after two minutes.
+fn walk_past_wrecks(command: impl Fn(SimId) -> Vec<SimCommand>) -> (SimWorld, SimId) {
+    let mut world = world();
+    let engineer = world.spawn_mobile(world.blueprints.id("t1_engineer"), Team::Blue, spot(3_000, 3_000));
+    lying_at(&mut world, 3_400, 3_150, true);
+    lying_at(&mut world, 3_500, 2_900, false);
+    lying_at(&mut world, 3_500, 4_500, true);
+    world.advance_tick(&command(engineer));
+    for _ in 0..1_200 {
+        world.advance_tick(&[]);
+    }
+    let end = world.unit_position(engineer).unwrap().xy();
+    assert!(end.distance_squared(&spot(4_000, 3_000)) < spot(0, 0).distance_squared(&spot(60, 0)), "it goes on to where it was sent: {end:?}");
+    assert!(world.ecs.get::<&Builder>(world.unit_entity(engineer).unwrap()).unwrap().tasks.is_empty());
+    (world, engineer)
+}
+
+#[test]
+fn an_engineer_on_an_attack_move_reclaims_on_its_way_and_goes_on() {
+    let goal = spot(4_000, 3_000);
+    let (world, _) = walk_past_wrecks(|id| vec![SimCommand::AttackMove { units: vec![id], goal }]);
+    assert_eq!(world.wrecks.len(), 1, "only the one far from its way is left");
+    let (world, _) = walk_past_wrecks(|id| vec![SimCommand::Move { units: vec![id], goal }]);
+    assert_eq!(world.wrecks.len(), 3, "a move passes them by");
+    // Queued behind a move, and with a move queued behind it.
+    let (world, _) = walk_past_wrecks(|id| {
+        let units = vec![id];
+        vec![
+            SimCommand::Move { units: units.clone(), goal: spot(3_050, 3_000) },
+            SimCommand::QueueMove { units: units.clone(), goal: spot(3_700, 3_000), attack: true },
+            SimCommand::QueueMove { units, goal, attack: false },
+        ]
+    });
+    assert_eq!(world.wrecks.len(), 1);
+}
+
+#[test]
+fn an_order_to_stop_ends_a_reclaiming_attack_move_and_lets_its_route_go() {
+    let mut world = world();
+    let engineer = world.spawn_mobile(world.blueprints.id("t1_engineer"), Team::Blue, spot(3_000, 3_000));
+    let wreck = lying_at(&mut world, 3_100, 3_000, true);
+    world.advance_tick(&[SimCommand::AttackMove { units: vec![engineer], goal: spot(4_000, 3_000) }]);
+    let reclaiming = |world: &SimWorld| world.ecs.get::<&Builder>(world.unit_entity(engineer).unwrap()).unwrap().tasks.first() == Some(&BuildTask::Reclaim { target: wreck });
+    assert!((0..20).any(|_| {
+        world.advance_tick(&[]);
+        reclaiming(&world)
+    }));
+    world.advance_tick(&[SimCommand::Stop { units: vec![engineer] }]);
+    world.advance_tick(&[]);
+    assert!(world.ecs.get::<&Builder>(world.unit_entity(engineer).unwrap()).unwrap().tasks.is_empty());
+    assert!(world.flow_field.references().is_empty(), "{:?}", world.flow_field.references());
+}
+
+/// A wreck walled off from it is given up, and does not hold the engineer up again.
+#[test]
+fn an_engineer_on_an_attack_move_gives_up_a_wreck_it_cannot_get_to() {
+    let mut world = world();
+    let wall = world.blueprints.id("wall");
+    let engineer = world.spawn_mobile(world.blueprints.id("t1_engineer"), Team::Blue, spot(3_000, 3_000));
+    let wreck = lying_at(&mut world, 3_410, 3_250, true);
+    // A square of walls round it, wider than an engineer reaches.
+    for step in 0..=24 {
+        for (x, y) in [(158 + step, 150), (158 + step, 174), (158, 150 + step), (182, 150 + step)] {
+            world.spawn_finished_structure(wall, Team::Red, x, y);
+        }
+    }
+    world.advance_tick(&[SimCommand::AttackMove { units: vec![engineer], goal: spot(4_000, 3_000) }]);
+    for _ in 0..1_500 {
+        world.advance_tick(&[]);
+    }
+    let end = world.unit_position(engineer).unwrap().xy();
+    assert!(end.x > fp_int(3_900), "it goes on: {end:?}");
+    assert!(world.wrecks.iter().any(|entry| entry.0 == wreck));
+    assert_eq!(world.ecs.get::<&Builder>(world.unit_entity(engineer).unwrap()).unwrap().cut_off, [wreck], "it tried once");
 }

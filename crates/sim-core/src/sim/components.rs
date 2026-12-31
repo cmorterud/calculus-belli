@@ -1214,6 +1214,10 @@ pub struct Builder {
     /// works from its post even beyond its build range. Held only while its task is on that
     /// structure.
     pub post: Option<(SimId, Vec2Fp)>,
+    /// Wrecks it found for itself, on patrol or an attack-move, and could not get to: it does not
+    /// go for them again until it is given a new order.
+    #[serde(default)]
+    pub cut_off: Vec<SimId>,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]

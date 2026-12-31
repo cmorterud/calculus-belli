@@ -44,6 +44,12 @@ impl SimWorld {
                 hasher.write(&post.x.to_bits().to_le_bytes());
                 hasher.write(&post.y.to_bits().to_le_bytes());
             }
+            if !builder.cut_off.is_empty() {
+                hasher.write(&[42]);
+                for wreck in &builder.cut_off {
+                    hasher.write(&wreck.0.to_le_bytes());
+                }
+            }
             for task in &builder.tasks {
                 let (kind, first, second, third, fourth) = match *task {
                     BuildTask::Build { blueprint, cell_x, cell_y, site } => {

@@ -84,7 +84,7 @@ impl SimWorld {
         };
         // Its way to this task turned out to be cut off, so the task cannot be done.
         if !matches!(task, BuildTask::Walk { .. }) && self.unreachable.binary_search(&id).is_ok() {
-            self.ecs.get::<&mut Builder>(entity).expect("builder list only holds builders").tasks.remove(0);
+            self.give_up_task(entity);
             return;
         }
         if let BuildTask::Walk { order, started } = task {
@@ -191,7 +191,7 @@ impl SimWorld {
                 // far from the shore is for an engineer on land: it lets it go. It was given the
                 // same walk again on every tick (2026-12-31).
                 if idle && post.is_none() && self.can_walk_no_nearer(entity, here, goal) {
-                    self.ecs.get::<&mut Builder>(entity).expect("builder list only holds builders").tasks.remove(0);
+                    self.give_up_task(entity);
                     return;
                 }
                 if idle {
@@ -327,6 +327,17 @@ impl SimWorld {
         end.is_some_and(|end| self.terrain.unit_cell_of(end) == self.terrain.unit_cell_of(here))
     }
 
+    /// Drops a builder's first task, which it cannot get to. A wreck is remembered, or one it found
+    /// for itself would be the nearest again at its next look.
+    fn give_up_task(&mut self, entity: hecs::Entity) {
+        let mut builder = self.ecs.get::<&mut Builder>(entity).expect("builder list only holds builders");
+        if let BuildTask::Reclaim { target } = builder.tasks.remove(0) {
+            if !builder.cut_off.contains(&target) {
+                builder.cut_off.push(target);
+            }
+        }
+    }
+
     fn halt(&mut self, id: SimId, entity: hecs::Entity) {
         if self.ecs.get::<&Order>(entity).expect("units have orders").kind != OrderKind::Idle {
             self.set_order(id, Order::IDLE);
@@ -352,6 +363,13 @@ impl SimWorld {
                 }
                 // Join a site another builder already started here, or start a new one.
                 let cell = self.cell_index(cell_x, cell_y);
+                // What the structure would touch is reclaimed first (the design owner, 2026-12-31),
+                // from where the builder stands to build, which reaches all of the ground.
+                if !self.occupancy.contains_key(&cell) && self.support_allowed(team, blueprint) {
+                    if let Some((target, wreck)) = self.wreck_in_the_way(blueprint, cell_x, cell_y, here) {
+                        return TaskStep::Reclaim { target, entity: wreck };
+                    }
+                }
                 let found = match self.occupancy.get(&cell).copied() {
                     Some(occupant) => {
                         let (_, occupant_entity) = self.find_unit(occupant).expect("occupancy only holds live units");
@@ -419,6 +437,15 @@ impl SimWorld {
                 if let Ok(other) = self.ecs.get::<&Builder>(target_entity) {
                     if let Some(BuildTask::Build { site: Some(site), .. }) = other.tasks.first() {
                         return TaskStep::Work { target: *site, kind: WorkKind::Construct };
+                    }
+                    // Or clearing the ground for, once it is there.
+                    if let Some(&BuildTask::Build { blueprint, cell_x, cell_y, site: None }) = other.tasks.first() {
+                        let center = cell_center(cell_x, cell_y, u32::from(self.blueprints.get(blueprint).footprint));
+                        if self.within(target_position, center, other.range + self.blueprints.get(blueprint).radius) {
+                            if let Some((target, wreck)) = self.wreck_in_the_way(blueprint, cell_x, cell_y, target_position) {
+                                return TaskStep::Reclaim { target, entity: wreck };
+                            }
+                        }
                     }
                     return TaskStep::Wait;
                 }
@@ -581,6 +608,51 @@ impl SimWorld {
         }
     }
 
+    /// Unarmed builders on an attack-move reclaim what they come across, as armed units fight it
+    /// (the design owner, 2026-12-31): the nearest wreck, tree or rock within the reach a patrol
+    /// looks in, then the next, and then they go on to where they were sent. In a formation they
+    /// keep their places, as the rest would stop to wait for them.
+    pub(super) fn step_attack_move_reclaims(&mut self) {
+        if self.wrecks.is_empty() {
+            return;
+        }
+        for index in 0..self.builders.len() {
+            let (id, entity) = self.builders[index];
+            let order = *self.ecs.get::<&Order>(entity).expect("units have orders");
+            let first = self.ecs.get::<&Builder>(entity).expect("builder list only holds builders").tasks.first().copied();
+            // Under way, or next, as it is between one wreck and another: then it looks at once,
+            // before it sets off.
+            let (walk, under_way) = match first {
+                None | Some(BuildTask::Walk { started: true, .. }) => (order, true),
+                Some(BuildTask::Walk { order: next, started: false }) if order.kind == OrderKind::Idle => (next, false),
+                _ => continue,
+            };
+            if walk.kind != OrderKind::AttackMove || self.formations.contains_key(&walk.route) || self.is_busy_in_place(entity) {
+                continue;
+            }
+            let phase = self.ecs.get::<&UnitStats>(entity).expect("units have stats").phase;
+            if under_way && !phase.wrapping_add(self.current_tick).is_multiple_of(PATROL_SEARCH_INTERVAL) {
+                continue;
+            }
+            if self.ecs.get::<&Combat>(entity).is_ok_and(|combat| combat.range > Fp::ZERO) {
+                continue;
+            }
+            let Some(target) = self.nearest_wreck(entity) else { continue };
+            if under_way {
+                // The walk waits behind the wreck, and holds its route as it does.
+                self.flow_field.retain(walk.route);
+                self.set_order(id, Order::IDLE);
+            }
+            let mut builder = self.ecs.get::<&mut Builder>(entity).expect("builder list only holds builders");
+            let waiting = BuildTask::Walk { order: Order { direct: false, ..walk }, started: false };
+            match builder.tasks.first_mut() {
+                Some(task) => *task = waiting,
+                None => builder.tasks.push(waiting),
+            }
+            builder.tasks.insert(0, BuildTask::Reclaim { target });
+        }
+    }
+
     /// The factories a factory helps, nearest first: the one it was told to, the one that one
     /// helps, and so on, so that helping a helper helps what it helps. It ends at a factory that
     /// is gone, or no longer its team's, and where factories helping each other come round again.
@@ -719,23 +791,33 @@ impl SimWorld {
         best_build.or(best_repair).map(|(_, _, task)| task)
     }
 
+    /// The nearest wreck, tree or rock to a builder, of those within the reach it looks for work
+    /// in and that it has not found itself cut off from. Ties go to the lowest id.
+    fn nearest_wreck(&self, entity: hecs::Entity) -> Option<SimId> {
+        let here = self.ecs.get::<&Position>(entity).ok()?.0.xy();
+        let builder = self.ecs.get::<&Builder>(entity).ok()?;
+        let radius = fp_int(PATROL_SEARCH_RADIUS_UNITS);
+        let limit = wide_mul(radius, radius);
+        let mut best = None;
+        for &(id, wreck_entity) in &self.wrecks {
+            let distance = here.distance_squared(&self.ecs.get::<&Wreck>(wreck_entity).ok()?.position);
+            if distance <= limit && best.is_none_or(|(closest, _)| distance < closest) && !self.wreck_in_the_air(wreck_entity) && !builder.cut_off.contains(&id) {
+                best = Some((distance, id));
+            }
+        }
+        best.map(|(_, id)| id)
+    }
+
     /// The nearest wreck, construction site, or damaged friend. Ties go to the lowest id.
     fn find_patrol_work(&self, entity: hecs::Entity) -> Option<BuildTask> {
         let here = self.ecs.get::<&Position>(entity).ok()?.0.xy();
         let team = self.ecs.get::<&UnitStats>(entity).ok()?.team;
         let radius = fp_int(PATROL_SEARCH_RADIUS_UNITS);
         let limit = wide_mul(radius, radius);
+        if let Some(target) = self.nearest_wreck(entity) {
+            return Some(BuildTask::Reclaim { target });
+        }
         let mut best = None;
-        for &(id, wreck_entity) in &self.wrecks {
-            let wreck = self.ecs.get::<&Wreck>(wreck_entity).ok()?;
-            let distance = here.distance_squared(&wreck.position);
-            if distance <= limit && best.is_none_or(|(closest, _)| distance < closest) && !self.wreck_in_the_air(wreck_entity) {
-                best = Some((distance, BuildTask::Reclaim { target: id }));
-            }
-        }
-        if let Some((_, task)) = best {
-            return Some(task);
-        }
         let mut consider = |other: &GridEntry| {
             let position = Vec2Fp::new(Fp::from_bits(other.x), Fp::from_bits(other.y));
             let distance = here.distance_squared(&position);
