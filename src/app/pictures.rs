@@ -217,6 +217,7 @@ pub fn run_polish(options: &Options, directory: &std::path::Path) {
             let eye = camera.eye();
             instances.clear();
             let frame = FrameInputs {
+                skipped: &[],
                 previous: &previous,
                 current: &current,
                 alpha: 1.0,
