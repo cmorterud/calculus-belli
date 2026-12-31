@@ -4,6 +4,8 @@
 //! picture taken for review shows exactly what a player sees. The interface, placement ghosts,
 //! and order trails are the game's own and are drawn on top by it.
 
+use std::sync::Arc;
+
 use super::camera::HeightField;
 use super::domes::Domes;
 use super::effects::Effects;
@@ -40,6 +42,9 @@ pub struct MapFeatures {
 
 /// One frame's own inputs.
 pub struct FrameInputs<'a> {
+    /// The snapshots before `previous`, one for each tick, that came and went since the last
+    /// frame: too short a time to be drawn, but what blew up in them is still seen. Mostly none.
+    pub skipped: &'a [Arc<SimSnapshot>],
     pub previous: &'a SimSnapshot,
     pub current: &'a SimSnapshot,
     /// How far from `previous` to `current` the frame is drawn, from 0 to 1.
@@ -59,6 +64,12 @@ pub struct FrameInputs<'a> {
     pub wave_time: f64,
     /// Whether grass, flowers, pebbles and reeds are scattered near the camera: on high quality.
     pub ground_cover: bool,
+}
+
+/// Each of the `skipped` snapshots with the one after it, the last with `then`.
+pub fn pairs<'a>(skipped: &'a [Arc<SimSnapshot>], then: &'a SimSnapshot) -> impl Iterator<Item = (&'a SimSnapshot, &'a SimSnapshot)> {
+    let after = skipped.iter().skip(1).map(|snapshot| &**snapshot).chain(std::iter::once(then));
+    skipped.iter().map(|snapshot| &**snapshot).zip(after)
 }
 
 /// What a frame drew, for the autotest's report.
@@ -100,6 +111,17 @@ impl WorldScene {
         }
         self.tick = current.tick;
         let (motion, effects, looks) = (&mut self.motion, &mut self.effects, &self.looks);
+        // What happened in ticks that no frame drew, each at its own time: a blast is seen as far
+        // along as it would be by now.
+        for (before, now) in pairs(frame.skipped, previous) {
+            motion.time = f64::from(before.tick) * TICK_DURATION.as_secs_f64();
+            motion.note_gun_aims(&before.gun_aims, &now.gun_aims);
+            motion.note_shots(&before.projectiles, &now.projectiles, &now.landed, &now.units, looks);
+            motion.note_beams(&now.landed, &now.units, looks);
+            let ground = self.ground.graded();
+            effects.note_events(before, now, motion.time, &|x, y| ground.height_at(x, y), map.water, looks);
+            self.domes.note(before, now, motion.time);
+        }
         motion.time = (f64::from(previous.tick) + alpha) * TICK_DURATION.as_secs_f64();
         motion.wave_time = frame.wave_time;
         motion.water = map.water;
@@ -132,7 +154,7 @@ impl WorldScene {
         let counts = FrameCounts { units_and_shells: units + current.projectiles.len() };
         effects.trail(previous, current, alpha, looks, Some(map.water_level), motion.time);
         // Each shot leaving its gun flashes at the muzzle and puffs smoke.
-        effects.muzzle(&motion.take_launches(), motion.time, map.water);
+        effects.muzzle(&motion.take_launches(), map.water);
         effects.follow_lasers(motion);
         effects.build(motion.time, eye, out);
         if let Some(beams) = &frame.beams {
@@ -185,7 +207,7 @@ mod tests {
         let at = |tick: u32, projectiles: Vec<ProjectileView>| SimSnapshot { tick, projectiles, ..SimSnapshot::default() };
         let draw = |scene: &mut WorldScene, previous: &SimSnapshot, current: &SimSnapshot| {
             let palette = Palette::default();
-            let frame = FrameInputs { previous, current, alpha: 0.5, eye: [0.0, 0.0, 50.0], selected: &[], palette: &palette, shown: current, beams: None, beam_time: 0.0, wave_time: 0.0, ground_cover: false };
+            let frame = FrameInputs { skipped: &[], previous, current, alpha: 0.5, eye: [0.0, 0.0, 50.0], selected: &[], palette: &palette, shown: current, beams: None, beam_time: 0.0, wave_time: 0.0, ground_cover: false };
             scene.build(&frame, &map, &mut InstanceBatches::default());
         };
         draw(&mut scene, &at(99, Vec::new()), &at(100, vec![shell]));
@@ -195,5 +217,42 @@ mod tests {
         let back = at(60, Vec::new());
         draw(&mut scene, &back, &back);
         assert!(scene.effects.is_empty() && !scene.motion.has_shots());
+    }
+
+    /// Until 2026-12-31 what happened in a tick that no frame drew, as at a low frame rate, was
+    /// lost: a shell that struck in one never burst, nor did a gun that fired in one flash.
+    #[test]
+    fn ticks_that_no_frame_drew_still_show_what_happened_in_them() {
+        let ground = HeightField::new(3, vec![0; 9], 100.0, 1.0 / 16.0);
+        let map = MapFeatures { wall_cells: Vec::new(), deposits: Vec::new(), vents: Vec::new(), water: None, water_level: -1.0e6, cell: 20.0, flora: Flora::Temperate };
+        let shell = ProjectileView { id: SimId(9), team: crate::sim::components::Team::Blue, source: SimId(1), kind: ProjectileKind::Shell, x: 0, y: 0, z: 1 << 12, splash: 20 << 12, damage: 0, from: Some([0, 0, 1 << 12]), faction: Default::default() };
+        let blast = crate::sim::world::BlastView { team: crate::sim::components::Team::Blue, x: 0, y: 0, radius: 40 << 12 };
+        let at = |tick: u32| Arc::new(SimSnapshot { tick, ..SimSnapshot::default() });
+        let fired = Arc::new(SimSnapshot { tick: 101, projectiles: vec![shell], ..SimSnapshot::default() });
+        let blown = Arc::new(SimSnapshot { tick: 101, blasts: vec![blast], ..SimSnapshot::default() });
+        // Three ticks after the first, all at once or one at a time.
+        let shown = |second: &Arc<SimSnapshot>, at_once: bool| {
+            let ticks = [at(100), Arc::clone(second), at(102), at(103)];
+            let mut scene = WorldScene::new(Vec::new(), &ground);
+            let mut out = InstanceBatches::default();
+            let mut draw = |skipped: &[Arc<SimSnapshot>], previous: &SimSnapshot, current: &SimSnapshot| {
+                let palette = Palette::default();
+                out.clear();
+                let frame = FrameInputs { skipped, previous, current, alpha: 0.0, eye: [0.0, 0.0, 50.0], selected: &[], palette: &palette, shown: current, beams: None, beam_time: 0.0, wave_time: 0.0, ground_cover: false };
+                scene.build(&frame, &map, &mut out);
+            };
+            draw(&[], &ticks[0], &ticks[0]);
+            if at_once {
+                draw(&ticks[..2], &ticks[2], &ticks[3]);
+            } else {
+                ticks.windows(2).for_each(|pair| draw(&[], &pair[0], &pair[1]));
+            }
+            (out.total(), scene.motion.has_shots())
+        };
+        for (what, second) in [("a unit blew up", &blown), ("a shell was fired and struck", &fired)] {
+            let (one_by_one, at_once) = (shown(second, false), shown(second, true));
+            assert!(one_by_one.0 > 0, "{what}");
+            assert_eq!(at_once, one_by_one, "{what}: as far along as if every tick had been drawn");
+        }
     }
 }

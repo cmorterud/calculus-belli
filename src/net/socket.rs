@@ -4,6 +4,7 @@
 #![allow(clippy::disallowed_types)]
 
 /// What came in on the socket.
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Incoming {
     Text(String),
     /// The socket closed, and why.
@@ -13,7 +14,7 @@ pub enum Incoming {
 #[cfg(not(target_arch = "wasm32"))]
 pub use native::Socket;
 #[cfg(target_arch = "wasm32")]
-pub use web::Socket;
+pub use web::{Inlet, Socket};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod native {
@@ -178,9 +179,15 @@ mod web {
     use web_sys::{CloseEvent, Event, MessageEvent, WebSocket};
 
     pub struct Socket {
-        socket: WebSocket,
+        line: Line,
         state: Rc<RefCell<State>>,
-        _handlers: [Closure<dyn FnMut(Event)>; 4],
+    }
+
+    enum Line {
+        /// A socket of this thread's own, with its handlers.
+        Own(WebSocket, #[allow(dead_code)] [Closure<dyn FnMut(Event)>; 4]),
+        /// Another thread's, reached by messages: what is sent goes here, or nothing to close it.
+        Elsewhere(Box<dyn Fn(Option<String>)>),
     }
 
     #[derive(Default)]
@@ -189,6 +196,27 @@ mod web {
         /// What was sent before the socket opened, to go when it does.
         waiting: Vec<String>,
         incoming: VecDeque<Incoming>,
+        /// Takes what comes in as it comes, in place of `incoming`.
+        forward: Option<Rc<dyn Fn(Incoming)>>,
+    }
+
+    /// Takes in what came for a socket, for its `poll` or for whoever it is forwarded to.
+    fn take_in(state: &RefCell<State>, incoming: Incoming) {
+        let forward = state.borrow().forward.clone();
+        match forward {
+            Some(forward) => forward(incoming),
+            None => state.borrow_mut().incoming.push_back(incoming),
+        }
+    }
+
+    /// Where the messages for a socket on another thread are put as they come (`Socket::elsewhere`).
+    #[derive(Clone)]
+    pub struct Inlet(Rc<RefCell<State>>);
+
+    impl Inlet {
+        pub fn put(&self, incoming: Incoming) {
+            take_in(&self.0, incoming);
+        }
     }
 
     impl Socket {
@@ -210,7 +238,7 @@ mod web {
                 let state = Rc::clone(&state);
                 Closure::<dyn FnMut(Event)>::new(move |event: Event| {
                     if let Some(text) = event.dyn_ref::<MessageEvent>().and_then(|event| event.data().as_string()) {
-                        state.borrow_mut().incoming.push_back(Incoming::Text(text));
+                        take_in(&state, Incoming::Text(text));
                     }
                 })
             };
@@ -218,26 +246,56 @@ mod web {
                 let state = Rc::clone(&state);
                 Closure::<dyn FnMut(Event)>::new(move |event: Event| {
                     let reason = event.dyn_ref::<CloseEvent>().map(CloseEvent::reason).filter(|reason| !reason.is_empty()).unwrap_or_else(|| "the connection closed".to_string());
-                    let mut state = state.borrow_mut();
-                    state.open = false;
-                    state.incoming.push_back(Incoming::Closed(reason));
+                    state.borrow_mut().open = false;
+                    take_in(&state, Incoming::Closed(reason));
                 })
             };
             let on_error = {
                 let state = Rc::clone(&state);
-                Closure::<dyn FnMut(Event)>::new(move |_: Event| state.borrow_mut().incoming.push_back(Incoming::Closed("the connection failed".to_string())))
+                Closure::<dyn FnMut(Event)>::new(move |_: Event| take_in(&state, Incoming::Closed("the connection failed".to_string())))
             };
             socket.set_onopen(Some(on_open.as_ref().unchecked_ref()));
             socket.set_onmessage(Some(on_message.as_ref().unchecked_ref()));
             socket.set_onclose(Some(on_close.as_ref().unchecked_ref()));
             socket.set_onerror(Some(on_error.as_ref().unchecked_ref()));
-            Ok(Self { socket, state, _handlers: [on_open, on_message, on_close, on_error] })
+            Ok(Self { line: Line::Own(socket, [on_open, on_message, on_close, on_error]), state })
+        }
+
+        /// A socket that another thread has open: `send` takes what is sent on it, or nothing once
+        /// it is let go of, and what comes in on it is put in the inlet.
+        pub fn elsewhere(send: impl Fn(Option<String>) + 'static) -> (Self, Inlet) {
+            let state = Rc::new(RefCell::new(State { open: true, ..State::default() }));
+            (Self { line: Line::Elsewhere(Box::new(send)), state: Rc::clone(&state) }, Inlet(state))
+        }
+
+        /// Hands on what has come in and not been read, and from now on everything as it comes,
+        /// even while the tab is hidden and nothing polls.
+        pub fn forward(&self, to: impl Fn(Incoming) + 'static) {
+            let to: Rc<dyn Fn(Incoming)> = Rc::new(to);
+            let before = {
+                let mut state = self.state.borrow_mut();
+                state.forward = Some(Rc::clone(&to));
+                std::mem::take(&mut state.incoming)
+            };
+            before.into_iter().for_each(|incoming| to(incoming));
+        }
+
+        /// Stops handing on, and has `poll` read these first.
+        pub fn stop_forwarding(&self, unread: impl IntoIterator<Item = Incoming>) {
+            let mut state = self.state.borrow_mut();
+            state.forward = None;
+            state.incoming = unread.into_iter().collect();
         }
 
         pub fn send(&self, text: String) {
             let mut state = self.state.borrow_mut();
             if state.open {
-                let _ = self.socket.send_with_str(&text);
+                match &self.line {
+                    Line::Own(socket, _) => {
+                        let _ = socket.send_with_str(&text);
+                    }
+                    Line::Elsewhere(send) => send(Some(text)),
+                }
             } else {
                 state.waiting.push(text);
             }
@@ -251,11 +309,16 @@ mod web {
     impl Drop for Socket {
         fn drop(&mut self) {
             // The handlers go with this, and the page must not call them when the close comes.
-            self.socket.set_onopen(None);
-            self.socket.set_onmessage(None);
-            self.socket.set_onclose(None);
-            self.socket.set_onerror(None);
-            let _ = self.socket.close();
+            match &self.line {
+                Line::Own(socket, _) => {
+                    socket.set_onopen(None);
+                    socket.set_onmessage(None);
+                    socket.set_onclose(None);
+                    socket.set_onerror(None);
+                    let _ = socket.close();
+                }
+                Line::Elsewhere(send) => send(None),
+            }
         }
     }
 }

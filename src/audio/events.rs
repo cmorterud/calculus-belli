@@ -58,6 +58,45 @@ fn keep(mut events: Vec<SoundEvent>, most: usize, size: impl Fn(&SoundEvent) -> 
     events
 }
 
+/// What is heard of several ticks at once, each as `scene_events` gives it, when one frame takes
+/// them all in: no more of each kind than of one tick, so that a slow machine hears a battle and
+/// not a barrage, but every great explosion, and one warning.
+pub fn together(mut ticks: Vec<Vec<SoundEvent>>) -> Vec<SoundEvent> {
+    if ticks.len() <= 1 {
+        return ticks.pop().unwrap_or_default();
+    }
+    let mut kinds: [(usize, Vec<SoundEvent>); 8] = [MOST_GUNS, MOST_LASERS, MOST_MISSILES, MOST_IMPACTS, MOST_SHIELD_STRIKES, MOST_SHIELD_TURNS, MOST_DESTROYED, 1].map(|most| (most, Vec::new()));
+    let mut heard = Vec::new();
+    let mut artillery: Option<SoundEvent> = None;
+    for event in ticks.into_iter().flatten() {
+        let kind = match event.sound {
+            OneShot::Gun(_) | OneShot::SurveyGun(_) | OneShot::RailGun(_) => 0,
+            OneShot::Laser(_) => 1,
+            OneShot::Missile(_) | OneShot::Torpedo => 2,
+            OneShot::Impact(..) => 3,
+            OneShot::ShieldStrike(_) => 4,
+            OneShot::ShieldDown(_) | OneShot::ShieldUp(_) => 5,
+            OneShot::Destroyed(..) => 6,
+            OneShot::LaunchWarning => 7,
+            // The loudest report, as within a tick.
+            OneShot::Artillery { .. } => {
+                if artillery.is_none_or(|loudest| event.gain > loudest.gain) {
+                    artillery = Some(event);
+                }
+                continue;
+            }
+            _ => {
+                heard.push(event);
+                continue;
+            }
+        };
+        kinds[kind].1.push(event);
+    }
+    heard.extend(artillery);
+    heard.extend(kinds.into_iter().flat_map(|(most, events)| keep(events, most, size_of)));
+    heard
+}
+
 fn size_of(event: &SoundEvent) -> f32 {
     match event.sound {
         OneShot::Gun(size) | OneShot::SurveyGun(size) | OneShot::RailGun(size) | OneShot::Impact(size, _) | OneShot::ShieldStrike(size) | OneShot::ShieldDown(size) | OneShot::ShieldUp(size) | OneShot::Destroyed(size, _) | OneShot::Artillery { size, .. } => size,

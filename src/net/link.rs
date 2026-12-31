@@ -70,6 +70,19 @@ pub struct Link {
     round_trip: Option<Duration>,
 }
 
+/// A connection as another thread goes on with it (`Link::hand_over`).
+#[cfg(any(test, target_arch = "wasm32"))]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct LinkState {
+    pub(super) server: String,
+    pub(super) name: String,
+    pub(super) faction: Option<String>,
+    pub(super) version: String,
+    pub(super) match_id: Option<String>,
+    pub(super) token: Option<String>,
+    pub(super) keep_trying: Duration,
+}
+
 /// The wait before each new try: none at first, then doubling to every few seconds.
 fn reconnect_delay(attempts: u32) -> Duration {
     match attempts {
@@ -112,6 +125,23 @@ impl Link {
         Ok(())
     }
 
+    /// What another thread needs to go on with this connection, and its socket, if it is open.
+    #[cfg(any(test, target_arch = "wasm32"))]
+    pub fn hand_over(self) -> (LinkState, Option<Socket>) {
+        let state = LinkState { server: self.server, name: self.name, faction: self.faction, version: self.version, match_id: self.match_id, token: self.token, keep_trying: self.keep_trying };
+        (state, self.socket.filter(|_| self.reconnect.is_none()))
+    }
+
+    /// Goes on with a connection from another thread. Without its socket, it is lost, and opened
+    /// again.
+    #[cfg(any(test, target_arch = "wasm32"))]
+    pub fn take_over(state: LinkState, socket: Option<Socket>) -> Self {
+        let now = Instant::now();
+        let LinkState { server, name, faction, version, match_id, token, keep_trying } = state;
+        let reconnect = socket.is_none().then_some(Reconnect { since: now, attempts: 0, next_try: now });
+        Self { server, name, faction, version, match_id, token, socket, reconnect, keep_trying, leaving: false, heard: now, polled: now, ping: (0, now, true), round_trip: None }
+    }
+
     /// This player's seat, once the relay has given them one.
     pub fn seat(&self) -> Option<Seat> {
         Some(Seat { server: self.server.clone(), match_id: self.match_id.clone()?, token: self.token.clone()? })
@@ -142,8 +172,13 @@ impl Link {
 
     /// Says goodbye: the next close is the end.
     pub fn leave(&mut self) {
-        self.leaving = true;
+        self.left();
         self.send(&ClientMessage::Leave);
+    }
+
+    /// The goodbye has been said: the next close is the end.
+    pub fn left(&mut self) {
+        self.leaving = true;
     }
 
     /// Reads what has come in, pings when it is time, and gets a lost connection back.

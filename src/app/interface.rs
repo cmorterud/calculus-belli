@@ -18,6 +18,7 @@ use sim_engine::tutorial::{Seen, TutorialAction, View};
 use sim_engine::ui::{ArmedOrder, OrderHandle, UiAction};
 
 use super::game::Game;
+use super::frame::FELT_TICKS;
 use super::online::{online_banner, online_match_end_window};
 use super::orders::{pending_without, template_spots};
 use super::session::player_team;
@@ -247,6 +248,10 @@ impl Game {
         ui::deposit_highlights(ctx, &self.camera, &shown.open_deposits, shown.snapped_deposit, shown.pixels_per_point);
         ui::pending_build_outlines(ctx, &self.camera, &shown.pending, shown.pixels_per_point);
         ui::distant_selection_markers(ctx, &self.camera, &shown.snapshot, &shown.selected, shown.pixels_per_point);
+        // Those of ticks that no frame drew, too.
+        for (_, skipped) in self.session.steps().rev().skip(1).take(FELT_TICKS) {
+            ui::draw_interceptions(ctx, &self.camera, &skipped.interceptions, shown.pixels_per_point);
+        }
         ui::draw_interceptions(ctx, &self.camera, &shown.snapshot.interceptions, shown.pixels_per_point);
         ui::draw_decoys(ctx, &self.camera, &shown.snapshot.decoys, shown.pixels_per_point);
         ui::draw_teleports(ctx, &self.camera, &self.map.heights, &shown.snapshot.teleports, shown.pixels_per_point);
