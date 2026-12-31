@@ -850,7 +850,9 @@ impl Turning {
     pub fn face_toward(&mut self, toward: Vec2Fp) -> bool {
         let rate = if self.radius == Fp::ZERO { self.max_turn } else { self.max_turn * PIVOT_SHARE };
         self.facing = rotate_toward(self.facing, toward, rate.max(Fp::from_bits(1)));
-        self.facing.x * toward.x + self.facing.y * toward.y >= FACED
+        // A unit vector's square, worked out in fixed point, can fall short of `FACED` itself: a tank
+        // shut in that faced its way out exactly still waited to face it, for good (2026-12-31).
+        self.facing == toward || self.facing.x * toward.x + self.facing.y * toward.y >= FACED
     }
 
     /// The widest turning circle on that side that still reaches the goal, `goal_distance`

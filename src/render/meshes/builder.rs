@@ -115,6 +115,12 @@ impl MeshBuilder {
         }
     }
 
+    /// Draws a land factory's walls and cranes, written the whole length of its floor, in the half
+    /// between its aprons (`Blueprint::apron_cells`): units drive across the rest of the floor.
+    pub(super) fn between_aprons(&mut self, draw: impl FnOnce(&mut Self)) {
+        self.squeezed([BETWEEN_APRONS, 1.0, 1.0], [0.0; 3], draw);
+    }
+
     /// Adds the parts `draw` makes as fine detail, drawn only close up (`motion::DETAIL`): what a
     /// model has more of the nearer it is, and nothing that says whose it is or what it is doing.
     pub(super) fn detail(&mut self, draw: impl FnOnce(&mut Self)) {

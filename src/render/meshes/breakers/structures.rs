@@ -7,76 +7,86 @@ use super::super::*;
 /// open bay, falling from back to front, with forked cranes leaning in over it.
 pub fn factory(mesh: &mut MeshBuilder) {
     mesh.breakers_floor();
-    for side in [-1.0_f32, 1.0] {
-        mesh.breakers_bank(side, [-0.46, 0.46], [0.36, 0.5], -0.44, [0.0, -0.3]);
-        mesh.breakers_conduit([-0.42, 0.3], [0.372 * side, -0.3], 0.018, 5);
-        mesh.breakers_claw([-0.24, 0.43 * side, -0.12], [-0.12, 0.38 * side, 0.26], [0.04, 0.12 * side, 0.2], 0.042, true);
-    }
+    mesh.between_aprons(|mesh| {
+        for side in [-1.0_f32, 1.0] {
+            mesh.breakers_bank(side, [-0.46, 0.46], [0.36, 0.5], -0.44, [0.0, -0.3]);
+            mesh.breakers_conduit([-0.42, 0.3], [0.372 * side, -0.3], 0.018, 5);
+            mesh.breakers_claw([-0.24, 0.43 * side, -0.12], [-0.12, 0.38 * side, 0.26], [0.04, 0.12 * side, 0.2], 0.042, true);
+        }
+    });
 }
 
 /// Taller, with a second pair of cranes that runs the length of the bay and back.
 pub fn factory_t2(mesh: &mut MeshBuilder) {
     mesh.breakers_floor();
-    for side in [-1.0_f32, 1.0] {
-        mesh.breakers_bank(side, [-0.47, 0.47], [0.35, 0.5], -0.44, [0.18, -0.2]);
-        mesh.breakers_conduit([-0.42, 0.34], [0.366 * side, -0.24], 0.022, 6);
-        mesh.breakers_claw([-0.4, 0.435 * side, 0.1], [-0.3, 0.4 * side, 0.42], [-0.12, 0.13 * side, 0.36], 0.046, true);
-        mesh.paint(Material::Metal);
-        mesh.beam([-0.3, 0.37 * side, 0.08], [0.42, 0.37 * side, -0.08], 0.018, 0.022);
-        mesh.beam([0.38, 0.4 * side, -0.24], [0.38, 0.37 * side, -0.07], 0.02, 0.02);
-        mesh.moving(motion::SLIDE, [FACTORY_T2_CRANE_RUN, 0.0, 0.0], |mesh| {
-            mesh.paint(Material::Hull);
-            mesh.bevel([-0.2, 0.37 * side - 0.045, 0.02], [-0.08, 0.37 * side + 0.045, 0.14], 0.025);
-            mesh.breakers_claw([-0.14, 0.37 * side, 0.1], [-0.09, 0.34 * side, 0.32], [0.02, 0.12 * side, 0.24], 0.036, true);
-        });
-    }
+    mesh.between_aprons(|mesh| {
+        for side in [-1.0_f32, 1.0] {
+            mesh.breakers_bank(side, [-0.47, 0.47], [0.35, 0.5], -0.44, [0.18, -0.2]);
+            mesh.breakers_conduit([-0.42, 0.34], [0.366 * side, -0.24], 0.022, 6);
+            mesh.breakers_claw([-0.4, 0.435 * side, 0.1], [-0.3, 0.4 * side, 0.42], [-0.12, 0.13 * side, 0.36], 0.046, true);
+            mesh.paint(Material::Metal);
+            mesh.beam([-0.3, 0.37 * side, 0.08], [0.42, 0.37 * side, -0.08], 0.018, 0.022);
+            mesh.beam([0.38, 0.4 * side, -0.24], [0.38, 0.37 * side, -0.07], 0.02, 0.02);
+            mesh.moving(motion::SLIDE, [FACTORY_T2_CRANE_RUN, 0.0, 0.0], |mesh| {
+                mesh.paint(Material::Hull);
+                mesh.bevel([-0.2, 0.37 * side - 0.045, 0.02], [-0.08, 0.37 * side + 0.045, 0.14], 0.025);
+                mesh.breakers_claw([-0.14, 0.37 * side, 0.1], [-0.09, 0.34 * side, 0.32], [0.02, 0.12 * side, 0.24], 0.036, true);
+            });
+        }
+    });
 }
 
 /// The tallest: a pair of horns over the back, and two pairs of cranes that pass each other.
 pub fn factory_t3(mesh: &mut MeshBuilder) {
     mesh.breakers_floor();
-    mesh.paint(Material::Panel);
-    for side in [-1.0_f32, 1.0] {
-        mesh.block([-0.34, (0.07 * side).min(0.29 * side), -0.44], [0.34, (0.07 * side).max(0.29 * side), -0.436]);
-    }
-    for side in [-1.0_f32, 1.0] {
-        mesh.breakers_bank(side, [-0.49, 0.1], [0.34, 0.5], -0.44, [0.3, 0.02]);
-        mesh.breakers_bank(side, [0.06, 0.49], [0.36, 0.5], -0.44, [0.02, -0.2]);
-        mesh.breakers_conduit([-0.44, 0.38], [0.358 * side, -0.2], 0.026, 7);
-        mesh.breakers_column([-0.39, 0.43 * side], [0.22, 0.42], 0.03, 2);
-        mesh.breakers_claw([-0.32, 0.43 * side, 0.16], [-0.24, 0.4 * side, 0.44], [0.0, 0.19 * side, 0.43], 0.048, false);
-        mesh.paint(Material::Metal);
-        mesh.beam([-0.2, 0.37 * side, 0.1], [0.44, 0.37 * side, -0.02], 0.02, 0.024);
-        mesh.beam([0.4, 0.41 * side, -0.24], [0.4, 0.37 * side, -0.01], 0.022, 0.022);
-        let x = 0.04 - 0.12 * side;
-        mesh.moving(motion::SLIDE, [side * FACTORY_T3_HOIST_RUN, 0.0, 0.0], |mesh| {
-            mesh.paint(Material::Hull);
-            mesh.bevel([x - 0.06, 0.37 * side - 0.05, 0.02], [x + 0.06, 0.37 * side + 0.05, 0.16], 0.025);
-            mesh.breakers_claw([x, 0.37 * side, 0.12], [x + 0.04, 0.32 * side, 0.32], [x + 0.12, 0.1 * side, 0.2], 0.04, true);
-        });
-    }
+    mesh.between_aprons(|mesh| {
+        mesh.paint(Material::Panel);
+        for side in [-1.0_f32, 1.0] {
+            mesh.block([-0.34, (0.07 * side).min(0.29 * side), -0.44], [0.34, (0.07 * side).max(0.29 * side), -0.436]);
+        }
+        for side in [-1.0_f32, 1.0] {
+            mesh.breakers_bank(side, [-0.49, 0.1], [0.34, 0.5], -0.44, [0.3, 0.02]);
+            mesh.breakers_bank(side, [0.06, 0.49], [0.36, 0.5], -0.44, [0.02, -0.2]);
+            mesh.breakers_conduit([-0.44, 0.38], [0.358 * side, -0.2], 0.026, 7);
+            mesh.breakers_column([-0.39, 0.43 * side], [0.22, 0.42], 0.03, 2);
+            mesh.breakers_claw([-0.32, 0.43 * side, 0.16], [-0.24, 0.4 * side, 0.44], [0.0, 0.19 * side, 0.43], 0.048, false);
+            mesh.paint(Material::Metal);
+            mesh.beam([-0.2, 0.37 * side, 0.1], [0.44, 0.37 * side, -0.02], 0.02, 0.024);
+            mesh.beam([0.4, 0.41 * side, -0.24], [0.4, 0.37 * side, -0.01], 0.022, 0.022);
+            let x = 0.04 - 0.12 * side;
+            mesh.moving(motion::SLIDE, [side * FACTORY_T3_HOIST_RUN, 0.0, 0.0], |mesh| {
+                mesh.paint(Material::Hull);
+                mesh.bevel([x - 0.06, 0.37 * side - 0.05, 0.02], [x + 0.06, 0.37 * side + 0.05, 0.16], 0.025);
+                mesh.breakers_claw([x, 0.37 * side, 0.12], [x + 0.04, 0.32 * side, 0.32], [x + 0.12, 0.1 * side, 0.2], 0.04, true);
+            });
+        }
+    });
 }
 
 /// The support factories build as well but lead nothing: low banks and folded tools.
 pub fn factory_t2_support(mesh: &mut MeshBuilder) {
     mesh.breakers_floor();
-    for side in [-1.0_f32, 1.0] {
-        mesh.breakers_bank(side, [-0.46, 0.46], [0.36, 0.5], -0.44, [-0.18, -0.32]);
-        mesh.breakers_claw([-0.3, 0.44 * side, -0.24], [-0.26, 0.38 * side, 0.04], [-0.14, 0.14 * side, -0.04], 0.038, true);
-        mesh.breakers_claw([0.18, 0.44 * side, -0.3], [0.2, 0.38 * side, -0.02], [0.12, 0.14 * side, -0.08], 0.034, true);
-    }
+    mesh.between_aprons(|mesh| {
+        for side in [-1.0_f32, 1.0] {
+            mesh.breakers_bank(side, [-0.46, 0.46], [0.36, 0.5], -0.44, [-0.18, -0.32]);
+            mesh.breakers_claw([-0.3, 0.44 * side, -0.24], [-0.26, 0.38 * side, 0.04], [-0.14, 0.14 * side, -0.04], 0.038, true);
+            mesh.breakers_claw([0.18, 0.44 * side, -0.3], [0.2, 0.38 * side, -0.02], [0.12, 0.14 * side, -0.08], 0.034, true);
+        }
+    });
 }
 
 pub fn factory_t3_support(mesh: &mut MeshBuilder) {
     mesh.breakers_floor();
-    for side in [-1.0_f32, 1.0] {
-        mesh.breakers_bank(side, [-0.48, -0.02], [0.35, 0.5], -0.44, [0.0, -0.18]);
-        mesh.breakers_bank(side, [0.02, 0.48], [0.35, 0.5], -0.44, [-0.04, -0.26]);
-        mesh.breakers_conduit([-0.42, 0.36], [0.366 * side, -0.26], 0.02, 5);
-        for (foot, tip, high) in [(-0.38_f32, -0.2_f32, 0.24_f32), (-0.1, 0.02, 0.16), (0.2, 0.22, 0.08)] {
-            mesh.breakers_claw([foot, 0.44 * side, high - 0.36], [foot + 0.05, 0.38 * side, high], [tip, 0.13 * side, high - 0.1], 0.036, true);
+    mesh.between_aprons(|mesh| {
+        for side in [-1.0_f32, 1.0] {
+            mesh.breakers_bank(side, [-0.48, -0.02], [0.35, 0.5], -0.44, [0.0, -0.18]);
+            mesh.breakers_bank(side, [0.02, 0.48], [0.35, 0.5], -0.44, [-0.04, -0.26]);
+            mesh.breakers_conduit([-0.42, 0.36], [0.366 * side, -0.26], 0.02, 5);
+            for (foot, tip, high) in [(-0.38_f32, -0.2_f32, 0.24_f32), (-0.1, 0.02, 0.16), (0.2, 0.22, 0.08)] {
+                mesh.breakers_claw([foot, 0.44 * side, high - 0.36], [foot + 0.05, 0.38 * side, high], [tip, 0.13 * side, high - 0.1], 0.036, true);
+            }
         }
-    }
+    });
 }
 
 /// Air factories: a pad across a lit launch line, in the grip of claws that rise from both

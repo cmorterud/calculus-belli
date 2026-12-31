@@ -209,8 +209,14 @@ impl Terrain {
     /// stood there. It was, so tanks sent near one that had been shot down made for a spot in the
     /// water they had no way to, and a land factory could be put there.
     pub fn set_structure_cells(&mut self, cell_x: u32, cell_y: u32, size: u32, blocked: bool) {
+        self.set_structure_columns(cell_x, cell_y, size, size, blocked);
+    }
+
+    /// As `set_structure_cells`, for only the `columns` columns from `cell_x` on of a structure
+    /// `size` cells deep: a land factory leaves the ground before its doors open.
+    pub fn set_structure_columns(&mut self, cell_x: u32, cell_y: u32, columns: u32, size: u32, blocked: bool) {
         for y in cell_y..cell_y + size {
-            for x in cell_x..cell_x + size {
+            for x in cell_x..cell_x + columns {
                 let (x, y) = (x as usize, y as usize);
                 self.land_cost[y * self.cells + x] = if blocked { COST_IMPASSABLE } else { self.bare_land_cost[y * self.cells + x] };
                 // A structure on the water blocks ships too, and once gone leaves the water as it was.

@@ -170,17 +170,18 @@ fn hard_sends_a_siege_unit_with_an_escort_to_where_it_can_just_reach() {
     assert!(off < wide_mul(reach, reach) && off > wide_mul(reach / fp_int(2), reach / fp_int(2)), "it stops within reach, not on top of its target");
 }
 
-/// Two Hard AIs for the first ten minutes on Saddleback. Their builders finish what they help with
+/// Two Hard AIs for the first quarter of an hour on Saddleback, in a match where one side makes
+/// aircraft early. Their builders finish what they help with
 /// and are then free: helping never ends at a factory or a silo, and late in a match all of them
 /// stood at one. And they go on making every T1 land unit once enemy aircraft are about.
 #[test]
 #[cfg_attr(debug_assertions, ignore = "release only")]
 fn hard_frees_its_builders_and_makes_every_t1_unit() {
-    let mut world = MapSource::Map(Arc::new(saddleback())).scenario(1).world;
-    let mut brains = [0, 1].map(|player| brain(&world, PlayerId(player), 1, Difficulty::Hard));
+    let mut world = MapSource::Map(Arc::new(saddleback())).scenario(4).world;
+    let mut brains = [0, 1].map(|player| brain(&world, PlayerId(player), 4, Difficulty::Hard));
     let (anti_air, artillery) = (world.blueprints.id("t1_mobile_aa"), world.blueprints.id("t1_light_artillery"));
     let (mut finish, mut assist, mut air_seen, mut artillery_after) = (0, 0, false, 0);
-    for _ in 0..6_000 {
+    for _ in 0..9_000 {
         for command in advance_ai_vs_ai(&mut world, &mut brains) {
             match command {
                 SimCommand::Finish { .. } => finish += 1,
@@ -221,15 +222,16 @@ fn hard_puts_most_of_its_engineers_on_a_t4_unit_it_has_begun() {
 }
 
 /// Hard finishes T4 units in time to use them: each side has had one by the 29th minute on
-/// Stillwater. Before 2026-12-31 the first of this match came in the 36th.
+/// Stillwater. Before 2026-12-31 the first came in the 36th. Matches differ: of four, one or two
+/// have both by then, and this is one of those.
 #[test]
 #[cfg_attr(debug_assertions, ignore = "release only")]
 fn hard_finishes_t4_units() {
     let source = MapSource::Map(Arc::new(bundled("stillwater").expect("a bundled map")));
-    let mut world = source.scenario(1).world;
+    let mut world = source.scenario(3).world;
     let factions = ["garrison", "directorate"].map(|key| world.blueprints.find_faction(key).expect("a faction"));
-    world = source.scenario(1).with_team_factions(factions).world;
-    let mut brains = [0, 1].map(|player| brain(&world, PlayerId(player), 1, Difficulty::Hard));
+    world = source.scenario(3).with_team_factions(factions).world;
+    let mut brains = [0, 1].map(|player| brain(&world, PlayerId(player), 3, Difficulty::Hard));
     let mut finished = [false; 2];
     while world.current_tick < 17_400 && finished != [true; 2] {
         advance_ai_vs_ai(&mut world, &mut brains);

@@ -141,6 +141,9 @@ const RAISE_RING_TURNS: f64 = 0.2;
 /// world units, half of it below the ground so that it sits flush on a slope.
 const APRON_WIDTH: f32 = 1.1;
 const APRON_HEIGHT: f32 = 2.4;
+/// How far in from a land factory's edge its floor is ramped, for what drives over it, as a share
+/// of half its width.
+const FLOOR_RAMP: f64 = 0.16;
 /// How far above the ground a unit's underside may be and still stand on it, in world units.
 const GROUNDED_WITHIN: f64 = 3.0;
 /// How far up into the foundation the concrete footing under it on a slope reaches, from the
@@ -576,6 +579,8 @@ pub struct Motion {
     /// The bays of the finished factories drawn this frame, for an aircraft just made in one
     /// to lift off from.
     bays: Vec<Bay>,
+    /// The land factories among last frame's, whose floors the units crossing them stand on.
+    floors: Vec<Bay>,
     /// Aircraft lifting off from the bays they were made in, by id.
     lifts: BTreeMap<SimId, Lift>,
 }
@@ -597,6 +602,8 @@ struct Bay {
     at: [f64; 2],
     reach: f64,
     floor: f64,
+    /// How far its floor is above the ground, for a land factory, whose aprons units drive over.
+    step: f64,
 }
 
 /// An aircraft lifting off from its factory's bay: where it stood there, and when it began.
@@ -2557,7 +2564,8 @@ pub fn build_unit_instances(
     let mut next_selected = 0;
     let mut next_work = 0;
     motion.tool_tips.clear();
-    motion.bays.clear();
+    motion.floors.clear();
+    motion.floors.extend(motion.bays.drain(..).filter(|bay| bay.step > 0.0));
     motion.lasers.clear();
     merge_by_id(
         previous,
@@ -2600,6 +2608,14 @@ pub fn build_unit_instances(
                 let on_ground = motion.ground.as_ref().is_some_and(|ground| center[2] - f64::from(unit.radius) * RAW_TO_WORLD - ground.height_at(center[0], center[1]) < GROUNDED_WITHIN);
                 if shift != 0.0 && on_ground && motion.water.is_none_or(|water| center[2] - f64::from(unit.radius) * RAW_TO_WORLD > water) {
                     center[2] += shift;
+                }
+                // On a factory's floor it stands on that, up a short ramp at its edge.
+                if on_ground {
+                    let up = motion.floors.iter().map(|bay| {
+                        let within = bay.reach - (center[0] - bay.at[0]).abs().max((center[1] - bay.at[1]).abs());
+                        bay.step * (within / (bay.reach * FLOOR_RAMP)).clamp(0.0, 1.0)
+                    });
+                    center[2] += up.fold(0.0, f64::max);
                 }
             }
             // An aircraft just made lifts off its factory's bay floor, rather than appearing over it.
@@ -2702,7 +2718,7 @@ pub fn build_unit_instances(
                 let sunk = if raised { f64::from(height * (1.0 - (RAISE_FROM + (1.0 - RAISE_FROM) * built))) } else { 0.0 };
                 if let (Some(floor), true) = (shape.bay_floor(), unit.built_permille >= 1000) {
                     let ground = center[2] - f64::from(height) * 0.5;
-                    motion.bays.push(Bay { at: [center[0], center[1]], reach: f64::from(footprint) * 0.5, floor: ground + f64::from(height * floor) });
+                    motion.bays.push(Bay { at: [center[0], center[1]], reach: f64::from(footprint) * 0.5, floor: ground + f64::from(height * floor), step: if shape.has_aprons() { f64::from(height * floor) } else { 0.0 } });
                 }
                 let shade = 0.55 + 0.45 * built;
                 let (trim, hull) = (

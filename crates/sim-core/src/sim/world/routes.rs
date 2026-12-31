@@ -480,8 +480,14 @@ impl SimWorld {
                 taken.push((at, room));
             }
         }
+        // Nor on a factory's apron, in the way of what comes out of it.
+        let built_on = |point: Vec2Fp| {
+            let (x, y) = self.terrain.unit_cell_of(point);
+            self.is_built_on(x as u32, y as u32)
+        };
         (0..RALLY_SPOTS).map(spot).find(|&point| {
             self.terrain.in_bounds(point)
+                && !built_on(point)
                 && self.terrain.passable_for(class, point)
                 && taken.iter().all(|&(other, room)| !within(point, other, room))
                 && !self.is_shut_in(class, point, Some(exit))
