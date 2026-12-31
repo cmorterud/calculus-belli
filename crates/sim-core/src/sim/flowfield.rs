@@ -146,32 +146,40 @@ impl SectorSearch {
     /// whose next step is nearer the map's center wins, not whichever was found first: then on
     /// a map with 180° symmetry, mirror-image cells point in mirror-image directions.
     fn run(&mut self, cost: &[u8], cells: usize, origin: (usize, usize)) {
-        let local_cost = |lx: i32, ly: i32| cost[(origin.1 + ly as usize) * cells + origin.0 + lx as usize];
-        let size = SECTOR_CELLS as i32;
+        // The sector's costs with a closed cell all round, so that no step needs its bounds checked.
+        const SIDE: usize = SECTOR_CELLS + 2;
+        const STEPS: [isize; 8] = {
+            let mut steps = [0; 8];
+            let mut direction = 0;
+            while direction < 8 {
+                steps[direction] = NEIGHBORS[direction].1 as isize * SIDE as isize + NEIGHBORS[direction].0 as isize;
+                direction += 1;
+            }
+            steps
+        };
+        let mut around = [COST_IMPASSABLE; SIDE * SIDE];
+        for (y, row) in around.as_chunks_mut::<SIDE>().0.iter_mut().skip(1).take(SECTOR_CELLS).enumerate() {
+            let from = (origin.1 + y) * cells + origin.0;
+            row[1..=SECTOR_CELLS].copy_from_slice(&cost[from..from + SECTOR_CELLS]);
+        }
         while let Some(Reverse(key)) = self.heap.pop() {
             let (value, local) = ((key >> 32) as u32, (key & 0xFFFF_FFFF) as usize);
             if value != self.values[local] {
                 continue;
             }
-            let lx = (local % SECTOR_CELLS) as i32;
-            let ly = (local / SECTOR_CELLS) as i32;
-            for (direction, &(dx, dy)) in NEIGHBORS.iter().enumerate() {
-                let (nx, ny) = (lx + dx, ly + dy);
-                if nx < 0 || ny < 0 || nx >= size || ny >= size {
-                    continue;
-                }
-                let neighbor_cost = local_cost(nx, ny);
+            let at = (local / SECTOR_CELLS + 1) * SIDE + local % SECTOR_CELLS + 1;
+            let beside: [u8; 8] = std::array::from_fn(|direction| around[at.wrapping_add_signed(STEPS[direction])]);
+            for (direction, &neighbor_cost) in beside.iter().enumerate() {
                 if neighbor_cost == COST_IMPASSABLE {
                     continue;
                 }
                 // Diagonals may not cut the corner of an impassable cell.
-                if dx != 0 && dy != 0
-                    && (local_cost(lx + dx, ly) == COST_IMPASSABLE || local_cost(lx, ly + dy) == COST_IMPASSABLE)
-                {
+                let (dx, dy) = NEIGHBORS[direction];
+                if direction >= 4 && (beside[usize::from(dx < 0)] == COST_IMPASSABLE || beside[2 + usize::from(dy < 0)] == COST_IMPASSABLE) {
                     continue;
                 }
                 let next = value + STEP_COST[direction] * u32::from(neighbor_cost);
-                let neighbor = ny as usize * SECTOR_CELLS + nx as usize;
+                let neighbor = local.wrapping_add_signed(dy as isize * SECTOR_CELLS as isize + dx as isize);
                 // Stepping from the neighbor back to this cell is the way to the goal.
                 let back = OPPOSITE[direction];
                 if next < self.values[neighbor] {
@@ -366,10 +374,10 @@ pub struct FlowField {
     sector_portals: Vec<Vec<u32>>,
     adjacency: Vec<Vec<PortalEdge>>,
     graph_dirty: bool,
-    /// For each sector, walking distances found between points on its borders, by their
-    /// places in the sector. They depend only on the sector's own cells, so they stay good
-    /// until one of those changes, and rebuilding the graph after a structure goes up only
-    /// searches the sectors it touched. Worked out again from the cost grid whenever missing,
+    /// For each sector, walking distances found between points on its borders, and to those from
+    /// the places units were sent to, by their places in the sector. They depend only on the
+    /// sector's own cells, so they stay good until one of those changes, and rebuilding the graph
+    /// after a structure goes up only searches the sectors it touched. Worked out again from the cost grid whenever missing,
     /// so it is never hashed, never saved, and never changes a result.
     #[serde(skip)]
     link_cache: Vec<BTreeMap<(u16, u16), u32>>,
@@ -675,18 +683,8 @@ impl FlowField {
                     let start = local_index(self.portals[a as usize].mid(sector, self.cells), origin) as u16;
                     let targets: Vec<(u32, u16)> =
                         members[i + 1..].iter().map(|&b| (b, local_index(self.portals[b as usize].mid(sector, self.cells), origin) as u16)).collect();
-                    let cache = &mut self.link_cache[sector as usize];
-                    // One search from this point finds every distance it is missing.
-                    if targets.iter().any(|&(_, target)| !cache.contains_key(&(start, target))) {
-                        self.search.reset();
-                        self.search.seed(usize::from(start), 0, DIR_NONE);
-                        self.search.run(cost, cells, origin);
-                        for &(_, target) in &targets {
-                            cache.insert((start, target), self.search.values[usize::from(target)]);
-                        }
-                    }
-                    for (b, target) in targets {
-                        let walk = cache[&(start, target)];
+                    let walks = walks_from(&mut self.link_cache[sector as usize], &mut self.search, cost, cells, origin, start, &targets);
+                    for (&(b, _), walk) in targets.iter().zip(walks) {
                         if walk != UNREACHED {
                             links.push((a, b, walk));
                         }
@@ -804,11 +802,13 @@ impl FlowField {
         let mut direct = vec![false; portal_count];
         let mut heap: BinaryHeap<Reverse<(u32, u32)>> = BinaryHeap::new();
 
-        self.search.reset();
-        self.search.seed(local_index(goal_cell, origin), 0, DIR_NONE);
-        self.search.run(cost, cells, origin);
-        for &portal in &self.sector_portals[goal_sector as usize] {
-            let walk = self.search.values[local_index(self.portals[portal as usize].mid(goal_sector, self.cells), origin)];
+        // Crowds are sent to the same few places again and again, and every route finds its way anew
+        // when a structure goes up anywhere, so most of these walks have been measured before.
+        let start = local_index(goal_cell, origin) as u16;
+        let exits: Vec<(u32, u16)> =
+            self.sector_portals[goal_sector as usize].iter().map(|&portal| (portal, local_index(self.portals[portal as usize].mid(goal_sector, cells), origin) as u16)).collect();
+        let walks = walks_from(&mut self.link_cache[goal_sector as usize], &mut self.search, cost, cells, origin, start, &exits);
+        for (&(portal, _), walk) in exits.iter().zip(walks) {
             if walk != UNREACHED {
                 distance[portal as usize] = walk + 10;
                 onward[portal as usize] = goal_sector;
@@ -1213,6 +1213,31 @@ fn local_index(cell: (usize, usize), origin: (usize, usize)) -> usize {
     (cell.1 - origin.1) * SECTOR_CELLS + (cell.0 - origin.0)
 }
 
+/// The walks a sector remembers before it starts over: about 15 KB.
+const MOST_WALKS: usize = 1_024;
+
+/// How far it is within a sector from one of its cells to each of `targets`, from what it remembers
+/// (`FlowField::link_cache`) or, if any is missing, by one search, which finds them all.
+fn walks_from(known: &mut BTreeMap<(u16, u16), u32>, search: &mut SectorSearch, cost: &[u8], cells: usize, origin: (usize, usize), start: u16, targets: &[(u32, u16)]) -> Vec<u32> {
+    if let Some(walks) = targets.iter().map(|&(_, target)| known.get(&(start, target)).copied()).collect() {
+        return walks;
+    }
+    if known.len() + targets.len() > MOST_WALKS {
+        known.clear();
+    }
+    search.reset();
+    search.seed(usize::from(start), 0, DIR_NONE);
+    search.run(cost, cells, origin);
+    targets
+        .iter()
+        .map(|&(_, target)| {
+            let walk = search.values[usize::from(target)];
+            known.insert((start, target), walk);
+            walk
+        })
+        .collect()
+}
+
 /// Returns the sector's cost if every cell shares one passable cost.
 fn uniform_cost(cost: &[u8], cells: usize, origin: (usize, usize)) -> Option<u8> {
     let first = cost[origin.1 * cells + origin.0];
@@ -1452,6 +1477,10 @@ mod tests {
         terrain.add_box_obstacle(rect(1_500, 900, 2_600, 940));
         let mut flow = FlowField::new(&terrain);
         flow.prepare(&terrain);
+        // Routes too, to goals in the sectors that change and in one that does not.
+        let goals = [point(1_460, 1_350), point(2_110, 450), point(330, 2_300), point(3_000, 3_000)];
+        let route = |flow: &mut FlowField, terrain: &Terrain, goal| flow.create_route(terrain, 0, goal, 1, Fp::ZERO, None, 0).expect("open ground");
+        let kept = goals.map(|goal| route(&mut flow, &terrain, goal));
         // Structures go up and come down in one sector, and the graph is rebuilt each time.
         for (x, y, size, blocked) in [(70, 70, 3, true), (100, 20, 2, true), (70, 70, 3, false), (130, 130, 4, true)] {
             terrain.set_structure_cells(x, y, size, blocked);
@@ -1460,6 +1489,13 @@ mod tests {
             let mut fresh = FlowField::new(&terrain);
             fresh.prepare(&terrain);
             assert_eq!(edges(&flow), edges(&fresh), "after a change at {x}, {y}");
+            for (goal, kept) in goals.into_iter().zip(kept) {
+                let (again, anew) = (route(&mut flow, &terrain, goal), route(&mut fresh, &terrain, goal));
+                for id in [kept, again] {
+                    assert_eq!(flow.routes[&id].portal_distance, fresh.routes[&anew].portal_distance, "to {goal:?} after a change at {x}, {y}");
+                    assert_eq!(flow.routes[&id].onward_sector, fresh.routes[&anew].onward_sector);
+                }
+            }
         }
     }
 
