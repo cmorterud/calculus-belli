@@ -404,8 +404,6 @@ const MENU_TIERS: [u8; 3] = [1, 2, 3];
 /// Where the tech level each kind of build bar shows is remembered.
 const BUILDER_TIER_MEMORY: &str = "builder_menu_tier";
 const FACTORY_TIER_MEMORY: &str = "factory_menu_tier";
-/// Which level the upgrade queue's bar shows, when the selection goes up to more than one.
-const UPGRADE_TIER_MEMORY: &str = "upgrade_menu_tier";
 
 /// The tech level last chosen for each kind of build bar, if any.
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
@@ -634,9 +632,42 @@ pub(crate) fn point_at_build_button(ctx: &egui::Context, item: Option<BlueprintI
     }
 }
 
+/// An upgrade as the first item of a build bar.
+struct BarUpgrade {
+    /// What the selection upgrades to.
+    into: BlueprintId,
+    /// Whether everything selected that can take it has it under way or queued already.
+    queued: bool,
+    hint: String,
+}
+
+/// An upgrade's button in a build bar: the picture of what it becomes, under the upgrade's
+/// chevrons and tech level so that it is not taken for something to build, with the upgrade's key.
+fn upgrade_button(ui: &mut egui::Ui, db: &BlueprintDb, upgrade: &BarUpgrade) -> Option<BarClick> {
+    let unit = db.get(upgrade.into);
+    let button = hud::square_button(ui, Vec2::splat(BAR_BUTTON), upgrade.queued, true, |painter, rect| {
+        unit_art(painter, rect, db, &unit.key);
+        let mark = Rect::from_min_size(Pos2::new(rect.right() - 17.0, rect.top() + 3.0), Vec2::splat(17.0));
+        painter.rect_filled(mark, 3.0, Color32::from_black_alpha(200));
+        hud::draw_glyph(painter, mark, Glyph::Upgrade);
+        hud::outlined_text(painter, rect.left_bottom() + Vec2::new(2.0, 0.0), Align2::LEFT_BOTTOM, &format!("T{}", unit.tier), hud::strong(hud::SMALL), Color32::WHITE);
+        hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-2.0, 0.0), Align2::RIGHT_BOTTOM, &hotkeys::key_name(hotkeys::UPGRADE), hud::strong(hud::LEAD), Color32::WHITE);
+    })
+    .on_hover_text(bold_keys(&upgrade.hint));
+    if button.clicked() {
+        Some(BarClick::Left(upgrade.into))
+    } else if button.secondary_clicked() {
+        Some(BarClick::Right(upgrade.into))
+    } else {
+        None
+    }
+}
+
+/// `upgrade` goes before the items, whichever level is shown.
 fn build_bar(
     ui: &mut egui::Ui,
     memory: &str,
+    upgrade: Option<&BarUpgrade>,
     options: &[BlueprintId],
     db: &BlueprintDb,
     extra_hint: impl Fn(BlueprintId) -> String,
@@ -652,6 +683,10 @@ fn build_bar(
         tier_toggles(ui, id, options, shown, db);
         egui::ScrollArea::horizontal().id_salt(memory).show(ui, |ui| {
             ui.horizontal(|ui| {
+                if let Some(upgrade) = upgrade {
+                    clicked = upgrade_button(ui, db, upgrade);
+                    ui.separator();
+                }
                 let mut last_group = None;
                 for option in bar_items(options, shown, db) {
                     // A divider between families, which share a key.
@@ -1081,18 +1116,26 @@ pub fn upgrade_menu(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintDb
     (!menu.options.is_empty() || !menu.under_way.is_empty()).then_some(menu)
 }
 
-/// The upgrade queue's bar: each next level, which starts those structures upgrading.
+/// The upgrade queue's bar: each next level, which starts those structures upgrading. They stand
+/// side by side whatever their levels, as a selection rarely has more than two or three.
 fn upgrade_controls(ui: &mut egui::Ui, menu: &UpgradeMenu, db: &BlueprintDb, actions: &mut Vec<UiAction>) {
     let options: Vec<BlueprintId> = menu.options.iter().map(|(level, _)| *level).collect();
     if options.is_empty() {
         ui.label(egui::RichText::new("Upgrading: right-click it in the queue to cancel.").color(hud::DIM_TEXT).size(hud::BODY));
         return;
     }
-    let able = |level: BlueprintId| menu.options.iter().find(|(existing, _)| *existing == level).map_or(&[][..], |(_, able)| able.as_slice());
-    let hint = |level: BlueprintId| format!("Upgrades {}: the next level. Right-click it in the queue to cancel.", able(level).len());
-    if let Some(BarClick::Left(level)) = build_bar(ui, UPGRADE_TIER_MEMORY, &options, db, hint, |_| String::new()) {
-        actions.push(UiAction::Upgrade { units: able(level).to_vec() });
-    }
+    let key = hotkeys::key_name(hotkeys::UPGRADE);
+    ui.horizontal(|ui| {
+        ui.spacing_mut().item_spacing.x = 4.0;
+        for (level, able) in &menu.options {
+            let every = if menu.options.len() > 1 { format!(" [{key}] starts every upgrade shown.") } else { String::new() };
+            let details = item_details(db, db.variant(*level, art_faction(ui.ctx())));
+            let hint = format!("[{key}] Upgrade to {details}\n\nUpgrades {}.{every} Right-click it in the queue to cancel.", able.len());
+            if let Some(BarClick::Left(_)) = upgrade_button(ui, db, &BarUpgrade { into: *level, queued: false, hint }) {
+                actions.push(UiAction::Upgrade { units: able.clone() });
+            }
+        }
+    });
 }
 
 /// Whether the viewer can sense a spot, and so teleport there: it is in sight, or within the
@@ -3177,7 +3220,7 @@ pub fn missile_queue_note(menu: &MissileMenu, db: &BlueprintDb) -> String {
     }
 }
 
-/// The toggles after the orders: pause, cloak, upgrade, and a factory's repeat and clear.
+/// The toggles after the orders: pause, cloak, and a factory's repeat and clear.
 fn toggle_buttons(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintDb, menu: Option<&FactoryMenu>, actions: &mut Vec<UiAction>) {
     let pause = pause_action(snapshot, selected, db);
     if let Some(action) = &pause {
@@ -3222,30 +3265,6 @@ fn toggle_buttons(ui: &mut egui::Ui, snapshot: &SimSnapshot, selected: &[SimId],
         let hint = format!("{shown}Refuel and repair\nFly to the nearest airfield, wait in line for a free pad, and land there until refuelled and repaired. Shift: after their other orders.");
         if glyph_button(ui, Glyph::Refuel, &key, false, &hint).clicked() {
             actions.push(action);
-        }
-    }
-    let key = hotkeys::key_name(hotkeys::UPGRADE);
-    if let Some((upgrade, able)) = menu.and_then(|menu| menu.upgrade.as_ref()) {
-        let menu = menu.expect("an upgrade comes from a factory menu");
-        let partial = if able.len() < menu.factories.len() { format!("{} of {} factories can build this.\n", able.len(), menu.factories.len()) } else { String::new() };
-        let hint = format!("[{key}] Upgrade to T{}\n{partial}{}", db.get(*upgrade).tier, item_details(db, *upgrade));
-        if glyph_button(ui, Glyph::Upgrade, &key, false, &hint).clicked() {
-            actions.push(queue_action(menu, able, *upgrade));
-        }
-    } else {
-        // Structures upgrade from their queue, on the Build tab.
-        let upgradable: Vec<SimId> = upgradable_units(snapshot, selected, db).into_iter().filter(|id| find_unit(snapshot, *id).is_some_and(|unit| !unit.is_structure)).collect();
-        if let Some(first) = upgradable.first().and_then(|id| find_unit(snapshot, *id)) {
-            let into = db.get(db.get(BlueprintId(first.blueprint)).upgrades_to.expect("only upgradable units are listed"));
-            let hint = format!(
-                "[{key}] Upgrade: {}\n{} materiel  {} energy\nA commander stands still while it upgrades, and only Stop cancels it.",
-                into.name,
-                into.mass.to_num::<i64>(),
-                into.energy.to_num::<i64>()
-            );
-            if glyph_button(ui, Glyph::Upgrade, &key, false, &hint).clicked() {
-                actions.push(UiAction::Upgrade { units: upgradable });
-            }
         }
     }
     if let Some(menu) = menu {
@@ -3400,7 +3419,7 @@ pub fn command_panel(ctx: &egui::Context, snapshot: &SimSnapshot, selected: &[Si
                             (Some(menu), _) => factory_controls(ui, menu, &chips, db, actions),
                             (None, Some(upgrades)) => upgrade_controls(ui, upgrades, db, actions),
                             (None, None) => {
-                                if let Some(BarClick::Left(option)) = build_bar(ui, BUILDER_TIER_MEMORY, &options, db, |_| String::new(), |_| String::new()) {
+                                if let Some(BarClick::Left(option)) = build_bar(ui, BUILDER_TIER_MEMORY, None, &options, db, |_| String::new(), |_| String::new()) {
                                     actions.push(UiAction::BeginPlacement(option));
                                 }
                             }
@@ -3552,6 +3571,14 @@ pub fn queue_label(name: &str, given: usize, selected: usize) -> String {
     }
 }
 
+/// The upgrade a factory's bar starts with, and the factories able to take it: the one offered,
+/// or else one queued already, with none able. That one keeps its place, so that a second click
+/// there does not fall on the item that would have moved up into it.
+fn bar_upgrade<'a>(menu: &'a FactoryMenu, db: &BlueprintDb) -> Option<(BlueprintId, &'a [SimId])> {
+    let queued = || menu.queue.iter().find(|(item, _)| db.get(*item).is_factory_upgrade()).map(|(item, _)| (*item, &[][..]));
+    menu.upgrade.as_ref().map(|(into, able)| (*into, able.as_slice())).or_else(queued)
+}
+
 fn factory_controls(ui: &mut egui::Ui, menu: &FactoryMenu, chips: &[QueueChip], db: &BlueprintDb, actions: &mut Vec<UiAction>) {
     let total = menu.factories.len();
     let partial = |able: usize| if able < total { format!("{able} of {total} factories can build this.\n") } else { String::new() };
@@ -3559,7 +3586,19 @@ fn factory_controls(ui: &mut egui::Ui, menu: &FactoryMenu, chips: &[QueueChip], 
     let options: Vec<BlueprintId> = menu.options.iter().map(|(option, _)| *option).collect();
     let able = |option: BlueprintId| menu.options.iter().find(|(existing, _)| *existing == option).map_or(&[][..], |(_, able)| able.as_slice());
     let hint = |option: BlueprintId| format!("{}Right-click to take one off the queue. Hold Shift for {SHIFT_QUEUE_COUNT}.", partial(able(option).len()));
-    match build_bar(ui, FACTORY_TIER_MEMORY, &options, db, hint, |_| String::new()) {
+    let upgrade = bar_upgrade(menu, db).map(|(into, able)| {
+        let key = hotkeys::key_name(hotkeys::UPGRADE);
+        let details = item_details(db, db.variant(into, art_faction(ui.ctx())));
+        let note = if able.is_empty() { "Queued already. Right-click to take it off the queue.".to_string() } else { format!("{}The factory becomes this, and keeps what else is queued.", partial(able.len())) };
+        BarUpgrade { into, queued: able.is_empty(), hint: format!("[{key}] Upgrade to {details}\n\n{note}") }
+    });
+    match build_bar(ui, FACTORY_TIER_MEMORY, upgrade.as_ref(), &options, db, hint, |_| String::new()) {
+        // One already queued stays in its place, lit, and is not queued again.
+        Some(BarClick::Left(option)) if db.get(option).is_factory_upgrade() => {
+            if let Some((_, able)) = menu.upgrade.as_ref().filter(|(into, _)| *into == option) {
+                actions.push(queue_action(menu, able, option));
+            }
+        }
         Some(BarClick::Left(option)) => actions.push(with_shift(queue_action(menu, able(option), option), shift, db)),
         // Off the end of the queue, where a click by mistake put it.
         Some(BarClick::Right(option)) => {
@@ -7197,6 +7236,37 @@ mod tests {
         assert_eq!(other, UiAction::Stop, "other orders are not affected");
     }
 
+    /// The upgrade is the first item of a factory's bar (2026-12-31, the design owner's), and stays
+    /// there while it is queued, when only a right-click does anything: it takes it off again.
+    #[test]
+    fn a_factorys_upgrade_is_the_first_item_of_its_bar() {
+        let db = BlueprintDb::standard();
+        let upgrade = db.id("land_factory_t2");
+        let click = |current: &SimSnapshot, button: egui::PointerButton| {
+            let menu = factory_menu(current, &[SimId(1)], &db).unwrap();
+            let chips = queue_chips(current, &[SimId(1)], &db);
+            let ctx = egui::Context::default();
+            install_fonts(&ctx);
+            // Just past the stacked T1, T2, and T3 toggles.
+            let at = egui::pos2(62.0, 31.0);
+            let press = |pressed| egui::Event::PointerButton { pos: at, button, pressed, modifiers: egui::Modifiers::NONE };
+            let mut actions = Vec::new();
+            for events in [vec![], vec![egui::Event::PointerMoved(at)], vec![press(true)], vec![press(false)], vec![]] {
+                let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1000.0, 600.0))), events, ..egui::RawInput::default() };
+                ctx.run_ui(input, |root| {
+                    egui::CentralPanel::default().show(root, |ui| factory_controls(ui, &menu, &chips, &db, &mut actions));
+                }).drop_without_applying_deltas();
+            }
+            actions
+        };
+        let mut current = mixed_factories(&db);
+        current.factories[0] = factory_view(1, vec![], false, 0);
+        assert_eq!(click(&current, egui::PointerButton::Primary), vec![UiAction::Queue { factories: vec![SimId(1)], blueprint: upgrade, selected_count: 1, count: 1 }]);
+        current.factories[0] = factory_view(1, vec![upgrade.0], false, 200);
+        assert_eq!(click(&current, egui::PointerButton::Primary), vec![], "it is queued only once");
+        assert_eq!(click(&current, egui::PointerButton::Secondary), vec![UiAction::RemoveQueuedBefore { factory: SimId(1), blueprint: upgrade, later: 0, count: 1 }]);
+    }
+
     #[test]
     fn shift_clicking_a_factory_button_queues_five() {
         let db = BlueprintDb::standard();
@@ -7205,8 +7275,8 @@ mod tests {
         let click = |modifiers: egui::Modifiers| {
             let ctx = egui::Context::default();
         install_fonts(&ctx);
-            // Just past the stacked T1, T2, and T3 toggles, on the first item of the bar.
-            let at = egui::pos2(62.0, 31.0);
+            // Past the stacked T1, T2, and T3 toggles and the upgrade, on the first item to build.
+            let at = egui::pos2(124.0, 31.0);
             let press = |pressed| egui::Event::PointerButton { pos: at, button: egui::PointerButton::Primary, pressed, modifiers };
             let mut actions = Vec::new();
             for events in [vec![], vec![egui::Event::PointerMoved(at)], vec![press(true)], vec![press(false)], vec![]] {
