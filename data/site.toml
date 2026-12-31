@@ -41,7 +41,7 @@ on = true
 maps = ["skirmish", "highland", "saddleback", "stillwater", "caldera", "whetstone", "dovetail"]
 
 # The lobby: one screen to set up any match, against AIs or with friends online (assets/web/lobby.js).
-# While `on` is false the site's Play links open the older setup form, and nothing links to the lobby,
-# but its address (#lobby) works, to try it. True makes every Play link open it.
+# True makes every Play link open it. While `on` is false they open the older setup form, and only the
+# lobby's own address (#lobby) opens it.
 [lobby]
-on = false
+on = true

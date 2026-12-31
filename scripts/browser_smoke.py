@@ -171,9 +171,13 @@ def check_lobby(browser, url):
         page.get_by_role("button", name="Start match").click()
         page.wait_for_function("window.simEngineStats?.tick > 3", timeout=60_000)
         assert "seats=garrison.easy.balanced,garrison,breakers.hard.rush,garrison.easy.balanced" in page.url, page.url
-        # The form it borrows its map picker from has it back.
-        page.goto(f"{url}/#play", wait_until="domcontentloaded")
-        page.locator("#setup #map-step").wait_for(timeout=10_000)
+        # Where the site has it on, the Play links open it, with the map they name.
+        page.goto(f"{url}/#play=highland", wait_until="domcontentloaded")
+        if page.locator('meta[name="match-lobby"]').get_attribute("content") == "on":
+            page.locator("#room-map-name", has_text="Highland").wait_for(timeout=10_000)
+        # The form it borrows its map picker from has it back once another page shows.
+        page.evaluate("location.hash = '#watch'")
+        page.locator("#setup #map-step").wait_for(state="attached", timeout=10_000)
         assert not errors, "\n".join(errors)
         print("The lobby set up a 2v2 and started it", flush=True)
     finally:
