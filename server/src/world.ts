@@ -24,9 +24,9 @@ export interface Report {
 }
 
 /** The most a match can add in a minute of play (600 ticks), and to begin with. */
-const PER_MINUTE: Counts = { built: 1500, destroyed: 1500, commanders: 8, missiles: 10 };
-/** The most of each one match can ever add. Commanders: one for each of up to 8 players. */
-const PER_MATCH: Counts = { built: 1_000_000, destroyed: 1_000_000, commanders: 8, missiles: 2000 };
+const PER_MINUTE: Counts = { built: 2250, destroyed: 2250, commanders: 12, missiles: 15 };
+/** The most of each one match can ever add. Commanders: one for each of up to 12 players. */
+const PER_MATCH: Counts = { built: 1_000_000, destroyed: 1_000_000, commanders: 12, missiles: 3000 };
 /** No match is believed past six hours of play. */
 const MAX_TICK = 6 * 60 * 60 * 10;
 /** Reports from one address in a minute, at most. A match sends about one each 5 minutes. */

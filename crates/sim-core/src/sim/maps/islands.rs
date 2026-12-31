@@ -9,8 +9,9 @@ use super::*;
 /// sail all the way round a home island on any but the smallest maps. Home islands hold most
 /// deposits, and the small islands the contested ones. It is its own image in both mirrors. Each
 /// home island has two start sites either side of its middle, and on a map for eight players
-/// two more toward its ends: a 2v2 or a 4v4 fills each team's island, and a 1v1 uses the two
-/// furthest apart, at opposite ends of the two islands.
+/// two more toward its ends; on a map for six, two toward its ends and one in its middle. A
+/// 2v2, 3v3 or 4v4 fills each team's island, and a 1v1 uses the two furthest apart, at opposite
+/// ends of the two islands.
 pub fn islands(settings: &MapSettings) -> MapData {
     const WATER_UNITS: i32 = 140;
     /// How far a home island's shore takes to go down to the sea floor, in cells, whatever the
@@ -110,7 +111,14 @@ pub fn islands(settings: &MapSettings) -> MapData {
     // eight players another toward each end.
     let inner_site = (axis, middle - half_length * 30 / 100);
     let outer_site = (axis, middle - half_length * 72 / 100);
-    let sites: Vec<(i32, i32)> = if settings.players > 4 { vec![inner_site, outer_site] } else { vec![inner_site] };
+    let sites: Vec<(i32, i32)> = match settings.players {
+        0..=4 => vec![inner_site],
+        5..=6 => vec![outer_site],
+        _ => vec![inner_site, outer_site],
+    };
+    // On a map for six players, the middle of each island, between its two ends' sites. It is on
+    // the middle row, so it has two images rather than four.
+    let middle_site = (settings.players == 6).then_some((axis, middle));
     // Outcrops on the home islands, well in from their shores, clear of the start sites, and
     // never on the strip down an island's axis, which joins its sites whatever else is there.
     let clear = scale(88).max(30);
@@ -125,14 +133,14 @@ pub fn islands(settings: &MapSettings) -> MapData {
             break;
         }
         let cell = (axis - half_width + draft.rng.below(half_width as u32 * 2) as i32, middle - half_length + draft.rng.below(half_length as u32) as i32);
-        if off_home(cell.0, cell.1) > -14 * FINE || (cell.0 - axis).abs() < scale(30).max(12) || sites.iter().any(|&site| chebyshev(cell, site) < clear + 12) {
+        if off_home(cell.0, cell.1) > -14 * FINE || (cell.0 - axis).abs() < scale(30).max(12) || sites.iter().chain(&middle_site).any(|&site| chebyshev(cell, site) < clear + 12) {
             continue;
         }
         let (size, height) = (3 + draft.rng.below(6) as i32, 30 + draft.rng.below(40) as i32);
         draft.disc_four(cell, size, 2, height);
         placed += 1;
     }
-    for &site in &sites {
+    for &site in sites.iter().chain(&middle_site) {
         for image in draft.images(site) {
             draft.flatten(image, scale(60).max(22));
         }
@@ -147,6 +155,12 @@ pub fn islands(settings: &MapSettings) -> MapData {
             layout.deposit_four((site.0 + offset.0, site.1 + offset.1));
         }
         let _ = (0..6).find(|step| layout.vent_four((site.0 + 14 + step * 2, site.1 - 14)));
+    }
+    // The one in the middle has six deposits, and no vent, which its neighbors have.
+    if let Some(site) = middle_site {
+        for offset in [(-6, -4), (5, -6), (-1, -10)] {
+            layout.deposit_four((site.0 + offset.0, site.1 + offset.1));
+        }
     }
     // The small islands hold the contested deposits: four on the middle one, and one on each of
     // the others, or two on the larger ones of a rich map.
@@ -169,7 +183,7 @@ pub fn islands(settings: &MapSettings) -> MapData {
     };
     let by_length = |count: i32| if count == 0 { 0 } else { (count * last / 1024).max(1) };
     let by_area = |count: i32| if count == 0 { 0 } else { (count * last / 1024 * last / 1024).max(1) };
-    let site_cells: Vec<(i32, i32)> = sites.iter().flat_map(|&site| layout.images(site)).collect();
+    let site_cells: Vec<(i32, i32)> = sites.iter().chain(&middle_site).flat_map(|&site| layout.images(site)).collect();
     let near_site = |cell: (i32, i32), cells: i32| site_cells.iter().any(|&site| chebyshev(cell, site) <= cells);
     // A cell on the west island's north half, somewhere.
     let somewhere = |rng: &mut SimRng| (axis - half_width + rng.below(half_width as u32 * 2) as i32, middle - half_length + rng.below(half_length as u32) as i32);
@@ -231,9 +245,14 @@ pub fn islands(settings: &MapSettings) -> MapData {
     // The first team's in the west, the second's in the east, each island's from north to south.
     let mut layouts = Vec::new();
     if settings.players >= 4 {
-        layouts.push(vec![at(inner_site, false, false), at(inner_site, false, true), at(inner_site, true, false), at(inner_site, true, true)]);
+        let pair = sites[0];
+        layouts.push(vec![at(pair, false, false), at(pair, false, true), at(pair, true, false), at(pair, true, true)]);
     }
-    if settings.players > 4 {
+    if let Some(site) = middle_site {
+        // Each of the second team's the image of the first's, turned about the center.
+        layouts.push(vec![at(outer_site, false, false), at(site, false, true), at(outer_site, false, true), at(outer_site, true, true), at(site, true, false), at(outer_site, true, false)]);
+    }
+    if settings.players > 6 {
         let island = |east: bool| [at(outer_site, east, false), at(inner_site, east, false), at(inner_site, east, true), at(outer_site, east, true)];
         layouts.push(island(false).into_iter().chain(island(true)).collect());
     }

@@ -39,7 +39,7 @@ import { Lobby } from "./lobby";
 import { WorldTally, validReport } from "./world";
 import { CrashLog, crashRoute, sameKey } from "./crashes";
 import { PlayerCounts, countsRoute } from "./counts";
-import { MOST_SETTINGS, PROTOCOL, type MatchSettings } from "./protocol";
+import { MOST_SETTINGS, PROTOCOL, TEAM_SIZES, type MatchSettings } from "./protocol";
 import { ReplayPress } from "./press";
 import { QuickMatch } from "./quick";
 import { fullAnswer, fullMessage } from "./full";
@@ -204,8 +204,8 @@ async function countReport(report: unknown, from: string, env: Env): Promise<obj
 
 /** Creates a match and lists it, or says why it cannot. */
 async function makeMatch(env: Env, request: Request, name: string | undefined, given: MatchSettings | undefined) {
-  if (!given || !Number.isSafeInteger(given.seed) || typeof given.version !== "string" || !Number.isInteger(given.per_team) || given.per_team < 1 || given.per_team > 4) {
-    return json({ error: "settings need a whole-number seed, a version and per_team from 1 to 4" }, 400);
+  if (!given || !Number.isSafeInteger(given.seed) || typeof given.version !== "string" || !TEAM_SIZES.includes(given.per_team)) {
+    return json({ error: "settings need a whole-number seed, a version and per_team 1, 2, 3, 4 or 6" }, 400);
   }
   // Only the fields it knows, so that nothing else sent along is kept.
   const settings: MatchSettings = { seed: given.seed, map: given.map, per_team: given.per_team, fog: given.fog, version: given.version, ...(given.lobby === true ? { lobby: true } : {}) };

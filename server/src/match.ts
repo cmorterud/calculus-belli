@@ -21,6 +21,7 @@ import {
   MAX_WAIT_MS,
   COUNTDOWN_MS,
   FACTION_IDS,
+  MOST_PLAYERS,
   MOST_SETTINGS,
   PAUSE_GRACE_MS,
   PROTOCOL,
@@ -29,6 +30,7 @@ import {
   SLOW_BEHIND,
   SLOWEST,
   TALK_WINDOW_MS,
+  TEAM_SIZES,
   WAITING_SEAT_MS,
   TURN_MS,
   computerOf,
@@ -455,8 +457,8 @@ export class Match extends DurableObject<Env> {
     if (Number.isSafeInteger(asked.seed) && asked.seed! >= 0) settings.seed = asked.seed!;
     if (JSON.stringify(settings).length <= MOST_SETTINGS) meta.settings = settings;
     const wanted = asked.per_team;
-    if (Number.isInteger(wanted) && wanted! >= 1 && wanted! <= 4 && wanted !== meta.settings.per_team) this.resize(wanted!);
-    for (const change of Array.isArray(asked.seats) ? asked.seats.slice(0, 8) : []) this.changeSeat(change);
+    if (TEAM_SIZES.includes(wanted!) && wanted !== meta.settings.per_team) this.resize(wanted!);
+    for (const change of Array.isArray(asked.seats) ? asked.seats.slice(0, MOST_PLAYERS) : []) this.changeSeat(change);
     await this.changed();
   }
 

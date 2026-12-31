@@ -54,10 +54,10 @@ on:
         description: "soak: matches on each bundled map"
         default: "120"
       team_matches:
-        description: "soak: 2v2 matches on each map with team starts, and 3v3s on Saddleback"
+        description: "soak: 2v2 matches on the maps for four or more, and 3v3s on Saddleback and the 15 km maps"
         default: "60"
       four_team_matches:
-        description: "soak: 4v4 matches on each map with starts for eight"
+        description: "soak: 4v4 matches on each map with starts for eight, 3v3s on the 10 km maps, and 6v6s on Saltreach"
         default: "20"
       first_seed:
         description: "soak: the first seed, for more matches on fresh seeds"
@@ -1272,6 +1272,13 @@ jobs:
                                            ("scattered_isles", int(os.environ["TEAMS"]), "2v2", shard),
                                            ("scattered_isles", int(os.environ["FOURS"]), "4v4", shard),
                                            ("caldera", int(os.environ["BUNDLED"]), "", shard),
+                                           ("highland", int(os.environ["FOURS"]), "3v3", shard),
+                                           ("stillwater", int(os.environ["FOURS"]), "3v3", shard),
+                                           ("caldera", int(os.environ["FOURS"]), "3v3", shard),
+                                           ("dovetail", int(os.environ["FOURS"]), "3v3", shard),
+                                           ("sunken_road", int(os.environ["FOURS"]), "4v4", shard),
+                                           ("hoarfrost_sound", int(os.environ["FOURS"]), "4v4", shard),
+                                           ("saltreach", int(os.environ["FOURS"]), "6v6", shard),
                                            ("caldera", int(os.environ["TEAMS"]), "2v2", shard),
                                            ("sunken_road", int(os.environ["BUNDLED"]), "", shard),
                                            ("sunken_road", int(os.environ["TEAMS"]), "3v3", shard),
@@ -1308,7 +1315,11 @@ jobs:
                          # Guesses from like maps, 2026-12-27.
                          "whetstone": 0.2, "dovetail": 0.25, "dovetail 2v2": 0.5,
                          "hoarfrost_sound": 0.35, "hoarfrost_sound 3v3": 0.9,
-                         "saltreach": 0.4, "saltreach 4v4": 1.4}
+                         "saltreach": 0.4, "saltreach 4v4": 1.4,
+                         # Likewise, 2026-12-31.
+                         "highland 3v3": 0.9, "stillwater 3v3": 0.9, "caldera 3v3": 0.9,
+                         "dovetail 3v3": 0.9, "sunken_road 4v4": 1.4, "hoarfrost_sound 4v4": 1.4,
+                         "saltreach 6v6": 3.0}
               def cost(shard):
                   label, seeds = shard["name"].rsplit(" ", 1)
                   first, last = map(int, seeds.split("-"))

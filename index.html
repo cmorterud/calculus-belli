@@ -564,7 +564,7 @@
           <div class="starts">
             <a class="start lead" href="#play">
               <img src="art/skirmish.jpg" alt="" loading="lazy">
-              <span><strong>Skirmish</strong><span class="about">You against the AI, alone or with allies, up to 4v4. Thirteen maps, or generate your own.</span></span>
+              <span><strong>Skirmish</strong><span class="about">You against the AI, alone or with allies, up to 6v6. Thirteen maps, or generate your own.</span></span>
             </a>
             <a class="start" href="?tutorial">
               <img src="art/lessons.jpg" alt="" loading="lazy">
@@ -674,21 +674,21 @@
       <section class="block" aria-labelledby="maps-heading">
         <div class="wrap">
           <h2 id="maps-heading">Pick your ground</h2>
-          <p class="intro">From a quick duel in the hills to a 4v4 war across the sea.</p>
+          <p class="intro">From a quick duel in the hills to a 6v6 war across the salt.</p>
           <div class="map-strip">
             <a href="#play=skirmish"><img src="maps/skirmish.png" alt="" loading="lazy"><span>Skirmish<small>10 km &middot; 1v1</small></span></a>
-            <a href="#play=highland"><img src="maps/highland.png" alt="" loading="lazy"><span>Highland<small>10 km &middot; 1v1</small></span></a>
+            <a href="#play=highland"><img src="maps/highland.png" alt="" loading="lazy"><span>Highland<small>10 km &middot; up to 3v3</small></span></a>
             <a href="#play=twin_passes"><img src="maps/twin_passes.png" alt="" loading="lazy"><span>Twin Passes<small>20 km &middot; 1v1</small></span></a>
             <a href="#play=saddleback"><img src="maps/saddleback.png" alt="" loading="lazy"><span>Saddleback<small>10 km &middot; up to 3v3</small></span></a>
-            <a href="#play=stillwater"><img src="maps/stillwater.png" alt="" loading="lazy"><span>Stillwater<small>10 km &middot; up to 2v2</small></span></a>
+            <a href="#play=stillwater"><img src="maps/stillwater.png" alt="" loading="lazy"><span>Stillwater<small>10 km &middot; up to 3v3</small></span></a>
             <a href="#play=scattered_isles"><img src="maps/scattered_isles.png" alt="" loading="lazy"><span>Scattered Isles<small>20 km &middot; up to 4v4</small></span></a>
-            <a href="#play=caldera"><img src="maps/caldera.png" alt="" loading="lazy"><span>Caldera<small>10 km &middot; up to 2v2</small></span></a>
-            <a href="#play=sunken_road"><img src="maps/sunken_road.png" alt="" loading="lazy"><span>Sunken Road<small>15 km &middot; up to 3v3</small></span></a>
+            <a href="#play=caldera"><img src="maps/caldera.png" alt="" loading="lazy"><span>Caldera<small>10 km &middot; up to 3v3</small></span></a>
+            <a href="#play=sunken_road"><img src="maps/sunken_road.png" alt="" loading="lazy"><span>Sunken Road<small>15 km &middot; up to 4v4</small></span></a>
             <a href="#play=lantern_atoll"><img src="maps/lantern_atoll.png" alt="" loading="lazy"><span>Lantern Atoll<small>20 km &middot; up to 4v4</small></span></a>
             <a href="#play=whetstone"><img src="maps/whetstone.png" alt="" loading="lazy"><span>Whetstone<small>5 km &middot; 1v1</small></span></a>
-            <a href="#play=dovetail"><img src="maps/dovetail.png" alt="" loading="lazy"><span>Dovetail<small>10 km &middot; up to 2v2</small></span></a>
-            <a href="#play=hoarfrost_sound"><img src="maps/hoarfrost_sound.png" alt="" loading="lazy"><span>Hoarfrost Sound<small>15 km &middot; up to 3v3</small></span></a>
-            <a href="#play=saltreach"><img src="maps/saltreach.png" alt="" loading="lazy"><span>Saltreach<small>20 km &middot; up to 4v4</small></span></a>
+            <a href="#play=dovetail"><img src="maps/dovetail.png" alt="" loading="lazy"><span>Dovetail<small>10 km &middot; up to 3v3</small></span></a>
+            <a href="#play=hoarfrost_sound"><img src="maps/hoarfrost_sound.png" alt="" loading="lazy"><span>Hoarfrost Sound<small>15 km &middot; up to 4v4</small></span></a>
+            <a href="#play=saltreach"><img src="maps/saltreach.png" alt="" loading="lazy"><span>Saltreach<small>20 km &middot; up to 6v6</small></span></a>
             <a href="#play=generate"><img src="maps/generate.png" alt="" loading="lazy"><span>Generate a map<small>5 to 20 km &middot; up to 4v4</small></span></a>
           </div>
         </div>
@@ -769,11 +769,11 @@
                   </span>
                 </label>
                 <label class="map">
-                  <input type="radio" name="map" value="highland" data-teams="1v1">
+                  <input type="radio" name="map" value="highland" data-teams="1v1 2v2 3v3">
                   <img src="maps/highland.png" alt="Highland map from above: hills and craters scattered with rocks">
                   <span class="text">
                     <strong>Highland</strong>
-                    <span class="facts">10 km &middot; 2 players &middot; 50 deposits</span>
+                    <span class="facts">10 km &middot; up to 6 players &middot; 66 deposits</span>
                     <span class="about">Open hills pocked with craters and boulder fields. Short distances, so armies meet early.</span>
                   </span>
                 </label>
@@ -796,12 +796,12 @@
                   </span>
                 </label>
                 <label class="map">
-                  <input type="radio" name="map" value="stillwater" data-teams="1v1 2v2">
+                  <input type="radio" name="map" value="stillwater" data-teams="1v1 2v2 3v3">
                   <img src="maps/stillwater.png" alt="Stillwater map from above: a lake in the middle with five small islands, ringed by land">
                   <span class="text">
                     <strong>Stillwater</strong>
-                    <span class="facts">10 km &middot; up to 4 players &middot; 72 deposits</span>
-                    <span class="about">A lake fills the middle, with starts in the corners. Armies go round it either way, through the narrow ground north and south, where the richest deposits on land are; ships and hovercraft cut across, and only they reach the islands.</span>
+                    <span class="facts">10 km &middot; up to 6 players &middot; 80 deposits</span>
+                    <span class="about">A lake fills the middle, with starts in the corners and, in a 3v3, on the shore between. Armies go round it either way, through the narrow ground north and south, where the richest deposits on land are; ships and hovercraft cut across, and only they reach the islands.</span>
                   </span>
                 </label>
                 <label class="map">
@@ -814,20 +814,20 @@
                   </span>
                 </label>
                 <label class="map">
-                  <input type="radio" name="map" value="caldera" data-teams="1v1 2v2">
+                  <input type="radio" name="map" value="caldera" data-teams="1v1 2v2 3v3">
                   <img src="maps/caldera.png" alt="Caldera map from above: a ring-walled volcano crater in the middle, broken by four breaches, with a flat-topped plug at its center">
                   <span class="text">
                     <strong>Caldera</strong>
-                    <span class="facts">10 km &middot; up to 4 players &middot; 70 deposits</span>
+                    <span class="facts">10 km &middot; up to 6 players &middot; 78 deposits</span>
                     <span class="about">An old volcano fills the middle, its rim a wall broken only by four breaches. Inside, rich deposits ring the crater floor, and two ramps wind up the Plug, the high ground at the very center. Old lava flows wheel out across the plain between the bases.</span>
                   </span>
                 </label>
                 <label class="map">
-                  <input type="radio" name="map" value="sunken_road" data-teams="1v1 2v2 3v3">
+                  <input type="radio" name="map" value="sunken_road" data-teams="1v1 2v2 3v3 4v4">
                   <img src="maps/sunken_road.png" alt="Sunken Road map from above: a canyon running corner to corner, widening into a bowl around a rock pillar in the middle">
                   <span class="text">
                     <strong>Sunken Road</strong>
-                    <span class="facts">15 km &middot; up to 6 players &middot; 86 deposits</span>
+                    <span class="facts">15 km &middot; up to 8 players &middot; 94 deposits</span>
                     <span class="about">A sheer-walled canyon runs from corner to corner between the sides, a sunken road for whoever goes down into it. Ramps at a few fords are the only ways in and across. In the middle it opens into a bowl round the Spire, a lone pillar of rock; flat-topped tables on the plains give a high place to build on.</span>
                   </span>
                 </label>
@@ -850,29 +850,29 @@
                   </span>
                 </label>
                 <label class="map">
-                  <input type="radio" name="map" value="dovetail" data-teams="1v1 2v2">
+                  <input type="radio" name="map" value="dovetail" data-teams="1v1 2v2 3v3">
                   <img src="maps/dovetail.png" alt="Dovetail map from above: broken ridges walling two corners, and a long ridge between two bases near the middle">
                   <span class="text">
                     <strong>Dovetail</strong>
-                    <span class="facts">10 km &middot; up to 4 players &middot; 68 deposits</span>
+                    <span class="facts">10 km &middot; up to 6 players &middot; 76 deposits</span>
                     <span class="about">In a 2v2 the teams interlock: each side has one player in a walled corner and one past the middle, so everyone's nearest neighbor is an enemy and every ally is a march away. Three doors lead out of each corner, and a long ridge keeps the inner bases apart.</span>
                   </span>
                 </label>
                 <label class="map">
-                  <input type="radio" name="map" value="hoarfrost_sound" data-teams="1v1 2v2 3v3">
+                  <input type="radio" name="map" value="hoarfrost_sound" data-teams="1v1 2v2 3v3 4v4">
                   <img src="maps/hoarfrost_sound.png" alt="Hoarfrost Sound map from above: a dark sound through snow, with winding fjords reaching into the land on both sides">
                   <span class="text">
                     <strong>Hoarfrost Sound</strong>
-                    <span class="facts">15 km &middot; up to 6 players &middot; 78 deposits</span>
+                    <span class="facts">15 km &middot; up to 8 players &middot; 86 deposits</span>
                     <span class="about">A cold sound runs through snowbound land, and its fjords wind in past every base's flank. Ships can shell what armies must march round the fjords' heads to reach. The sound is closed at both ends by a neck of land, the only ways across on foot.</span>
                   </span>
                 </label>
                 <label class="map">
-                  <input type="radio" name="map" value="saltreach" data-teams="1v1 2v2 4v4">
+                  <input type="radio" name="map" value="saltreach" data-teams="1v1 2v2 4v4 6v6">
                   <img src="maps/saltreach.png" alt="Saltreach map from above: a pale salt flat up the middle between two brown uplands, with flat-topped tables standing in it">
                   <span class="text">
                     <strong>Saltreach</strong>
-                    <span class="facts">20 km &middot; up to 8 players &middot; 108 deposits</span>
+                    <span class="facts">20 km &middot; up to 12 players &middot; 124 deposits</span>
                     <span class="about">The biggest land war: no water at all. Two uplands face each other over a dead level salt pan, with four stairs down from each. The richest deposits lie out in the open pan, under the guns of whoever holds the tables, or the Pier that juts out from each upland.</span>
                   </span>
                 </label>
@@ -937,9 +937,10 @@
                     <select id="map-players" name="players" aria-describedby="map-players-hint">
                       <option value="2">2</option>
                       <option value="4" selected>4</option>
+                      <option value="6">6</option>
                       <option value="8">8</option>
                     </select>
-                    <span class="hint" id="map-players-hint">How many players the map holds: up to 2 at 5 km, 4 at 10 and 15 km, and 8 at 20 km. A 2v2 needs 4, and a 4v4 8.</span>
+                    <span class="hint" id="map-players-hint">How many players the map holds: up to 2 at 5 km, 6 at 10 km, and 8 at 15 and 20 km. A 2v2 needs 4, a 3v3 6, and a 4v4 8.</span>
                   </div>
                   <div class="field">
                     <label for="resources">Resources</label>
@@ -1007,6 +1008,7 @@
                     <option value="2v2">2v2</option>
                     <option value="3v3">3v3</option>
                     <option value="4v4">4v4</option>
+                    <option value="6v6">6v6</option>
                   </select>
                   <span class="hint" id="teams-hint"></span>
                 </div>
@@ -1288,18 +1290,18 @@
                   <label for="watch-map">Map</label>
                   <select id="watch-map" name="map">
                     <option value="skirmish" data-teams="1v1" selected>Skirmish</option>
-                    <option value="highland" data-teams="1v1">Highland</option>
+                    <option value="highland" data-teams="1v1 2v2 3v3">Highland</option>
                     <option value="twin_passes" data-teams="1v1">Twin Passes</option>
                     <option value="saddleback" data-teams="1v1 2v2 3v3">Saddleback</option>
-                    <option value="stillwater" data-teams="1v1 2v2">Stillwater</option>
+                    <option value="stillwater" data-teams="1v1 2v2 3v3">Stillwater</option>
                     <option value="scattered_isles" data-teams="1v1 2v2 4v4">Scattered Isles</option>
-                    <option value="caldera" data-teams="1v1 2v2">Caldera</option>
-                    <option value="sunken_road" data-teams="1v1 2v2 3v3">Sunken Road</option>
+                    <option value="caldera" data-teams="1v1 2v2 3v3">Caldera</option>
+                    <option value="sunken_road" data-teams="1v1 2v2 3v3 4v4">Sunken Road</option>
                     <option value="lantern_atoll" data-teams="1v1 2v2 4v4">Lantern Atoll</option>
                     <option value="whetstone" data-teams="1v1">Whetstone</option>
-                    <option value="dovetail" data-teams="1v1 2v2">Dovetail</option>
-                    <option value="hoarfrost_sound" data-teams="1v1 2v2 3v3">Hoarfrost Sound</option>
-                    <option value="saltreach" data-teams="1v1 2v2 4v4">Saltreach</option>
+                    <option value="dovetail" data-teams="1v1 2v2 3v3">Dovetail</option>
+                    <option value="hoarfrost_sound" data-teams="1v1 2v2 3v3 4v4">Hoarfrost Sound</option>
+                    <option value="saltreach" data-teams="1v1 2v2 4v4 6v6">Saltreach</option>
                   </select>
                 </div>
                 <div class="field">
@@ -1309,6 +1311,7 @@
                     <option value="2v2">2v2</option>
                     <option value="3v3">3v3</option>
                     <option value="4v4">4v4</option>
+                    <option value="6v6">6v6</option>
                   </select>
                   <span class="hint" id="watch-teams-hint"></span>
                 </div>
@@ -1525,7 +1528,23 @@
     const readMapFile = (text) => {
       const value = (key) => (text.match(new RegExp(`^\\s*${key}\\s*=\\s*"?([^"\\n#]*)"?`, 'm')) || [])[1]?.trim();
       const players = Number(value('players')) || 2;
-      return { name: value('name') || value('id') || 'Your map', size: value('size_km'), players, kind: value('kind') };
+      const kind = value('kind');
+      return { name: value('name') || value('id') || 'Your map', size: value('size_km'), players, kind, sizes: (kind === 'shaped' && teamsOf(text)) || sizesFor(players) };
+    };
+    // How many a side a generated map has starts for: a 2v2 as well as a match for all its players.
+    const sizesFor = (players) => [...new Set([1, 2, players / 2])].filter((per) => per * 2 <= players);
+    // And a hand-shaped map: its file's `teams` lists the starts for each size, as lists of points.
+    const teamsOf = (text) => {
+      const lists = text.replace(/#.*$/gm, '').match(/^\s*teams\s*=([\s\d[\],]*)/m);
+      if (!lists) return null;
+      const sizes = [1];
+      let depth = 0;
+      for (const c of lists[1]) {
+        if (c === ']' && --depth === 0) break;
+        if (c === '[' && ++depth === 2) sizes.push(0);
+        else if (c === '[' && depth === 3) sizes[sizes.length - 1]++;
+      }
+      return sizes.sort((a, b) => a - b);
     };
     const kindNames = { passes: 'Passes', central_lake: 'Central Lake', islands: 'Islands', shaped: 'Hand-shaped' };
     const mapNames = {
@@ -1570,7 +1589,7 @@
         return;
       }
       const file = readMapFile(text);
-      radio.dataset.teams = ['1v1', '2v2', ...(file.players === 6 ? ['3v3'] : []), '4v4'].filter((match) => Number(match.split('v')[0]) * 2 <= file.players).join(' ') || '1v1';
+      radio.dataset.teams = file.sizes.map((per) => `${per}v${per}`).join(' ');
       mapNames.file = file.name;
       document.getElementById('map-file-facts').textContent = `${file.name} · ${kindNames[file.kind] || file.kind || '?'} · ${file.size || '?'} km · up to ${file.players} players`;
       document.getElementById('map-file-hint').textContent = `Playing ${file.name}. Pick another file to change it.`;
@@ -2200,17 +2219,16 @@
       // A Passes map has no water to choose.
       document.getElementById('water-field').hidden = kind === 'passes';
       document.getElementById('water').disabled = !wanted || kind === 'passes';
-      // A map holds 2 players at 5 km, up to 4 at 10 and 15 km, and up to 8 at 20 km.
+      // A map holds 2 players at 5 km, up to 6 at 10 km, and up to 8 at 15 and 20 km.
       const size = Number(document.getElementById('size').value);
-      const most = size <= 5 ? 2 : size <= 15 ? 4 : 8;
+      const most = size <= 5 ? 2 : size <= 10 ? 6 : 8;
       const players = document.getElementById('map-players');
       for (const option of players.options) option.disabled = Number(option.value) > most;
       if (Number(players.value) > most) players.value = String(most);
     };
     // The map decides how many can play on it: only the matches it has starts for are offered
-    // (a map's data-teams; a generated map holds a 2v2 with 4 starts, and a 4v4 with 8). One it
-    // cannot hold is greyed out, and a choice it
-    // cannot hold steps down to the largest it can.
+    // (a map's data-teams; a generated map's follow from its starts, `sizesFor`). One it cannot
+    // hold is greyed out, and a choice it cannot hold steps down to the largest it can.
     showMapFile();
     const fitPlayers = (select, hint, name, teams) => {
       const allowed = [...select.options].filter((option) => teams.includes(option.value));
@@ -2229,7 +2247,7 @@
       const map = chosenMap();
       const generating = map.value === 'generate';
       const starts = Number(document.getElementById('map-players').value);
-      const teams = generating ? ['1v1', '2v2', '4v4'].filter((match) => Number(match.split('v')[0]) * 2 <= starts) : map.dataset.teams.split(' ');
+      const teams = generating ? sizesFor(starts).map((per) => `${per}v${per}`) : map.dataset.teams.split(' ');
       fitPlayers(document.getElementById('teams'), document.getElementById('teams-hint'), generating ? 'This generated map' : mapNames[map.value], teams);
       const watched = document.getElementById('watch-map').selectedOptions[0];
       fitPlayers(document.getElementById('watch-teams'), document.getElementById('watch-teams-hint'), watched.textContent, watched.dataset.teams.split(' '));

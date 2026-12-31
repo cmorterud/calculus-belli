@@ -127,7 +127,7 @@ pub struct Shape {
     /// Blue's start in a 1v1; Red's is its image.
     #[serde(default)]
     pub start: Option<[i32; 2]>,
-    /// Blue's team's starts for each size of team match the map holds; Red's team's are their
+    /// Blue's team's starts for each size of team match the map holds (2, 3, 4 or 6 a side); Red's team's are their
     /// images, in the same order.
     #[serde(default)]
     pub teams: Vec<Vec<[i32; 2]>>,
@@ -164,6 +164,11 @@ const BASE_CELLS: i32 = 30;
 /// The most strokes, clumps, deposits and so on a file may give, all told.
 const MOST_PIECES: usize = 400;
 
+/// The most players a shaped map of a size holds: as a generated one does, but 12 at 20 km.
+const fn most_players(size_km: u32) -> u32 {
+    if size_km >= 20 { 12 } else { MapSettings::most_players(size_km) }
+}
+
 /// What is wrong with a shaped map's layout, if anything, short of making it.
 pub(super) fn check(settings: &MapSettings) -> Result<(), String> {
     let shape = &settings.shape;
@@ -180,19 +185,19 @@ pub(super) fn check(settings: &MapSettings) -> Result<(), String> {
     }
     let start = shape.start.ok_or("a shaped map needs `start`, Blue's start in a 1v1")?;
     inside("the start", start)?;
-    // Each team match's starts: two, three, or four a team, one list for each size.
+    // Each team match's starts: two, three, four, or six a team, one list for each size.
     let mut sizes: Vec<usize> = shape.teams.iter().map(Vec::len).collect();
     sizes.sort_unstable();
-    // As the other kinds of map do: a 2v2 on any map for more than two, and beside it a 3v3 on
-    // a map for six or a 4v4 on a map for eight.
-    if ![&[][..], &[2], &[2, 3], &[2, 4]].contains(&sizes.as_slice()) {
-        return Err("`teams` lists a team of 2 starts, and may list a team of 3 or of 4 as well, one list for each size".into());
+    // As the other kinds of map do: a 2v2 on any map for more than two, and larger ones beside it.
+    let in_order = sizes.windows(2).all(|pair| pair[0] < pair[1]);
+    if !in_order || sizes.iter().any(|size| ![2, 3, 4, 6].contains(size)) || sizes.first().is_some_and(|&least| least != 2) {
+        return Err("`teams` lists a team of 2 starts, and may list teams of 3, 4 and 6 as well, one list for each size".into());
     }
     let players = sizes.last().map_or(2, |&most| most as u32 * 2);
     if settings.players != players {
         return Err(format!("a shaped map with those teams holds {players} players, so `players` is {players}, not {}", settings.players));
     }
-    let most = MapSettings::most_players(settings.size_km).max(if settings.size_km >= 10 { 6 } else { 2 });
+    let most = most_players(settings.size_km);
     if players > most {
         return Err(format!("a {} km map holds at most {most} players, not {players}", settings.size_km));
     }

@@ -4707,14 +4707,14 @@ pub fn draw_range_outlines(ctx: &egui::Context, camera: &Camera, heights: &crate
 }
 
 /// In a team match, the button at the top that switches between each ally in their own color
-/// and all of them in one: four swatches, of the person's team's players as they are shown now.
+/// and all of them in one: a swatch for each of the person's team's players as they are shown now.
 fn ally_colors_button(ui: &mut egui::Ui, snapshot: &SimSnapshot, actions: &mut Vec<UiAction>) {
     if snapshot.players.len() <= 2 {
         return;
     }
     let palette = crate::player_colors::Palette::of(ui.ctx());
     let team = Team::Blue;
-    let swatches: Vec<Color32> = snapshot.players.iter().enumerate().filter(|(_, player)| player.team == team).map(|(index, _)| palette.player(team, PlayerId(index as u8)).ui).take(4).collect();
+    let swatches: Vec<Color32> = snapshot.players.iter().enumerate().filter(|(_, player)| player.team == team).map(|(index, _)| palette.player(team, PlayerId(index as u8)).ui).collect();
     let unique = palette.mode == crate::player_colors::AllyColors::Unique;
     let hint = if unique {
         "[F9] Ally colors: each their own\nEvery player is in the color they were given before the match. Click to show all your allies in one shared color."
@@ -4723,7 +4723,8 @@ fn ally_colors_button(ui: &mut egui::Ui, snapshot: &SimSnapshot, actions: &mut V
     };
     let button = hud::square_button(ui, Vec2::splat(ORDER_BUTTON), false, true, |painter, rect| {
         let inner = rect.shrink(5.0);
-        let half = inner.size() / 2.0;
+        // Two across, and at least two rows, so that a 2v2's fill the top.
+        let half = inner.size() / Vec2::new(2.0, swatches.len().div_ceil(2).max(2) as f32);
         for (place, color) in swatches.iter().enumerate() {
             let corner = inner.min + Vec2::new(half.x * (place % 2) as f32, half.y * (place / 2) as f32);
             painter.rect(Rect::from_min_size(corner, half).shrink(1.0), 1.0, *color, Stroke::new(1.0_f32, Color32::from_black_alpha(160)), egui::StrokeKind::Middle);

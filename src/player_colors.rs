@@ -51,14 +51,14 @@ const fn color(trim: [f32; 3], ui: [u8; 3]) -> PlayerColor {
     PlayerColor { trim, ui: Color32::from_rgb(ui[0], ui[1], ui[2]) }
 }
 
-/// Most players a team has: a 4v4.
-pub const MOST_A_TEAM: usize = 4;
+/// Most players a team has: a 6v6.
+pub const MOST_A_TEAM: usize = 6;
 
-/// Blue's players' colors, in the order they take them: blue, lavender, aqua, and sky. Sky, the
-/// allies' shared shade (`BLUE_ALLIES`), comes last, so that in a 2v2 or 3v3 switching to shared
-/// colors still shows.
+/// Blue's players' colors, in the order they take them: blue, lavender, aqua, sky, teal, and ice.
+/// Sky, the allies' shared shade (`BLUE_ALLIES`), comes fourth, so that in a 2v2 or 3v3 switching
+/// to shared colors still shows.
 ///
-/// The eight colors are chosen so that the sides stay apart for colorblind players: Blue's are
+/// The twelve colors are chosen so that the sides stay apart for colorblind players: Blue's are
 /// all blues, which every kind of colorblindness still sees as blue, and Red's are reds,
 /// oranges, and yellows, which red-green colorblindness sees as yellows. Every color is bright
 /// enough to stand out by 3:1 from fogged land, where its icon's dark keyline does not (tests
@@ -70,15 +70,19 @@ pub const BLUE_SIDE: [PlayerColor; MOST_A_TEAM] = [
     color([0.69, 0.54, 1.00], [195, 165, 255]),
     color([0.07, 0.89, 0.81], [40, 235, 220]),
     BLUE_ALLIES,
+    color([0.12, 0.52, 0.58], [74, 178, 186]),
+    color([0.76, 0.96, 0.98], [226, 250, 250]),
 ];
 
-/// Red's players' colors, in the order they take them: red, yellow, ochre, and orange, with its
-/// allies' shared shade (`RED_ALLIES`) last, as on Blue's side.
+/// Red's players' colors, in the order they take them: red, yellow, ochre, orange, cream, and
+/// rose, with its allies' shared shade (`RED_ALLIES`) fourth, as on Blue's side.
 pub const RED_SIDE: [PlayerColor; MOST_A_TEAM] = [
     color([1.00, 0.27, 0.22], [255, 120, 100]),
     color([1.00, 0.79, 0.07], [255, 215, 40]),
     color([0.79, 0.54, 0.20], [215, 165, 80]),
     RED_ALLIES,
+    color([0.96, 0.94, 0.42], [250, 250, 170]),
+    color([0.64, 0.33, 0.27], [202, 154, 138]),
 ];
 
 /// With ally colors shared, every player of Blue's but its first in this lighter shade of its
@@ -196,9 +200,9 @@ mod tests {
     /// their team; and the same players are given the same ones every time.
     #[test]
     fn every_player_is_given_a_color_of_their_own() {
-        let teams: Vec<Team> = (0..8).map(|player| if player % 2 == 0 { Team::Blue } else { Team::Red }).collect();
+        let teams: Vec<Team> = (0..12).map(|player| if player % 2 == 0 { Team::Blue } else { Team::Red }).collect();
         let colors = PlayerColors::assign(&teams);
-        let given: Vec<PlayerColor> = (0..8).map(|player| colors.given(PlayerId(player)).expect("every player has one")).collect();
+        let given: Vec<PlayerColor> = (0..12).map(|player| colors.given(PlayerId(player)).expect("every player has one")).collect();
         for (one, color) in given.iter().enumerate() {
             for other in &given[one + 1..] {
                 assert_ne!(color.ui, other.ui, "no two players share a color");

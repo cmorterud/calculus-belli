@@ -9,6 +9,8 @@ use super::*;
 /// so that its four starts are all alike: in 1v1 two opposite corners, and in 2v2 each team the
 /// two corners of one shore, west or east, with the lake between the teams. The richest
 /// deposits on land are on the narrow ground north and south of the lake, between the teams.
+/// For six players each team also has the middle of its own shore, between its two corners: the
+/// rest of the map is the one it is for four.
 pub fn central_lake(settings: &MapSettings) -> MapData {
     const WATER_UNITS: i32 = 140;
     /// How far a shore takes to go down from the land to the lake's floor, in cells, whatever
@@ -79,7 +81,10 @@ pub fn central_lake(settings: &MapSettings) -> MapData {
     // On a map for eight players, another on each shore between a corner and the middle of the
     // side, halfway from the map's edge to the lake.
     let between = ((middle - radius - SHORE) / 2, middle - scale(90));
-    let sites: Vec<(i32, i32)> = if settings.players > 4 { vec![start, between] } else { vec![start] };
+    let sites: Vec<(i32, i32)> = if settings.players > 6 { vec![start, between] } else { vec![start] };
+    // On a map for six, the middle of the shore between a team's two corners, on the narrow
+    // ground there. It is on the middle row, so it has two images rather than four.
+    let shore_middle = (settings.players == 6).then_some(((middle - radius - SHORE) / 2, middle));
     let clear = scale(44).max(30);
     let lane = radius + sway + SHORE + 24;
     let outcrops = match settings.terrain.as_str() {
@@ -104,6 +109,10 @@ pub fn central_lake(settings: &MapSettings) -> MapData {
         for image in draft.images(site) {
             draft.flatten(image, scale(30).max(22));
         }
+    }
+    if let Some(site) = shore_middle {
+        draft.flatten(site, 30);
+        draft.flatten(draft.turned(site), 30);
     }
     draft.symmetrize_four();
 
@@ -188,6 +197,14 @@ pub fn central_lake(settings: &MapSettings) -> MapData {
             }
         }
     }
+    // The bases in the middle of the shores: six deposits each, in place of the two on that ground
+    // on other maps, and no vent, which their neighbors have.
+    if let Some(site) = shore_middle {
+        layout.clear(&[site, layout.turned(site)], 22);
+        for offset in [(-6, -4), (5, -6), (-1, -10)] {
+            layout.deposit_four((site.0 + offset.0, site.1 + offset.1));
+        }
+    }
     // Starts stand in the middle of a cell, as on a Passes map. Two each side: the first team's
     // in the west, the second's in the east. A 1v1 uses two opposite corners of them.
     let full = fp_int(map);
@@ -199,7 +216,12 @@ pub fn central_lake(settings: &MapSettings) -> MapData {
     if settings.players >= 4 {
         layouts.push(vec![west_a, west_b, east_a, east_b]);
     }
-    if settings.players > 4 {
+    if let Some(site) = shore_middle {
+        let west_middle = cell_point(site);
+        let east_middle = Vec2Fp::new(full - west_middle.x, full - west_middle.y);
+        layouts.push(vec![west_a, west_middle, west_b, east_b, east_middle, east_a]);
+    }
+    if settings.players > 6 {
         let low = cell_point(between);
         let (west_c, west_d) = (Vec2Fp::new(low.x, full - low.y), low);
         let (east_c, east_d) = (Vec2Fp::new(full - low.x, full - low.y), Vec2Fp::new(full - low.x, low.y));

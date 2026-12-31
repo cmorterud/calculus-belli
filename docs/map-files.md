@@ -30,7 +30,7 @@ id = "my_lake"          # a short name: letters, digits, _ and -
 name = "My Lake"        # what the game calls it
 kind = "central_lake"   # passes, central_lake, islands, or shaped (below)
 size_km = 15            # 5, 10, 15, or 20
-players = 4             # starts: 2; 4 at 10 km and up; 8 at 20 km; a Passes map of 10 km or more also 6
+players = 4             # starts: 2; 4 or 6 at 10 km and up; 8 at 15 km and up
 seed = 7                # another seed makes another map of the same kind
 resources = "rich"      # sparse, normal, or rich: deposits and vents
 reclaim = "some"        # none, some, or lots: rock fields and woods
@@ -40,7 +40,7 @@ water = "lots"          # central_lake and islands only: some or lots
 ```
 
 The matches a map offers follow from `players`: 2 starts hold a 1v1, 4 a 2v2, 6 a 3v3 and 8 a
-4v4. The checks are `MapSettings::from_file` in `crates/sim-core/src/sim/maps.rs`, with its tests.
+4v4, and a map for more than four holds a 2v2 as well. The checks are `MapSettings::from_file` in `crates/sim-core/src/sim/maps.rs`, with its tests.
 
 ## Hand-shaped maps
 
@@ -68,7 +68,7 @@ id = "my_crater"
 name = "My Crater"
 kind = "shaped"
 size_km = 10
-players = 4             # 2, or twice the largest team in `teams`
+players = 4             # 2, or twice the largest team in `teams`: 6 at 10 km, 8 at 15, 12 at 20
 seed = 7                # the open ground's rolling, and where woods and rocks fall
 resources = "normal"
 reclaim = "some"
@@ -77,7 +77,7 @@ water_level = 140       # only for a map with a [[sea]]; the sea floor is 50 und
 
 # Plain values go first: TOML puts everything after a [[table]] line into that table.
 start = [1500, 8700]                     # Blue's start in a 1v1; Red's is its image
-teams = [[[1300, 2400], [1500, 8700]]]   # Blue's team for each size of team match
+teams = [[[1300, 2400], [1500, 8700]]]   # Blue's team for each size of team match: 2, and 3, 4 or 6
 deposits = [[2400, 4800], [2450, 5400]]  # beyond the ones beside each start
 vents = [[2300, 8000]]
 

@@ -188,8 +188,8 @@ export function draw(facts: ReplayFacts, plan: Plan, length: string, siteName: s
   const result = facts.winner === "Draw" ? "Draw" : facts.winner ? `${facts.winner} won` : "Unfinished";
   panel += text(188, 26, "#b9b8a8", `${facts.per_team}v${facts.per_team} · ${length} · ${result}`);
   let y = 252;
-  // Four a side at most, so the lines draw closer the more there are.
-  const step = facts.per_team > 2 ? 30 : 38;
+  // Six a side at most, so the lines draw closer the more there are.
+  const step = facts.per_team > 4 ? 23 : facts.per_team > 2 ? 30 : 38;
   for (const team of both) {
     const names = facts.players.filter((player) => player.team === team);
     const won = facts.winner === team;
@@ -198,11 +198,11 @@ export function draw(facts: ReplayFacts, plan: Plan, length: string, siteName: s
     panel += `<text x="${at}" y="${y}" font-size="20" font-weight="600" fill="${COLORS[team]}">${team}${won ? " · Winner" : ""}</text>`;
     for (const player of names) {
       y += step;
-      const size = facts.per_team > 2 ? 23 : 28;
+      const size = facts.per_team > 4 ? 19 : facts.per_team > 2 ? 23 : 28;
       const faction = player.faction ? `<tspan font-size="${size - 6}" font-weight="400" fill="#b9b8a8" dx="12">${clean(player.faction)}</tspan>` : "";
       panel += `<text x="${at}" y="${y}" font-size="${size}" font-weight="600" fill="#f4f1e6">${clean(fit(player.name, size, player.faction ? wide - 220 : wide - 24))}${faction}</text>`;
     }
-    y += 58;
+    y += facts.per_team > 4 ? 44 : 58;
   }
   panel += text(HEIGHT - 40, 21, "#d1a54e", address.replace(/^https?:\/\//, ""), bold);
   return `<svg xmlns="http://www.w3.org/2000/svg" width="${WIDTH}" height="${HEIGHT}" viewBox="0 0 ${WIDTH} ${HEIGHT}" font-family="IBM Plex Sans"><rect width="${WIDTH}" height="${HEIGHT}" fill="#161a14"/>${ground}${structures}${moves}<rect x="${SIDE}" width="${WIDTH - SIDE}" height="${HEIGHT}" fill="#161a14"/><rect x="${SIDE}" width="3" height="${HEIGHT}" fill="#d1a54e"/>${panel}</svg>`;

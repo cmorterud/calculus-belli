@@ -10,6 +10,11 @@
 
 export const PROTOCOL = 3;
 
+/** How many players a side a match may have. */
+export const TEAM_SIZES = [1, 2, 3, 4, 6];
+/** The most players in a match: a 6v6. */
+export const MOST_PLAYERS = 12;
+
 /** How long a turn lasts: one simulation tick. */
 export const TURN_MS = 100;
 

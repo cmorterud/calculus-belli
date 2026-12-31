@@ -21,6 +21,7 @@ test("a match's settings are small, whole and only what the relay knows", async 
   assert.equal((await open({ ...good, map: { Custom: { toml: "x".repeat(20_000) } } })).status, 413);
   assert.equal((await open({ ...good, per_team: 1.5 })).status, 400);
   assert.equal((await open({ ...good, per_team: 5 })).status, 400);
+  assert.equal((await open({ ...good, per_team: 7 })).status, 400);
   const made = await open({ ...good, map: { Custom: { toml: "x".repeat(8_000) } }, extra: "y".repeat(100_000) });
   assert.equal(made.status, 200);
   assert.deepEqual(Object.keys((await made.json()).settings).sort(), ["fog", "map", "per_team", "seed", "version"]);

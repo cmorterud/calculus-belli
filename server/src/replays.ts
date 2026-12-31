@@ -13,6 +13,7 @@
 // was made), sharing answers 503 and says so.
 
 import { SECURITY_HEADERS } from "./headers";
+import { MOST_PLAYERS } from "./protocol";
 
 /** Visitor counts (GoatCounter: no cookies, no personal data), the same as data/site.toml's
  *  `counter`, which the rest of the site's pages carry. */
@@ -194,7 +195,7 @@ export function factsOf(replay: { header: Record<string, unknown>; end: Record<s
   } else if ("Generated" in map) [name, picture] = [`Generated ${titleCase(String(map.Generated.choices?.kind ?? "map"))}`, "maps/generate.png"];
   else if ("Campaign" in map) name = titleCase(String(map.Campaign.id));
   else if ("Scenario" in map) name = titleCase(String(map.Scenario.id));
-  const players = (Array.isArray(header.players) ? header.players : []).slice(0, 8).map((player: { name?: unknown; team?: unknown; faction?: unknown }) => ({
+  const players = (Array.isArray(header.players) ? header.players : []).slice(0, MOST_PLAYERS).map((player: { name?: unknown; team?: unknown; faction?: unknown }) => ({
     name: String(player.name ?? "").slice(0, 32),
     team: (player.team === "Red" ? "Red" : "Blue") as Team,
     faction: FACTIONS[Number(player.faction ?? 0)] ?? "",
@@ -207,7 +208,7 @@ export function factsOf(replay: { header: Record<string, unknown>; end: Record<s
     size,
     drawn: false,
     units: replay.units,
-    per_team: Math.max(1, Math.min(4, Number(header.per_team) || 1)),
+    per_team: Math.max(1, Math.min(MOST_PLAYERS / 2, Number(header.per_team) || 1)),
     players,
     ticks: Math.max(0, Number(replay.end.tick) || 0),
     winner,

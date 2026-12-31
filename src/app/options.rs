@@ -26,7 +26,7 @@ fn parse_opponent(name: &str) -> Option<(Difficulty, Option<String>)> {
 fn parse_teams(name: &str) -> Option<usize> {
     let (a, b) = name.split_once('v')?;
     let (a, b): (usize, usize) = (a.parse().ok()?, b.parse().ok()?);
-    (a == b && (1..=4).contains(&a)).then_some(a)
+    (a == b && [1, 2, 3, 4, 6].contains(&a)).then_some(a)
 }
 
 /// Whether `--strategy` may be this: a strategy's id, or "random".
@@ -96,11 +96,12 @@ Usage: sim-engine [options]
                        shared machines such as CI runners
   --seed <number>      Scenario seed
   --sound-check        Play each sound in turn, and exit
-  --teams <1v1|2v2|3v3|4v4>
+  --teams <1v1|2v2|3v3|4v4|6v6>
                        Players a side (default 1v1): 2v2 puts an AI ally beside you, against
-                       two AIs, on a map with team starts: stillwater, caldera or dovetail;
-                       saddleback, sunken_road or hoarfrost_sound, which also hold 3v3; or
-                       scattered_isles, lantern_atoll or saltreach, which also hold 4v4
+                       two AIs, on a map with team starts: highland, saddleback, stillwater,
+                       caldera or dovetail, which also hold 3v3; sunken_road or
+                       hoarfrost_sound, 3v3 and 4v4; scattered_isles or lantern_atoll, 4v4;
+                       or saltreach, 4v4 and 6v6
   --map <name>         Play on a map that comes with the game: highland, twin_passes, saddleback,
                        stillwater, scattered_isles, or the hand-shaped caldera, sunken_road,
                        lantern_atoll, whetstone, dovetail, hoarfrost_sound, or saltreach,
@@ -113,8 +114,8 @@ Usage: sim-engine [options]
                        island each, and no land route). The same settings and map seed
                        always make the same map. Its settings, each optional:
                          --map-size <5|10|15|20>      km across (default 10)
-                         --map-players <2|4|8>        starts: up to 2 at 5 km, 4 at 10 and
-                                                      15 km, 8 at 20 km (default: up to 4)
+                         --map-players <2|4|6|8>      starts: up to 2 at 5 km, 6 at 10 km,
+                                                      8 at 15 and 20 km (default: up to 4)
                          --resources <sparse|normal|rich>
                          --reclaim <none|some|lots>   rock fields and woods
                          --terrain <flat|hilly|rugged>
@@ -593,7 +594,7 @@ fn parse_arguments(mut args: impl Iterator<Item = String>) -> Result<Options, St
             }
             "--guide" => options.guide = true,
             "--teams" => {
-                options.per_team = parse_teams(&value("--teams")?).ok_or("--teams needs 1v1, 2v2, 3v3, or 4v4")?;
+                options.per_team = parse_teams(&value("--teams")?).ok_or("--teams needs 1v1, 2v2, 3v3, 4v4, or 6v6")?;
             }
             "--difficulties" => {
                 let names = value("--difficulties")?;
@@ -799,6 +800,7 @@ mod tests {
             ("--look-at 1,2", "x,y,altitude"),
             ("--quality best", "low or high"),
             ("--teams 2v3", "--teams"),
+            ("--teams 5v5", "--teams"),
             ("--seats garrison,garrison", "--seats: one seat"),
             ("--marathon", "unknown option --marathon"),
         ] {
