@@ -37,7 +37,7 @@ impl SimWorld {
     /// Where to send a unit at `start` that is told to go to `goal`: there, unless it is on a
     /// structure or other closed ground whose nearest open cell is in a pocket. Then it is the
     /// nearest outside, so that a rally point set on a factory's pad does not fill the gap beside it.
-    pub(super) fn goal_outside_pockets(&mut self, class: MoveClass, clearance: u8, start: Vec2Fp, goal: Vec2Fp) -> Vec2Fp {
+    pub(in crate::sim) fn goal_outside_pockets(&mut self, class: MoveClass, clearance: u8, start: Vec2Fp, goal: Vec2Fp) -> Vec2Fp {
         if class == MoveClass::Air || self.terrain.passable_for(class, goal) {
             return goal;
         }
@@ -72,6 +72,9 @@ impl SimWorld {
             if let Some(exit) = shut_in.then(|| self.way_out(class, clearance, team, here, toward)).flatten() {
                 let leaving = LeavingFactory { exit, rally: None, ferry: None, route: Vec::new() };
                 self.ecs.insert_one(entity, leaving).expect("the unit just moved");
+                continue;
+            }
+            if self.ends_short_of_its_spot(id, entity) || self.awaits_transport(entity) {
                 continue;
             }
             self.flow_field.release(order.route);

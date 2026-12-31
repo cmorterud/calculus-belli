@@ -191,7 +191,7 @@ pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
                 let hidden = opening.without_hidden(&current);
                 let shown = hidden.as_ref().unwrap_or(&current);
                 let time = index as f64 / fps - planetfall::CAMERA_SECONDS;
-                let frame = FrameInputs { previous: shown, current: shown, alpha: 1.0, eye: camera.eye(), selected: &[], palette: &palette, shown, beams: None, beam_time: 0.0, wave_time: time, ground_cover: renderer.quality() == sim_engine::render::pipeline::Quality::High };
+                let frame = FrameInputs { skipped: &[], previous: shown, current: shown, alpha: 1.0, eye: camera.eye(), selected: &[], palette: &palette, shown, beams: None, beam_time: 0.0, wave_time: time, ground_cover: renderer.quality() == sim_engine::render::pipeline::Quality::High };
                 if !options.set_pieces_sound {
                     scene.build(&frame, &features, &mut instances);
                 }
@@ -229,7 +229,7 @@ pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
                     place(&mut camera, at, &current, &world.blueprints, TICKS_PER_SECOND.recip());
                     camera.update(TICKS_PER_SECOND.recip(), &map.heights);
                     instances.clear();
-                    let frame = FrameInputs { previous: &previous, current: &current, alpha: 1.0, eye: camera.eye(), selected: &[], palette: &palette, shown: &current, beams: Some(links::work_beams(&previous, &current, 1.0)), beam_time: seconds(at), wave_time: seconds(at), ground_cover: renderer.quality() == sim_engine::render::pipeline::Quality::High };
+                    let frame = FrameInputs { skipped: &[], previous: &previous, current: &current, alpha: 1.0, eye: camera.eye(), selected: &[], palette: &palette, shown: &current, beams: Some(links::work_beams(&previous, &current, 1.0)), beam_time: seconds(at), wave_time: seconds(at), ground_cover: renderer.quality() == sim_engine::render::pipeline::Quality::High };
                     if !options.set_pieces_sound {
                         scene.build(&frame, &features, &mut instances);
                     }
@@ -242,7 +242,7 @@ pub fn run_set_pieces(options: &Options, directory: &std::path::Path) {
             }
             camera.update(piece.speed / fps, &map.heights);
             instances.clear();
-            let frame = FrameInputs { previous: &previous, current: &current, alpha, eye: camera.eye(), selected: &[], palette: &palette, shown: &current, beams: Some(links::work_beams(&previous, &current, alpha)), beam_time: seconds(time), wave_time: seconds(time), ground_cover: renderer.quality() == sim_engine::render::pipeline::Quality::High };
+            let frame = FrameInputs { skipped: &[], previous: &previous, current: &current, alpha, eye: camera.eye(), selected: &[], palette: &palette, shown: &current, beams: Some(links::work_beams(&previous, &current, alpha)), beam_time: seconds(time), wave_time: seconds(time), ground_cover: renderer.quality() == sim_engine::render::pipeline::Quality::High };
             if !options.set_pieces_sound {
                 scene.build(&frame, &features, &mut instances);
             }

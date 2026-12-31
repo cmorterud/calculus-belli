@@ -6,6 +6,8 @@
 //! hands the simulation nothing but whole turns of commands.
 #![allow(clippy::disallowed_types)]
 
+#[cfg(any(test, target_arch = "wasm32"))]
+pub mod handover;
 mod link;
 pub mod lockstep;
 pub mod protocol;

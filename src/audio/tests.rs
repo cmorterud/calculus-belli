@@ -1223,3 +1223,18 @@ fn the_heat_counts_shots_and_losses_once_each() {
     over.match_result = Some(crate::sim::world::MatchResult::Draw);
     assert_eq!(heat_after(&previous, &over), 0.0, "the match is over");
 }
+
+/// A frame that takes in several ticks plays no more of a kind than one tick may, but every great
+/// explosion, and the launch warning once.
+#[test]
+fn several_ticks_at_once_are_heard_as_a_battle_not_a_barrage() {
+    let event = |sound| SoundEvent { sound, gain: 0.5, pan: 0.0 };
+    let tick = vec![event(OneShot::Gun(0.3)), event(OneShot::Gun(0.6)), event(OneShot::LaunchWarning), event(OneShot::Nuke(Gunnery::Powder))];
+    assert_eq!(together(vec![tick.clone()]), tick, "one tick as it is");
+    assert!(together(Vec::new()).is_empty());
+    let heard = together(vec![tick; 5]);
+    let count = |wanted: fn(&OneShot) -> bool| heard.iter().filter(|event| wanted(&event.sound)).count();
+    assert_eq!(count(|sound| matches!(sound, OneShot::Gun(_))), 4);
+    assert_eq!(count(|sound| matches!(sound, OneShot::LaunchWarning)), 1);
+    assert_eq!(count(|sound| matches!(sound, OneShot::Nuke(_))), 5);
+}

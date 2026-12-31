@@ -483,6 +483,8 @@ struct Raise {
 struct NewShot {
     projectile: ProjectileView,
     unit: SimId,
+    /// When, on `Motion::time`.
+    fired: f64,
     weapon: u8,
     /// Which of its gun's barrels, counting on round them all.
     barrel: u32,
@@ -496,6 +498,9 @@ struct NewShot {
 #[derive(Copy, Clone, Debug, PartialEq)]
 pub struct Launch {
     pub projectile: ProjectileView,
+    /// When it left, on `Motion::time`: before this frame, for one fired in a tick that no frame
+    /// drew.
+    pub fired: f64,
     /// The muzzle it left, in the world: the tip of the barrel or the mouth of the launcher it
     /// was fired from, or where the simulation fired it from, for a gun not drawn.
     pub at: [f64; 3],
@@ -714,6 +719,7 @@ impl Motion {
     /// flight or, fired at something close by, already `landed`. Notes too which of their guns
     /// fired each, which way and how high, so that the gun is drawn turned and raised to fire it
     /// and the shell is drawn leaving its muzzle. `units` are the latest snapshot's, sorted by id.
+    /// Shots wait for the next frame drawn, so ticks that no frame drew can be noted before it.
     pub fn note_shots(
         &mut self,
         previous: &[ProjectileView],
@@ -726,7 +732,6 @@ impl Motion {
         // A clock that went backwards is a new game.
         self.launched
             .retain(|_, (_, born)| time - *born < LAUNCH_BLEND_SECONDS && *born <= time);
-        self.new_shots.clear();
         let mut note = |before: Option<&ProjectileView>, projectile: &ProjectileView| {
             if before.is_some() {
                 return;
@@ -795,6 +800,7 @@ impl Motion {
             };
             self.new_shots.push(NewShot {
                 projectile: *projectile,
+                fired: time,
                 unit: unit.id,
                 weapon,
                 barrel: entry.count,
@@ -930,7 +936,6 @@ impl Motion {
         if self.new_shots.is_empty() {
             return;
         }
-        let time = self.time;
         let mut index = 0;
         while index < self.new_shots.len() {
             let shot = self.new_shots[index];
@@ -955,9 +960,10 @@ impl Motion {
                 at[1] - shot.from[1],
                 at[2] - shot.from[2],
             ];
-            self.launched.insert(shot.projectile.id, (offset, time));
+            self.launched.insert(shot.projectile.id, (offset, shot.fired));
             self.launches.push(Launch {
                 projectile: shot.projectile,
+                fired: shot.fired,
                 at,
                 direction: shot.direction,
                 bore,
@@ -979,6 +985,7 @@ impl Motion {
                 .map_or(u16::MAX, |index| units[index].blueprint);
             self.launches.push(Launch {
                 projectile: shot.projectile,
+                fired: shot.fired,
                 at: shot.from,
                 direction: shot.direction,
                 bore: 0.0,

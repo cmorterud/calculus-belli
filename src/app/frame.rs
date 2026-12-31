@@ -36,6 +36,10 @@ use super::page::{ask_before_leaving, log_frame, publish_frame_stats, show_canva
 #[cfg(target_arch = "wasm32")]
 const LEAVING_MATTERS_AT: u32 = 600;
 
+/// A great gun shakes the view, and a sound is heard, if fired in the last this many ticks: when
+/// a frame takes in more, as back from a hidden tab, the rest is past.
+pub const FELT_TICKS: usize = 10;
+
 impl Game {
     pub fn frame(&mut self, target: &ActiveEventLoop) {
         let size = self.window.inner_size();
@@ -61,7 +65,9 @@ impl Game {
         // The Heavy Artillery Installation shakes the view as it fires, zoomed in beside it.
         if self.jolt_tick != Some(self.session.current.tick) {
             self.jolt_tick = Some(self.session.current.tick);
-            let jolt = sim_engine::render::shake::artillery_jolt(&self.session.previous, &self.session.current, &self.map.blueprints, self.camera.focus(), self.camera.zoom_from_closest());
+            let (focus, zoom) = (self.camera.focus(), self.camera.zoom_from_closest());
+            let jolts = self.session.steps().rev().take(FELT_TICKS).map(|(before, now)| sim_engine::render::shake::artillery_jolt(before, now, &self.map.blueprints, focus, zoom));
+            let jolt = jolts.fold(0.0, f64::max);
             if jolt > 0.0 && self.preferences.settings.screen_shake {
                 self.camera.jolt(jolt);
             }
@@ -118,7 +124,9 @@ impl Game {
     }
 
     /// Takes the snapshots whose time has come. The frame draws between the last two.
+    /// It may take in several, and what happened in each is shown (`Session::steps`).
     fn take_snapshots(&mut self, now: Instant) {
+        self.session.start_frame();
         if let Some(driver) = self.session.driver.as_ref() {
             let mut arrived = false;
             #[cfg(not(target_arch = "wasm32"))]
@@ -146,12 +154,8 @@ impl Game {
                 if let Some(counts) = self.session.counts.as_mut() {
                     sim_engine::player_counts::tell(&counts.note(&snapshot, self.guide.as_ref().map_or(0, |guide| guide.step_index() + 1)));
                 }
-                self.session.previous = std::mem::replace(&mut self.session.current, snapshot);
+                self.session.show_next(snapshot);
                 arrived = true;
-            }
-            // After a seek, nothing moves between the snapshots either side of it.
-            if arrived && self.session.current.tick.abs_diff(self.session.previous.tick) > 1 {
-                self.session.previous = Arc::clone(&self.session.current);
             }
             if arrived {
                 match (&self.session.current.fog, self.map.fog_side) {
@@ -315,7 +319,10 @@ impl Game {
         let previous: &SimSnapshot = shown_previous.as_ref().unwrap_or(&self.session.previous);
         let current: &SimSnapshot = shown_current.as_ref().unwrap_or(&self.session.current);
         self.scene_instances.clear();
+        // With commanders left out of the two, one still in the ticks before would seem to die.
+        let skipped: &[Arc<SimSnapshot>] = if shown_previous.is_some() || shown_current.is_some() { &[] } else { &self.session.skipped };
         let frame = FrameInputs {
+            skipped,
             previous,
             current,
             alpha: shown.alpha,

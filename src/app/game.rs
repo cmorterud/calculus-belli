@@ -135,7 +135,7 @@ pub struct Game {
     /// Which kinds of range are outlined for all the viewer's units, and those outlines' rings,
     /// gathered again only when the snapshot, the toggles, or the view changes.
     pub range_toggles: ui::RangeToggles,
-    pub overlay_cache: ((u32, ui::RangeToggles, Option<Team>), ui::RangeRings),
+    pub overlay_cache: ((u32, ui::RangeToggles, Option<Team>), Vec<ui::RangeOutline>),
     /// Whether allies each show in their own color or all in one, which the person switches with
     /// F9 or the button at the top. It lasts through a restart.
     pub ally_colors: AllyColors,
@@ -233,7 +233,7 @@ impl Game {
                 // Each player reports the match under its id, and it counts once.
                 let seat = online.seat();
                 let slot = online.player.0;
-                let mut session = Session::start_online(scenario, online, viewer);
+                let mut session = Session::start_online(scenario, online, viewer, !plan.options.no_worker);
                 session.tally = plan.counts_in_tally().then(|| sim_engine::world_tally::Reporter::online(&seat.server, &seat.match_id));
                 session.counts = plan.counts(usize::from(slot));
                 session

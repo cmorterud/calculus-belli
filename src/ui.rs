@@ -567,6 +567,10 @@ fn draw_unit_art(painter: &egui::Painter, rect: Rect, db: &BlueprintDb, key: &st
 
 /// The panel that says how an online match's connection is (`app::online::online_banner`).
 pub const ONLINE_BANNER: &str = "online-banner";
+/// The lines that go below it, each clear of those before (`clear_of`): what a click does, what
+/// was ordered, and the commander's alarm.
+const CLICK_HINT: &str = "click hint";
+const ORDER_FEEDBACK: &str = "order feedback";
 
 /// The size of a build bar's buttons, in points.
 const BAR_BUTTON: f32 = 46.0;
@@ -2337,7 +2341,7 @@ pub fn commander_alert(ctx: &egui::Context, strength: f32) {
     if strength <= 0.0 {
         return;
     }
-    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("commander alert"), Align2::CENTER_TOP, Vec2::new(0.0, 150.0));
+    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("commander alert"), Align2::CENTER_TOP, Vec2::new(0.0, clear_of(ctx, &[ONLINE_BANNER, CLICK_HINT, ORDER_FEEDBACK], 150.0)));
     area.interactable(false).show(ctx, |ui| {
         arrival.fade(ui);
         let text = egui::RichText::new("Commander under attack").size(hud::HEADING).strong().family(hud::strong_family()).color(STALLED.gamma_multiply(strength));
@@ -3917,14 +3921,29 @@ pub fn target_pointer_shapes(at: Pos2) -> Vec<egui::Shape> {
     out
 }
 
-pub fn armed_order_hint(ctx: &egui::Context, order: ArmedOrder) {
-    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("armed order hint"), Align2::CENTER_TOP, Vec2::new(0.0, 62.0));
+/// How far down a line at the top middle of the screen goes: `least`, or below whichever of
+/// `above` is showing, as an online match's banner is as tall as it has lines.
+fn clear_of(ctx: &egui::Context, above: &[&str], least: f32) -> f32 {
+    let bottom = |name: &&str| {
+        let layer = egui::LayerId::new(egui::Order::Middle, egui::Id::unique(*name));
+        ctx.memory(|memory| memory.areas().visible_last_frame(&layer).then(|| memory.area_rect(layer.id)).flatten()).map(|rect| rect.bottom() + 6.0)
+    };
+    above.iter().filter_map(bottom).fold(least, f32::max)
+}
+
+/// What the pointer's next click does, below an online match's banner.
+fn click_hint(ctx: &egui::Context, text: impl Into<egui::WidgetText>) {
+    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique(CLICK_HINT), Align2::CENTER_TOP, Vec2::new(0.0, clear_of(ctx, &[ONLINE_BANNER], 62.0)));
     area.interactable(false).show(ctx, |ui| {
         arrival.fade(ui);
         egui::Frame::popup(ui.style()).show(ui, |ui| {
-            one_line_label(ui, order.hint());
+            one_line_label(ui, text);
         });
     });
+}
+
+pub fn armed_order_hint(ctx: &egui::Context, order: ArmedOrder) {
+    click_hint(ctx, order.hint());
 }
 
 fn marker_color(kind: MarkerKind) -> Color32 {
@@ -3994,11 +4013,8 @@ pub fn order_feedback(ctx: &egui::Context, camera: &Camera, snapshot: &SimSnapsh
         // Stay solid for most of the time, then fade.
         let remaining = (1.0 - label.age / LABEL_SECONDS) as f32;
         let color = marker_color(label.kind).gamma_multiply((remaining * 3.0).min(1.0));
-        // Below what an online match says about its connection, however many lines that has.
-        let banner = egui::LayerId::new(egui::Order::Middle, egui::Id::unique(ONLINE_BANNER));
-        let banner_bottom = ctx.memory(|memory| memory.areas().visible_last_frame(&banner).then(|| memory.area_rect(banner.id)).flatten()).map_or(0.0, |rect| rect.bottom() + 6.0);
-        egui::Area::new(egui::Id::unique("order feedback"))
-            .anchor(Align2::CENTER_TOP, Vec2::new(0.0, banner_bottom.max(100.0)))
+        egui::Area::new(egui::Id::unique(ORDER_FEEDBACK))
+            .anchor(Align2::CENTER_TOP, Vec2::new(0.0, clear_of(ctx, &[ONLINE_BANNER, CLICK_HINT], 100.0)))
             .interactable(false)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).multiply_with_opacity((remaining * 3.0).min(1.0)).show(ui, |ui| {
@@ -4595,7 +4611,7 @@ pub fn placement_ranges(unit: &crate::sim::blueprints::Blueprint) -> Vec<(RangeK
 /// where it would go, each named at its top.
 pub fn draw_placement_ranges(ctx: &egui::Context, camera: &Camera, heights: &crate::render::camera::HeightField, center: [f64; 2], ranges: &[(RangeKind, f64)], pixels_per_point: f32) {
     let kinds: Vec<(RangeKind, Vec<Circle>)> = ranges.iter().map(|&(kind, radius)| (kind, vec![(center, radius)])).collect();
-    draw_range_outlines(ctx, camera, heights, &kinds, RingStyle::Labelled, pixels_per_point);
+    draw_range_outlines(ctx, camera, heights, &outline_ranges(&kinds, heights), RingStyle::Labelled, pixels_per_point);
 }
 
 /// The most selected units whose ranges are drawn, so that a whole army does not bury the map.
@@ -4668,13 +4684,38 @@ pub enum RingStyle {
     Faint,
 }
 
+/// A kind of range as it is drawn: the pieces of its outline, on the ground.
+pub struct RangeOutline {
+    kind: RangeKind,
+    pieces: Vec<[[f64; 3]; 2]>,
+    /// The ring that reaches furthest from the camera, which carries the name.
+    furthest: Option<Circle>,
+}
+
+/// The outlines of these rings, which stand until the rings change.
+pub fn outline_ranges(rings: &RangeRings, heights: &crate::render::camera::HeightField) -> Vec<RangeOutline> {
+    rings
+        .iter()
+        .map(|(kind, circles)| RangeOutline {
+            kind: *kind,
+            pieces: coverage_outline(circles).into_iter().map(|piece| piece.map(|point| above_ground(heights, point))).collect(),
+            furthest: circles.iter().max_by(|a, b| (a.0[1] + a.1).total_cmp(&(b.0[1] + b.1))).copied(),
+        })
+        .collect()
+}
+
+/// Just off the ground, where a ring runs.
+fn above_ground(heights: &crate::render::camera::HeightField, point: [f64; 2]) -> [f64; 3] {
+    [point[0], point[1], heights.height_at(point[0], point[1]) + 1.5]
+}
+
 /// Rings on the ground for each kind of range, those of one kind merged into one outline around
 /// the group, so that an army shows where it reaches rather than a tangle of circles.
-pub fn draw_range_outlines(ctx: &egui::Context, camera: &Camera, heights: &crate::render::camera::HeightField, kinds: &[(RangeKind, Vec<Circle>)], style: RingStyle, pixels_per_point: f32) {
+pub fn draw_range_outlines(ctx: &egui::Context, camera: &Camera, heights: &crate::render::camera::HeightField, outlines: &[RangeOutline], style: RingStyle, pixels_per_point: f32) {
     let painter = ctx.layer_painter(egui::LayerId::background());
-    let to_points = |point: [f64; 2]| {
-        let world = [point[0], point[1], heights.height_at(point[0], point[1]) + 1.5];
-        camera.world_to_screen(world).map(|pixels| Pos2::new(pixels[0] as f32 / pixels_per_point, pixels[1] as f32 / pixels_per_point))
+    let projector = camera.projector();
+    let to_points = |world: [f64; 3]| {
+        projector.to_screen(world).map(|pixels| Pos2::new(pixels[0] as f32 / pixels_per_point, pixels[1] as f32 / pixels_per_point))
     };
     let (width, shadow, opacity) = match style {
         RingStyle::Labelled => (1.8_f32, 0.35, 1.0),
@@ -4682,9 +4723,9 @@ pub fn draw_range_outlines(ctx: &egui::Context, camera: &Camera, heights: &crate
     };
     let labels = style == RingStyle::Labelled && camera.altitude() < ICON_ALTITUDE;
     let mut named: Vec<Pos2> = Vec::new();
-    for (kind, circles) in kinds {
+    for RangeOutline { kind, pieces, furthest } in outlines {
         let color = kind.color().gamma_multiply(opacity);
-        for [from, to] in coverage_outline(circles) {
+        for &[from, to] in pieces {
             if let (Some(from), Some(to)) = (to_points(from), to_points(to)) {
                 painter.line_segment([from, to], Stroke::new(width + 1.7, Color32::BLACK.gamma_multiply(shadow)));
                 painter.line_segment([from, to], Stroke::new(width, color));
@@ -4692,10 +4733,10 @@ pub fn draw_range_outlines(ctx: &egui::Context, camera: &Camera, heights: &crate
         }
         // On the ring's far side from the camera, where it is least in the way, and above any
         // other label already there, as for a gun that reaches the ground and the air alike.
-        let Some(&(center, radius)) = circles.iter().max_by(|a, b| (a.0[1] + a.1).total_cmp(&(b.0[1] + b.1))) else {
+        let Some((center, radius)) = *furthest else {
             continue;
         };
-        if let Some(mut top) = to_points([center[0], center[1] + radius]).filter(|_| labels) {
+        if let Some(mut top) = to_points(above_ground(heights, [center[0], center[1] + radius])).filter(|_| labels) {
             top.y -= 3.0;
             while named.iter().any(|other| (other.x - top.x).abs() < 60.0 && (other.y - top.y).abs() < 13.0) {
                 top.y -= 14.0;
@@ -5165,25 +5206,12 @@ fn template_bar(ui: &mut egui::Ui, templates: &[Template], held: Option<usize>, 
 
 /// How to place the template in hand.
 pub fn template_hint(ctx: &egui::Context) {
-    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("template hint"), Align2::CENTER_TOP, Vec2::new(0.0, 62.0));
-    area.interactable(false).show(ctx, |ui| {
-        arrival.fade(ui);
-        egui::Frame::popup(ui.style()).show(ui, |ui| {
-            one_line_label(ui, format!("Template: click to build, Shift-click to place more, {} to turn it, Shift+T for the next, right-click to cancel", hotkeys::key_name('R')));
-        });
-    });
+    click_hint(ctx, format!("Template: click to build, Shift-click to place more, {} to turn it, Shift+T for the next, right-click to cancel", hotkeys::key_name('R')));
 }
 
 /// A small floating reminder of the placement in progress.
 pub fn placement_hint(ctx: &egui::Context, db: &BlueprintDb, blueprint: BlueprintId) {
-    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("placement hint"), Align2::CENTER_TOP, Vec2::new(0.0, 62.0));
-    area.interactable(false).show(ctx, |ui| {
-        arrival.fade(ui);
-        egui::Frame::popup(ui.style()).show(ui, |ui| {
-            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-            ui.label(format!("Placing {}: left-click to build, Shift-click to queue more, Shift-drag for a row, right-click to cancel", db.get(blueprint).name));
-        });
-    });
+    click_hint(ctx, format!("Placing {}: left-click to build, Shift-click to queue more, Shift-drag for a row, right-click to cancel", db.get(blueprint).name));
 }
 
 fn team_color(team: Team) -> Color32 {
@@ -5307,6 +5335,7 @@ pub fn world_overlay(ctx: &egui::Context, camera: &Camera, snapshot: &SimSnapsho
     let show_icons = camera.altitude() >= ICON_ALTITUDE;
     let palette = crate::player_colors::Palette::of(ctx);
     let to_points = |pixels: [f64; 2]| Pos2::new(pixels[0] as f32 / pixels_per_point, pixels[1] as f32 / pixels_per_point);
+    let projector = camera.projector();
     let raw = |value: i32| f64::from(value) / 4096.0;
     let viewport = ctx.content_rect();
     let time = ctx.input(|input| input.time);
@@ -5316,7 +5345,7 @@ pub fn world_overlay(ctx: &egui::Context, camera: &Camera, snapshot: &SimSnapsho
         if unit.blueprint == u16::MAX {
             continue;
         }
-        let Some(pixels) = camera.world_to_screen([raw(unit.x), raw(unit.y), raw(unit.z)]) else {
+        let Some(pixels) = projector.to_screen([raw(unit.x), raw(unit.y), raw(unit.z)]) else {
             continue;
         };
         let center = to_points(pixels);
@@ -5379,7 +5408,7 @@ pub fn world_overlay(ctx: &egui::Context, camera: &Camera, snapshot: &SimSnapsho
         let hurt = unit.health_permille < 1000;
         let building = unit.built_permille < 1000;
         let upgrading = snapshot.upgrading.binary_search(&unit.id).is_ok();
-        let edge = camera.world_to_screen([raw(unit.x) + raw(unit.radius), raw(unit.y), raw(unit.z)]);
+        let edge = projector.to_screen([raw(unit.x) + raw(unit.radius), raw(unit.y), raw(unit.z)]);
         let apparent = edge.map_or(8.0, |edge| ((edge[0] - pixels[0]).hypot(edge[1] - pixels[1]) as f32 / pixels_per_point).max(8.0));
         if upgrading {
             // The same pulsing ring on every upgrade, the enemy's included, as long as it is in sight.
@@ -6923,6 +6952,38 @@ mod tests {
         }
         let rect = ctx.memory(|memory| memory.area_rect(id)).expect("the popup was shown");
         assert!(rect.width() > 100.0 && rect.height() < 50.0, "the popup is {} by {}", rect.width(), rect.height());
+    }
+
+    /// Until 2026-12-31 an online match's notice of a slow connection covered what an armed order's
+    /// click does.
+    #[test]
+    fn the_lines_at_the_top_never_cover_one_another() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        let camera = Camera::new(10_240.0, [1440.0, 900.0]);
+        let now = snapshot(vec![], vec![]);
+        let mut feedback = OrderFeedback::default();
+        feedback.set_label(MarkerKind::AttackMove, "Attack-move: 12 units".to_string());
+        for lines in [0, 1, 2, 5] {
+            for pass in 0..60 {
+                let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1440.0, 900.0))), time: Some(f64::from(lines * 60 + pass) / 60.0), ..egui::RawInput::default() };
+                ctx.run_pass(input, |ctx| {
+                    if lines > 0 {
+                        egui::Area::new(egui::Id::unique(ONLINE_BANNER)).anchor(Align2::CENTER_TOP, Vec2::new(0.0, 48.0)).show(ctx, |ui| {
+                            egui::Frame::popup(ui.style()).show(ui, |ui| (0..lines).for_each(|_| one_line_label(ui, "Slow connection: your orders take about 0.6 s")));
+                        });
+                    }
+                    order_feedback(ctx, &camera, &now, &feedback, 1.0);
+                    armed_order_hint(ctx, ArmedOrder::AttackMove);
+                    commander_alert(ctx, 1.0);
+                })
+                .drop_without_applying_deltas();
+            }
+            let rects: Vec<Rect> = [ONLINE_BANNER, CLICK_HINT, ORDER_FEEDBACK, "commander alert"][usize::from(lines == 0)..].iter().map(|name| ctx.memory(|memory| memory.area_rect(egui::Id::unique(*name))).expect("shown")).collect();
+            for pair in rects.windows(2) {
+                assert!(pair[0].bottom() < pair[1].top(), "with {lines} lines in the banner: {rects:?}");
+            }
+        }
     }
 
     fn walk(route: u32) -> BuildTask {

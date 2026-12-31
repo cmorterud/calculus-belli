@@ -283,6 +283,13 @@ pub struct Travel {
     pub catch_up_distance: Fp,
     /// How long the leader has been waiting for members to catch up.
     pub held_ticks: u32,
+    /// How long it has been since its fire last did any harm: destroyed a target, or left one with
+    /// less health than it has had since the fight began. Runs down again while no member fires.
+    #[serde(default)]
+    pub vain_ticks: u32,
+    /// What its members have fired at in this fight, with the least health each has had. Sorted by id.
+    #[serde(default)]
+    pub targets: Vec<(SimId, Fp)>,
     /// Each member's spot, ahead of the leader and to its right. Sorted by id.
     pub members: Vec<(SimId, Fp, Fp)>,
     /// A flight of aircraft, whose leader flies straight to the goal rather than along the
@@ -317,6 +324,8 @@ impl Travel {
             lag_distance: spacings(LAG_SPACINGS),
             catch_up_distance: spacings(CATCH_UP_SPACINGS),
             held_ticks: 0,
+            vain_ticks: 0,
+            targets: Vec::new(),
             members: spots,
             aloft: false,
         }
@@ -371,6 +380,12 @@ impl Travel {
             hasher.write(&value.to_bits().to_le_bytes());
         }
         hasher.write(&self.held_ticks.to_le_bytes());
+        hasher.write(&self.vain_ticks.to_le_bytes());
+        hasher.write(&(self.targets.len() as u64).to_le_bytes());
+        for &(id, health) in &self.targets {
+            hasher.write(&id.0.to_le_bytes());
+            hasher.write(&health.to_bits().to_le_bytes());
+        }
         hasher.write(&[u8::from(self.aloft)]);
         hasher.write(&(self.members.len() as u64).to_le_bytes());
         for &(id, ahead, aside) in &self.members {
