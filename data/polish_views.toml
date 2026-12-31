@@ -197,6 +197,26 @@ every = 2
 look_at = [610, 2330, 55]
 orbit = [320, 28]
 
+[[view]]
+name = "artillery_t2_directorate"
+scenario = "t2_artillery_against_a_t2_army"
+factions = ["directorate", "garrison"]
+tick = 144
+frames = 12
+every = 2
+look_at = [610, 2330, 55]
+orbit = [320, 28]
+
+[[view]]
+name = "artillery_t2_breakers"
+scenario = "t2_artillery_against_a_t2_army"
+factions = ["breakers", "garrison"]
+tick = 144
+frames = 12
+every = 2
+look_at = [610, 2330, 55]
+orbit = [320, 28]
+
 # The Survey Directorate's tanks gliding in to attack a Garrison line, close, as a strip for
 # judging their motion: hulls floating and leaning into turns, halos turning.
 [[view]]

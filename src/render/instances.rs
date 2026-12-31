@@ -1670,11 +1670,12 @@ fn mounts<const N: usize>(list: [Option<TurretMount>; N]) -> [Option<TurretMount
 const ENGINEER_YELLOW: [f32; 3] = [1.00, 0.70, 0.12];
 
 /// How far the artillery installations' guns reach past their plots (`UnitLook::gun_reach`):
-/// the T2's pad is one cell, so its gun overhangs by half again; the T3's emplacement is four,
+/// the T2's pad is one cell, so its gun is drawn more than twice as long and as tall, to tower over
+/// the defenses that share its plot's size (the design owner, 2026-12-31); the T3's emplacement is four,
 /// and its gun is modeled long within it, so it needs less. Each is drawn as much taller, the
 /// T3's more to undo its emplacement's low box (its height share), and modeled low to make up,
 /// so that its barrel is as long raised as laid flat.
-const T2_ARTILLERY_GUN_REACH: [f32; 2] = [1.55, 1.55];
+const T2_ARTILLERY_GUN_REACH: [f32; 2] = [super::meshes::T2_ARTILLERY_REACH; 2];
 const T3_ARTILLERY_GUN_REACH: [f32; 2] = [1.3, 1.3 / T3_ARTILLERY_HEIGHT_SHARE];
 const T3_ARTILLERY_HEIGHT_SHARE: f32 = 0.6;
 /// The T4 pieces' guns, on roofs of their own and longer than their plots.
