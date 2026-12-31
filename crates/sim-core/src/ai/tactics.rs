@@ -19,8 +19,8 @@ const GAME_ENDER_SECONDS: i64 = 400;
 const GIANT_ENGINEERS: usize = 6;
 const GIANT_ENGINEERS_INCOME: i64 = 150;
 /// And for its T4 artillery: one for each this much mass income, as many as can spend it on that,
-/// between these. With eight, 1 of 23 was finished before the match ended; with these, 8 of 20
-/// (2026-12-31).
+/// between these. With eight, 4 of the 44 begun in 36 matches were finished; with these, 7 of 35
+/// in the same matches (2026-12-31).
 const GAME_ENDER_ENGINEER_INCOME: i64 = 30;
 const GAME_ENDER_ENGINEERS: (i64, i64) = (8, 24);
 /// The share of what its engineers build at together that goes on a T4 unit or artillery it has begun.
