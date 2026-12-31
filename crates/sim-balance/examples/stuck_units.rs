@@ -9,6 +9,9 @@ use sim_core::invariants::Invariants;
 use sim_core::replay::MapRef;
 use sim_core::stuck::{Stuck, StuckWatch};
 
+/// What was found, by kind, each with its map and seed.
+type Found = BTreeMap<String, Vec<(String, u64, Stuck)>>;
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let number = |index: usize, or: u64| args.get(index).and_then(|arg| arg.parse().ok()).unwrap_or(or);
@@ -16,7 +19,7 @@ fn main() {
     let (teams, first, count, ticks, orders, lines) = (number(1, 1) as usize, number(2, 1), number(3, 4), number(4, 12_000) as u32, number(5, 0) as u32, number(6, 2) as usize);
     let jobs: Vec<(String, u64)> = (first..first + count).flat_map(|seed| maps.iter().map(move |map| (map.to_string(), seed))).collect();
     let next = AtomicUsize::new(0);
-    let all: Mutex<BTreeMap<String, Vec<(String, u64, Stuck)>>> = Mutex::new(BTreeMap::new());
+    let all = Mutex::new(Found::new());
     let ran = AtomicUsize::new(0);
     std::thread::scope(|scope| {
         for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {

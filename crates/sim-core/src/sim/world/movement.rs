@@ -430,7 +430,7 @@ impl SimWorld {
                             // near it slows to turn in to it: tanks drove round and round theirs.
                             let waits = waiting.binary_search(&order.route).is_ok();
                             let stands = waits && remaining <= stats.radius;
-                            waiting_spot = Some(spot).filter(|_| waits);
+                            waiting_spot = waits.then_some(spot);
                             if remaining > Fp::ZERO && !stands {
                                 let direction = (spot - here).normalized();
                                 let speed = stats.max_speed.min(remaining);
