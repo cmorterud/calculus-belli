@@ -1665,6 +1665,17 @@ impl Shape {
         }
     }
 
+    /// Whether units drive over the ends of the shape's floor: a land factory's
+    /// (`Blueprint::apron_cells`).
+    pub const fn has_aprons(self) -> bool {
+        matches!(
+            self,
+            Self::Factory | Self::FactoryT2 | Self::FactoryT3 | Self::FactoryT2Support | Self::FactoryT3Support
+                | Self::SurveyFactory | Self::SurveyFactoryT2 | Self::SurveyFactoryT3 | Self::SurveyFactoryT2Support | Self::SurveyFactoryT3Support
+                | Self::BreakersFactory | Self::BreakersFactoryT2 | Self::BreakersFactoryT3 | Self::BreakersFactoryT2Support | Self::BreakersFactoryT3Support
+        )
+    }
+
     /// Whether the shape is a hull that leaves a wake behind it on the water.
     pub const fn leaves_wake(self) -> bool {
         matches!(
@@ -2130,6 +2141,10 @@ pub mod motion {
     /// the way, less where other parts of the shape, or the ground, crowd it.
     pub const OPENNESS_SHIFT: u32 = 24;
 }
+
+/// How much of the length they are written in a land factory's walls take up, so that they end
+/// with the half of its floor between its aprons.
+const BETWEEN_APRONS: f32 = 0.56;
 
 /// How far the tier 2 factory's bridge crane, and the tier 3 factory's hoists, run along their
 /// rails while the factory builds, as a share of its width (`motion::SLIDE`).

@@ -34,19 +34,36 @@ impl SimWorld {
         nearest_outside(&grid, &self.terrain, from, toward, None, |cell| line_is_crossable(&self.terrain, from, cell_middle(cell), clearance, crossable)).map(cell_middle)
     }
 
+    /// The nearest open ground to a factory's exit that nothing is built on, if the exit is on an
+    /// apron, its own factory's or the next one's.
+    pub(in crate::sim) fn clear_of_aprons(&self, class: MoveClass, exit: Vec2Fp, toward: Vec2Fp) -> Option<Vec2Fp> {
+        let built_on = |(x, y): (usize, usize)| self.is_built_on(x as u32, y as u32);
+        let home = self.terrain.unit_cell_of(exit);
+        if !built_on(home) {
+            return None;
+        }
+        let cost = self.terrain.cost_grid(class)?;
+        nearest_outside(cost, &self.terrain, exit, toward, Some(home), |cell| !built_on(cell)).map(cell_middle)
+    }
+
     /// Where to send a unit at `start` that is told to go to `goal`: there, unless it is on a
-    /// structure or other closed ground whose nearest open cell is in a pocket. Then it is the
-    /// nearest outside, so that a rally point set on a factory's pad does not fill the gap beside it.
+    /// structure or other closed ground whose nearest open cell is in a pocket, or on a factory's
+    /// apron. Then it is the nearest outside with nothing built on it, so that a rally point set
+    /// on a factory's pad does not fill the gap or the lane beside it.
     pub(in crate::sim) fn goal_outside_pockets(&mut self, class: MoveClass, clearance: u8, start: Vec2Fp, goal: Vec2Fp) -> Vec2Fp {
-        if class == MoveClass::Air || self.terrain.passable_for(class, goal) {
+        let (goal_x, goal_y) = self.terrain.unit_cell_of(goal);
+        let on_apron = self.is_built_on(goal_x as u32, goal_y as u32);
+        if class == MoveClass::Air || (self.terrain.passable_for(class, goal) && !on_apron) {
             return goal;
         }
         let grid = self.flow_field.open_grid(class, clearance, &self.terrain);
         let cells = self.terrain.cells_per_side();
         let home = self.terrain.unit_cell_of(start);
         let shut = |cell: (usize, usize)| pocket(&grid, cells, cell).is_some_and(|pocket| pocket.binary_search(&(home.1 * cells + home.0)).is_err());
-        match self.flow_field.nearest_fit(class, clearance, &self.terrain, goal) {
-            Some(nearest) if shut(self.terrain.unit_cell_of(nearest)) => nearest_outside(&grid, &self.terrain, goal, start, Some(home), |_| true).map_or(goal, cell_middle),
+        let nearest = self.flow_field.nearest_fit(class, clearance, &self.terrain, goal);
+        let free = |(x, y): (usize, usize)| !self.is_built_on(x as u32, y as u32);
+        match nearest {
+            Some(nearest) if !free(self.terrain.unit_cell_of(nearest)) || shut(self.terrain.unit_cell_of(nearest)) => nearest_outside(&grid, &self.terrain, goal, start, Some(home), free).map_or(goal, cell_middle),
             _ => goal,
         }
     }

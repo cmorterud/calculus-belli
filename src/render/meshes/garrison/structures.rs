@@ -5,53 +5,56 @@ use super::super::*;
 /// A starter workshop with a single jib crane at the side of its open yard.
 pub fn factory(mesh: &mut MeshBuilder) {
     mesh.factory_floor();
+    mesh.apron_bands(0.32);
+    mesh.between_aprons(|mesh| {
 
-    // Walls down the long sides, north and south, with the team's stripe along the top.
-    for y in [-0.5_f32, 0.36] {
-        mesh.paint(Material::Hull);
-        mesh.bevel([-0.44, y, -0.44], [0.44, y + 0.14, -0.14], 0.03);
+        // Walls down the long sides, north and south, with the team's stripe along the top.
+        for y in [-0.5_f32, 0.36] {
+            mesh.paint(Material::Hull);
+            mesh.bevel([-0.44, y, -0.44], [0.44, y + 0.14, -0.14], 0.03);
+            mesh.paint(Material::Trim);
+            mesh.block([-0.44, y, -0.14], [0.44, y + 0.14, -0.1]);
+        }
+        // The counterweight sits over the service wall. Its short jib reaches in from one side.
+        mesh.paint(Material::Metal);
+        mesh.frustum([0.14, 0.415], [-0.1, 0.18], [0.077, 0.055], 8);
+        mesh.beam([0.14, 0.425, 0.08], [0.02, 0.15, 0.26], 0.023, 0.022);
         mesh.paint(Material::Trim);
-        mesh.block([-0.44, y, -0.14], [0.44, y + 0.14, -0.1]);
-    }
-    // The counterweight sits over the service wall. Its short jib reaches in from one side.
-    mesh.paint(Material::Metal);
-    mesh.frustum([0.14, 0.415], [-0.1, 0.18], [0.077, 0.055], 8);
-    mesh.beam([0.14, 0.425, 0.08], [0.02, 0.15, 0.26], 0.023, 0.022);
-    mesh.paint(Material::Trim);
-    mesh.beam([0.16, 0.46, 0.20], [-0.025, 0.055, 0.28], 0.047, 0.045);
-    mesh.paint(Material::Hull);
-    mesh.bevel([0.065, 0.35, 0.12], [0.22, 0.495, 0.28], 0.027);
-    mesh.paint(Material::Metal);
-    mesh.block([-0.049, 0.041, 0.075], [0.005, 0.09, 0.26]);
-    mesh.paint(Material::Glow);
-    mesh.moving(motion::PULSE, [0.0; 3], |mesh| mesh.block([-0.049, 0.041, 0.045], [0.005, 0.09, 0.075]));
-    // A smokestack at the west end of the north wall.
-    mesh.paint(Material::Metal);
-    mesh.frustum([-0.36, 0.43], [-0.1, 0.42], [0.05, 0.04], 6);
-    mesh.detail(|mesh| {
-        // Buttresses and doors along the walls, vents and lamps on them, a ladder up the stack, and
-        // stores against the service wall.
-        for (y, out) in [(-0.5_f32, -1.0_f32), (0.5, 1.0)] {
-            let inner = y - out * 0.14;
-            for x in [-0.3_f32, -0.1, 0.1, 0.3] {
-                mesh.paint(Material::Hull);
-                mesh.block([x - 0.025, inner.min(inner - out * 0.022), -0.44], [x + 0.025, inner.max(inner - out * 0.022), -0.16]);
+        mesh.beam([0.16, 0.46, 0.20], [-0.025, 0.055, 0.28], 0.047, 0.045);
+        mesh.paint(Material::Hull);
+        mesh.bevel([0.065, 0.35, 0.12], [0.22, 0.495, 0.28], 0.027);
+        mesh.paint(Material::Metal);
+        mesh.block([-0.049, 0.041, 0.075], [0.005, 0.09, 0.26]);
+        mesh.paint(Material::Glow);
+        mesh.moving(motion::PULSE, [0.0; 3], |mesh| mesh.block([-0.049, 0.041, 0.045], [0.005, 0.09, 0.075]));
+        // A smokestack at the west end of the north wall.
+        mesh.paint(Material::Metal);
+        mesh.frustum([-0.36, 0.43], [-0.1, 0.42], [0.05, 0.04], 6);
+        mesh.detail(|mesh| {
+            // Buttresses and doors along the walls, vents and lamps on them, a ladder up the stack, and
+            // stores against the service wall.
+            for (y, out) in [(-0.5_f32, -1.0_f32), (0.5, 1.0)] {
+                let inner = y - out * 0.14;
+                for x in [-0.3_f32, -0.1, 0.1, 0.3] {
+                    mesh.paint(Material::Hull);
+                    mesh.block([x - 0.025, inner.min(inner - out * 0.022), -0.44], [x + 0.025, inner.max(inner - out * 0.022), -0.16]);
+                }
+                mesh.paint(Material::Panel);
+                for x in [-0.2_f32, 0.0, 0.2] {
+                    mesh.block([x - 0.05, inner.min(inner - out * 0.008), -0.36], [x + 0.05, inner.max(inner - out * 0.008), -0.22]);
+                }
+                mesh.paint(Material::Metal);
+                for x in [-0.25_f32, -0.17, 0.32] {
+                    mesh.bevel([x - 0.03, y - out * 0.105 - 0.03, -0.1], [x + 0.03, y - out * 0.105 + 0.03, -0.055], 0.01);
+                }
             }
             mesh.paint(Material::Panel);
-            for x in [-0.2_f32, 0.0, 0.2] {
-                mesh.block([x - 0.05, inner.min(inner - out * 0.008), -0.36], [x + 0.05, inner.max(inner - out * 0.008), -0.22]);
-            }
+            mesh.frustum([-0.36, 0.43], [0.34, 0.38], [0.049, 0.048], 6);
+            mesh.frustum([-0.36, 0.43], [0.1, 0.13], [0.055, 0.054], 6);
             mesh.paint(Material::Metal);
-            for x in [-0.25_f32, -0.17, 0.32] {
-                mesh.bevel([x - 0.03, y - out * 0.105 - 0.03, -0.1], [x + 0.03, y - out * 0.105 + 0.03, -0.055], 0.01);
-            }
-        }
-        mesh.paint(Material::Panel);
-        mesh.frustum([-0.36, 0.43], [0.34, 0.38], [0.049, 0.048], 6);
-        mesh.frustum([-0.36, 0.43], [0.1, 0.13], [0.055, 0.054], 6);
-        mesh.paint(Material::Metal);
-        mesh.rod([-0.31, 0.43, -0.1], [-0.32, 0.43, 0.4], 0.007);
-        mesh.rod([-0.3, 0.45, -0.06], [0.09, 0.45, -0.06], 0.014);
+            mesh.rod([-0.31, 0.43, -0.1], [-0.32, 0.43, 0.4], 0.007);
+            mesh.rod([-0.3, 0.45, -0.06], [0.09, 0.45, -0.06], 0.014);
+        });
     });
 }
 
@@ -750,84 +753,90 @@ pub fn naval_factory(mesh: &mut MeshBuilder) {
 /// One traveling bridge on two rails, parked toward the west end of the bay.
 pub fn factory_t2(mesh: &mut MeshBuilder) {
     mesh.factory_floor();
-    mesh.bay_walls_t2();
-    for y in [-0.39_f32, 0.39] {
-        mesh.paint(Material::Metal);
-        mesh.block([-0.43, y - 0.032, 0.05], [0.43, y + 0.032, 0.10]);
-    }
-    // The bridge crane runs the length of its rails and back while the factory builds.
-    let run = [FACTORY_T2_CRANE_RUN, 0.0, 0.0];
-    mesh.moving(motion::SLIDE, run, |mesh| {
+    mesh.apron_bands(0.32);
+    mesh.between_aprons(|mesh| {
+        mesh.bay_walls_t2();
         for y in [-0.39_f32, 0.39] {
-            mesh.paint(Material::Trim);
-            mesh.bevel([-0.33, y - 0.059, 0.10], [-0.07, y + 0.059, 0.22], 0.032);
-            mesh.paint(Material::Hull);
-            mesh.beam([-0.29, y, 0.20], [-0.22, y, 0.37], 0.038, 0.035);
-            mesh.beam([-0.11, y, 0.20], [-0.18, y, 0.37], 0.038, 0.035);
+            mesh.paint(Material::Metal);
+            mesh.block([-0.43, y - 0.032, 0.05], [0.43, y + 0.032, 0.10]);
         }
-        mesh.paint(Material::Trim);
-        mesh.bevel([-0.27, -0.46, 0.35], [-0.13, 0.46, 0.47], 0.027);
+        // The bridge crane runs the length of its rails and back while the factory builds.
+        let run = [FACTORY_T2_CRANE_RUN, 0.0, 0.0];
+        mesh.moving(motion::SLIDE, run, |mesh| {
+            for y in [-0.39_f32, 0.39] {
+                mesh.paint(Material::Trim);
+                mesh.bevel([-0.33, y - 0.059, 0.10], [-0.07, y + 0.059, 0.22], 0.032);
+                mesh.paint(Material::Hull);
+                mesh.beam([-0.29, y, 0.20], [-0.22, y, 0.37], 0.038, 0.035);
+                mesh.beam([-0.11, y, 0.20], [-0.18, y, 0.37], 0.038, 0.035);
+            }
+            mesh.paint(Material::Trim);
+            mesh.bevel([-0.27, -0.46, 0.35], [-0.13, 0.46, 0.47], 0.027);
+            mesh.paint(Material::Metal);
+            mesh.block([-0.23, -0.43, 0.31], [-0.17, 0.43, 0.35]);
+            mesh.paint(Material::Hull);
+            mesh.bevel([-0.30, 0.065, 0.21], [-0.10, 0.24, 0.34], 0.028);
+        });
+        mesh.paint(Material::Glow);
+        mesh.moving(motion::PULSE | motion::SLIDE, run, |mesh| mesh.block([-0.23, 0.12, 0.16], [-0.17, 0.18, 0.21]));
+        // Two smokestacks on the north wall.
         mesh.paint(Material::Metal);
-        mesh.block([-0.23, -0.43, 0.31], [-0.17, 0.43, 0.35]);
-        mesh.paint(Material::Hull);
-        mesh.bevel([-0.30, 0.065, 0.21], [-0.10, 0.24, 0.34], 0.028);
+        for x in [-0.38_f32, 0.38] {
+            mesh.frustum([x, 0.42], [0.05, 0.48], [0.055, 0.045], 6);
+        }
     });
-    mesh.paint(Material::Glow);
-    mesh.moving(motion::PULSE | motion::SLIDE, run, |mesh| mesh.block([-0.23, 0.12, 0.16], [-0.17, 0.18, 0.21]));
-    // Two smokestacks on the north wall.
-    mesh.paint(Material::Metal);
-    for x in [-0.38_f32, 0.38] {
-        mesh.frustum([x, 0.42], [0.05, 0.48], [0.055, 0.045], 6);
-    }
 }
 
 /// The headquarters yard builds in the open. Either ramp can be the exit.
 pub fn factory_t3(mesh: &mut MeshBuilder) {
     mesh.factory_floor();
-    mesh.bay_walls_t3();
+    mesh.apron_bands(0.32);
+    mesh.between_aprons(|mesh| {
+        mesh.bay_walls_t3();
 
-    // A darker assembly bed leaves a pale concrete apron at each end. A broken
-    // center stripe and two worn wheel paths read in both rollout directions.
-    mesh.paint(Material::Panel);
-    mesh.block([-0.35, -0.29, -0.44], [0.35, 0.29, -0.436]);
-    mesh.paint(Material::Metal);
-    for y in [-0.17_f32, 0.17] {
-        mesh.block([-0.41, y - 0.035, -0.44], [0.41, y + 0.035, -0.432]);
-    }
-    mesh.paint(Material::Hull);
-    for x in [-0.27_f32, -0.13, 0.02, 0.19] {
-        mesh.block([x, -0.016, -0.436], [x + 0.09, 0.016, -0.43]);
-    }
-
-    // Longitudinal crane rails sit on the walls. The two hoists face inward,
-    // leaving the center visible from above even with a vehicle on the bed.
-    for side in [-1.0_f32, 1.0] {
-        let y = side * 0.38;
+        // A darker assembly bed leaves a pale concrete apron at each end. A broken
+        // center stripe and two worn wheel paths read in both rollout directions.
+        mesh.paint(Material::Panel);
+        mesh.block([-0.35, -0.29, -0.44], [0.35, 0.29, -0.436]);
         mesh.paint(Material::Metal);
-        for x in [-0.29_f32, 0.29] {
-            mesh.bevel([x - 0.052, y - 0.042, 0.1], [x + 0.052, y + 0.042, 0.37], 0.015);
+        for y in [-0.17_f32, 0.17] {
+            mesh.block([-0.41, y - 0.035, -0.44], [0.41, y + 0.035, -0.432]);
         }
-        mesh.beam([-0.29, y, 0.12], [0.0, y, 0.35], 0.021, 0.022);
-        mesh.beam([0.0, y, 0.35], [0.29, y, 0.12], 0.021, 0.022);
-        mesh.paint(Material::Trim);
-        mesh.bevel([-0.38, y - 0.063, 0.34], [0.38, y + 0.063, 0.49], 0.032);
+        mesh.paint(Material::Hull);
+        for x in [-0.27_f32, -0.13, 0.02, 0.19] {
+            mesh.block([x, -0.016, -0.436], [x + 0.09, 0.016, -0.43]);
+        }
 
-        // Each hoist runs along its rail over the bed and back while the factory builds,
-        // the two passing each other.
-        let x = side * 0.13;
-        let tip = side * 0.225;
-        let run = [-side * FACTORY_T3_HOIST_RUN, 0.0, 0.0];
-        mesh.moving(motion::SLIDE, run, |mesh| {
-            mesh.paint(Material::Hull);
-            mesh.bevel([x - 0.074, tip.min(y) - 0.035, 0.35], [x + 0.074, tip.max(y) + 0.035, 0.45], 0.024);
+        // Longitudinal crane rails sit on the walls. The two hoists face inward,
+        // leaving the center visible from above even with a vehicle on the bed.
+        for side in [-1.0_f32, 1.0] {
+            let y = side * 0.38;
             mesh.paint(Material::Metal);
-            mesh.block([x - 0.036, tip - 0.027, 0.15], [x + 0.036, tip + 0.027, 0.35]);
-        });
-        mesh.paint(Material::Glow);
-        mesh.moving(motion::PULSE | motion::SLIDE, run, |mesh| {
-            mesh.block([x - 0.036, tip - 0.027, 0.12], [x + 0.036, tip + 0.027, 0.15]);
-        });
-    }
+            for x in [-0.29_f32, 0.29] {
+                mesh.bevel([x - 0.052, y - 0.042, 0.1], [x + 0.052, y + 0.042, 0.37], 0.015);
+            }
+            mesh.beam([-0.29, y, 0.12], [0.0, y, 0.35], 0.021, 0.022);
+            mesh.beam([0.0, y, 0.35], [0.29, y, 0.12], 0.021, 0.022);
+            mesh.paint(Material::Trim);
+            mesh.bevel([-0.38, y - 0.063, 0.34], [0.38, y + 0.063, 0.49], 0.032);
+
+            // Each hoist runs along its rail over the bed and back while the factory builds,
+            // the two passing each other.
+            let x = side * 0.13;
+            let tip = side * 0.225;
+            let run = [-side * FACTORY_T3_HOIST_RUN, 0.0, 0.0];
+            mesh.moving(motion::SLIDE, run, |mesh| {
+                mesh.paint(Material::Hull);
+                mesh.bevel([x - 0.074, tip.min(y) - 0.035, 0.35], [x + 0.074, tip.max(y) + 0.035, 0.45], 0.024);
+                mesh.paint(Material::Metal);
+                mesh.block([x - 0.036, tip - 0.027, 0.15], [x + 0.036, tip + 0.027, 0.35]);
+            });
+            mesh.paint(Material::Glow);
+            mesh.moving(motion::PULSE | motion::SLIDE, run, |mesh| {
+                mesh.block([x - 0.036, tip - 0.027, 0.12], [x + 0.036, tip + 0.027, 0.15]);
+            });
+        }
+    });
 }
 
 /// An open deck with a lit round pad, where aircraft are built and lift off, a hangar
@@ -1072,40 +1081,54 @@ pub fn naval_factory_t3(mesh: &mut MeshBuilder) {
 /// A single service bench along the north side leaves the work visible from the south.
 pub fn factory_t2_support(mesh: &mut MeshBuilder) {
     mesh.factory_floor();
-    mesh.paint(Material::Hull);
-    mesh.bevel([-0.45, 0.25, -0.44], [0.45, 0.49, -0.02], 0.045);
-    mesh.paint(Material::Trim);
-    mesh.bevel([-0.44, 0.24, -0.025], [0.44, 0.485, 0.05], 0.025);
-    // An inset tool chest faces the workpiece between the two arm pivots.
-    mesh.paint(Material::Panel);
-    mesh.block([-0.14, 0.24, -0.34], [0.14, 0.257, -0.10]);
-    for side in [-1.0_f32, 1.0] {
-        mesh.service_arm([side * 0.26, 0.36, 0.05], [-side * 0.13, -0.41]);
-    }
-    mesh.paint(Material::Metal);
-    mesh.bevel([-0.40, -0.47, -0.44], [0.40, -0.36, -0.35], 0.024);
-    mesh.paint(Material::Trim);
-    for x in [-0.27_f32, 0.27] {
-        mesh.bevel([x - 0.105, -0.48, -0.40], [x + 0.105, -0.35, -0.32], 0.018);
-    }
+    mesh.apron_bands(0.32);
+    mesh.between_aprons(|mesh| {
+        mesh.paint(Material::Hull);
+        mesh.bevel([-0.45, 0.25, -0.44], [0.45, 0.49, -0.02], 0.045);
+        mesh.paint(Material::Trim);
+        mesh.bevel([-0.44, 0.24, -0.025], [0.44, 0.485, 0.05], 0.025);
+        // A tall tool rack stands over the bench on the other side, so that its outline is not the
+        // T1 factory's.
+        mesh.paint(Material::Hull);
+        for x in [-0.34_f32, 0.34] {
+            mesh.bevel([x - 0.05, -0.47, -0.44], [x + 0.05, -0.38, 0.3], 0.015);
+        }
+        mesh.paint(Material::Trim);
+        mesh.bevel([-0.43, -0.49, 0.28], [0.43, -0.36, 0.42], 0.025);
+        // An inset tool chest faces the workpiece between the two arm pivots.
+        mesh.paint(Material::Panel);
+        mesh.block([-0.14, 0.24, -0.34], [0.14, 0.257, -0.10]);
+        for side in [-1.0_f32, 1.0] {
+            mesh.service_arm([side * 0.26, 0.36, 0.05], [-side * 0.13, -0.41]);
+        }
+        mesh.paint(Material::Metal);
+        mesh.bevel([-0.40, -0.47, -0.44], [0.40, -0.36, -0.35], 0.024);
+        mesh.paint(Material::Trim);
+        for x in [-0.27_f32, 0.27] {
+            mesh.bevel([x - 0.105, -0.48, -0.40], [x + 0.105, -0.35, -0.32], 0.018);
+        }
+    });
 }
 
 /// Four tool stations work in opposing pairs. Gaps between them break up the outer
 /// silhouette and keep both the central workpiece and the two rollout ramps visible.
 pub fn factory_t3_support(mesh: &mut MeshBuilder) {
     mesh.factory_floor();
-    for x in [-0.28_f32, 0.28] {
-        for side in [-1.0_f32, 1.0] {
-            let y = side * 0.35;
-            mesh.paint(Material::Panel);
-            mesh.bevel([x - 0.17, y - 0.145, -0.44], [x + 0.17, y + 0.145, -0.30], 0.04);
-            mesh.paint(Material::Hull);
-            mesh.bevel([x - 0.15, y - 0.13, -0.30], [x + 0.15, y + 0.13, 0.04], 0.05);
-            mesh.paint(Material::Trim);
-            mesh.bevel([x - 0.145, y - 0.125, 0.035], [x + 0.145, y + 0.125, 0.12], 0.027);
-            mesh.service_arm([x, y, 0.12], [-x * 0.44, -side * 0.275]);
+    mesh.apron_bands(0.32);
+    mesh.between_aprons(|mesh| {
+        for x in [-0.28_f32, 0.28] {
+            for side in [-1.0_f32, 1.0] {
+                let y = side * 0.35;
+                mesh.paint(Material::Panel);
+                mesh.bevel([x - 0.17, y - 0.145, -0.44], [x + 0.17, y + 0.145, -0.30], 0.04);
+                mesh.paint(Material::Hull);
+                mesh.bevel([x - 0.15, y - 0.13, -0.30], [x + 0.15, y + 0.13, 0.04], 0.05);
+                mesh.paint(Material::Trim);
+                mesh.bevel([x - 0.145, y - 0.125, 0.035], [x + 0.145, y + 0.125, 0.12], 0.027);
+                mesh.service_arm([x, y, 0.12], [-x * 0.44, -side * 0.275]);
+            }
         }
-    }
+    });
 }
 
 /// A low flight-line bench. Both tools and the pressure receivers are on the west edge.

@@ -85,6 +85,11 @@ fn reported_base(world: &mut SimWorld) -> Base {
     for x in [50, 51, 52, 53, 55, 56, 57, 58] {
         build(world, "power_generator", Team::Blue, x, 49);
     }
+    // Since the ground before a factory's doors is open (2026-12-31), the gap takes three to close
+    // at the bottom, one for each factory's apron too.
+    for x in [53, 55] {
+        build(world, "power_generator", Team::Blue, x, 54);
+    }
     build(world, "power_generator", Team::Blue, 54, 53);
     build(world, "power_generator", Team::Blue, 54, 48);
     Base { left, right, upper }

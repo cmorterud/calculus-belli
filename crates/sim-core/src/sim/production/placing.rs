@@ -94,7 +94,8 @@ impl SimWorld {
             for x in cell_x..cell_x + size {
                 // A structure on the water needs deep water under all of it, and one on land, land.
                 let open = if unit.on_water { self.terrain.cell_is_navigable(x, y) } else { self.terrain.cell_is_open(x, y) };
-                if !open {
+                // A factory's aprons are open to drive over, but not to build on.
+                if !open || self.is_built_on(x, y) {
                     return false;
                 }
                 // Deposits are saved for extractors, and vents for geothermal plants.
@@ -107,6 +108,11 @@ impl SimWorld {
             }
         }
         true
+    }
+
+    /// Whether a structure takes up a cell, a factory's open aprons included.
+    pub fn is_built_on(&self, cell_x: u32, cell_y: u32) -> bool {
+        self.occupancy.contains_key(&self.cell_index(cell_x, cell_y))
     }
 
     /// Whether anything of a team's stands on a cell.
@@ -224,7 +230,10 @@ impl SimWorld {
             .insert(entity, (Footprint { cell_x, cell_y, size }, Adjacency::default()))
             .expect("entity was just spawned");
         self.structures.push((id, entity));
-        self.terrain.set_structure_cells(cell_x, cell_y, size, true);
+        // The ground before a land factory's doors stays open, so that units can come out of it and
+        // go between it and whatever it touches.
+        let apron = self.blueprints.get(blueprint).apron_cells();
+        self.terrain.set_structure_columns(cell_x + apron, cell_y, size - 2 * apron, size, true);
         self.flow_field.invalidate_cells(cell_x, cell_y, size);
         self.move_units_off(cell_x, cell_y, size);
         for y in cell_y..cell_y + size {
