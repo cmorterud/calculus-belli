@@ -666,7 +666,9 @@ fn brains_for(world: &SimWorld, source: CommandSource) -> Vec<AiBrain> {
         .map(|player| {
             let player = PlayerId(player as u8);
             let AiSeat { difficulty, strategy } = seats.ai(player);
-            AiBrain::for_player(world, player, seed, difficulty, strategy)
+            let brain = AiBrain::for_player(world, player, seed, difficulty, strategy);
+            let beside = matches!(source, CommandSource::PlayerVsAi { .. }) && world.players.get(seats.human().index()) == Some(&world.players[player.index()]);
+            if beside { brain.beside_a_person(difficulty) } else { brain }
         })
         .collect()
 }

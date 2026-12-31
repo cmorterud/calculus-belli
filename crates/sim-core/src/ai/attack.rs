@@ -272,7 +272,8 @@ impl AiBrain {
         }
         // Hard sets out with an ally's attack, so that the two arrive together, rather than wait for
         // a wave of its own.
-        if self.skill.finer {
+        // Easy does beside a person.
+        if self.skill.finer || self.skill.backs_allies {
             if let Some(goal) = self.joined_attack(world, movers) {
                 commands.push(SimCommand::AttackMove { units: movers.clone(), goal });
                 self.gathered = (0, world.current_tick);
