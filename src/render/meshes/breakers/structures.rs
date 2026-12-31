@@ -7,6 +7,7 @@ use super::super::*;
 /// open bay, falling from back to front, with forked cranes leaning in over it.
 pub fn factory(mesh: &mut MeshBuilder) {
     mesh.breakers_floor();
+    mesh.apron_bands(0.32);
     mesh.between_aprons(|mesh| {
         for side in [-1.0_f32, 1.0] {
             mesh.breakers_bank(side, [-0.46, 0.46], [0.36, 0.5], -0.44, [0.0, -0.3]);
@@ -19,6 +20,7 @@ pub fn factory(mesh: &mut MeshBuilder) {
 /// Taller, with a second pair of cranes that runs the length of the bay and back.
 pub fn factory_t2(mesh: &mut MeshBuilder) {
     mesh.breakers_floor();
+    mesh.apron_bands(0.32);
     mesh.between_aprons(|mesh| {
         for side in [-1.0_f32, 1.0] {
             mesh.breakers_bank(side, [-0.47, 0.47], [0.35, 0.5], -0.44, [0.18, -0.2]);
@@ -39,6 +41,7 @@ pub fn factory_t2(mesh: &mut MeshBuilder) {
 /// The tallest: a pair of horns over the back, and two pairs of cranes that pass each other.
 pub fn factory_t3(mesh: &mut MeshBuilder) {
     mesh.breakers_floor();
+    mesh.apron_bands(0.32);
     mesh.between_aprons(|mesh| {
         mesh.paint(Material::Panel);
         for side in [-1.0_f32, 1.0] {
@@ -66,6 +69,7 @@ pub fn factory_t3(mesh: &mut MeshBuilder) {
 /// The support factories build as well but lead nothing: low banks and folded tools.
 pub fn factory_t2_support(mesh: &mut MeshBuilder) {
     mesh.breakers_floor();
+    mesh.apron_bands(0.32);
     mesh.between_aprons(|mesh| {
         for side in [-1.0_f32, 1.0] {
             mesh.breakers_bank(side, [-0.46, 0.46], [0.36, 0.5], -0.44, [-0.18, -0.32]);
@@ -77,6 +81,7 @@ pub fn factory_t2_support(mesh: &mut MeshBuilder) {
 
 pub fn factory_t3_support(mesh: &mut MeshBuilder) {
     mesh.breakers_floor();
+    mesh.apron_bands(0.32);
     mesh.between_aprons(|mesh| {
         for side in [-1.0_f32, 1.0] {
             mesh.breakers_bank(side, [-0.48, -0.02], [0.35, 0.5], -0.44, [0.0, -0.18]);

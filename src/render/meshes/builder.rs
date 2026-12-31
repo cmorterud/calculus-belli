@@ -121,6 +121,15 @@ impl MeshBuilder {
         self.squeezed([BETWEEN_APRONS, 1.0, 1.0], [0.0; 3], draw);
     }
 
+    /// Two bands in the team's color across a land factory's floor, `half` out to either side of
+    /// its middle, where the bay ends and each apron begins.
+    pub(super) fn apron_bands(&mut self, half: f32) {
+        self.paint(Material::Trim);
+        for side in [-1.0_f32, 1.0] {
+            self.block([0.31 * side - 0.03, -half, -0.44], [0.31 * side + 0.03, half, -0.434]);
+        }
+    }
+
     /// Adds the parts `draw` makes as fine detail, drawn only close up (`motion::DETAIL`): what a
     /// model has more of the nearer it is, and nothing that says whose it is or what it is doing.
     pub(super) fn detail(&mut self, draw: impl FnOnce(&mut Self)) {

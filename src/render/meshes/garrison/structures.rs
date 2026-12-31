@@ -5,6 +5,7 @@ use super::super::*;
 /// A starter workshop with a single jib crane at the side of its open yard.
 pub fn factory(mesh: &mut MeshBuilder) {
     mesh.factory_floor();
+    mesh.apron_bands(0.32);
     mesh.between_aprons(|mesh| {
 
         // Walls down the long sides, north and south, with the team's stripe along the top.
@@ -752,6 +753,7 @@ pub fn naval_factory(mesh: &mut MeshBuilder) {
 /// One traveling bridge on two rails, parked toward the west end of the bay.
 pub fn factory_t2(mesh: &mut MeshBuilder) {
     mesh.factory_floor();
+    mesh.apron_bands(0.32);
     mesh.between_aprons(|mesh| {
         mesh.bay_walls_t2();
         for y in [-0.39_f32, 0.39] {
@@ -788,6 +790,7 @@ pub fn factory_t2(mesh: &mut MeshBuilder) {
 /// The headquarters yard builds in the open. Either ramp can be the exit.
 pub fn factory_t3(mesh: &mut MeshBuilder) {
     mesh.factory_floor();
+    mesh.apron_bands(0.32);
     mesh.between_aprons(|mesh| {
         mesh.bay_walls_t3();
 
@@ -1078,11 +1081,20 @@ pub fn naval_factory_t3(mesh: &mut MeshBuilder) {
 /// A single service bench along the north side leaves the work visible from the south.
 pub fn factory_t2_support(mesh: &mut MeshBuilder) {
     mesh.factory_floor();
+    mesh.apron_bands(0.32);
     mesh.between_aprons(|mesh| {
         mesh.paint(Material::Hull);
         mesh.bevel([-0.45, 0.25, -0.44], [0.45, 0.49, -0.02], 0.045);
         mesh.paint(Material::Trim);
         mesh.bevel([-0.44, 0.24, -0.025], [0.44, 0.485, 0.05], 0.025);
+        // A tall tool rack stands over the bench on the other side, so that its outline is not the
+        // T1 factory's.
+        mesh.paint(Material::Hull);
+        for x in [-0.34_f32, 0.34] {
+            mesh.bevel([x - 0.05, -0.47, -0.44], [x + 0.05, -0.38, 0.3], 0.015);
+        }
+        mesh.paint(Material::Trim);
+        mesh.bevel([-0.43, -0.49, 0.28], [0.43, -0.36, 0.42], 0.025);
         // An inset tool chest faces the workpiece between the two arm pivots.
         mesh.paint(Material::Panel);
         mesh.block([-0.14, 0.24, -0.34], [0.14, 0.257, -0.10]);
@@ -1102,6 +1114,7 @@ pub fn factory_t2_support(mesh: &mut MeshBuilder) {
 /// silhouette and keep both the central workpiece and the two rollout ramps visible.
 pub fn factory_t3_support(mesh: &mut MeshBuilder) {
     mesh.factory_floor();
+    mesh.apron_bands(0.32);
     mesh.between_aprons(|mesh| {
         for x in [-0.28_f32, 0.28] {
             for side in [-1.0_f32, 1.0] {
