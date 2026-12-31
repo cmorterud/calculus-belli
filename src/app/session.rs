@@ -39,6 +39,10 @@ pub const fn watch_source(seed: u64, per_team: usize, map_units: i32) -> Command
     CommandSource::AiVsAi { seed, ticks: sim_engine::soak::match_tick_limit(per_team, map_units) }
 }
 
+/// The most ticks kept for what happened in them, ten seconds' worth: back from a hidden tab,
+/// where frames stop, what is older than that is over and done with.
+const MOST_SKIPPED: usize = 100;
+
 /// Everything the window needs from the running simulation.
 pub struct Session {
     /// Each player's color, given out before the match starts (`player_colors`).
@@ -46,6 +50,12 @@ pub struct Session {
     pub driver: Option<SimDriver>,
     pub previous: Arc<SimSnapshot>,
     pub current: Arc<SimSnapshot>,
+    /// The snapshots before `previous` that came and went since the last frame, when it took in
+    /// more than one: at a low frame rate, after a hitch, or sped up. No frame draws them, but
+    /// what happened in them is still shown, heard and told (`steps`).
+    pub skipped: Vec<Arc<SimSnapshot>>,
+    /// How many snapshots this frame has taken.
+    taken: usize,
     /// Paces the snapshots, so that uneven ones still move evenly (`playback`).
     pub playback: sim_engine::playback::Playback<Arc<SimSnapshot>>,
     /// An online match's connection state; the clock then belongs to the relay.
@@ -114,6 +124,8 @@ impl Session {
             driver: Some(driver),
             previous: Arc::new(SimSnapshot::default()),
             current: Arc::new(SimSnapshot::default()),
+            skipped: Vec::new(),
+            taken: 0,
             playback: sim_engine::playback::Playback::default(),
             online: None,
             online_end: None,
@@ -133,6 +145,8 @@ impl Session {
             driver: None,
             previous: Arc::clone(&current),
             current,
+            skipped: Vec::new(),
+            taken: 0,
             playback: sim_engine::playback::Playback::default(),
             online: None,
             online_end: None,
@@ -154,12 +168,53 @@ impl Session {
             driver: Some(SimDriver::start_online(scenario, online, viewer)),
             previous: Arc::new(SimSnapshot::default()),
             current: Arc::new(SimSnapshot::default()),
+            skipped: Vec::new(),
+            taken: 0,
             playback: sim_engine::playback::Playback::default(),
             online: Some(status),
             tally: None,
             counts: None,
             vault: None,
         }
+    }
+
+    /// Starts a frame: what the last one skipped has been shown.
+    pub fn start_frame(&mut self) {
+        self.skipped.clear();
+        self.taken = 0;
+    }
+
+    /// Makes `snapshot` the one shown. The first of a frame follows on from what the last frame
+    /// showed, and any after it leave out a tick that no frame draws.
+    pub fn show_next(&mut self, snapshot: Arc<SimSnapshot>) {
+        let from = self.current.tick;
+        let before = std::mem::replace(&mut self.previous, std::mem::replace(&mut self.current, snapshot));
+        self.taken += 1;
+        if self.current.tick < from || self.current.tick - from > 1 {
+            // After a seek, nothing happens between the snapshots either side of it.
+            self.skipped.clear();
+            if self.current.tick.abs_diff(from) > 1 {
+                self.previous = Arc::clone(&self.current);
+            }
+        } else if self.taken > 1 {
+            if self.skipped.len() == MOST_SKIPPED {
+                self.skipped.remove(0);
+            }
+            self.skipped.push(before);
+        }
+    }
+
+    /// Every step from one snapshot to the next that this frame is the first to show, oldest
+    /// first, and the one it draws last. Look at each once: the last is drawn by later frames too.
+    pub fn steps(&self) -> impl DoubleEndedIterator<Item = (&SimSnapshot, &SimSnapshot)> + ExactSizeIterator {
+        let shown = |index: usize| -> &SimSnapshot {
+            match index.checked_sub(self.skipped.len()) {
+                None => &self.skipped[index],
+                Some(0) => &self.previous,
+                Some(_) => &self.current,
+            }
+        };
+        (0..self.skipped.len() + 1).map(move |index| (shown(index), shown(index + 1)))
     }
 
     pub fn send(&self, command: SimCommand) {
@@ -222,4 +277,49 @@ pub fn leave_game(target: &ActiveEventLoop) {
     }
     #[cfg(not(target_arch = "wasm32"))]
     target.exit();
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn session() -> Session {
+        Session::still(SimSnapshot { tick: 10, ..SimSnapshot::default() }, &[Team::Blue, Team::Red])
+    }
+
+    /// A frame that takes in `ticks`, and the steps it shows.
+    fn frame(session: &mut Session, ticks: impl IntoIterator<Item = u32>) -> Vec<(u32, u32)> {
+        session.start_frame();
+        for tick in ticks {
+            session.show_next(Arc::new(SimSnapshot { tick, ..SimSnapshot::default() }));
+        }
+        session.steps().map(|(before, now)| (before.tick, now.tick)).collect()
+    }
+
+    /// Until 2026-12-31 a frame that took in several ticks looked only at the last, so what blew
+    /// up in the others was never seen or heard.
+    #[test]
+    fn every_tick_is_looked_at_however_many_a_frame_takes_in() {
+        let mut session = session();
+        assert_eq!(frame(&mut session, [11]), [(10, 11)]);
+        assert_eq!(frame(&mut session, [12, 13, 14]), [(11, 12), (12, 13), (13, 14)]);
+        assert_eq!(frame(&mut session, []), [(13, 14)], "what was skipped is shown once");
+        assert_eq!(frame(&mut session, [15]), [(14, 15)]);
+    }
+
+    #[test]
+    fn nothing_happens_across_a_seek() {
+        let mut session = session();
+        assert_eq!(frame(&mut session, [11, 12, 500]), [(500, 500)]);
+        assert_eq!(frame(&mut session, [501, 90, 91, 92]), [(90, 90), (90, 91), (91, 92)]);
+    }
+
+    #[test]
+    fn a_long_time_away_keeps_only_the_latest() {
+        let mut session = session();
+        let steps = frame(&mut session, 11..5_000);
+        assert_eq!(steps.len(), MOST_SKIPPED + 1);
+        assert_eq!(steps.last(), Some(&(4_998, 4_999)));
+        assert!(steps.windows(2).all(|pair| pair[0].1 == pair[1].0));
+    }
 }

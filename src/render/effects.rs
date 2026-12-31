@@ -755,8 +755,9 @@ impl Effects {
     /// billow round its silo; a torpedo goes in with a ring of foam; a bomb falls quietly. Sized
     /// by the gun's bore as it is drawn (`Launch::bore`). Call after `note_events`, which works
     /// out what each new shell looks like.
-    pub fn muzzle(&mut self, launches: &[Launch], time: f64, water: Option<f64>) {
+    pub fn muzzle(&mut self, launches: &[Launch], water: Option<f64>) {
         for (index, launch) in launches.iter().enumerate() {
+            let time = launch.fired;
             // A volley out of one barrel at once, the Isochrone's 24 shells, is one flash: added up,
             // they were a white screen.
             if index > 0 && launches[index - 1].projectile.source == launch.projectile.source && launches[index - 1].at == launch.at {
@@ -3387,7 +3388,7 @@ mod tests {
             let mut effects = Effects::new();
             let shot = launch(ProjectileKind::Shell, 4096 * 3);
             effects.shots.push((shot.projectile.id, ShotStyle { look: ShotLook::Cannon, scale: 1.0, gunnery }));
-            effects.muzzle(&[shot], 1.0, None);
+            effects.muzzle(&[shot], None);
             let mut out = InstanceBatches::default();
             effects.build(1.0, [0.0; 3], &mut out);
             let flash = out.shape(Shape::MuzzleFlash).first().copied().expect("a flash as it fires");
@@ -3416,7 +3417,7 @@ mod tests {
         let mut effects = Effects::new();
         let shot = launch(ProjectileKind::Shell, 4096 * 3);
         effects.shots.push((shot.projectile.id, ShotStyle { look: ShotLook::Cannon, scale: 1.0, gunnery: Gunnery::Rail }));
-        effects.muzzle(&[shot], 1.0, None);
+        effects.muzzle(&[shot], None);
         assert_eq!(effects.flashes.len(), 3, "a lance and two arcs");
         let across: Vec<f32> = effects.flashes.iter().skip(1).map(|arc| glam::Vec3::from(arc.direction).dot(glam::Vec3::from(shot.direction).cross(glam::Vec3::Z))).collect();
         assert!(across[0] * across[1] < 0.0, "one to each side: {across:?}");
@@ -3518,6 +3519,7 @@ mod tests {
             ..shell(5, kind)
         };
         Launch {
+            fired: 1.0,
             projectile,
             at: [10.0, 0.0, 5.0],
             direction: [1.0, 0.0, 0.0],
@@ -3540,7 +3542,7 @@ mod tests {
                 .map(|flash| (flash.model_matrix[3], flash.model_matrix[1][0]))
         };
         let mut gun = Effects::new();
-        gun.muzzle(&[launch(ProjectileKind::Shell, 0)], 1.0, None);
+        gun.muzzle(&[launch(ProjectileKind::Shell, 0)], None);
         let (center, length) = flash_at(&mut gun, 1.0).expect("a flash as it fires");
         assert!(
             center[0] > 10.0 && length > 0.0,
@@ -3567,7 +3569,7 @@ mod tests {
         );
         assert!(smoke(&mut gun, 4.0).is_empty(), "gone in a few seconds");
         let mut heavy = Effects::new();
-        heavy.muzzle(&[launch(ProjectileKind::Shell, 4096 * 80)], 1.0, None);
+        heavy.muzzle(&[launch(ProjectileKind::Shell, 4096 * 80)], None);
         let (_, heavy_length) = flash_at(&mut heavy, 1.0).expect("a flash");
         assert!(
             heavy_length > length,
@@ -3588,7 +3590,7 @@ mod tests {
             },
         ));
         bomb.bore = 0.0;
-        bomber.muzzle(&[bomb], 1.0, None);
+        bomber.muzzle(&[bomb], None);
         assert_eq!(
             count(&mut bomber, 1.02, Shape::MuzzleFlash) + count(&mut bomber, 1.02, Shape::Smoke),
             0,
@@ -3600,7 +3602,7 @@ mod tests {
     #[test]
     fn a_missile_leaves_its_launcher_in_fire_and_smoke() {
         let mut effects = Effects::new();
-        effects.muzzle(&[launch(ProjectileKind::TacticalMissile, 0)], 1.0, None);
+        effects.muzzle(&[launch(ProjectileKind::TacticalMissile, 0)], None);
         assert_eq!(count(&mut effects, 1.0, Shape::MuzzleFlash), 1);
         assert!(
             count(&mut effects, 1.3, Shape::Smoke) >= 4,
