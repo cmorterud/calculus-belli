@@ -2230,6 +2230,12 @@ const CLEAVER_FEET: [f32; 3] = [0.0, 0.0, -0.5];
 /// (`UnitLook::gun_reach`).
 pub(super) const T2_ARTILLERY_REACH: f32 = 2.4;
 const T2_ARTILLERY_SQUEEZE: [f32; 3] = [1.0, 1.0 / T2_ARTILLERY_REACH, 1.0 / T2_ARTILLERY_REACH];
+/// The T2 and T3 point defenses' guns, the same way: all three tiers share a plot's size, so the
+/// bigger ones grow up and forward instead.
+pub(super) const T2_POINT_DEFENSE_REACH: f32 = 1.7;
+const T2_POINT_DEFENSE_SQUEEZE: [f32; 3] = [1.0, 1.0 / T2_POINT_DEFENSE_REACH, 1.0 / T2_POINT_DEFENSE_REACH];
+pub(super) const HEAVY_POINT_DEFENSE_REACH: f32 = 2.2;
+const HEAVY_POINT_DEFENSE_SQUEEZE: [f32; 3] = [1.0, 1.0 / HEAVY_POINT_DEFENSE_REACH, 1.0 / HEAVY_POINT_DEFENSE_REACH];
 
 fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
     match shape {
@@ -2378,8 +2384,8 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::BreakersPointDefenseBaseT2 => breakers::structures::point_defense_base_t2(mesh),
         Shape::BreakersHeavyDefenseBase => breakers::structures::heavy_defense_base(mesh),
         Shape::BreakersPointDefense => breakers::structures::point_defense(mesh),
-        Shape::BreakersPointDefenseT2 => breakers::structures::point_defense_t2(mesh),
-        Shape::BreakersHeavyPointDefense => breakers::structures::heavy_point_defense(mesh),
+        Shape::BreakersPointDefenseT2 => mesh.squeezed(T2_POINT_DEFENSE_SQUEEZE, [0.0, 0.0, -0.5], breakers::structures::point_defense_t2),
+        Shape::BreakersHeavyPointDefense => mesh.squeezed(HEAVY_POINT_DEFENSE_SQUEEZE, [0.0, 0.0, -0.5], breakers::structures::heavy_point_defense),
         Shape::BreakersTorpedoLauncher => breakers::structures::torpedo_launcher(mesh),
         Shape::BreakersTorpedoLauncherT2 => breakers::structures::torpedo_launcher_t2(mesh),
         Shape::BreakersAntiAirMount => breakers::structures::anti_air_mount(mesh),
@@ -2424,7 +2430,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::HeavyWalker => garrison::land::heavy_walker(mesh),
         Shape::SiegeWalker => garrison::land::siege_walker(mesh),
         Shape::TorpedoBoat => garrison::ships::torpedo_boat(mesh),
-        Shape::HeavyPointDefense => garrison::structures::heavy_point_defense(mesh),
+        Shape::HeavyPointDefense => mesh.squeezed(HEAVY_POINT_DEFENSE_SQUEEZE, [0.0, 0.0, -0.5], garrison::structures::heavy_point_defense),
         Shape::Transport => garrison::aircraft::transport(mesh),
         Shape::Wall => garrison::structures::wall(mesh),
         Shape::PointDefense => garrison::structures::point_defense(mesh),
@@ -2519,7 +2525,7 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::RadarT2 => garrison::structures::radar_t2(mesh),
         Shape::SonarT2 => garrison::structures::sonar_t2(mesh),
         Shape::SonarT3 => garrison::structures::sonar_t3(mesh),
-        Shape::PointDefenseT2 => garrison::structures::point_defense_t2(mesh),
+        Shape::PointDefenseT2 => mesh.squeezed(T2_POINT_DEFENSE_SQUEEZE, [0.0, 0.0, -0.5], garrison::structures::point_defense_t2),
         Shape::ArtilleryGunT3 => garrison::structures::artillery_gun_t3(mesh),
         Shape::ArtilleryEmplacement => garrison::structures::artillery_emplacement(mesh),
         Shape::ShieldGeneratorT3 => garrison::structures::shield_generator_t3(mesh),
@@ -2653,9 +2659,9 @@ fn build_shape(shape: Shape, mesh: &mut MeshBuilder) {
         Shape::SurveyPointDefenseBase => directorate::structures::point_defense_base(mesh),
         Shape::SurveyPointDefense => directorate::structures::point_defense(mesh),
         Shape::SurveyPointDefenseBaseT2 => directorate::structures::point_defense_base_t2(mesh),
-        Shape::SurveyPointDefenseT2 => directorate::structures::point_defense_t2(mesh),
+        Shape::SurveyPointDefenseT2 => mesh.squeezed(T2_POINT_DEFENSE_SQUEEZE, [0.0, 0.0, -0.5], directorate::structures::point_defense_t2),
         Shape::SurveyHeavyDefenseBase => directorate::structures::heavy_defense_base(mesh),
-        Shape::SurveyHeavyPointDefense => directorate::structures::heavy_point_defense(mesh),
+        Shape::SurveyHeavyPointDefense => mesh.squeezed(HEAVY_POINT_DEFENSE_SQUEEZE, [0.0, 0.0, -0.5], directorate::structures::heavy_point_defense),
         Shape::SurveyTorpedoLauncher => directorate::structures::torpedo_launcher(mesh),
         Shape::SurveyTorpedoLauncherT2 => directorate::structures::torpedo_launcher_t2(mesh),
         Shape::SurveyAntiAirMount => directorate::structures::anti_air_mount(mesh),

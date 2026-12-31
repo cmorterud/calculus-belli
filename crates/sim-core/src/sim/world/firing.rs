@@ -847,7 +847,8 @@ impl Gunner<'_, '_, '_, '_> {
         let mut best: Option<(i64, SimId)> = None;
         // Not under the water: a torpedo never goes off in passing.
         shooter.for_each_enemy(Hits { torpedo: false, ..main.hits }, main.range as i32, |other| {
-            if shooter.within_arc(arc, gun, (other.x, other.y)) && main.can_engage(&shooter, other) {
+            // The arc last: it takes a square root, and most enemies the search finds are out of range.
+            if main.can_engage(&shooter, other) && shooter.within_arc(arc, gun, (other.x, other.y)) {
                 keep_least(&mut best, (shooter.reach_distance(other), other.id));
             }
         });

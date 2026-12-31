@@ -93,6 +93,10 @@ const NEEDLE_THIN: f32 = 0.7;
 /// its missiles' two motors are, as a share of the missile's width.
 const PAIR_APART: f32 = 1.0;
 const PAIR_APART_LEAST: f32 = 1.1;
+/// How far from the middle of a great gun's volley each of its bolts flies, and how thick each is, as
+/// shares of one bolt as big as the gun.
+const VOLLEY_APART: f32 = 0.42;
+const VOLLEY_THIN: f32 = 0.62;
 const PAIR_MOTORS: f32 = 0.27;
 /// A Directorate gun's round: a pearl this many times as wide as a streak's core and this many
 /// times as long as it is wide, in a ring this many times as wide as a streak.
@@ -1313,6 +1317,9 @@ pub struct UnitLook {
     pub shots: [Option<(i32, ShotLook)>; 4],
     /// How big its artillery rounds and bombs are drawn, by its tier.
     pub shot_scale: f32,
+    /// Whether its gun is a great one (`has_great_gun`), whose shots are drawn far bigger than a tank's.
+    /// False from `unit_look`; `unit_looks` sets it.
+    pub great_gun: bool,
     /// What each of its weapons fires, and from where, for telling a new shot back to the gun
     /// that fired it, which is drawn firing it. Empty from `unit_look`; `unit_looks` sets it.
     pub guns: [Option<GunLook>; GUNS],
@@ -1563,6 +1570,8 @@ pub struct ShotStyle {
     pub look: ShotLook,
     pub scale: f32,
     pub gunnery: Gunnery,
+    /// One of the light, quick shots of a great gun (`has_great_gun`): a volley, which nothing else fires.
+    pub quick: bool,
 }
 
 /// A direct shot that does more damage than this is a great gun's, such as a Cleaver's: drawn, and
@@ -1574,6 +1583,18 @@ const GREAT_SHOT_MOST: f32 = 3.5;
 /// great gun's.
 pub fn great_shot(damage: i32) -> f32 {
     (damage as f32 / GREAT_SHOT_DAMAGE as f32).sqrt().clamp(1.0, GREAT_SHOT_MOST)
+}
+
+/// How many times a common gun's shot a great gun's (`has_great_gun`) is drawn at least: its shots are
+/// quick, not heavy, but it should be plain from across a battle which gun is firing (the design
+/// owner, 2026-12-31).
+const GREAT_GUN_SHOT: f32 = 4.0;
+
+/// Whether a structure's gun is a great one whatever one shot of it does: the Heavy Point Defense's,
+/// the biggest direct gun a base has. It is drawn, and heard, as such.
+pub fn has_great_gun(unit: &Blueprint) -> bool {
+    use crate::sim::blueprints::Targets;
+    unit.tier >= 3 && unit.is_structure() && unit.weapon.is_some_and(|weapon| weapon.targets != Targets::Air && matches!(ShotLook::of(&weapon), Some(ShotLook::Tracer | ShotLook::Cannon)))
 }
 
 /// Shells with a blast reaching at least this far, in units, from a gun out of sight, are taken
@@ -1600,12 +1621,14 @@ impl ShotStyle {
             }
         }
         let Some(look) = found else { return Self::guess(projectile, under_water) };
+        let quick = matches!(look, ShotLook::Tracer | ShotLook::Cannon) && great_shot(projectile.damage) == 1.0 && shooter.is_some_and(|shooter| shooter.great_gun);
         let scale = match look {
+            ShotLook::Tracer | ShotLook::Cannon if quick => GREAT_GUN_SHOT,
             ShotLook::Artillery | ShotLook::Bomb => shooter.map_or(1.0, |shooter| shooter.shot_scale),
             ShotLook::Tracer | ShotLook::Cannon => great_shot(projectile.damage),
             _ => 1.0,
         };
-        Self { look, scale, gunnery: Gunnery::of(projectile.faction) }
+        Self { look, scale, gunnery: Gunnery::of(projectile.faction), quick }
     }
 
     /// A shell's look from its blast alone, for one whose gun is not in sight.
@@ -1620,7 +1643,7 @@ impl ShotStyle {
             ShotLook::Cannon
         };
         let scale = if matches!(look, ShotLook::Tracer | ShotLook::Cannon) { great_shot(projectile.damage) } else { 1.0 };
-        Self { look, scale, gunnery: Gunnery::of(projectile.faction) }
+        Self { look, scale, gunnery: Gunnery::of(projectile.faction), quick: false }
     }
 }
 
@@ -1718,6 +1741,7 @@ pub fn unit_look(key: &str) -> UnitLook {
         shots: [None; 4],
         own_guns: [None; OWN_GUNS],
         shot_scale: 1.0,
+        great_gun: false,
         guns: [None; GUNS],
         flies: false,
         moves: Moves::Stands,
@@ -1834,6 +1858,8 @@ pub fn unit_look(key: &str) -> UnitLook {
         },
         "t3_heavy_point_defense" => UnitLook {
             base: Some(Shape::HeavyDefenseBase),
+            gun_reach: [super::meshes::HEAVY_POINT_DEFENSE_REACH; 2],
+            muzzle_blast: 0.35,
             ..look(Shape::HeavyPointDefense, Some([0.95, 0.35, 0.30]), 1.0)
         },
         "t3_heavy_shield" => look(Shape::ShieldGeneratorT3, Some([0.45, 0.70, 1.00]), 0.9),
@@ -2018,7 +2044,7 @@ pub fn unit_look(key: &str) -> UnitLook {
         "power_generator_t2" => look(Shape::GeneratorT2, Some([1.00, 0.88, 0.62]), 1.0),
         "power_generator_t3" => look(Shape::GeneratorT3, Some([1.00, 0.69, 0.33]), 1.25),
         "radar_t2" => look(Shape::RadarT2, Some([0.50, 0.95, 0.75]), 1.45),
-        "t2_point_defense" => UnitLook { base: Some(Shape::PointDefenseBaseT2), ..look(Shape::PointDefenseT2, Some([0.85, 0.30, 0.65]), 1.0) },
+        "t2_point_defense" => UnitLook { base: Some(Shape::PointDefenseBaseT2), gun_reach: [super::meshes::T2_POINT_DEFENSE_REACH; 2], ..look(Shape::PointDefenseT2, Some([0.85, 0.30, 0.65]), 1.0) },
         "air_factory_t2" => look(Shape::AirFactoryT2, Some([0.30, 0.45, 0.65]), 0.65),
         "air_factory_t3" => look(Shape::AirFactoryT3, Some([0.15, 0.25, 0.45]), 0.8),
         "t2_gunship" => UnitLook {
@@ -2298,6 +2324,7 @@ pub fn unit_looks(blueprints: &BlueprintDb) -> Vec<UnitLook> {
                 apron: unit.is_structure() && !unit.on_water && look.shape != Shape::Wall,
                 shots,
                 shot_scale: shot_scale(unit),
+                great_gun: has_great_gun(unit),
                 ..look
             }
         })
@@ -3387,6 +3414,11 @@ pub(super) fn pair(at: [f64; 3], direction: [f32; 3], apart: f32) -> [[f64; 3]; 
     [-apart, apart].map(|apart| std::array::from_fn(|axis| at[axis] + f64::from(side[axis] * apart)))
 }
 
+/// `at`, and `apart` over and under it.
+fn over(at: [f64; 3], apart: f32) -> [[f64; 3]; 2] {
+    [-apart, apart].map(|apart| [at[0], at[1], at[2] + f64::from(apart)])
+}
+
 /// A glowing streak (`Shape::Flare`), `length` along `direction` and `width` across.
 pub(super) fn streak_instance(center: [f64; 3], direction: [f32; 3], length: f32, width: f32, color: [f32; 3], eye: [f64; 3]) -> UnitInstanceRaw {
     tracer_instance(center, direction, length, width, color, NO_ICON, eye)
@@ -3536,16 +3568,35 @@ pub fn build_projectile_instances(
                         }
                     };
                     match gunnery {
+                        // A Heavy Point Defense's volley: a bolt from each of its four barrels, two over two.
+                        Gunnery::Powder if shot.quick => {
+                            let (width, apart) = (width * VOLLEY_THIN, width * VOLLEY_APART);
+                            for at in pair(center, direction, apart).into_iter().flat_map(|at| over(at, apart)) {
+                                bolt(at, smeared, width * STREAK_CORE, [smeared * 1.3, width * STREAK_HALO], powder);
+                            }
+                        }
                         Gunnery::Powder => bolt(center, smeared, width * STREAK_CORE, [smeared * 1.3, width * STREAK_HALO], powder),
                         Gunnery::Field => {
                             let pearl = width * PEARL_WIDTH;
                             bolt(center, pearl * PEARL_LENGTH, pearl, [(pearl * PEARL_LENGTH * 2.0).max(smeared), width * STREAK_HALO], SURVEY_TRACER_GLOW);
                             ring.set(Some(light_ring_instance(center, LEVEL, width * PEARL_RING, SURVEY_TRACER_GLOW, 1.0, eye)));
+                            if shot.quick {
+                                // The hoops it was fired through, going with it, each smaller than the last.
+                                for (back, wide) in [(1.0_f32, 0.72_f32), (1.9, 0.5)] {
+                                    let at = behind(center, direction, width * PEARL_RING * 0.42 * back);
+                                    lights.borrow_mut().push((Shape::LightRing, light_ring_instance(at, LEVEL, width * PEARL_RING * wide, SURVEY_TRACER_GLOW, 0.8, eye)));
+                                }
+                            }
                         }
                         Gunnery::Rail => {
                             let (length, width) = (smeared * NEEDLE_LONG, width * NEEDLE_THIN);
-                            for at in pair(center, direction, (width * PAIR_APART).max(PAIR_APART_LEAST)) {
-                                bolt(at, length, width * STREAK_CORE, [length * 1.3, width * STREAK_HALO * 0.7], BREAKERS_TRACER_GLOW);
+                            let needles = pair(center, direction, (width * PAIR_APART).max(PAIR_APART_LEAST));
+                            let mut needle = |at: [f64; 3], width: f32| bolt(at, length, width * STREAK_CORE, [length * 1.3, width * STREAK_HALO * 0.7], BREAKERS_TRACER_GLOW);
+                            if shot.quick {
+                                // A pair over a pair, as its rails are.
+                                needles.into_iter().flat_map(|at| over(at, width * VOLLEY_APART)).for_each(|at| needle(at, width * VOLLEY_THIN));
+                            } else {
+                                needles.into_iter().for_each(|at| needle(at, width));
                             }
                         }
                     }
@@ -5658,7 +5709,11 @@ mod tests {
             ShotStyle::resolve(&shot, Some(&looks[db.id(key).0 as usize]), false).scale
         };
         assert!(scale("cleaver", 0) > 3.0 && scale("cleaver", 1) > 3.0);
-        assert_eq!([scale("cleaver", 2), scale("courser", 0), scale("t2_heavy_tank", 0), scale("t3_heavy_point_defense", 0)], [1.0; 4]);
+        assert_eq!([scale("cleaver", 2), scale("courser", 0), scale("t2_heavy_tank", 0), scale("t2_point_defense", 0)], [1.0; 4]);
+        // The Heavy Point Defense's shots are light, but its gun is the greatest a base has.
+        assert!(scale("t3_heavy_point_defense", 0) > 2.0);
+        let great: Vec<&str> = db.iter().filter(|unit| has_great_gun(unit)).map(|unit| unit.key.as_str()).collect();
+        assert_eq!(great, ["t3_heavy_point_defense"]);
     }
 
     /// A destroyer's anti-air gun and its torpedoes both have no blast: a shot that starts under
@@ -6249,6 +6304,71 @@ mod tests {
         }
         assert!((facing(&out.shape(Shape::TankHull)[0])[0] - 1.0).abs() < 1e-3, "the hull should face east");
         assert!((facing(&out.shape(Shape::Tank)[0])[1] + 1.0).abs() < 1e-2, "the turret should aim south");
+    }
+
+    /// How much room a unit's model takes up, in plots cubed: the parts it is built of count once where
+    /// they overlap.
+    fn model_volume(set: &crate::render::meshes::MeshSet, look: &UnitLook) -> f32 {
+        const CELLS: usize = 120;
+        const SPAN: f32 = 2.4;
+        let [along, up] = look.gun_reach;
+        let mut crossings = vec![Vec::new(); CELLS * CELLS];
+        for (shape, stretch) in [(look.base, [1.0, 1.0]), (Some(look.shape), [along, up])] {
+            let Some(shape) = shape else { continue };
+            for corners in set.indices[set.ranges[shape as usize].start as usize..set.ranges[shape as usize].end as usize].as_chunks::<3>().0 {
+                let [a, b, c] = corners.map(|index| {
+                    let vertex = set.vertices[index as usize];
+                    let [x, y, z] = vertex.position;
+                    ([x, y * stretch[0], (z + 0.5) * stretch[1] * look.height_share], vertex.normal[2])
+                });
+                let area = (b.0[0] - a.0[0]) * (c.0[1] - a.0[1]) - (c.0[0] - a.0[0]) * (b.0[1] - a.0[1]);
+                if area.abs() < 1e-9 {
+                    continue;
+                }
+                let cell = |at: f32| ((at / SPAN + 0.5) * CELLS as f32).clamp(0.0, CELLS as f32 - 1.0) as usize;
+                let ends = |axis: usize| [a, b, c].map(|corner| corner.0[axis]).into_iter().fold((f32::MAX, f32::MIN), |(low, high), at| (low.min(at), high.max(at)));
+                let ((west, east), (south, north)) = (ends(0), ends(1));
+                for row in cell(south)..=cell(north) {
+                    for column in cell(west)..=cell(east) {
+                        // A little off the middle of each cell, so that no line of a model runs through it.
+                        let at = |index: usize| ((index as f32 + 0.5137) / CELLS as f32 - 0.5) * SPAN;
+                        let (x, y) = (at(column), at(row));
+                        let share = |p: [f32; 3], q: [f32; 3]| ((p[0] - x) * (q[1] - y) - (q[0] - x) * (p[1] - y)) / area;
+                        let shares = [share(b.0, c.0), share(c.0, a.0), share(a.0, b.0)];
+                        if shares.iter().all(|share| *share >= 0.0) {
+                            let height = shares[0] * a.0[2] + shares[1] * b.0[2] + shares[2] * c.0[2];
+                            crossings[row * CELLS + column].push((height, if a.1 < 0.0 { 1 } else { -1 }));
+                        }
+                    }
+                }
+            }
+        }
+        let filled: f32 = crossings
+            .iter_mut()
+            .map(|column| {
+                column.sort_by(|a, b| a.0.total_cmp(&b.0));
+                let mut inside = 0;
+                column.windows(2).map(|pair| {
+                    inside += pair[0].1;
+                    if inside > 0 { pair[1].0 - pair[0].0 } else { 0.0 }
+                }).sum::<f32>()
+            })
+            .sum();
+        filled * (SPAN / CELLS as f32).powi(2)
+    }
+
+    /// The three share a footprint, so a T2 point defense says it is one by its bulk, about four times a
+    /// T1's, and a T3 by being bigger again (the design owner, 2026-12-31).
+    #[test]
+    fn bigger_point_defenses_are_far_bulkier() {
+        let set = crate::render::meshes::MeshSet::build();
+        let mut wrong = false;
+        for faction in [FactionId::GARRISON, DIRECTORATE, BREAKERS] {
+            let [first, second, third] = ["t1_point_defense", "t2_point_defense", "t3_heavy_point_defense"].map(|key| model_volume(&set, &own_look(faction, &unit_look(key))));
+            println!("{faction:?}: {first:.3}, {second:.3} ({:.2} times), {third:.3} ({:.2} times)", second / first, third / first);
+            wrong |= !(3.6..=4.4).contains(&(second / first)) || third < second * 1.25;
+        }
+        assert!(!wrong, "a T2 should be 3.6 to 4.4 times its T1, and a T3 at least 1.25 times its T2");
     }
 
     #[test]

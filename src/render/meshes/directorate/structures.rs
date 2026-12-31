@@ -283,31 +283,45 @@ pub fn point_defense_base(mesh: &mut MeshBuilder) {
     mesh.frustum([0.0, 0.0], [-0.26, -0.08], [0.2, 0.17], 12);
 }
 
+/// The T2's: a deep drum of ceramic in two tiers, a line of light between them and four pods about it.
 pub fn point_defense_base_t2(mesh: &mut MeshBuilder) {
-    mesh.survey_disc(0.45, -0.24);
+    mesh.survey_disc(0.49, -0.2);
+    mesh.paint(Material::Glow);
+    mesh.frustum([0.0, 0.0], [-0.2, -0.16], [0.43, 0.43], 20);
+    mesh.paint(Material::Hull);
+    mesh.frustum([0.0, 0.0], [-0.16, 0.1], [0.47, 0.44], 20);
     mesh.paint(Material::Metal);
-    mesh.frustum([0.0, 0.0], [-0.24, -0.05], [0.24, 0.2], 12);
+    mesh.frustum([0.0, 0.0], [0.1, 0.16], [0.38, 0.36], 16);
     for step in 0..4 {
         let angle = (step as f32 + 0.5) / 4.0 * std::f32::consts::TAU;
-        let center = [angle.cos() * 0.4, angle.sin() * 0.4];
+        let center = [angle.cos() * 0.42, angle.sin() * 0.42];
         mesh.paint(Material::Hull);
-        mesh.lens(center, -0.48, [0.085, 0.085], 0.34);
+        mesh.lens_of(center, -0.48, [0.08, 0.08], 0.62, 12);
         mesh.paint(Material::Trim);
-        mesh.frustum(center, [-0.2, -0.12], [0.058, 0.03], 8);
+        mesh.frustum(center, [0.09, 0.16], [0.055, 0.03], 8);
     }
 }
 
+/// The T3's: a tower as tall as its plot is wide, three tiers of ceramic with light between them, a
+/// level ring floating about its waist.
 pub fn heavy_defense_base(mesh: &mut MeshBuilder) {
-    mesh.survey_disc(0.48, -0.26);
+    mesh.survey_disc(0.49, -0.24);
+    mesh.paint(Material::Glow);
+    mesh.frustum([0.0, 0.0], [-0.24, -0.2], [0.42, 0.42], 20);
+    mesh.paint(Material::Hull);
+    mesh.frustum([0.0, 0.0], [-0.2, 0.2], [0.45, 0.41], 20);
+    mesh.survey_ring([0.0, 0.0], [0.0, 0.07], 0.44, 0.5, 20, true);
+    mesh.paint(Material::Panel);
+    mesh.frustum([0.0, 0.0], [0.2, 0.24], [0.43, 0.43], 20);
+    mesh.paint(Material::Hull);
+    mesh.frustum([0.0, 0.0], [0.24, 0.38], [0.47, 0.43], 20);
     mesh.paint(Material::Metal);
-    mesh.frustum([0.0, 0.0], [-0.26, -0.05], [0.28, 0.23], 14);
-    // A second ring floats round the gun's foot, held on six short posts.
-    mesh.survey_ring([0.0, 0.0], [-0.16, -0.1], 0.35, 0.46, 16, true);
+    mesh.frustum([0.0, 0.0], [0.38, 0.44], [0.35, 0.33], 16);
+    // Six ribs hold the ring off the tower.
     mesh.paint(Material::Panel);
     for step in 0..6 {
-        let angle = (step as f32 + 0.5) / 6.0 * std::f32::consts::TAU;
-        let (x, y) = (angle.cos() * 0.41, angle.sin() * 0.41);
-        mesh.beam([x, y, -0.27], [x, y, -0.15], 0.025, 0.025);
+        let (sin, cos) = ((step as f32 + 0.5) / 6.0 * std::f32::consts::TAU).sin_cos();
+        mesh.beam([cos * 0.4, sin * 0.4, 0.035], [cos * 0.46, sin * 0.46, 0.035], 0.022, 0.02);
     }
 }
 
@@ -316,20 +330,35 @@ pub fn point_defense(mesh: &mut MeshBuilder) {
     mesh.survey_gun([0.0, 0.12, 0.05], 0.48, 0.042, &[0.26, 0.33]);
 }
 
+/// The T2's guns: two, collared, out of a dome nearly as wide as its plot. It is squeezed into its box
+/// (`T2_POINT_DEFENSE_REACH`).
 pub fn point_defense_t2(mesh: &mut MeshBuilder) {
-    mesh.survey_gun_house(-0.05, 0.28, 0.38);
-    for x in [-0.1_f32, 0.1] {
-        mesh.survey_gun([x, 0.12, 0.08], 0.48, 0.038, &[0.27, 0.34]);
+    mesh.survey_gun_house(0.14, 0.45, 0.56);
+    for x in [-0.17_f32, 0.17] {
+        mesh.survey_gun([x, 0.22, 0.34], 0.83, 0.062, &[0.46, 0.54, 0.62]);
     }
 }
 
-/// One great gun through three focusing hoops, over the widest lens.
+/// The T3's: one great gun as thick as a tank through three focusing hoops, out of the widest dome,
+/// under a level halo. It is squeezed into its box (`HEAVY_POINT_DEFENSE_REACH`).
 pub fn heavy_point_defense(mesh: &mut MeshBuilder) {
-    mesh.survey_gun_house(-0.05, 0.32, 0.44);
-    mesh.survey_gun([0.0, 0.14, 0.11], 0.49, 0.055, &[]);
-    for (y, reach) in [(0.29_f32, 0.155_f32), (0.345, 0.135), (0.395, 0.115)] {
-        mesh.survey_hoop([reach - 0.03, reach], 0.11, [y, y + 0.022], 12, Material::Hull);
-        mesh.survey_hoop([reach - 0.042, reach - 0.03], 0.11, [y + 0.003, y + 0.019], 12, Material::Glow);
+    mesh.survey_gun_house(0.42, 0.46, 0.62);
+    mesh.survey_gun([0.0, 0.26, 0.68], 1.09, 0.12, &[0.44]);
+    for (y, reach) in [(0.52_f32, 0.34_f32), (0.68, 0.305), (0.84, 0.27)] {
+        mesh.survey_hoop([reach - 0.055, reach], 0.68, [y, y + 0.05], 14, Material::Hull);
+        mesh.survey_hoop([reach - 0.075, reach - 0.055], 0.68, [y + 0.008, y + 0.042], 14, Material::Glow);
+    }
+    // The cradle the hoops stand in, either side of the gun.
+    mesh.paint(Material::Panel);
+    for x in [-1.0_f32, 1.0] {
+        mesh.beam([x * 0.335, 0.2, 0.68], [x * 0.255, 0.87, 0.68], 0.022, 0.03);
+    }
+    mesh.survey_orbit([0.3, 0.38], [1.12, 1.16], 16, Material::Hull);
+    mesh.survey_orbit([0.27, 0.3], [1.125, 1.155], 16, Material::Glow);
+    mesh.paint(Material::Panel);
+    for step in 0..3 {
+        let (sin, cos) = ((step as f32 / 3.0 + 0.25) * std::f32::consts::TAU).sin_cos();
+        mesh.beam([cos * 0.33, sin * 0.33, 0.8], [cos * 0.33, sin * 0.33, 1.13], 0.018, 0.018);
     }
 }
 
