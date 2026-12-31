@@ -146,7 +146,8 @@ impl SimWorld {
         let max_coordinate = terrain.max_coordinate_raw();
         let disabled = &self.disabled;
         let surfaced = &self.surfaced;
-        let mut unreachable = Vec::new();
+        // Units whose routes have no way on from where they are.
+        let mut no_way = Vec::new();
         let mut chases = Vec::new();
         let patrols = &self.patrols;
         // Units that have driven out of their factory, with where they were sent.
@@ -176,8 +177,8 @@ impl SimWorld {
                 _ => terrain.height_at(point),
             };
 
-            // Just built: drive straight out of the factory's open end, facing the way out, and
-            // only then follow orders.
+            // Just built, or shut in by structures: drive straight out of the factory's open end,
+            // or over what shuts it in, facing the way out, and only then follow orders.
             if let Some(leaving) = leaving {
                 velocity.0 = Vec3Fp::ZERO;
                 let remaining = sqrt_wide(here.distance_squared(&leaving.exit));
@@ -187,10 +188,12 @@ impl SimWorld {
                     leaving.exit
                 } else {
                     let direction = (leaving.exit - here).normalized();
-                    if let Some(turning) = turning {
-                        turning.facing = direction;
+                    // One shut in turns on the spot first. One in a factory's bay faces the way out.
+                    if turning.is_none_or(|turning| turning.face_toward(direction)) {
+                        here + direction.scaled(speed)
+                    } else {
+                        here
                     }
-                    here + direction.scaled(speed)
                 };
                 position.0 = Vec3Fp::new(next.x, next.y, surface(next) + stats.radius);
                 continue;
@@ -290,6 +293,10 @@ impl SimWorld {
                 let in_goal_cell = flow.goal_cell(order.route) == Some(terrain.unit_cell_of(here));
                 let goal_is_here = in_goal_cell && terrain.in_bounds(goal) && terrain.unit_cell_of(goal) == terrain.unit_cell_of(here);
                 let arrived = here.distance_squared(&goal) <= wide_mul(arrive_radius, arrive_radius) || (in_goal_cell && !goal_is_here);
+                // Its spot may be past a structure, though near: it keeps to its route until the
+                // way to it is open, rather than push against the wall until its time is up.
+                let spot_is_walled_off = arrived && !order.direct && !in_goal_cell && order.slot.is_some_and(|slot| !straight_way_is_clear(&passable, here, slot, Fp::ZERO));
+                let arrived = arrived && !spot_is_walled_off;
                 let walk_to_goal = |speed: Fp| {
                     let direction = (goal - here).normalized();
                     let speed = speed.min(sqrt_wide(here.distance_squared(&goal)));
@@ -337,7 +344,7 @@ impl SimWorld {
                         }
                     } else if may_walk {
                         // On a formation move, a member keeps to its spot unless it has fallen too far behind.
-                        let spot = formations.get(&order.route).and_then(|travel| {
+                        let spot = formations.get(&order.route).filter(|_| !spot_is_walled_off).and_then(|travel| {
                             travel.spot(id).filter(|spot| within(here, *spot, travel.catch_up_distance) && passable(*spot))
                         });
                         if goal_is_here {
@@ -354,11 +361,7 @@ impl SimWorld {
                         } else {
                             match flow.sample(order.route, tick, here, terrain) {
                                 FlowSample::Direction(direction) => desired = direction.scaled(stats.max_speed),
-                                FlowSample::Unreachable => {
-                                    flow.release(order.route);
-                                    *order = Order::IDLE;
-                                    unreachable.push(id);
-                                }
+                                FlowSample::Unreachable => no_way.push((id, entity)),
                                 // Its route's way is still being worked out: it keeps going as
                                 // it was, rather than braking for a tick each time it is given a
                                 // new order the same way.
@@ -377,11 +380,7 @@ impl SimWorld {
                     } else {
                         match flow.sample(order.route, tick, here, terrain) {
                             FlowSample::Direction(direction) => desired = direction.scaled(stats.max_speed),
-                            FlowSample::Unreachable => {
-                                flow.release(order.route);
-                                *order = Order::IDLE;
-                                unreachable.push(id);
-                            }
+                            FlowSample::Unreachable => no_way.push((id, entity)),
                             FlowSample::Hold => desired = Vec2Fp::new(velocity.0.x, velocity.0.y),
                         }
                     }
@@ -539,6 +538,15 @@ impl SimWorld {
             if open(candidate_y) {
                 next = candidate_y;
             }
+            // Pushed straight into a wall, it gives way along the wall instead: units in line
+            // across a narrow gap otherwise stood in each other for good.
+            if next == here && (push_x, push_y) != (0, 0) {
+                let aside = here + Vec2Fp::new(Fp::from_bits(-push_y), Fp::from_bits(push_x));
+                let aside = Vec2Fp::new(Fp::from_bits(aside.x.to_bits().clamp(0, max_coordinate)), Fp::from_bits(aside.y.to_bits().clamp(0, max_coordinate)));
+                if open(aside) {
+                    next = aside;
+                }
+            }
             if next != here {
                 position.0 = Vec3Fp::new(next.x, next.y, surface(next) + stats.radius);
             }
@@ -562,6 +570,7 @@ impl SimWorld {
                 }
             }
         }
+        let unreachable = self.free_shut_in(no_way);
         self.step_aircraft();
         self.start_chases(chases);
         self.cancel_unreachable(unreachable);

@@ -276,7 +276,7 @@ fn route_tag(id: u32) -> (u8, u8) {
 
 /// A cost grid: the terrain's own, or a wide field's, with every cell closer than its clearance
 /// to a closed cell or the map's edge closed too.
-enum Grid<'t> {
+pub enum Grid<'t> {
     Terrain(&'t [u8]),
     Eroded(Arc<[u8]>),
 }
@@ -526,6 +526,11 @@ impl FlowField {
         let grid = self.field_for(class, clearance, terrain).grid(terrain);
         let cell = nearest_passable_in(&grid, terrain, point)?;
         Some(if cell == terrain.unit_cell_of(point) { point } else { cell_middle(cell) })
+    }
+
+    /// The cost grid units of this class and clearance path over.
+    pub fn open_grid<'t>(&mut self, class: MoveClass, clearance: u8, terrain: &'t Terrain) -> Grid<'t> {
+        self.field_for(class, clearance, terrain).grid(terrain)
     }
 
     /// Whether a unit of this class and clearance fits in the cell a point is in.
@@ -956,7 +961,8 @@ impl FlowField {
             if grid[cell.1 * self.cells + cell.0] == COST_IMPASSABLE {
                 return match step_toward_open(&grid, self.cells, cell, usize::from(self.clearance) + 1) {
                     Some(direction) => FlowSample::Direction(direction_vector(direction)),
-                    None => FlowSample::Hold,
+                    // Structures have gone up all round it: it is shut in (`SimWorld::shut_in`).
+                    None => FlowSample::Unreachable,
                 };
             }
         }
