@@ -1644,7 +1644,7 @@ pub fn gatehouse(mesh: &mut MeshBuilder) {
         mesh.paint(Material::Hull);
         mesh.cuboid([at(side * 0.43 - 0.09, -0.18, 0.235), at(side * 0.43 + 0.09, -0.18, 0.235), at(side * 0.43 + 0.09, 0.18, 0.235), at(side * 0.43 - 0.09, 0.18, 0.235)], [at(side * 0.42 - 0.07, -0.14, 0.31), at(side * 0.42 + 0.07, -0.14, 0.31), at(side * 0.42 + 0.07, 0.14, 0.31), at(side * 0.42 - 0.07, 0.14, 0.31)]);
         mesh.paint(Material::Trim);
-        mesh.block([side * 0.42 - 0.055, -0.12, 0.305], [side * 0.42 + 0.055, 0.12, 0.318]);
+        mesh.block([side * 0.42 - 0.055, -0.12, 0.305], [side * 0.42 + 0.055, 0.12, 0.32]);
         // Merlons round the tower's head.
         mesh.paint(Material::Hull);
         for y in [-0.21_f32, -0.11, -0.01, 0.09, 0.16] {
