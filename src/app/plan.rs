@@ -66,7 +66,7 @@ impl Plan {
             options.no_fog = !replay.header.fog;
         }
         let map_name = match &map_source {
-            MapSource::Skirmish => "Skirmish".to_string(),
+            MapSource::Skirmish | MapSource::SkirmishSwapped => "Skirmish".to_string(),
             MapSource::Map(map) => display_name(&map.name),
             MapSource::Teams(map, per_team) => format!("{} ({per_team}v{per_team})", display_name(&map.name)),
             MapSource::Playtest => "Playtest".to_string(),
@@ -228,7 +228,7 @@ impl Plan {
     /// the battle and the playtest scenarios are not.
     pub fn record(&self) -> Option<RecordAs> {
         let recorded = self.is_match && self.replay.is_none() && !self.online && self.scenario_start.is_none() && self.lesson.is_none();
-        recorded.then(|| RecordAs { map: self.map_ref.clone(), seed: self.seed, per_team: self.map_source.per_team(), human: (!self.watching).then(|| self.seat().index()), map_name: self.map_name.clone() })
+        recorded.then(|| RecordAs { map: self.map_ref.clone(), seed: self.seed, per_team: self.map_source.per_team(), starts: self.options.starts.clone(), human: (!self.watching).then(|| self.seat().index()), map_name: self.map_name.clone() })
     }
 
     /// Whether the match can be saved, to go on with later: one a person plays against the AI, or
@@ -249,6 +249,7 @@ impl Plan {
             strategy: self.strategy.id.clone(),
             guide: self.guide,
             seats: self.seat_plan.as_ref().map(SeatPlan::to_string),
+            starts: self.options.starts.clone(),
         }
     }
 
@@ -278,6 +279,9 @@ impl Plan {
         if let MapRef::Bundled { name } = &self.map_ref {
             options.push(("map", name.clone()));
             options.push(("teams", format!("{0}v{0}", self.map_source.per_team())));
+            if !self.options.starts.is_empty() {
+                options.push(("starts", sim_engine::seats::starts_text(&self.options.starts)));
+            }
         }
         let sides = self.seat_plan.as_ref().map(|plan| {
             let key = |seat: usize| BlueprintDb::standard().faction(plan.factions[seat]).key.clone();
@@ -294,7 +298,7 @@ impl Plan {
     /// page is asked to keep it (`?worker=off`).
     pub fn recipe(&self) -> Option<MatchRecipe> {
         let elsewhere = self.options.autotest_seconds.is_none() && self.lesson.is_none() && self.level.is_none() && !self.online && !self.options.no_worker;
-        elsewhere.then(|| MatchRecipe { map: self.map_ref.clone(), seed: self.seed, per_team: self.map_source.per_team(), fog: self.fog, battle: self.options.battle, factions: self.factions.clone().unwrap_or_default() })
+        elsewhere.then(|| MatchRecipe { map: self.map_ref.clone(), seed: self.seed, per_team: self.map_source.per_team(), starts: self.options.starts.clone(), fog: self.fog, battle: self.options.battle, factions: self.factions.clone().unwrap_or_default() })
     }
 
     /// Whether the match adds to the world tally: a person's match against the AI, a campaign
@@ -434,7 +438,7 @@ mod tests {
     #[test]
     fn a_match_set_up_seat_by_seat_is_played_and_saved_that_way() {
         let text = "garrison.easy.turtle,garrison.normal.air,directorate.hard.rush,breakers";
-        let options = Options { map: Some("stillwater".into()), per_team: 2, seats: Some(text.into()), guide: true, ..Options::default() };
+        let options = Options { map: Some("stillwater".into()), per_team: 2, seats: Some(text.into()), starts: vec![6, 1, 2, 5], guide: true, ..Options::default() };
         let plan = plan(options);
         assert_eq!((plan.seat(), plan.record().unwrap().human, plan.kind()), (PlayerId(3), Some(3), "Against the Normal AI".to_string()), "the ally's level is not the enemies'");
         let world = plan.scenario().world;
@@ -444,6 +448,8 @@ mod tests {
         let CommandSource::PlayerVsAi { seats, .. } = plan.source() else { panic!("against the AI") };
         assert_eq!((seats.ai(PlayerId(0)).strategy.id.as_str(), seats.ai(PlayerId(2)).difficulty), ("turtle", Difficulty::Hard));
         assert_eq!(plan.settings().seats.as_deref(), Some(text));
+        assert_eq!(world.start_of(PlayerId(0)), plan.map_source.every_start()[5], "the person starts where they chose");
+        assert_eq!((plan.settings().starts, plan.record().unwrap().starts), (vec![6, 1, 2, 5], vec![6, 1, 2, 5]));
         let wrong = Options { seats: Some(text.into()), ..Options::default() };
         assert!(Plan::new(7, wrong, MapSource::Skirmish, MapRef::Skirmish, None, false).is_err(), "four seats on a map for two");
     }

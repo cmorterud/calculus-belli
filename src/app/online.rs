@@ -25,7 +25,7 @@ pub fn online_join(seed: u64, options: &Options) -> Result<Join, String> {
                 return Err("an online match's seed must be at most 2^53".into());
             }
             let units_hash = BlueprintDb::standard().content_hash();
-            Ok(Join::Host(MatchSettings { seed, map: map_ref_of(options), per_team: options.per_team.max(1), fog: !options.no_fog, strangers: false, lobby: options.lobby, version: build_version(units_hash) }))
+            Ok(Join::Host(MatchSettings { seed, map: map_ref_of(options), per_team: options.per_team.max(1), starts: options.starts.clone(), fog: !options.no_fog, strangers: false, lobby: options.lobby, version: build_version(units_hash) }))
         }
         _ => Err("--online needs either --host, to make a match, or --join <id>, to join one".into()),
     }
@@ -43,7 +43,7 @@ pub fn play_online(options: Options, join: &Join) {
         Err(message) => return cannot_start(&format!("the online match cannot start: {message}")),
     };
     save_seat(&online.seat());
-    let map_source = match online.settings.map.resolve(online.settings.per_team) {
+    let map_source = match online.settings.map.resolve_at(online.settings.per_team, &online.settings.starts) {
         Ok(source) => source,
         Err(message) => return cannot_start(&message),
     };
@@ -128,7 +128,7 @@ pub async fn play_online(options: Options, join: Join) {
     };
     drop(ticker);
     online_lobby(None);
-    let map_source = match online.settings.map.resolve(online.settings.per_team) {
+    let map_source = match online.settings.map.resolve_at(online.settings.per_team, &online.settings.starts) {
         Ok(source) => source,
         Err(message) => return cannot_start(&message),
     };

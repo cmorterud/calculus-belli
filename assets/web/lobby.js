@@ -37,8 +37,9 @@
   /**
    * The match: `map` as the replay format has it (MapRef), `per` players a side, and a seat for each,
    * Blue's first: {person, faction} for a player, {computer, faction} for an AI, null for a free one.
+   * `starts` has the number of each seat's start on the map, or is null for the map's usual ones.
    */
-  let room = { map: 'Skirmish', per: 1, fog: true, seed: '', me: 0, seats: [] };
+  let room = { map: 'Skirmish', per: 1, fog: true, seed: '', me: 0, seats: [], starts: null };
   /** What the relay last said, once it has said anything, and what is waited for before showing it. */
   let net = null;
   let opening = null;
@@ -94,6 +95,43 @@
     const c = map.Generated.choices;
     return { map: 'generate', kind: c.kind, size: c.size_km, players: c.players, resources: c.resources, reclaim: c.reclaim, terrain: c.terrain, ...(c.water ? { water: c.water } : {}), mapseed: c.seed };
   };
+
+  // Starts. Which ones a map has, and which it uses for each size, is in map-starts.js, by the map's
+  // name or, for a generated one, by what moves them. A map file of the player's own says it itself.
+  const generatedStarts = ({ kind, size_km, players, water }) => window.mapStarts?.[`${kind}.${size_km}.${players}${kind === 'central_lake' && water === 'lots' ? '.lots' : ''}`];
+  /** The starts of a hand-shaped map file, numbered as the game does (`MapSource::every_start`). */
+  const shapedStarts = (toml, size_km) => {
+    const text = toml.replace(/#.*$/gm, '');
+    const start = text.match(/^\s*start\s*=\s*(\[[\s\d,]*\])/m)?.[1];
+    const teams = text.match(/^\s*teams\s*=\s*(\[[\s\d[\],]*\])\s*$/m)?.[1] ?? '[]';
+    const list = (written) => JSON.parse(written.replace(/,(\s*\])/g, '$1'));
+    const cells = (size_km * 1024) / 20;
+    const sides = [[list(start)], ...list(teams)].map((side) => {
+      const mine = side.map((point) => point.map((units) => Math.min(Math.floor(units / 20), cells - 1)));
+      return [...mine, ...mine.map(([x, y]) => [cells - 1 - x, cells - 1 - y])];
+    });
+    const every = [...new Map(sides.flat().map((cell) => [String(cell), cell])).values()].sort((a, b) => b[1] - a[1] || a[0] - b[0]);
+    const share = (cell) => Math.round(((cell + 0.5) / cells) * 1000);
+    return {
+      at: every.map(([x, y]) => [share(x), 1000 - share(y)]),
+      usual: Object.fromEntries(sides.map((side) => [side.length / 2, side.map((cell) => every.findIndex((other) => String(other) === String(cell)) + 1)])),
+    };
+  };
+  /** A map's starts: `at`, where each is, and `usual`, each seat's for each size. Null if unknown. */
+  const startsOn = (map) => {
+    if (map === 'Skirmish') return window.mapStarts?.skirmish ?? null;
+    if (map.Bundled) return window.mapStarts?.[map.Bundled.name] ?? null;
+    if (map.Generated) return generatedStarts(map.Generated.choices) ?? null;
+    try {
+      const { toml } = map.Custom;
+      const { kind, size, players } = readMapFile(toml);
+      return (kind === 'shaped' ? shapedStarts(toml, Number(size)) : generatedStarts({ kind, size_km: size, players, water: toml.match(/^\s*water\s*=\s*"(\w+)"/m)?.[1] })) ?? null;
+    } catch {
+      return null;
+    }
+  };
+  /** The number of each seat's start, or none where the map's are unknown. */
+  const startsNow = () => room.starts ?? startsOn(room.map)?.usual[room.per] ?? [];
   const nearestSize = (sizes, per) => (sizes.includes(per) ? per : Math.max(...sizes.filter((size) => size < per), sizes[0]));
 
   // Changes. Alone they change the match here; online they are asked of the relay.
@@ -114,7 +152,7 @@
       me = room.me < before ? 0 : per;
       next[me] = seats[room.me];
     }
-    return { ...room, per, seats: next, me };
+    return { ...room, per, seats: next, me, starts: null };
   };
   const setSize = (per) => {
     if (online) return send({ t: 'setup', per_team: per });
@@ -127,6 +165,15 @@
     const seats = [...room.seats];
     [seats[slot], seats[room.me]] = [seats[room.me], seats[slot]];
     room = { ...room, seats, me: slot };
+    changed();
+  };
+  /** Gives a seat another start. Whoever had it gets that seat's. */
+  const setStart = (slot, number) => {
+    const before = startsNow();
+    const starts = before.map((other, seat) => (seat === slot ? number : other === number ? before[slot] : other));
+    const usual = String(starts) === String(startsOn(room.map).usual[room.per]);
+    if (online) return send({ t: 'setup', starts: usual ? null : starts });
+    room.starts = usual ? null : starts;
     changed();
   };
   const setAi = (slot, computer, faction) => {
@@ -159,6 +206,7 @@
     if (room.map.Custom) storage.set(mapFileKey, room.map.Custom.toml);
     const params = new URLSearchParams({ ...mapParams(room.map), teams: `${room.per}v${room.per}`, fog: room.fog ? 'on' : 'off' });
     if (room.seed !== '') params.set('seed', room.seed);
+    if (room.starts) params.set('starts', room.starts.join(','));
     for (const id of ['quality', 'bloom', 'entrance']) if (at(id).value) params.set(id, at(id).value);
     return params;
   };
@@ -193,10 +241,10 @@
   const nameOf = (list, value) => list.find(([key]) => key === value)?.[1] ?? value;
   const select = (choices) => make('select', {}, ...choices.map(([value, textContent]) => make('option', { value, textContent })));
   const rows = Array.from({ length: 12 }, (_, slot) => {
-    const row = { item: make('li'), who: make('span', { className: 'who' }), pick: select([...LEVELS, ['open', 'A friend (open seat)']]), tag: make('span', { className: 'tag' }), plays: make('span', { className: 'plays' }), strategy: select(STRATEGIES), faction: select(FACTIONS), take: make('button', { type: 'button', className: 'button ghost small take', textContent: 'Take this seat' }) };
+    const row = { item: make('li'), start: make('select', { className: 'at' }), who: make('span', { className: 'who' }), pick: Object.assign(select([...LEVELS, ['open', 'A friend (open seat)']]), { className: 'pick' }), tag: make('span', { className: 'tag' }), plays: make('span', { className: 'plays' }), strategy: select(STRATEGIES), faction: select(FACTIONS), take: make('button', { type: 'button', className: 'button ghost small take', textContent: 'Take this seat' }) };
     row.sitting = make('option', { value: 'person', hidden: true });
     row.pick.prepend(row.sitting);
-    row.item.append(row.who, row.pick, row.tag, row.take, row.plays, row.strategy, row.faction);
+    row.item.append(row.start, row.who, row.pick, row.tag, row.take, row.plays, row.strategy, row.faction);
     row.pick.addEventListener('change', () => {
       const seat = room.seats[slot];
       const picked = row.pick.value;
@@ -204,6 +252,8 @@
       if (picked === 'open') openSeat(slot);
       else setAi(slot, { level: picked, strategy: seat?.computer?.strategy ?? FIRST_AI.strategy }, seat?.computer ? seat.faction : 'garrison');
     });
+    row.start.addEventListener('change', () => setStart(slot, Number(row.start.value)));
+    for (const [on, lit] of [['mouseenter', true], ['focusin', true], ['mouseleave', false], ['focusout', false]]) row.item.addEventListener(on, () => spots[startsNow()[slot] - 1]?.classList.toggle('lit', lit));
     row.strategy.addEventListener('change', () => setAi(slot, { ...room.seats[slot].computer, strategy: row.strategy.value }, room.seats[slot].faction));
     row.faction.addEventListener('change', () => {
       if (slot === room.me) setMyFaction(row.faction.value);
@@ -234,6 +284,14 @@
     const state = !online || opening || computer ? '' : !seat ? 'Waiting for a player' : !person.connected ? 'Reconnecting' : person.ready ? 'Ready' : person.host ? 'Host' : 'Not ready';
     setText(row.tag, state);
     row.tag.className = `tag${state === 'Ready' ? ' ready' : ''}`;
+    const starts = startsNow();
+    row.start.hidden = !starts.length;
+    if (row.start.length !== spotsShown) row.start.replaceChildren(...Array.from({ length: spotsShown }, (_, index) => make('option', { value: String(index + 1), textContent: String(index + 1) })));
+    row.start.value = String(starts[slot]);
+    row.start.disabled = !host;
+    row.start.setAttribute('aria-label', `${place}: start on the map`);
+    row.start.title = `Start ${starts[slot]} on the map`;
+    row.start.className = `at ${slot < room.per ? 'blue' : 'red'}`;
     row.take.hidden = !!person || !!opening;
     row.take.setAttribute('aria-label', `Take this seat: ${place}`);
     row.tag.hidden = !state || (!row.take.hidden && mayPick);
@@ -250,6 +308,78 @@
     row.plays.hidden = !row.faction.hidden;
     setText(row.plays, !seat ? (net ? 'Send the invite link to fill it.' : '') : `${computer ? `${nameOf(STRATEGIES, computer.strategy)}, ` : ''}${nameOf(FACTIONS, seat.faction)}`);
   };
+
+  // The starts on the map's picture. A click on one takes up whoever starts there, and a click on
+  // another puts them down there, changing places with whoever that is.
+  let held = 0;
+  let spotsShown = 0;
+  const spots = [];
+  const spotsBox = at('room-spots');
+  const seatAt = (number) => startsNow().indexOf(number);
+  const whoSits = (slot) => {
+    const seat = room.seats[slot];
+    return slot === room.me && seat?.person ? 'You' : seat?.person ? seat.person.name : seat?.computer ? nameOf(LEVELS, seat.computer.level) : 'Open seat';
+  };
+  const mayPlace = () => isHost() && !opening;
+  const hold = (number) => { held = number; drawSpots(); };
+  const spot = (index) => {
+    const number = index + 1;
+    const button = make('button', { type: 'button', className: 'spot' }, make('span', { textContent: String(number) }));
+    button.addEventListener('click', () => {
+      if (!mayPlace()) return;
+      const [from, to] = [seatAt(held), seatAt(number)];
+      if (!held || (from < 0 && to < 0)) return hold(number);
+      const first = held;
+      held = 0;
+      if (first === number) return drawSpots();
+      if (from >= 0) setStart(from, number);
+      else setStart(to, first);
+      drawSpots();
+    });
+    for (const [on, lit] of [['mouseenter', true], ['mouseleave', false]]) button.addEventListener(on, () => rows[seatAt(number)]?.item.classList.toggle('lit', lit));
+    return button;
+  };
+  spotsBox.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape' || !held) return;
+    event.stopPropagation();
+    hold(0);
+  });
+  const drawSpots = () => {
+    const known = startsOn(room.map);
+    const places = known?.at ?? [];
+    if (held > places.length || !mayPlace()) held = 0;
+    if (spotsShown !== places.length) {
+      spotsShown = places.length;
+      while (spots.length < spotsShown) spots.push(spot(spots.length));
+      spotsBox.replaceChildren(...spots.slice(0, spotsShown));
+    }
+    places.forEach(([x, y], index) => {
+      const button = spots[index];
+      const slot = seatAt(index + 1);
+      const side = slot < 0 ? '' : slot < room.per ? 'blue' : 'red';
+      const who = slot < 0 ? 'nobody' : `${whoSits(slot)}, ${side === 'blue' ? 'Blue' : 'Red'}${room.seats[slot] ? `, ${nameOf(FACTIONS, room.seats[slot].faction)}` : ''}`;
+      button.style.left = `${x / 10}%`;
+      button.style.top = `${y / 10}%`;
+      button.className = `spot ${side || 'free'}${slot >= 0 && slot === room.me ? ' mine' : ''}`;
+      button.title = `Start ${index + 1}: ${who}`;
+      button.setAttribute('aria-label', button.title);
+      button.setAttribute('aria-pressed', String(held === index + 1));
+      // Not `disabled`, which would hide who starts there.
+      button.setAttribute('aria-disabled', String(!mayPlace()));
+    });
+    at('room-spots-note').hidden = !places.length;
+    const holder = seatAt(held);
+    setText(at('room-spots-text'), !mayPlace() ? 'The host chooses who starts where.'
+      : !held ? 'Click a start, then another, to move whoever starts there.'
+      : holder < 0 ? `Start ${held} is free. Click who starts there.`
+      : `Click where ${holder === room.me ? 'you start' : `${room.seats[holder]?.person ? '' : 'the '}${room.seats[holder] ? whoSits(holder) : 'open seat'} starts`}.`);
+    at('room-spots-reset').hidden = !room.starts || !mayPlace();
+  };
+  at('room-spots-reset').addEventListener('click', () => {
+    if (online) return send({ t: 'setup', starts: null });
+    room.starts = null;
+    changed();
+  });
 
   // How many a side.
   const sizes = [1, 2, 3, 4, 6].map((per) => {
@@ -270,7 +400,7 @@
     const hostName = people.find((seat) => seat.person.host)?.person.name;
 
     setText(at('room-heading'), !online || opening ? 'Set up a match' : host ? 'Your match' : `${hostName ?? 'A friend'}'s match`);
-    setText(at('room-about'), !online ? 'Choose who plays each seat, then start. Give a seat to a friend to play online together.'
+    setText(at('room-about'), !online ? 'Choose who plays each seat, and where on the map they start. Give a seat to a friend to play online together.'
       : opening ? 'Opening your match online…'
       : net.reconnecting ? 'The connection was lost. Reconnecting…'
       : host ? 'Send the invite link to your friends. You can still change everything until the match starts.'
@@ -289,11 +419,14 @@
       at('room-seats-blue').replaceChildren(...rows.slice(0, room.per).map((row) => row.item));
       at('room-seats-red').replaceChildren(...rows.slice(room.per, room.per * 2).map((row) => row.item));
     }
+    drawSpots();
     rows.slice(0, room.per * 2).forEach(drawSeat);
 
     setText(at('room-map-name'), about.name);
     setText(at('room-map-facts'), about.facts + (online && !host && !room.fog ? '. No fog of war' : ''));
     if (at('room-map-picture').getAttribute('src') !== about.picture) at('room-map-picture').src = about.picture;
+    // The picture of a map not made yet would be of another, with other starts.
+    at('room-map-picture').hidden = !!startsOn(room.map) && !!(room.map.Generated || room.map.Custom);
     at('room-map-change').hidden = !host;
     at('rules-fold').hidden = !host;
     at('graphics-fold').hidden = online;
@@ -345,7 +478,7 @@
     // Enough seats for everyone here, on a map that may hold fewer sizes.
     const per = about.sizes.find((size) => size >= nearestSize(about.sizes, room.per) && size * 2 >= people);
     if (online) return send({ t: 'setup', map, ...(per === room.per ? {} : { per_team: per }) });
-    room.map = map;
+    Object.assign(room, { map, starts: null });
     if (per !== room.per) room = resized(per);
     changed();
   });
@@ -416,7 +549,9 @@
       const kept = JSON.parse(text);
       const seats = kept.seats.map((seat, slot) => (slot === kept.me ? you() : seat?.computer && LEVELS.some(([level]) => level === seat.computer.level) && STRATEGIES.some(([id]) => id === seat.computer.strategy) && seat.faction in factionNames ? { computer: seat.computer, faction: seat.faction } : null));
       if (!radioOf(kept.map) || !aboutMap(kept.map).sizes.includes(kept.per) || seats.length !== kept.per * 2 || !seats[kept.me]) return null;
-      return { map: kept.map, per: kept.per, fog: kept.fog !== false, seed: /^\d*$/.test(kept.seed) ? String(kept.seed) : '', me: kept.me, seats };
+      const places = startsOn(kept.map)?.at.length ?? 0;
+      const starts = Array.isArray(kept.starts) && new Set(kept.starts).size === seats.length && kept.starts.length === seats.length && kept.starts.every((n) => Number.isInteger(n) && n >= 1 && n <= places) ? kept.starts : null;
+      return { map: kept.map, per: kept.per, starts, fog: kept.fog !== false, seed: /^\d*$/.test(kept.seed) ? String(kept.seed) : '', me: kept.me, seats };
     } catch {
       return null;
     }
@@ -437,8 +572,8 @@
         radio.checked = true;
         syncAll();
         const map = pickedMap();
-        if (map) {
-          room.map = map;
+        if (map && JSON.stringify(map) !== JSON.stringify(room.map)) {
+          Object.assign(room, { map, starts: null });
           const per = nearestSize(aboutMap(map).sizes, room.per);
           if (per !== room.per) room = resized(per);
         }
@@ -493,8 +628,8 @@
     if (before?.ready && !now?.ready) changedByOthers = true;
     if (now?.ready) changedByOthers = false;
     net = state;
-    const { map, per_team, fog, seed } = state.settings;
-    room = { map, per: per_team, fog, seed: String(seed), me: state.slot, seats: Array.from({ length: per_team * 2 }, (_, slot) => {
+    const { map, per_team, fog, seed, starts } = state.settings;
+    room = { map, per: per_team, fog, seed: String(seed), starts: starts?.length ? starts : null, me: state.slot, seats: Array.from({ length: per_team * 2 }, (_, slot) => {
       const player = state.players.find((p) => p.slot === slot);
       if (!player) return null;
       return player.computer ? { computer: player.computer, faction: player.faction } : { person: player, faction: player.faction };

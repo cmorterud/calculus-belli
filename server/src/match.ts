@@ -25,6 +25,7 @@ import {
   MOST_SETTINGS,
   PAUSE_GRACE_MS,
   PROTOCOL,
+  startsOf,
   RECONNECT_WAIT_MS,
   SILENT_MS,
   SLOW_BEHIND,
@@ -452,12 +453,19 @@ export class Match extends DurableObject<Env> {
     const meta = this.meta!;
     if (!this.isOpen() || !meta.seats.find((s) => s.slot === slot)?.host) return;
     const settings = { ...meta.settings };
-    if (asked.map !== undefined && asked.map !== null) settings.map = asked.map;
+    if (asked.map !== undefined && asked.map !== null) {
+      settings.map = asked.map;
+      delete settings.starts;
+    }
     if (typeof asked.fog === "boolean") settings.fog = asked.fog;
     if (Number.isSafeInteger(asked.seed) && asked.seed! >= 0) settings.seed = asked.seed!;
     if (JSON.stringify(settings).length <= MOST_SETTINGS) meta.settings = settings;
     const wanted = asked.per_team;
     if (TEAM_SIZES.includes(wanted!) && wanted !== meta.settings.per_team) this.resize(wanted!);
+    if (asked.starts !== undefined) {
+      const starts = startsOf(asked.starts, this.capacity());
+      if (starts || asked.starts === null) meta.settings = { ...meta.settings, starts };
+    }
     for (const change of Array.isArray(asked.seats) ? asked.seats.slice(0, MOST_PLAYERS) : []) this.changeSeat(change);
     await this.changed();
   }
@@ -486,7 +494,7 @@ export class Match extends DurableObject<Env> {
     for (let slot = 0; slot < per * 2; slot++) {
       if (!seats[slot] && slot % per >= before) seats[slot] = computerSeat(slot, like?.computer ?? { level: "easy", strategy: "balanced" }, like?.faction);
     }
-    meta.settings = { ...meta.settings, per_team: per };
+    meta.settings = { ...meta.settings, per_team: per, starts: undefined };
     this.reseat(new Map(seats.flatMap((seat, slot) => (seat ? [[seat, slot] as [Seat, number]] : []))));
   }
 
@@ -1081,7 +1089,7 @@ export class Match extends DurableObject<Env> {
   private replay() {
     const meta = this.meta!;
     return {
-      header: { seed: meta.settings.seed, map: meta.settings.map, per_team: meta.settings.per_team, fog: meta.settings.fog, version: meta.settings.version, players: meta.seats.map((s) => ({ slot: s.slot, name: s.name, faction: FACTION_IDS.indexOf(s.faction ?? FACTION_IDS[0]) })) },
+      header: { seed: meta.settings.seed, map: meta.settings.map, per_team: meta.settings.per_team, starts: meta.settings.starts, fog: meta.settings.fog, version: meta.settings.version, players: meta.seats.map((s) => ({ slot: s.slot, name: s.name, faction: FACTION_IDS.indexOf(s.faction ?? FACTION_IDS[0]) })) },
       ticks: this.log().map((t) => ({ tick: t.turn, commands: t.commands.filter((entry) => "command" in entry) })).filter((t) => t.commands.length > 0),
       end_tick: meta.nextTurn,
     };

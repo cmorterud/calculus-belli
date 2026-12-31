@@ -119,6 +119,14 @@ Start is their word that they are ready. The site's Play links (`#play`) open it
 
 Alone, the same choices are `--seats`, or `?seats=` (`src/seats.rs`): who plays each seat, and as what.
 
+**Who starts where.** Every start a map has, for whatever size, has a number, from north to south and
+from west to east in a row (`MapSource::every_start`). Each seat takes one of them: the map's own for the
+size, unless the host gives them others, by clicks on the map's picture or by number. The match then
+says so in `starts`, one number a seat (`MapSource::at_starts`): in the settings online, in `--starts` and
+`?starts=` alone, and in replays and saved matches. A start belongs to the seat, so a player who changes
+seats changes starts, and another map or size goes back to the map's own. The page knows where the
+starts are from `assets/web/map-starts.js`, which a test holds to the maps.
+
 ## Factions
 
 Each player picks their own: on the setup page or the invite's page, and again in the waiting room,

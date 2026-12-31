@@ -219,6 +219,11 @@ pub fn skirmish_start(team: Team) -> Vec2Fp {
 /// A 1v1 map for the vertical slice, with 180° rotational symmetry so that neither
 /// start has an advantage: terrain, walls, mass deposits, and commanders all mirror.
 pub fn skirmish(seed: u64) -> Scenario {
+    skirmish_from(seed, [skirmish_start(Team::Blue), skirmish_start(Team::Red)])
+}
+
+/// The skirmish with Blue at the first of these starts and Red at the second.
+fn skirmish_from(seed: u64, starts: [Vec2Fp; 2]) -> Scenario {
     let config = SimConfig {
         map_units: SKIRMISH_MAP_UNITS,
         terrain: TerrainStyle::MirroredHills,
@@ -262,9 +267,9 @@ pub fn skirmish(seed: u64) -> Scenario {
     scatter_scenery(&mut world, start_cell);
 
     let commander = world.blueprints.id("command_rig");
-    world.starts = [skirmish_start(Team::Blue), skirmish_start(Team::Red)];
-    world.spawn_mobile(commander, Team::Blue, skirmish_start(Team::Blue));
-    world.spawn_mobile(commander, Team::Red, skirmish_start(Team::Red));
+    world.starts = starts;
+    world.spawn_mobile(commander, Team::Blue, starts[0]);
+    world.spawn_mobile(commander, Team::Red, starts[1]);
     world.start_economy(SKIRMISH_START_MASS, SKIRMISH_START_ENERGY);
     world.prepare_map();
     Scenario { world, opening_commands: Vec::new() }
@@ -365,6 +370,8 @@ pub fn from_map_teams(map: &MapData, seed: u64, per_team: usize) -> Option<Scena
 #[derive(Clone, Debug)]
 pub enum MapSource {
     Skirmish,
+    /// The same map with Blue at Red's start and Red at Blue's (`MapSource::at_starts`).
+    SkirmishSwapped,
     Map(std::sync::Arc<MapData>),
     /// A map from a file, with this many players a side, more than one (`MapSource::teams`).
     Teams(std::sync::Arc<MapData>, usize),
@@ -401,6 +408,71 @@ impl MapSource {
         }
     }
 
+    /// Every start the map has, for whatever number of players, in the order they are numbered from
+    /// 1: from north to south, and from west to east in a row. None on a map whose starts are its own
+    /// affair: the playtest sandbox, a scenario, a lesson, or a campaign level.
+    pub fn every_start(&self) -> Vec<Vec2Fp> {
+        let mut starts = match self {
+            Self::Skirmish | Self::SkirmishSwapped => vec![skirmish_start(Team::Blue), skirmish_start(Team::Red)],
+            Self::Map(map) | Self::Teams(map, _) => map.starts.iter().chain(map.layouts.iter().flatten()).copied().collect(),
+            Self::Playtest | Self::Scenario(_) | Self::Lesson(_) | Self::Campaign(..) => Vec::new(),
+        };
+        starts.sort_by_key(|start| (-start.y, start.x));
+        starts.dedup();
+        starts
+    }
+
+    /// The number of each player's start (`every_start`), where the map has numbered ones.
+    pub fn starts_taken(&self) -> Vec<u8> {
+        let every = self.every_start();
+        let taken: Vec<Vec2Fp> = match self {
+            Self::Skirmish => vec![skirmish_start(Team::Blue), skirmish_start(Team::Red)],
+            Self::SkirmishSwapped => vec![skirmish_start(Team::Red), skirmish_start(Team::Blue)],
+            Self::Map(map) => map.starts.to_vec(),
+            Self::Teams(map, per_team) => map.layouts.iter().find(|layout| layout.len() == per_team * 2).cloned().unwrap_or_default(),
+            Self::Playtest | Self::Scenario(_) | Self::Lesson(_) | Self::Campaign(..) => Vec::new(),
+        };
+        taken.iter().filter_map(|start| every.iter().position(|other| other == start)).map(|index| index as u8 + 1).collect()
+    }
+
+    /// This match with each player, Blue's first, at the start of this number (`every_start`): any
+    /// of the map's, each for one player. With no numbers, each is at the map's own for the size.
+    pub fn at_starts(self, numbers: &[u8]) -> Result<Self, String> {
+        if numbers.is_empty() {
+            return Ok(self);
+        }
+        let every = self.every_start();
+        if every.is_empty() {
+            return Err("this map gives each player their own start".into());
+        }
+        let players = self.per_team() * 2;
+        if numbers.len() != players {
+            return Err(format!("{} starts for {players} players", numbers.len()));
+        }
+        let mut starts = Vec::new();
+        for &number in numbers {
+            let start = usize::from(number).checked_sub(1).and_then(|index| every.get(index)).ok_or_else(|| format!("this map's starts are numbered 1 to {}, and there is no {number}", every.len()))?;
+            if starts.contains(start) {
+                return Err(format!("two players at start {number}"));
+            }
+            starts.push(*start);
+        }
+        Ok(match self {
+            Self::Skirmish | Self::SkirmishSwapped if starts[0] == skirmish_start(Team::Blue) => Self::Skirmish,
+            Self::Skirmish | Self::SkirmishSwapped => Self::SkirmishSwapped,
+            Self::Map(mut map) => {
+                std::sync::Arc::make_mut(&mut map).starts = [starts[0], starts[1]];
+                Self::Map(map)
+            }
+            Self::Teams(mut map, per_team) => {
+                let layouts = &mut std::sync::Arc::make_mut(&mut map).layouts;
+                *layouts.iter_mut().find(|layout| layout.len() == players).expect("checked by MapSource::teams") = starts;
+                Self::Teams(map, per_team)
+            }
+            other => other,
+        })
+    }
+
     /// Players a side.
     pub const fn per_team(&self) -> usize {
         match self {
@@ -412,7 +484,7 @@ impl MapSource {
     /// How far the map is across, in units.
     pub fn map_units(&self) -> i32 {
         match self {
-            Self::Skirmish => SKIRMISH_MAP_UNITS,
+            Self::Skirmish | Self::SkirmishSwapped => SKIRMISH_MAP_UNITS,
             Self::Map(map) | Self::Teams(map, _) => map.map_units,
             Self::Playtest => super::playtest::MAP_UNITS,
             Self::Scenario(_) => super::playtest_scenarios::MAP_UNITS,
@@ -424,6 +496,7 @@ impl MapSource {
     pub fn scenario(&self, seed: u64) -> Scenario {
         match self {
             Self::Skirmish => skirmish(seed),
+            Self::SkirmishSwapped => skirmish_from(seed, [skirmish_start(Team::Red), skirmish_start(Team::Blue)]),
             Self::Map(map) => from_map(map, seed),
             Self::Teams(map, per_team) => from_map_teams(map, seed, *per_team).expect("checked by MapSource::teams"),
             Self::Playtest => super::playtest::playtest(seed),

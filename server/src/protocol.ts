@@ -71,6 +71,8 @@ export interface MatchSettings {
   seed: number;
   map: unknown;
   per_team: number;
+  /** The number of each seat's start on the map, where the host chose them (`startsOf`). */
+  starts?: number[];
   fog: boolean;
   /**
    * The players met through Quick Match, so what they type to each other shows only for those who
@@ -102,10 +104,21 @@ export function computerOf(asked: unknown): Computer | undefined {
   return AI_LEVELS.includes(level!) && AI_STRATEGIES.includes(strategy!) ? { level: level!, strategy: strategy! } : undefined;
 }
 
+/**
+ * The starts asked for, if they can be: a number for each seat, and no start twice. Which numbers the
+ * map has is for the games to know: they do not start on one it lacks.
+ */
+export function startsOf(asked: unknown, seats: number): number[] | undefined {
+  const fits = Array.isArray(asked) && asked.length === seats && new Set(asked).size === seats && asked.every((n) => Number.isInteger(n) && n >= 1 && n <= 99);
+  return fits ? (asked as number[]) : undefined;
+}
+
 /** What the host changes of a match in the lobby. What is left out stays. */
 export interface Setup {
   map?: unknown;
   per_team?: number;
+  /** Null for the map's own, which another map or number of seats also goes back to. */
+  starts?: number[] | null;
   fog?: boolean;
   seed?: number;
   /**

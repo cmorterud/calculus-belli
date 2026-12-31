@@ -49,8 +49,14 @@ pub enum MapRef {
 }
 
 impl MapRef {
-    /// The map, with `per_team` players a side.
+    /// The map, with `per_team` players a side, at its own starts for them.
     pub fn resolve(&self, per_team: usize) -> Result<MapSource, String> {
+        self.resolve_at(per_team, &[])
+    }
+
+    /// The map, with `per_team` players a side, each at the start of the number given for them, if
+    /// any are (`MapSource::at_starts`).
+    pub fn resolve_at(&self, per_team: usize, starts: &[u8]) -> Result<MapSource, String> {
         let source = match self {
             Self::Skirmish => MapSource::Skirmish,
             Self::Playtest => MapSource::Playtest,
@@ -63,7 +69,7 @@ impl MapRef {
             Self::Campaign { id } => MapSource::campaign(crate::sim::campaign::position(id).ok_or_else(|| format!("this game has no campaign level called {id}"))?),
             Self::Scenario { id } => MapSource::Scenario(Arc::new(crate::sim::playtest_scenarios::find(id).ok_or_else(|| format!("this game has no scenario called {id}"))?)),
         };
-        source.teams(per_team.max(1)).ok_or_else(|| format!("the map has no starts for {per_team}v{per_team}"))
+        source.teams(per_team.max(1)).ok_or_else(|| format!("the map has no starts for {per_team}v{per_team}"))?.at_starts(starts)
     }
 }
 
@@ -92,6 +98,9 @@ pub struct ReplayHeader {
     pub map: MapRef,
     pub per_team: usize,
     pub fog: bool,
+    /// The number of each player's start, where they were chosen (`MapSource::at_starts`).
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub starts: Vec<u8>,
     pub players: Vec<ReplayPlayer>,
 }
 
@@ -165,8 +174,14 @@ impl Replay {
             map,
             per_team,
             fog: world.config.fog_of_war,
+            starts: Vec::new(),
             players: world.players.iter().enumerate().map(|(slot, &team)| ReplayPlayer { slot: slot as u8, name: name(slot), team, faction: world.faction_of(PlayerId(slot as u8)) }).collect(),
         }
+    }
+
+    /// The match's map, with the players at their starts.
+    pub fn map_source(&self) -> Result<MapSource, String> {
+        self.header.map.resolve_at(self.header.per_team, &self.header.starts)
     }
 
     /// Records the commands about to be applied on `world`'s next tick. Call before the tick.
@@ -226,7 +241,7 @@ impl Replay {
         if self.header.format != FORMAT {
             return Err(ReplayError::Format(self.header.format));
         }
-        let source = self.header.map.resolve(self.header.per_team).map_err(ReplayError::Map)?;
+        let source = self.map_source().map_err(ReplayError::Map)?;
         let mut scenario = source.scenario(self.header.seed).with_fog_of_war(self.header.fog);
         if scenario.world.blueprints.content_hash() != self.header.units_hash {
             return Err(ReplayError::OtherUnits { recorded_with: self.header.game_version.clone() });

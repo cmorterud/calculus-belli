@@ -148,7 +148,7 @@ fn start_pair_across(servers: [&str; 2], seed: u64) -> (OnlineMatch, OnlineMatch
 /// `start_pair_across`, with the factions the host and the guest ask for.
 fn start_pair_as([server, guests]: [&str; 2], seed: u64, factions: [Option<&str>; 2]) -> (OnlineMatch, OnlineMatch) {
     let units_hash = sim_engine::sim::blueprints::BlueprintDb::standard().content_hash();
-    let settings = MatchSettings { seed, map: MapRef::Skirmish, per_team: 1, fog: true, strangers: false, lobby: false, version: build_version(units_hash) };
+    let settings = MatchSettings { seed, map: MapRef::Skirmish, per_team: 1, starts: Vec::new(), fog: true, strangers: false, lobby: false, version: build_version(units_hash) };
     let mut host = Connecting::start(server, &Join::Host(settings), "Host", factions[0], units_hash, None).expect("host connects");
     host.set_ready(true);
     loop {
@@ -383,10 +383,10 @@ fn each_plays_the_faction_they_picked_and_keeps_it_on_coming_back() {
 fn two_friends_play_together_against_ais() {
     let Some(server) = relay() else { return };
     let units_hash = sim_engine::sim::blueprints::BlueprintDb::standard().content_hash();
-    let settings = MatchSettings { seed: 26, map: MapRef::Skirmish, per_team: 1, fog: true, strangers: false, lobby: true, version: build_version(units_hash) };
+    let settings = MatchSettings { seed: 26, map: MapRef::Skirmish, per_team: 1, starts: Vec::new(), fog: true, strangers: false, lobby: true, version: build_version(units_hash) };
     let mut host = Connecting::start(&server, &Join::Host(settings), "Host", Some("breakers"), units_hash, None).expect("host connects");
     // What the page's lobby sends once the match exists: a 2v2 on another map, against two AIs.
-    let setup = r#"{"t":"setup","per_team":2,"map":{"Bundled":{"name":"stillwater"}},"seats":[{"slot":1,"computer":null},{"slot":2,"computer":{"level":"hard","strategy":"random"},"faction":"directorate"},{"slot":3,"computer":{"level":"normal","strategy":"rush"}}]}"#;
+    let setup = r#"{"t":"setup","per_team":2,"map":{"Bundled":{"name":"stillwater"}},"starts":[1,6,5,2],"seats":[{"slot":1,"computer":null},{"slot":2,"computer":{"level":"hard","strategy":"random"},"faction":"directorate"},{"slot":3,"computer":{"level":"normal","strategy":"rush"}}]}"#;
     let (mut sent, mut guest) = (false, None);
     let deadline = Instant::now() + Duration::from_secs(20);
     let host = loop {
@@ -416,6 +416,9 @@ fn two_friends_play_together_against_ais() {
         let world = &player.world;
         assert_eq!(world.factions.iter().map(|&faction| world.blueprints.faction(faction).key.as_str()).collect::<Vec<_>>(), ["breakers", "garrison", "directorate", "garrison"]);
         assert_eq!(player.online.team(world), Team::Blue);
+        // The two friends in opposite corners, where the host put them.
+        let (host, guest) = (world.start_of(PlayerId(0)), world.start_of(PlayerId(1)));
+        assert!(host.x < guest.x && host.y > guest.y, "{host:?} {guest:?}");
     }
     in_step_after(&mut players, 300);
     // The AIs have started to build, and nobody else has.

@@ -16,6 +16,18 @@ use crate::sim::components::PlayerId;
 /// The most seats a match has: a 6v6.
 pub const MOST_SEATS: usize = 12;
 
+/// The numbers of the players' starts (`MapSource::at_starts`), as `--starts` and `?starts=` give
+/// them: `4,1,2,3`. Whether the map has them is for the map to say.
+pub fn read_starts(text: &str) -> Result<Vec<u8>, String> {
+    let starts = text.split(',').map(|number| number.trim().parse().map_err(|_| format!("{number:?} is not the number of a start"))).collect::<Result<Vec<u8>, _>>()?;
+    if starts.len() > MOST_SEATS { Err(format!("a match has at most {MOST_SEATS} players")) } else { Ok(starts) }
+}
+
+/// As `read_starts` reads it.
+pub fn starts_text(starts: &[u8]) -> String {
+    starts.iter().map(u8::to_string).collect::<Vec<_>>().join(",")
+}
+
 /// How well an AI plays, and what.
 #[derive(Copy, Clone, Debug)]
 pub struct AiSeat {
