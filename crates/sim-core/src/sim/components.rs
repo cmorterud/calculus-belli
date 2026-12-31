@@ -1233,7 +1233,8 @@ pub struct Factory {
     /// §5.2), while it has room; with none, or once it is full, they go to `rally`.
     pub ferry: Option<SimId>,
     /// Another factory this one helps: with nothing of its own to build, it takes the next item
-    /// that factory has not started, that it can build itself, and builds it.
+    /// that factory has not started, that it can build itself, and builds it. Where that one has
+    /// none, it looks to the factory that one helps, and so on (`SimWorld::helped_factories`).
     pub assisting: Option<SimId>,
 }
 

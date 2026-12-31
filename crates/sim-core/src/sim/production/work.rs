@@ -206,12 +206,12 @@ impl SimWorld {
                 if factory.repeat && !self.blueprints.get(finished).is_factory_upgrade() {
                     factory.queue.push(finished);
                 }
-                let (own, helped, ferry) = ((factory.rally, factory.rally_route.clone()), factory.assisting, factory.ferry);
+                let ferry = factory.ferry;
                 drop(factory);
                 // A factory helping another sends what it makes to that one's rally point, if it
                 // has none of its own.
-                let theirs = || helped.and_then(|helped| self.factory_entity(helped)).and_then(|entity| self.ecs.get::<&Factory>(entity).ok().map(|factory| (factory.rally, factory.rally_route.clone())));
-                let (rally, route) = if own.0.is_some() { own } else { theirs().unwrap_or(own) };
+                let source = self.rally_source(item.entity);
+                let (rally, route) = self.ecs.get::<&Factory>(source).map(|factory| (factory.rally, factory.rally_route.clone())).expect("a rally's source is a factory");
                 self.finish_factory_item(item.entity, finished, rally, route, ferry);
             }
         }

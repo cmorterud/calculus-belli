@@ -127,7 +127,7 @@ impl SimWorld {
                         let item = *factory.queue.first()?;
                         // Upgrades and missiles are not built in the bay.
                         let made = self.blueprints.get(item);
-                        let (x, y) = self.bay_heading_of(entity, item, position.0.xy(), self.rally_of(factory));
+                        let (x, y) = self.bay_heading_of(entity, item, position.0.xy(), self.rally_of(entity));
                         let heading = match (x, y) {
                             (1, _) => 0,
                             (_, 1) => 1,
@@ -411,6 +411,7 @@ impl SimWorld {
                         progress_permille: (factory.progress.to_bits() * 1000 / Res::ONE.to_bits()).clamp(0, 1000) as u16,
                         rally: factory.rally.map(place),
                         rally_route: factory.rally_route.iter().map(|stop| (stop.kind, place(stop.point))).collect(),
+                        assisting: factory.assisting,
                     })
                 })
                 .collect()
