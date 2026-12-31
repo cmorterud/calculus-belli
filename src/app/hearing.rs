@@ -8,6 +8,7 @@ use sim_engine::audio::{AttackAlarm, SoundEngine};
 use sim_engine::render::camera::{Camera, HeightField};
 use sim_engine::render::planetfall;
 
+use super::frame::FELT_TICKS;
 use super::game::Game;
 use super::map_info::raw_to_world;
 use super::orders::{commander_of, order_cue};
@@ -132,7 +133,9 @@ impl Game {
         let mut alert_chime = false;
         if self.plan.is_match && !self.plan.watching && self.hearing.alerts_tick != Some(self.session.current.tick) {
             self.hearing.alerts_tick = Some(self.session.current.tick);
-            alert_chime = self.hearing.alerts.observe(&self.session.previous, &self.session.current, player_team(), &self.map.blueprints, commander.map(|(id, _)| id));
+            for (before, now) in self.session.steps() {
+                alert_chime |= self.hearing.alerts.observe(before, now, player_team(), &self.map.blueprints, commander.map(|(id, _)| id));
+            }
         }
         // New alert lines, and the commander's alarm, read out to a screen reader.
         let new_lines = self.hearing.alerts.take_new_lines();
@@ -183,12 +186,18 @@ impl Game {
             }
             sound.set_beds(&beds);
             if self.hearing.heard_tick != Some(self.session.current.tick) {
-                let events = with_listener(&self.camera, &self.map.heights, sea, |listener| audio::scene_events(&self.session.previous, &self.session.current, &self.map.blueprints, listener));
-                for mut event in events {
+                // Every tick this frame took in, but for those long past.
+                let steps = self.session.steps();
+                let past = steps.len().saturating_sub(FELT_TICKS);
+                let mut ticks = Vec::new();
+                for (before, now) in steps.skip(past) {
+                    ticks.push(with_listener(&self.camera, &self.map.heights, sea, |listener| audio::scene_events(before, now, &self.map.blueprints, listener)));
+                    self.hearing.fight_heat.observe(before, now);
+                }
+                for mut event in audio::together(ticks) {
                     event.gain *= self.preferences.settings.effects_gain();
                     sound.play(event);
                 }
-                self.hearing.fight_heat.observe(&self.session.previous, &self.session.current);
                 self.hearing.heard_tick = Some(self.session.current.tick);
             }
             sound.set_volume(self.preferences.settings.master_gain());

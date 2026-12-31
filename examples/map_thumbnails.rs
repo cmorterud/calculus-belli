@@ -123,6 +123,7 @@ fn draw(scenario: &Scenario, climate: Climate, flora: Flora, starts: &[[f64; 2]]
     let mut scene = WorldScene::new(unit_looks(&world.blueprints), &heights);
     let mut instances = InstanceBatches::default();
     let frame = FrameInputs {
+        skipped: &[],
         previous: &snapshot,
         current: &snapshot,
         alpha: 1.0,

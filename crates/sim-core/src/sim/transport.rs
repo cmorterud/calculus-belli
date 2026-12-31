@@ -3,14 +3,19 @@
 //! the world's unit list, so nothing can see, target, or order it, and it neither moves nor
 //! fires. It rides at its transport's position, and goes down with it.
 
+use std::collections::BTreeMap;
+
 use super::blueprints::{Blueprint, TransportDef, UnitClass};
 use super::components::{Boarding, Builder, Carried, LeavingFactory, MoveClass, Order, OrderKind, OrderQueue, Position, SimId, Transport, UnitStats, Velocity};
 use super::config::TERRAIN_CELL_UNITS;
 use super::world::SimWorld;
-use crate::math::fp::{fp_int, wide_mul, Fp, Vec2Fp, Vec3Fp};
+use crate::math::fp::{fp_int, wide_mul, Fp, FpWide, Vec2Fp, Vec3Fp};
 
 /// How far, besides the two units' radii, a unit may be from its transport to board it.
 const BOARDING_REACH_UNITS: i32 = 40;
+
+/// How often waiting transports look for boarders that cannot come to them (`fetch_boarders`).
+const FETCH_TICKS: u32 = 40;
 
 /// How near its unloading spot a transport must come to set its cargo down.
 const UNLOAD_REACH_UNITS: i32 = 80;
@@ -171,6 +176,7 @@ impl SimWorld {
             self.clear_unit_plans(&[transport]);
         }
         self.assign_route(&[transport], OrderKind::Move, middle, None);
+        self.ecs.get::<&mut Transport>(transport_entity).expect("transport list only holds transports").gathering = true;
     }
 
     /// Transports fly to a spot and set down everything they carry around it.
@@ -234,6 +240,10 @@ impl SimWorld {
             }
         }
 
+        if self.current_tick.is_multiple_of(FETCH_TICKS) {
+            self.fetch_boarders();
+        }
+
         // Unloading, and carrying.
         for index in 0..self.transports.len() {
             let (_, entity) = self.transports[index];
@@ -266,6 +276,50 @@ impl SimWorld {
                 self.unstow(carried, point, mirror, &mut taken);
             }
         }
+    }
+
+    /// Sends each transport that waits, with nothing else to do, to the nearest unit that is to
+    /// board it and can come no nearer. The middle of a group spread round a lagoon is
+    /// over the water, where none of them could get to it (2026-12-31).
+    fn fetch_boarders(&mut self) {
+        let mut trips: BTreeMap<SimId, (i64, SimId, Vec2Fp)> = BTreeMap::new();
+        for &(id, entity) in &self.boarding {
+            let transport = self.ecs.get::<&Boarding>(entity).expect("boarding list only holds boarders").transport;
+            let Some(carrier) = self.transport_entity(transport) else { continue };
+            let waits = self.ecs.get::<&Order>(carrier).is_ok_and(|order| order.kind == OrderKind::Idle)
+                && self.ecs.get::<&Transport>(carrier).is_ok_and(|transport| transport.gathering && transport.unload.is_none())
+                && self.ecs.get::<&super::components::Flight>(carrier).is_ok_and(|flight| flight.refit.is_none());
+            let here = self.ecs.get::<&Position>(entity).expect("units have positions").0.xy();
+            // As near as its way brings it, or with no way at all.
+            let stopped = self.ecs.get::<&Velocity>(entity).is_ok_and(|velocity| velocity.0.xy().length_squared() < FpWide::ONE) || {
+                let (route, reach) = (self.ecs.get::<&Order>(entity).expect("units have orders").route, self.ecs.get::<&UnitStats>(entity).expect("units have stats").radius * 6);
+                self.flow_field.goal_cell(route).is_some_and(|(x, y)| {
+                    let middle = |cell: usize| fp_int(cell as i32 * TERRAIN_CELL_UNITS + TERRAIN_CELL_UNITS / 2);
+                    here.distance_squared(&Vec2Fp::new(middle(x), middle(y))) <= wide_mul(reach, reach)
+                })
+            };
+            if !waits || !stopped {
+                continue;
+            }
+            let there = self.ecs.get::<&Position>(carrier).expect("units have positions").0.xy();
+            let trip = (here.distance_squared(&there).to_bits(), id, here);
+            trips.entry(transport).and_modify(|best| {
+                if (trip.0, trip.1) < (best.0, best.1) {
+                    *best = trip;
+                }
+            }).or_insert(trip);
+        }
+        for (transport, (_, _, goal)) in trips {
+            self.assign_route(&[transport], OrderKind::Move, goal, None);
+        }
+    }
+
+    /// Whether a unit with no way to the transport it is to board will have it come for it
+    /// (`fetch_boarders`), rather than sent somewhere else.
+    pub(super) fn awaits_transport(&self, entity: hecs::Entity) -> bool {
+        let Ok(boarding) = self.ecs.get::<&Boarding>(entity) else { return false };
+        let Some(carrier) = self.transport_entity(boarding.transport) else { return false };
+        self.ecs.get::<&Transport>(carrier).is_ok_and(|transport| transport.gathering)
     }
 
     /// Keeps what a transport carries at its position, so that it is set down, or left as

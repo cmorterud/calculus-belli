@@ -382,18 +382,33 @@ fn piercing_shells_and_rings_change_the_checksum() {
     assert_ne!(world.compute_checksum(), baseline, "whether a gun's shells pierce shields");
 }
 
+/// Whether a transport is gathering those told to board it is hashed only while it is.
+#[test]
+fn a_transport_gathering_its_load_changes_the_checksum() {
+    use sim_core::sim::components::{Team, Transport};
+    let mut world = SimWorld::new(small_config(), SEED);
+    let blueprint = world.blueprints.id("t1_light_transport");
+    let transport = world.spawn_mobile(blueprint, Team::Blue, Vec2Fp::new(fp_int(1_000), fp_int(1_000)));
+    let entity = world.unit_entity(transport).unwrap();
+    let baseline = world.compute_checksum();
+    world.ecs.get::<&mut Transport>(entity).unwrap().gathering = true;
+    assert_ne!(world.compute_checksum(), baseline);
+}
+
 /// A formation's state is hashed only while there is one, so it has a test of its own.
 #[test]
 fn every_formation_field_changes_the_checksum() {
     let (_, mut world) = run(scenario::battle(SEED, 100, small_config()), 10, 10);
     let units: Vec<SimId> = world.units.iter().take(6).map(|unit| unit.0).collect();
-    let goal = world.unit_position(units[0]).unwrap().xy();
+    let goal_unit = units[0];
+    let goal = world.unit_position(goal_unit).unwrap().xy();
     world.advance_tick(&[sim_core::sim::commands::SimCommand::FormationMove { units, goal, attack: false, queued: false }]);
     let route = *world.formations.keys().next().expect("a formation");
+    world.formations.get_mut(&route).unwrap().targets.push((goal_unit, Fp::ONE));
     let baseline = world.compute_checksum();
     let one_bit = Fp::from_bits(1);
     type Edit = fn(&mut sim_core::sim::formation::Travel, Fp);
-    let edits: [(&str, Edit); 11] = [
+    let edits: [(&str, Edit); 13] = [
         ("leader x", |t, d| t.leader.x += d),
         ("leader y", |t, d| t.leader.y += d),
         ("heading x", |t, d| t.heading.x += d),
@@ -403,6 +418,8 @@ fn every_formation_field_changes_the_checksum() {
         ("lag distance", |t, d| t.lag_distance += d),
         ("catch-up distance", |t, d| t.catch_up_distance += d),
         ("held ticks", |t, d| t.held_ticks = t.held_ticks.wrapping_add(d.to_bits() as u32)),
+        ("vain ticks", |t, d| t.vain_ticks = t.vain_ticks.wrapping_add(d.to_bits() as u32)),
+        ("target's health", |t, d| t.targets[0].1 += d),
         ("spot ahead", |t, d| t.members[0].1 += d),
         ("spot aside", |t, d| t.members[0].2 += d),
     ];

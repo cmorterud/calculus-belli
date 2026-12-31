@@ -71,7 +71,22 @@ CI runs it with the soak: 8 matches on a pull request, and at night 60 on the sk
 each bundled map and 8 Saddleback 2v2s, from a seed that moves with the date. By hand:
 `gh workflow run ci.yml -f run=fuzz -f fuzz_matches=120`.
 
-## What it has found
+## Units that get nowhere (`crates/sim-core/src/stuck.rs`)
+
+No rule is broken when a unit has an order and never carries it out, so `StuckWatch` looks for that:
+units on the ground or the water that mean to go somewhere and stay within 30 units of one spot for
+30 s, and any unit that stays in one small part of the map for 90 s on its way. It is a tool to
+look with, not a check that fails a build: a unit may wait for a good reason, as a formation does
+for a member still on its way.
+
+```
+cargo run --release -p sim-balance --example stuck_units -- highland,caldera 1 1 4 15000 30
+```
+
+plays seeds 1 to 4 of each map, 1v1, for 15,000 ticks, with random orders on 30 ticks in a thousand (0 for the AI's
+own only), and lists what it found by kind, with the seed, tick and unit.
+
+## What they have found
 
 - 2026-12-09: units given a queued move while walking to a transport came off it with an empty
   order queue, and the next tick panicked (fixed in `transport.rs`, test
@@ -89,3 +104,9 @@ each bundled map and 8 Saddleback 2v2s, from a seed that moves with the date. By
   and `sensible()` now drops or cleans such orders; a unit boarding a transport when it was given
   another order, and a transport ordered to load while it had plans, were left on both lists; a
   player who went out left their units aboard an ally's transport.
+- 2026-12-31, from the watch for units that get nowhere (`stuck_test.rs`): gunships and planes went
+  round the spot they were to land on for good; groups went back and forth when a place of theirs
+  was behind a structure; units stood against the corners of thin cliffs; formations waited out a
+  match on a fight that did no harm, and their members circled their places meanwhile; builders and
+  attackers kept orders they could never get in reach of; a transport and those waiting to board it
+  each waited for the other; the AI's submarines were told to shell the shore from under the water.

@@ -4,6 +4,11 @@
 use super::*;
 
 const SLOT_EXTRA_TICKS: i64 = 40;
+/// How many times the straight line to its spot a unit's own way round to it may take.
+const SPOT_DETOUR: i64 = 6;
+/// A formation on an attack-move halts for a fight, but no longer than this once its fire does no
+/// harm, in ticks. Longer than it takes to bring a shield down.
+const VAIN_FIGHT_TICKS: u32 = 600;
 /// A rally point's grid is this many spots wide, and holds this many in all.
 const RALLY_COLUMNS: i32 = 5;
 const RALLY_SPOTS: i32 = RALLY_COLUMNS * 16;
@@ -383,6 +388,54 @@ impl SimWorld {
         self.set_order(id, Order { kind: OrderKind::Move, route, slot: Some(post), slot_ticks, settles: true, direct, face: None });
     }
 
+    /// Gives each unit a route of its own to its spot in its group's formation. Its time runs all
+    /// the way (`Order::settles`), so that a spot it cannot get to does not hold it for good.
+    pub(super) fn route_to_spots(&mut self, units: Vec<(SimId, hecs::Entity)>) {
+        for (id, entity) in units {
+            let order = *self.ecs.get::<&Order>(entity).expect("units have orders");
+            let Some(slot) = order.slot else { continue };
+            let (radius, speed, class, owner) = {
+                let stats = self.ecs.get::<&UnitStats>(entity).expect("units have stats");
+                (stats.radius, stats.max_speed, stats.move_class, stats.owner)
+            };
+            let here = self.ecs.get::<&Position>(entity).expect("units have positions").0.xy();
+            let clearance = crate::sim::flowfield::clearance_for_radius(radius);
+            // A structure may have gone up on its spot since it was given it.
+            let mut slot = self.nearest_open_point(slot, class);
+            if clearance > 0 {
+                slot = self.flow_field.nearest_fit(class, clearance, &self.terrain, slot).unwrap_or(slot);
+            }
+            let arrive_radius = radius * 6;
+            let Some(route) = self.flow_field.create_route_for(class, clearance, &self.terrain, self.current_tick, slot, 1, arrive_radius, None, owner.index()) else { continue };
+            let trip = sqrt_wide(here.distance_squared(&slot)) + arrive_radius;
+            let crossing = i64::from(trip.to_bits()) * SPOT_DETOUR / i64::from(speed.to_bits().max(1));
+            let slot_ticks = (crossing + SLOT_EXTRA_TICKS).min(i64::from(u32::MAX)) as u32;
+            let new = Order { route, slot: Some(slot), slot_ticks, settles: true, direct: false, ..order };
+            // A builder's walk is among its tasks as well.
+            if let Ok(mut builder) = self.ecs.get::<&mut Builder>(entity) {
+                if let Some(BuildTask::Walk { order: walk, started: true }) = builder.tasks.first_mut() {
+                    if walk.route == order.route {
+                        *walk = new;
+                    }
+                }
+            }
+            self.set_order(id, new);
+        }
+    }
+
+    /// Whether a unit on a route of its own to its spot, that has no way on, just stops where it
+    /// is: it is near where it was sent already. Not a builder on its way to its work, which
+    /// gives that up.
+    pub(super) fn ends_short_of_its_spot(&mut self, id: SimId, entity: hecs::Entity) -> bool {
+        let order = *self.ecs.get::<&Order>(entity).expect("units have orders");
+        let own_route = order.settles && order.slot.is_some_and(|slot| self.flow_field.goal(order.route) == Some(slot));
+        let to_work = self.ecs.get::<&Builder>(entity).is_ok_and(|builder| builder.tasks.first().is_some_and(|task| !matches!(task, BuildTask::Walk { .. })));
+        if own_route && !to_work {
+            self.set_order(id, Order { face: order.face, ..Order::IDLE });
+        }
+        own_route && !to_work
+    }
+
     /// The first spot of a rally grid (see `send_to_rally`) that is open ground, with no unit
     /// on it and none of the owner's units on its way to it. With `queued`, nor any that will be
     /// once it has been elsewhere.
@@ -451,10 +504,12 @@ impl SimWorld {
 
     /// Moves each formation's leader along its route, unless the group should wait: for members
     /// still finishing earlier orders, for a fight on an attack-move, or for a while, for members
-    /// out of place. A formation ends when fewer than two members are left on it.
-    pub(super) fn step_formations(&mut self) {
+    /// out of place. A formation ends when fewer than two members are left on it. Returns the
+    /// routes of those that wait this tick, in order.
+    pub(super) fn step_formations(&mut self) -> Vec<u32> {
+        let mut held = Vec::new();
         if self.formations.is_empty() {
-            return;
+            return held;
         }
         let tick = self.current_tick;
         let mut formations = std::mem::take(&mut self.formations);
@@ -467,6 +522,10 @@ impl SimWorld {
                 return false;
             }
             let (mut waiting, mut lagging, mut fighting) = (0, 0, false);
+            let mut targets = std::mem::take(&mut travel.targets);
+            let known = targets.len();
+            targets.retain(|&(target, _)| self.find_unit(target).is_some());
+            let mut harmed = targets.len() < known;
             for &(id, _, _) in &travel.members {
                 let (_, entity) = self.find_unit(id).expect("members hold the route, so they are alive");
                 let order = *self.ecs.get::<&Order>(entity).expect("units have orders");
@@ -493,11 +552,31 @@ impl SimWorld {
                         self.ecs.get::<&Position>(target).is_ok_and(|position| within(here, position.0.xy(), range + radius))
                     })
                 });
-                fighting |= order.kind == OrderKind::AttackMove && firing;
+                if order.kind == OrderKind::AttackMove && firing {
+                    fighting = true;
+                    let target = combat.and_then(|combat| combat.target).expect("it fires at one");
+                    let health = self.find_unit(target).and_then(|(_, target)| self.ecs.get::<&Health>(target).ok().map(|health| health.current)).unwrap_or(Fp::ZERO);
+                    match targets.binary_search_by_key(&target, |known| known.0) {
+                        Ok(index) if health < targets[index].1 => {
+                            targets[index].1 = health;
+                            harmed = true;
+                        }
+                        Ok(_) => {}
+                        Err(index) => targets.insert(index, (target, health)),
+                    }
+                }
             }
+            // A fleet waited out a match for a cruiser that outranged the rest, whose every missile
+            // was shot down (2026-12-31).
+            travel.vain_ticks = if harmed { 0 } else if fighting { (travel.vain_ticks + 1).min(VAIN_FIGHT_TICKS) } else { travel.vain_ticks.saturating_sub(1) };
+            if fighting || travel.vain_ticks > 0 {
+                travel.targets = targets;
+            }
+            let fighting = fighting && travel.vain_ticks < VAIN_FIGHT_TICKS;
             let behind = lagging * 4 > travel.members.len();
             travel.held_ticks = if behind { travel.held_ticks.saturating_add(1) } else { 0 };
             if waiting > 0 || fighting || (behind && travel.held_ticks <= FORMATION_PATIENCE_TICKS) {
+                held.push(route);
                 return true;
             }
             let leader = travel.leader;
@@ -520,5 +599,6 @@ impl SimWorld {
             true
         });
         self.formations = formations;
+        held
     }
 }

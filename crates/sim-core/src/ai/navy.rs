@@ -288,7 +288,16 @@ impl AiBrain {
                 }
                 if !shooters.is_empty() {
                     commands.push(SimCommand::AttackMove { units: shooters.clone(), goal: target.position });
-                    commands.push(SimCommand::Attack { units: shooters, target: target.id });
+                    // Not submarines under the water, whose deck guns fire only on the surface: told to
+                    // attack something ashore, they lay off it and never fired (2026-12-31).
+                    let dived = |id: SimId| {
+                        let submarine = world.unit_entity(id).is_some_and(|entity| world.ecs.get::<&UnitStats>(entity).is_ok_and(|stats| stats.move_class == MoveClass::Submarine));
+                        submarine && world.surfaced.binary_search(&id).is_err()
+                    };
+                    let units: Vec<SimId> = shooters.into_iter().filter(|&id| !dived(id)).collect();
+                    if !units.is_empty() {
+                        commands.push(SimCommand::Attack { units, target: target.id });
+                    }
                 }
             }
             None => {

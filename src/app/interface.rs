@@ -18,6 +18,7 @@ use sim_engine::tutorial::{Seen, TutorialAction, View};
 use sim_engine::ui::{ArmedOrder, OrderHandle, UiAction};
 
 use super::game::Game;
+use super::frame::FELT_TICKS;
 use super::online::{online_banner, online_match_end_window};
 use super::orders::{pending_without, template_spots};
 use super::session::player_team;
@@ -247,6 +248,10 @@ impl Game {
         ui::deposit_highlights(ctx, &self.camera, &shown.open_deposits, shown.snapped_deposit, shown.pixels_per_point);
         ui::pending_build_outlines(ctx, &self.camera, &shown.pending, shown.pixels_per_point);
         ui::distant_selection_markers(ctx, &self.camera, &shown.snapshot, &shown.selected, shown.pixels_per_point);
+        // Those of ticks that no frame drew, too.
+        for (_, skipped) in self.session.steps().rev().skip(1).take(FELT_TICKS) {
+            ui::draw_interceptions(ctx, &self.camera, &skipped.interceptions, shown.pixels_per_point);
+        }
         ui::draw_interceptions(ctx, &self.camera, &shown.snapshot.interceptions, shown.pixels_per_point);
         ui::draw_decoys(ctx, &self.camera, &shown.snapshot.decoys, shown.pixels_per_point);
         ui::draw_teleports(ctx, &self.camera, &self.map.heights, &shown.snapshot.teleports, shown.pixels_per_point);
@@ -254,7 +259,7 @@ impl Game {
         // The kinds of range toggled on, for all the viewer's units.
         let overlay_team = if self.plan.watching { self.watcher.view } else { self.driver_options.viewer };
         if self.overlay_cache.0 != (shown.snapshot.tick, self.range_toggles, overlay_team) {
-            self.overlay_cache = ((shown.snapshot.tick, self.range_toggles, overlay_team), ui::overlay_ranges(&shown.snapshot, overlay_team, &self.range_toggles, &self.map.blueprints));
+            self.overlay_cache = ((shown.snapshot.tick, self.range_toggles, overlay_team), ui::outline_ranges(&ui::overlay_ranges(&shown.snapshot, overlay_team, &self.range_toggles, &self.map.blueprints), &self.map.heights));
         }
         ui::draw_range_outlines(ctx, &self.camera, &self.map.heights, &self.overlay_cache.1, ui::RingStyle::Faint, shown.pixels_per_point);
         // What the structure being placed will reach, around where it would go.
@@ -269,7 +274,7 @@ impl Game {
         // What the selection reaches, while nothing is being placed.
         if self.hands.placing.is_none() {
             let ranges = ui::selection_ranges(&shown.snapshot, &shown.selected, &self.map.blueprints);
-            ui::draw_range_outlines(ctx, &self.camera, &self.map.heights, &ranges, ui::RingStyle::Labelled, shown.pixels_per_point);
+            ui::draw_range_outlines(ctx, &self.camera, &self.map.heights, &ui::outline_ranges(&ranges, &self.map.heights), ui::RingStyle::Labelled, shown.pixels_per_point);
         }
         ui::draw_blips(ctx, &self.camera, &shown.snapshot.blips, shown.pixels_per_point);
         ui::draw_nuclear_missiles(ctx, &self.camera, &shown.nuclear_missiles, shown.pixels_per_point);

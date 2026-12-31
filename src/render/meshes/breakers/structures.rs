@@ -326,15 +326,28 @@ pub fn point_defense_base(mesh: &mut MeshBuilder) {
     mesh.breakers_ring([0.27, 0.47], -0.28);
 }
 
+/// The T2's: two deep crescents braced in on the pedestal, and a stake driven in at each corner.
 pub fn point_defense_base_t2(mesh: &mut MeshBuilder) {
-    mesh.breakers_ring([0.27, 0.45], -0.24);
-    mesh.breakers_stakes(0.045);
+    mesh.halves(|mesh, side| mesh.breakers_crescent(side, [0.16, 0.49], 0.49, [-0.5, 0.02]));
+    mesh.paint(Material::Metal);
+    mesh.frustum([0.0, 0.0], [-0.5, 0.1], [0.34, 0.28], 10);
+    mesh.breakers_stakes(0.055);
 }
 
+/// The T3's: a tower as tall as its plot is wide, split down the middle on a lit core.
 pub fn heavy_defense_base(mesh: &mut MeshBuilder) {
-    mesh.breakers_ring([0.29, 0.49], -0.12);
-    mesh.breakers_stakes(0.055);
-    mesh.halves(|mesh, side| mesh.breakers_conduit_along([0.28 * side, -0.2], [-0.2, 0.2], 0.022));
+    mesh.breakers_pad(0.07, [0.49, 0.49], [-0.5, -0.36]);
+    mesh.halves(|mesh, side| {
+        mesh.paint(Material::Hull);
+        mesh.half(side, &[[0.09, -0.46], [0.32, -0.46], [0.47, -0.2], [0.47, 0.16], [0.28, 0.46], [0.09, 0.46]], [-0.38, 0.34], [1.0, 0.86]);
+        // A raked buttress up each outer face, and the team's color along the tower's lip.
+        mesh.beam([0.42 * side, -0.24, -0.38], [0.385 * side, 0.08, 0.3], 0.07, 0.05);
+        mesh.paint(Material::Trim);
+        mesh.half(side, &[[0.15, -0.38], [0.29, -0.38], [0.41, -0.17], [0.41, 0.13], [0.26, 0.36], [0.15, 0.36]], [0.335, 0.37], [1.0, 0.95]);
+    });
+    mesh.breakers_core([0.0, 0.08], [-0.44, 0.44], 0.1, 5);
+    mesh.paint(Material::Metal);
+    mesh.frustum([0.0, 0.0], [0.2, 0.44], [0.3, 0.3], 10);
 }
 
 pub fn point_defense(mesh: &mut MeshBuilder) {
@@ -343,22 +356,36 @@ pub fn point_defense(mesh: &mut MeshBuilder) {
     mesh.breakers_rails([0.0, -0.02, 0.16], [0.0, 0.48, 0.16], 0.052, 0.024);
 }
 
+/// The T2's: a pair of rails each side, between two broad cheeks about a core. It is squeezed into its
+/// box (`T2_POINT_DEFENSE_REACH`).
 pub fn point_defense_t2(mesh: &mut MeshBuilder) {
-    mesh.breakers_gun_house(0.15, 0.33, [-0.08, 0.24]);
-    mesh.breakers_core([0.0, 0.14], [-0.34, 0.06], 0.07, 4);
-    mesh.halves(|mesh, side| mesh.breakers_rails([0.09 * side, -0.02, 0.18], [0.09 * side, 0.49, 0.18], 0.042, 0.02));
+    mesh.breakers_gun_house(0.22, 0.49, [0.08, 0.6]);
+    mesh.breakers_core([0.0, 0.47], [-0.44, 0.12], 0.13, 4);
+    mesh.halves(|mesh, side| {
+        mesh.breakers_rails([0.125 * side, 0.0, 0.33], [0.125 * side, 0.83, 0.33], 0.07, 0.034);
+        // The team's color along the outer rail, and down the outside of each cheek.
+        mesh.paint(Material::Trim);
+        mesh.moving(motion::RECOIL, [0.125 * side, 0.0, 0.33], |mesh| mesh.beam([0.195 * side, 0.2, 0.383], [0.195 * side, 0.81, 0.383], 0.036, 0.008));
+        mesh.beam([0.455 * side, -0.28, 0.42], [0.455 * side, -0.02, 0.42], 0.03, 0.06);
+    });
 }
 
-/// Four rails to a gun, over a core as long as the house.
+/// The T3's: four heavy rails, a pair over a pair, between two great cheeks that rake up behind them over
+/// a core as long as the house. It is squeezed into its box (`HEAVY_POINT_DEFENSE_REACH`).
 pub fn heavy_point_defense(mesh: &mut MeshBuilder) {
-    mesh.breakers_gun_house(0.14, 0.36, [-0.08, 0.3]);
-    mesh.breakers_core([0.0, 0.3], [-0.38, 0.02], 0.075, 4);
-    for (rise, thick) in [(0.1_f32, 0.034_f32), (0.21, 0.028)] {
-        mesh.breakers_rails([0.0, 0.04, rise], [0.0, 0.49, rise], 0.085, thick);
+    mesh.breakers_gun_house(0.2, 0.49, [0.42, 0.94]);
+    mesh.breakers_core([0.0, 0.98], [-0.56, 0.12], 0.14, 5);
+    for (rise, thick) in [(0.58_f32, 0.056_f32), (0.79, 0.046)] {
+        mesh.breakers_rails([0.0, 0.05, rise], [0.0, 1.08, rise], 0.125, thick);
     }
     mesh.halves(|mesh, side| {
+        // Plates that tie the upper rail to the lower, and a blade up the back of each cheek.
         mesh.paint(Material::Metal);
-        mesh.beam([0.12 * side, 0.02, 0.15], [0.12 * side, 0.34, 0.15], 0.018, 0.075);
+        mesh.beam([0.18 * side, 0.1, 0.68], [0.18 * side, 0.74, 0.68], 0.022, 0.12);
+        mesh.paint(Material::Hull);
+        mesh.beam([0.37 * side, -0.08, 0.86], [0.27 * side, -0.52, 1.3], 0.05, 0.11);
+        mesh.paint(Material::Trim);
+        mesh.beam([0.37 * side, -0.02, 0.95], [0.272 * side, -0.44, 1.35], 0.034, 0.03);
     });
 }
 

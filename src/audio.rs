@@ -24,7 +24,7 @@ mod events;
 mod music;
 mod voices;
 
-pub use events::scene_events;
+pub use events::{scene_events, together};
 pub use music::{FightHeat, Score, BEAT_SECONDS, MUSIC_GAIN};
 pub use voices::{Cue, OneShot, SoundEvent};
 

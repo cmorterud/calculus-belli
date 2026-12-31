@@ -595,7 +595,8 @@ impl MeshBuilder {
         self.paint(Material::Hull);
         self.lens([0.0, 0.0], z, [radius, radius], height);
         self.paint(Material::Trim);
-        self.frustum([0.0, -radius * 0.08], [z + height * 0.74, z + height * 1.04], [radius * 0.72, radius * 0.34], 14);
+        // Cut as the dome is and a little proud of it, or the two run through each other in a ragged edge.
+        self.prism(&ellipse([0.0, 0.0], [radius * 0.77, radius * 0.77], 20), [z + height * 0.74, z + height * 1.02], [1.0, 0.5]);
         self.paint(Material::Glass);
         self.lens([0.0, radius * 0.52], z + height * 0.56, [radius * 0.36, radius * 0.26], height * 0.34);
     }

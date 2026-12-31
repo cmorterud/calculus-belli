@@ -1,6 +1,6 @@
 //! Runs the simulation on its own thread, so that a slow tick cannot stall a frame. In the
-//! browser, where threads need headers a static host cannot send, it runs on the page's own
-//! thread instead, a tick at a time as frames ask for snapshots. Both have the same interface.
+//! browser, where threads need headers a static host cannot send, it runs in a Web Worker, or on the
+//! page's own thread, a tick at a time as frames ask for snapshots. All have the same interface.
 //! This is presentation code: it paces with wall-clock time, but ticks and their
 //! commands are the only way anything reaches the simulation.
 #![allow(clippy::disallowed_types)]
@@ -508,6 +508,11 @@ const FEW_TICKS: u32 = 3;
 #[cfg(target_arch = "wasm32")]
 const HIDDEN_BUDGET: Duration = Duration::from_millis(500);
 
+/// The same in a worker, catching up: how long between looks at what else has come in, and
+/// between the pictures of how far it has got.
+#[cfg(target_arch = "wasm32")]
+const WORKER_BUDGET: Duration = Duration::from_millis(50);
+
 /// How many of the turns waiting to run to run now. One at a time keeps pace with the relay;
 /// with more than a couple waiting, this machine has fallen behind (or is catching up from the
 /// start), and runs more to close the gap.
@@ -681,7 +686,7 @@ fn source_done(world: &SimWorld, source: CommandSource) -> bool {
 #[cfg(target_arch = "wasm32")]
 pub struct SimDriver {
     mode: std::rc::Rc<std::cell::RefCell<Mode>>,
-    /// Keeps an online match going while the tab is hidden, when no frames do.
+    /// Keeps an online match going while the tab is hidden, when no frames do, if it is the page's.
     in_background: Option<crate::net::ticker::Ticker>,
 }
 
@@ -694,7 +699,7 @@ fn shared(mode: Mode) -> std::rc::Rc<std::cell::RefCell<Mode>> {
 #[cfg(target_arch = "wasm32")]
 const HIDDEN_EVERY_MS: i32 = 250;
 
-/// Runs an online match while its tab is hidden. The browser stops the frames then, and without
+/// Runs an online match on the page while its tab is hidden. The browser stops the frames then, and without
 /// them this player's game would stand still and hold up everyone's, though all they did was look
 /// at another tab.
 #[cfg(target_arch = "wasm32")]
@@ -703,8 +708,10 @@ fn run_while_hidden(mode: &std::rc::Rc<std::cell::RefCell<Mode>>) -> Option<crat
     let mode = std::rc::Rc::downgrade(mode);
     Some(crate::net::ticker::Ticker::start(HIDDEN_EVERY_MS, move || {
         let Some(mode) = mode.upgrade().filter(|_| document.hidden()) else { return };
-        if let Mode::Inline(state) = &mut *mode.borrow_mut() {
-            state.advance_as(true);
+        match &mut *mode.borrow_mut() {
+            Mode::Inline(state) => state.advance_as(true),
+            // It goes on by itself, and this only passes on what was said just before.
+            Mode::Worker(remote) => remote.worker.tend_connection(),
         };
     }))
 }
@@ -720,13 +727,27 @@ enum Mode {
 #[cfg(target_arch = "wasm32")]
 struct Remote {
     worker: crate::sim_worker::Remote,
+    /// The page's copy of the recording, from what each tick in the worker applied.
+    recording: Option<Replay>,
+    again: Again,
+}
+
+/// What it takes to start a worker's match again on the page.
+#[cfg(target_arch = "wasm32")]
+#[derive(Clone)]
+enum Again {
+    Local(Box<Local>),
+    /// `sim_worker::Remote` keeps it.
+    Online,
+}
+
+#[cfg(target_arch = "wasm32")]
+#[derive(Clone)]
+struct Local {
     recipe: crate::sim_worker::MatchRecipe,
     source: CommandSource,
     paced: bool,
     options: DriverOptions,
-    /// The page's copy of the recording, from what each tick in the worker applied.
-    recording: Option<Replay>,
-    /// How it started, to start it again on the page.
     start: Start,
 }
 
@@ -758,7 +779,7 @@ pub(crate) struct Inline {
     seek_asked: Option<u32>,
     seek_to: Option<u32>,
     /// An online match's connection, which then decides when ticks run.
-    online: Option<OnlineMatch>,
+    pub(crate) online: Option<OnlineMatch>,
 }
 
 #[cfg(target_arch = "wasm32")]
@@ -779,12 +800,15 @@ impl SimDriver {
         Self { mode: shared(Mode::Inline(Box::new(inline))), in_background: None }
     }
 
-    /// Starts an online match on the page: ticks run as their turns arrive from the relay, and
-    /// commands sent go to the relay. Pausing and speed do nothing online.
-    pub fn start_online(scenario: Scenario, online: OnlineMatch, viewer: Option<Team>) -> Self {
-        let mut state = Inline::new(scenario, CommandSource::Player, true, DriverOptions { viewer, ..DriverOptions::default() }, Start::default(), false).expect("nothing saved to open");
-        state.online = Some(online);
-        let mode = shared(Mode::Inline(Box::new(state)));
+    /// Starts an online match: ticks run as their turns arrive from the relay, and commands sent
+    /// go to the relay. Pausing and speed do nothing online. It runs in a worker (`sim_worker`), or
+    /// on the page where that is not `wanted` or cannot be.
+    pub fn start_online(scenario: Scenario, online: OnlineMatch, viewer: Option<Team>, wanted: bool) -> Self {
+        let handed = if wanted { crate::sim_worker::Remote::start_online(online, &scenario, viewer) } else { Err(Box::new(online)) };
+        let mode = shared(match handed {
+            Ok(worker) => Mode::Worker(Box::new(Remote { worker, recording: None, again: Again::Online })),
+            Err(online) => Mode::Inline(Box::new(Inline::online(scenario, *online, viewer))),
+        });
         let in_background = run_while_hidden(&mode);
         Self { mode, in_background }
     }
@@ -796,7 +820,7 @@ impl SimDriver {
         match crate::sim_worker::Remote::start(recipe.clone(), &scenario, source, paced, options, start.saved.as_deref()) {
             Some(worker) => {
                 let recording = start.recording.clone();
-                Self { mode: shared(Mode::Worker(Box::new(Remote { worker, recipe, source, paced, options, recording, start }))), in_background: None }
+                Self { mode: shared(Mode::Worker(Box::new(Remote { worker, recording, again: Again::Local(Box::new(Local { recipe, source, paced, options, start })) }))), in_background: None }
             }
             None => {
                 if !matches!(source, CommandSource::Replay(_)) {
@@ -812,21 +836,33 @@ impl SimDriver {
         matches!(*self.mode.borrow(), Mode::Worker(..))
     }
 
-    /// Where the worker has failed, the match starts again on the page.
+    /// Where the worker has failed, the match starts again on the page. An online match that had
+    /// begun is over instead, until the page loads again.
     fn fall_back(&self) {
         let mode = self.mode.borrow();
         let Mode::Worker(remote) = &*mode else {
             return;
         };
-        let Some(why) = remote.worker.failure() else {
+        let Some(why) = remote.worker.take_failure() else {
             return;
         };
-        log::warn!("the simulation's worker failed ({why}): it runs on the page");
+        log::warn!("the simulation's worker failed ({why})");
         crate::crash::tell("worker", &why, "", remote.worker.last_tick());
+        let (speed, viewer) = (remote.worker.speed(), remote.worker.viewer());
+        let Again::Local(local) = remote.again.clone() else {
+            let back = remote.worker.take_online_back();
+            drop(mode);
+            match back.map(|online| online.and_then(|online| Ok((online.scenario()?, online)))) {
+                Some(Ok((scenario, online))) => *self.mode.borrow_mut() = Mode::Inline(Box::new(Inline::online(scenario, online, viewer))),
+                Some(Err(why)) => log::error!("the match cannot be built again: {why}"),
+                None => {}
+            }
+            return;
+        };
+        let Local { recipe, source, paced, options, start } = *local;
         // As the player has it now: a match held only for its opening would otherwise stay held.
-        let options = DriverOptions { start_paused: remote.worker.is_paused(), viewer: remote.worker.viewer(), ..remote.options };
-        let (source, paced, speed, start) = (remote.source, remote.paced, remote.worker.speed(), remote.start.clone());
-        let built = remote.recipe.scenario();
+        let options = DriverOptions { start_paused: remote.worker.is_paused(), viewer, ..options };
+        let built = recipe.scenario();
         drop(mode);
         match built.and_then(|scenario| Inline::new(scenario, source, paced, options, start, false).map_err(|error| error.to_string())) {
             Ok(mut state) => {
@@ -971,10 +1007,13 @@ impl SimDriver {
 
     /// Tells the other players of an online match that this one is leaving it for good.
     pub fn leave(&self) {
-        if let Mode::Inline(state) = &mut *self.mode.borrow_mut() {
-            if let Some(online) = &mut state.online {
-                online.leave();
+        match &mut *self.mode.borrow_mut() {
+            Mode::Inline(state) => {
+                if let Some(online) = &mut state.online {
+                    online.leave();
+                }
             }
+            Mode::Worker(remote) => remote.worker.leave(),
         }
     }
 
@@ -1038,6 +1077,13 @@ impl Inline {
         })
     }
 
+    /// An online match on the page.
+    fn online(scenario: Scenario, online: OnlineMatch, viewer: Option<Team>) -> Self {
+        let options = DriverOptions { viewer, ..DriverOptions::default() };
+        let state = Self::new(scenario, CommandSource::Player, true, options, Start::default(), false).expect("nothing saved to open");
+        Self { online: Some(online), ..state }
+    }
+
     /// Saves the match as it stands, for `SimDriver::take_saved`.
     fn save(&mut self) {
         if self.timeline.is_none() && self.online.is_none() {
@@ -1077,6 +1123,11 @@ impl Inline {
     /// Milliseconds until the next tick is due: a short wait while paused or done, to hear
     /// orders and changes of view promptly.
     pub(crate) fn wait_ms(&self) -> i32 {
+        // Turns run as they arrive, and this looks after the rest: those left over, the player's
+        // orders, and the connection.
+        if let Some(online) = &self.online {
+            return if online.backlog(self.world.current_tick) > 0 { 0 } else { 10 };
+        }
         if self.paused || self.finished || source_done(&self.world, self.source) {
             return 20;
         }
@@ -1109,7 +1160,8 @@ impl Inline {
             }
             // Far behind (back from a drop, or joining a match long under way): spend more of
             // each frame catching up, still drawing now and then to show the progress.
-            let budget = if hidden { HIDDEN_BUDGET } else if online.backlog(self.world.current_tick) > 100 { FRAME_TICK_BUDGET * 4 } else { FRAME_TICK_BUDGET };
+            // In a worker, nothing waits for a frame.
+            let budget = if hidden { HIDDEN_BUDGET } else if self.ticks.is_some() { WORKER_BUDGET } else if online.backlog(self.world.current_tick) > 100 { FRAME_TICK_BUDGET * 4 } else { FRAME_TICK_BUDGET };
             let ticks = ticks_to_run(online.backlog(self.world.current_tick));
             for left in (0..ticks).rev() {
                 let Some(commands) = online.next_tick(&self.world, &self.opening) else { break };
