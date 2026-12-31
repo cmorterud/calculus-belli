@@ -109,7 +109,9 @@ describe("a match on bad connections", { concurrency: true }, () => {
 
   test("the clock slows down for a machine that cannot keep up, and no other", async () => {
     const { a, b } = await started();
-    b.slow = 1.4; // Seven ticks a second, of the ten there should be.
+    // Five ticks a second, of the ten there should be. A whole number each ping, as the game sends: the
+    // relay takes no other, and would hold the match for a player it never hears from.
+    b.slow = 1;
     await until("Ben has caught up once", () => b.known > 5);
     const pace = await a.next((m) => m.t === "pace", 15000);
     assert.deepEqual(pace.slowed_for.map((p) => p.name), ["Ben"]);
@@ -117,8 +119,9 @@ describe("a match on bad connections", { concurrency: true }, () => {
     const from = a.known;
     await sleep(3000);
     const rate = (a.known - from) / 3;
-    // Half speed, five a second, is as slow as it goes (SLOWEST), and where it stays when this machine is
-    // busy too and Ben gets less than his seven. Which turns fall inside three seconds is a third more or less.
+    // About 7.3 by now, on its way down to half speed, five a second, which is as slow as it goes (SLOWEST)
+    // and where it gets to sooner when this machine is busy too. Which turns fall inside three seconds is a
+    // third more or less.
     assert.ok(rate > 4.5 && rate < 8.7, `${rate} turns a second`);
     assert.ok(b.known - b.tick < 100, `Ben is ${b.known - b.tick} behind`);
     b.slow = null;
