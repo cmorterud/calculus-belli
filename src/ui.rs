@@ -571,6 +571,10 @@ fn draw_unit_art(painter: &egui::Painter, rect: Rect, db: &BlueprintDb, key: &st
 
 /// The panel that says how an online match's connection is (`app::online::online_banner`).
 pub const ONLINE_BANNER: &str = "online-banner";
+/// The lines that go below it, each clear of those before (`clear_of`): what a click does, what
+/// was ordered, and the commander's alarm.
+const CLICK_HINT: &str = "click hint";
+const ORDER_FEEDBACK: &str = "order feedback";
 
 /// The size of a build bar's buttons, in points.
 const BAR_BUTTON: f32 = 46.0;
@@ -2341,7 +2345,7 @@ pub fn commander_alert(ctx: &egui::Context, strength: f32) {
     if strength <= 0.0 {
         return;
     }
-    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("commander alert"), Align2::CENTER_TOP, Vec2::new(0.0, 150.0));
+    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("commander alert"), Align2::CENTER_TOP, Vec2::new(0.0, clear_of(ctx, &[ONLINE_BANNER, CLICK_HINT, ORDER_FEEDBACK], 150.0)));
     area.interactable(false).show(ctx, |ui| {
         arrival.fade(ui);
         let text = egui::RichText::new("Commander under attack").size(hud::HEADING).strong().family(hud::strong_family()).color(STALLED.gamma_multiply(strength));
@@ -3922,14 +3926,29 @@ pub fn target_pointer_shapes(at: Pos2) -> Vec<egui::Shape> {
     out
 }
 
-pub fn armed_order_hint(ctx: &egui::Context, order: ArmedOrder) {
-    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("armed order hint"), Align2::CENTER_TOP, Vec2::new(0.0, 62.0));
+/// How far down a line at the top middle of the screen goes: `least`, or below whichever of
+/// `above` is showing, as an online match's banner is as tall as it has lines.
+fn clear_of(ctx: &egui::Context, above: &[&str], least: f32) -> f32 {
+    let bottom = |name: &&str| {
+        let layer = egui::LayerId::new(egui::Order::Middle, egui::Id::unique(*name));
+        ctx.memory(|memory| memory.areas().visible_last_frame(&layer).then(|| memory.area_rect(layer.id)).flatten()).map(|rect| rect.bottom() + 6.0)
+    };
+    above.iter().filter_map(bottom).fold(least, f32::max)
+}
+
+/// What the pointer's next click does, below an online match's banner.
+fn click_hint(ctx: &egui::Context, text: impl Into<egui::WidgetText>) {
+    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique(CLICK_HINT), Align2::CENTER_TOP, Vec2::new(0.0, clear_of(ctx, &[ONLINE_BANNER], 62.0)));
     area.interactable(false).show(ctx, |ui| {
         arrival.fade(ui);
         egui::Frame::popup(ui.style()).show(ui, |ui| {
-            one_line_label(ui, order.hint());
+            one_line_label(ui, text);
         });
     });
+}
+
+pub fn armed_order_hint(ctx: &egui::Context, order: ArmedOrder) {
+    click_hint(ctx, order.hint());
 }
 
 fn marker_color(kind: MarkerKind) -> Color32 {
@@ -3999,11 +4018,8 @@ pub fn order_feedback(ctx: &egui::Context, camera: &Camera, snapshot: &SimSnapsh
         // Stay solid for most of the time, then fade.
         let remaining = (1.0 - label.age / LABEL_SECONDS) as f32;
         let color = marker_color(label.kind).gamma_multiply((remaining * 3.0).min(1.0));
-        // Below what an online match says about its connection, however many lines that has.
-        let banner = egui::LayerId::new(egui::Order::Middle, egui::Id::unique(ONLINE_BANNER));
-        let banner_bottom = ctx.memory(|memory| memory.areas().visible_last_frame(&banner).then(|| memory.area_rect(banner.id)).flatten()).map_or(0.0, |rect| rect.bottom() + 6.0);
-        egui::Area::new(egui::Id::unique("order feedback"))
-            .anchor(Align2::CENTER_TOP, Vec2::new(0.0, banner_bottom.max(100.0)))
+        egui::Area::new(egui::Id::unique(ORDER_FEEDBACK))
+            .anchor(Align2::CENTER_TOP, Vec2::new(0.0, clear_of(ctx, &[ONLINE_BANNER, CLICK_HINT], 100.0)))
             .interactable(false)
             .show(ctx, |ui| {
                 egui::Frame::popup(ui.style()).multiply_with_opacity((remaining * 3.0).min(1.0)).show(ui, |ui| {
@@ -5180,25 +5196,12 @@ fn template_bar(ui: &mut egui::Ui, templates: &[Template], held: Option<usize>, 
 
 /// How to place the template in hand.
 pub fn template_hint(ctx: &egui::Context) {
-    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("template hint"), Align2::CENTER_TOP, Vec2::new(0.0, 62.0));
-    area.interactable(false).show(ctx, |ui| {
-        arrival.fade(ui);
-        egui::Frame::popup(ui.style()).show(ui, |ui| {
-            one_line_label(ui, format!("Template: click to build, Shift-click to place more, {} to turn it, Shift+T for the next, right-click to cancel", hotkeys::key_name('R')));
-        });
-    });
+    click_hint(ctx, format!("Template: click to build, Shift-click to place more, {} to turn it, Shift+T for the next, right-click to cancel", hotkeys::key_name('R')));
 }
 
 /// A small floating reminder of the placement in progress.
 pub fn placement_hint(ctx: &egui::Context, db: &BlueprintDb, blueprint: BlueprintId) {
-    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("placement hint"), Align2::CENTER_TOP, Vec2::new(0.0, 62.0));
-    area.interactable(false).show(ctx, |ui| {
-        arrival.fade(ui);
-        egui::Frame::popup(ui.style()).show(ui, |ui| {
-            ui.style_mut().wrap_mode = Some(egui::TextWrapMode::Extend);
-            ui.label(format!("Placing {}: left-click to build, Shift-click to queue more, Shift-drag for a row, right-click to cancel", db.get(blueprint).name));
-        });
-    });
+    click_hint(ctx, format!("Placing {}: left-click to build, Shift-click to queue more, Shift-drag for a row, right-click to cancel", db.get(blueprint).name));
 }
 
 fn team_color(team: Team) -> Color32 {
@@ -6938,6 +6941,38 @@ mod tests {
         }
         let rect = ctx.memory(|memory| memory.area_rect(id)).expect("the popup was shown");
         assert!(rect.width() > 100.0 && rect.height() < 50.0, "the popup is {} by {}", rect.width(), rect.height());
+    }
+
+    /// Until 2026-12-31 an online match's notice of a slow connection covered what an armed order's
+    /// click does.
+    #[test]
+    fn the_lines_at_the_top_never_cover_one_another() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        let camera = Camera::new(10_240.0, [1440.0, 900.0]);
+        let now = snapshot(vec![], vec![]);
+        let mut feedback = OrderFeedback::default();
+        feedback.set_label(MarkerKind::AttackMove, "Attack-move: 12 units".to_string());
+        for lines in [0, 1, 2, 5] {
+            for pass in 0..60 {
+                let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(1440.0, 900.0))), time: Some(f64::from(lines * 60 + pass) / 60.0), ..egui::RawInput::default() };
+                ctx.run_pass(input, |ctx| {
+                    if lines > 0 {
+                        egui::Area::new(egui::Id::unique(ONLINE_BANNER)).anchor(Align2::CENTER_TOP, Vec2::new(0.0, 48.0)).show(ctx, |ui| {
+                            egui::Frame::popup(ui.style()).show(ui, |ui| (0..lines).for_each(|_| one_line_label(ui, "Slow connection: your orders take about 0.6 s")));
+                        });
+                    }
+                    order_feedback(ctx, &camera, &now, &feedback, 1.0);
+                    armed_order_hint(ctx, ArmedOrder::AttackMove);
+                    commander_alert(ctx, 1.0);
+                })
+                .drop_without_applying_deltas();
+            }
+            let rects: Vec<Rect> = [ONLINE_BANNER, CLICK_HINT, ORDER_FEEDBACK, "commander alert"][usize::from(lines == 0)..].iter().map(|name| ctx.memory(|memory| memory.area_rect(egui::Id::unique(*name))).expect("shown")).collect();
+            for pair in rects.windows(2) {
+                assert!(pair[0].bottom() < pair[1].top(), "with {lines} lines in the banner: {rects:?}");
+            }
+        }
     }
 
     fn walk(route: u32) -> BuildTask {

@@ -4,7 +4,7 @@
 
 use super::{closeness, Listener, OneShot, SoundEvent};
 use crate::render::domes::{fallen, risen, strike_weight};
-use crate::render::instances::{great_shot, Gunnery, ShotLook};
+use crate::render::instances::{great_shot, has_great_gun, Gunnery, ShotLook};
 use crate::sim::blueprints::{BlueprintDb, BlueprintId};
 use crate::sim::components::{SimId, WreckKind};
 use crate::sim::world::{DetonationKind, ProjectileKind, ShieldView, SimSnapshot, UnitView};
@@ -56,6 +56,45 @@ fn keep(mut events: Vec<SoundEvent>, most: usize, size: impl Fn(&SoundEvent) -> 
         event.gain = (event.gain * fuller).min(1.0);
     }
     events
+}
+
+/// What is heard of several ticks at once, each as `scene_events` gives it, when one frame takes
+/// them all in: no more of each kind than of one tick, so that a slow machine hears a battle and
+/// not a barrage, but every great explosion, and one warning.
+pub fn together(mut ticks: Vec<Vec<SoundEvent>>) -> Vec<SoundEvent> {
+    if ticks.len() <= 1 {
+        return ticks.pop().unwrap_or_default();
+    }
+    let mut kinds: [(usize, Vec<SoundEvent>); 8] = [MOST_GUNS, MOST_LASERS, MOST_MISSILES, MOST_IMPACTS, MOST_SHIELD_STRIKES, MOST_SHIELD_TURNS, MOST_DESTROYED, 1].map(|most| (most, Vec::new()));
+    let mut heard = Vec::new();
+    let mut artillery: Option<SoundEvent> = None;
+    for event in ticks.into_iter().flatten() {
+        let kind = match event.sound {
+            OneShot::Gun(_) | OneShot::SurveyGun(_) | OneShot::RailGun(_) => 0,
+            OneShot::Laser(_) => 1,
+            OneShot::Missile(_) | OneShot::Torpedo => 2,
+            OneShot::Impact(..) => 3,
+            OneShot::ShieldStrike(_) => 4,
+            OneShot::ShieldDown(_) | OneShot::ShieldUp(_) => 5,
+            OneShot::Destroyed(..) => 6,
+            OneShot::LaunchWarning => 7,
+            // The loudest report, as within a tick.
+            OneShot::Artillery { .. } => {
+                if artillery.is_none_or(|loudest| event.gain > loudest.gain) {
+                    artillery = Some(event);
+                }
+                continue;
+            }
+            _ => {
+                heard.push(event);
+                continue;
+            }
+        };
+        kinds[kind].1.push(event);
+    }
+    heard.extend(artillery);
+    heard.extend(kinds.into_iter().flat_map(|(most, events)| keep(events, most, size_of)));
+    heard
 }
 
 fn size_of(event: &SoundEvent) -> f32 {
@@ -125,6 +164,8 @@ pub fn scene_events(previous: &SimSnapshot, current: &SimSnapshot, blueprints: &
                 let shooter = find(&current.units, projectile.source);
                 let size = if projectile.kind == ProjectileKind::Discharge {
                     0.9
+                } else if shooter.is_some_and(|unit| unit.blueprint != u16::MAX && has_great_gun(blueprints.get(BlueprintId(unit.blueprint)))) {
+                    1.0
                 } else {
                     let tier = shooter.filter(|unit| unit.blueprint != u16::MAX).map_or(1, |unit| blueprints.get(BlueprintId(unit.blueprint)).tier);
                     (0.15 + 0.22 * f32::from(tier.saturating_sub(1)) + units_of(projectile.splash) / 200.0).clamp(0.0, 1.0)
