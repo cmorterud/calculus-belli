@@ -10,6 +10,8 @@
 //! `assets/portraits-breakers.png`. Run it for all three after changing a model, a look, the hull
 //! colors or the shaders: each sheet's `.fingerprint` records what it was drawn from, and the
 //! test `portrait_sheets_match_the_models` fails until all are drawn again.
+//! Then make the sheets smaller, every pixel the same, with `oxipng -o 4 assets/portraits*.png`
+//! (`cargo install oxipng`): they are inside the browser's game, which may not pass 25 MiB.
 //!
 //! With `--out`, the sheet is written there, with its index beside it (`<sheet>.txt`), and the
 //! game's own portraits are left alone, which is how to compare looks, or see the other team's
