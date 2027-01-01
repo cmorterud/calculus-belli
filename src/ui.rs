@@ -692,6 +692,13 @@ fn build_bar(
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         tier_toggles(ui, id, options, shown, db);
+        // Closer together where that is enough for a T3 engineer's bar, with its T4s, not to scroll.
+        let items = bar_items(options, shown, db);
+        let families: std::collections::BTreeSet<_> = items.iter().map(|option| hotkeys::bar_order(&db.get(*option).key).map(|(family, _)| family)).collect();
+        let wide = (items.len() + usize::from(upgrade.is_some())) as f32 * (BAR_BUTTON + 4.0) + families.len() as f32 * 10.0;
+        if wide > ui.available_width() {
+            ui.spacing_mut().item_spacing.x = 2.0;
+        }
         egui::ScrollArea::horizontal().id_salt(memory).show(ui, |ui| {
             ui.horizontal(|ui| {
                 if let Some(upgrade) = upgrade {
@@ -699,7 +706,7 @@ fn build_bar(
                     ui.separator();
                 }
                 let mut last_group = None;
-                for option in bar_items(options, shown, db) {
+                for option in items {
                     // A divider between families, which share a key.
                     let group = hotkeys::bar_order(&db.get(option).key).map(|(family, _)| family);
                     if last_group.is_some_and(|last| last != group) {
