@@ -6,13 +6,17 @@
 //!
 //! Options: `--maps a,b` (every bundled map), `--pairs garrison:breakers,...` (every pair),
 //! `--seeds 1-4`, `--difficulties normal,normal`, `--threads n`, `--replay` (play each again from
-//! its orders as well). Each side is one faction, as on most maps two factions swapped between
-//! the sides play the same match over.
+//! its orders as well), `--t4` (what each T4 land unit did), `--set rampart.health=30000` (any
+//! number of a unit's, for trying it out) and `--without rampart` (nothing builds it), each as often
+//! as wanted. Each side is one faction, as on most maps two factions swapped between the sides play
+//! the same match over.
 //!
 //! A line that starts with `match` holds: map, seed, the two factions, the winner (0, 1, draw, or
 //! none), ticks, the mass each spent, and any rule broken. One that starts with `unit` holds: map,
 //! seed, side, faction, unit, how many were built, how many were lost, and the mass of the enemies
-//! they destroyed, each destroyer credited with its share of the damage.
+//! they destroyed, each destroyer credited with its share of the damage. With `--t4` a fourth number
+//! follows, the mass their hits took, and a `t4` line for each T4 land unit, whose fields the
+//! `t4_fields` line names (`trial/t4_record.rs`); `scripts/t4_record.py` adds them up.
 #![allow(clippy::disallowed_types)]
 
 use std::collections::BTreeMap;
@@ -21,14 +25,43 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
 use sim_balance::soak::match_tick_limit;
-use sim_core::ai::{play_match_as, replay_match_as, Difficulty};
+use sim_core::ai::{advance_ai_vs_ai, play_match_as, replay_match_as, AiBrain, Difficulty};
 use sim_core::ai_strategy::Strategy;
 use sim_core::invariants::Invariants;
-use sim_core::sim::blueprints::BlueprintDb;
-use sim_core::sim::components::{Blueprinted, Construction, Team, UnitStats, Veterancy};
+use sim_core::sim::blueprints::{BlueprintDb, FACTION_DATA, STANDARD_DATA};
+use sim_core::sim::components::{Blueprinted, Construction, PlayerId, Team, UnitStats, Veterancy};
 use sim_core::sim::maps::{bundled, BUNDLED};
 use sim_core::sim::scenario::MapSource;
 use sim_core::sim::world::{MatchResult, SimWorld};
+
+#[path = "trial/t4_record.rs"]
+mod t4_record;
+
+/// The units with some of their numbers changed, `unit.field=value`, and with some that nothing
+/// builds.
+fn changed_data(set: &[String], without: &[String]) -> BlueprintDb {
+    let mut data: toml::Table = STANDARD_DATA.parse().expect("data/units.toml is valid");
+    let units = data["unit"].as_array_mut().expect("units");
+    for change in set {
+        let (path, value) = change.split_once('=').unwrap_or_else(|| panic!("--set unit.field=value, not {change}"));
+        let (unit, fields) = path.split_once('.').expect("unit.field");
+        let value: toml::Table = format!("value = {value}").parse().unwrap_or_else(|error| panic!("{change}: {error}"));
+        let mut at = units.iter_mut().find(|item| item["id"].as_str() == Some(unit)).unwrap_or_else(|| panic!("no unit {unit}"));
+        for field in fields.split('.') {
+            at = match field.parse::<usize>() {
+                Ok(index) => &mut at[index],
+                Err(_) => at.as_table_mut().expect("a table").entry(field).or_insert(toml::Value::Boolean(false)),
+            };
+        }
+        *at = value["value"].clone();
+    }
+    for unit in units.iter_mut() {
+        if let Some(builds) = unit.get_mut("builds").and_then(toml::Value::as_array_mut) {
+            builds.retain(|made| !without.iter().any(|unit| made.as_str() == Some(unit)));
+        }
+    }
+    BlueprintDb::parse(&toml::to_string(&data).expect("it was read")).and_then(|db| db.with_factions(FACTION_DATA)).expect("the changed units are valid")
+}
 
 /// What one side's units of one kind came to.
 #[derive(Default)]
@@ -90,7 +123,8 @@ fn main() {
     let (mut first, mut last) = (1_u64, 2_u64);
     let mut difficulties = [Difficulty::Normal; 2];
     let mut threads = std::thread::available_parallelism().map_or(1, usize::from);
-    let mut replay = false;
+    let (mut replay, mut t4) = (false, false);
+    let (mut set, mut without) = (Vec::new(), Vec::new());
     let two = |text: &str, between: char| -> [String; 2] {
         let (a, b) = text.split_once(between).unwrap_or((text, text));
         [a.to_string(), b.to_string()]
@@ -101,17 +135,28 @@ fn main() {
             replay = true;
             continue;
         }
+        if flag == "--t4" {
+            t4 = true;
+            continue;
+        }
         let value = arguments.next().unwrap_or_else(|| panic!("{flag} needs a value"));
         match flag.as_str() {
             "--maps" => maps = value.split(',').map(String::from).collect(),
             "--pairs" => pairs = value.split(',').map(|pair| two(pair, ':')).collect(),
             "--seeds" => [first, last] = two(&value, '-').map(|seed| seed.parse().expect("a seed")),
             "--difficulties" => difficulties = two(&value, ',').map(|name| Difficulty::from_name(&name).expect("a difficulty")),
+            "--set" => set.push(value),
+            "--without" => without.push(value),
             "--threads" => threads = value.parse().expect("a number"),
             _ => panic!("no such option: {flag}"),
         }
     }
-    let db = BlueprintDb::standard();
+    let changed = !set.is_empty() || !without.is_empty();
+    assert!(!(replay && changed), "--replay plays with the standard units");
+    let db = Arc::new(if changed { changed_data(&set, &without) } else { BlueprintDb::standard() });
+    if t4 {
+        print!("{}", t4_record::Record::header());
+    }
     let sources: Vec<(String, MapSource)> = maps.iter().map(|name| (name.clone(), MapSource::Map(Arc::new(bundled(name).unwrap_or_else(|| panic!("no map {name}")))))).collect();
     let mut matches = Vec::new();
     for seed in first..=last {
@@ -126,25 +171,52 @@ fn main() {
                 while let Some(&(seed, (name, map), pair)) = matches.get(next.fetch_add(1, Ordering::Relaxed)) {
                     let factions = [&pair[0], &pair[1]].map(|key| db.find_faction(key).unwrap_or_else(|| panic!("no faction {key}")));
                     let (mut tally, mut rules) = (Tally::default(), Invariants::new());
-                    let record = play_match_as(map, seed, match_tick_limit(1, map.map_units()), difficulties, [Strategy::balanced(); 2], factions, |world| {
+                    let limit = match_tick_limit(1, map.map_units());
+                    let mut giants = t4.then(t4_record::Record::default);
+                    let mut observe = |world: &SimWorld| {
                         if world.current_tick.is_multiple_of(10) || world.match_result.is_some() {
                             tally.look(world);
                         }
+                        if let Some(giants) = &mut giants {
+                            giants.look(world);
+                        }
                         rules.check(world);
-                    });
+                    };
+                    let (ticks, result, played) = if t4 || changed {
+                        let mut world = map.scenario(seed).with_team_factions(factions).world;
+                        world.blueprints = Arc::clone(&db);
+                        if t4 {
+                            world.log_hits();
+                        }
+                        let mut brains: Vec<AiBrain> = (0..2).map(|side| AiBrain::for_player(&world, PlayerId(side), seed, difficulties[usize::from(side)], Strategy::balanced())).collect();
+                        while world.current_tick < limit && world.match_result.is_none() {
+                            advance_ai_vs_ai(&mut world, &mut brains);
+                            observe(&world);
+                        }
+                        (world.current_tick, world.match_result, None)
+                    } else {
+                        let record = play_match_as(map, seed, limit, difficulties, [Strategy::balanced(); 2], factions, observe);
+                        (record.ticks, record.result, Some(record))
+                    };
                     let mut broken: Vec<String> = rules.violations.iter().take(3).map(ToString::to_string).collect();
-                    if replay && replay_match_as(map, seed, factions, &record.log) != record.checksums {
-                        broken.push("the replay differs".to_string());
+                    if let Some(record) = played.filter(|_| replay) {
+                        if replay_match_as(map, seed, factions, &record.log) != record.checksums {
+                            broken.push("the replay differs".to_string());
+                        }
                     }
-                    let winner = match record.result {
+                    let winner = match result {
                         Some(MatchResult::Winner(team)) => if team == Team::Blue { "0" } else { "1" },
                         Some(MatchResult::Draw) => "draw",
                         None => "none",
                     };
                     let (records, spent) = tally.finish();
-                    let mut lines = format!("match\t{name}\t{seed}\t{}\t{}\t{winner}\t{}\t{}\t{}\t{}\n", pair[0], pair[1], record.ticks, spent[0], spent[1], broken.join("; "));
+                    let mut lines = format!("match\t{name}\t{seed}\t{}\t{}\t{winner}\t{ticks}\t{}\t{}\t{}\n", pair[0], pair[1], spent[0], spent[1], broken.join("; "));
                     for ((side, key), unit) in records {
-                        lines += &format!("unit\t{name}\t{seed}\t{side}\t{}\t{key}\t{}\t{}\t{}\n", pair[side], unit.built, unit.lost, unit.destroyed);
+                        let took = giants.as_ref().map_or(String::new(), |giants| format!("\t{:.0}", giants.dealt.get(&(side, key.clone())).copied().unwrap_or(0.0)));
+                        lines += &format!("unit\t{name}\t{seed}\t{side}\t{}\t{key}\t{}\t{}\t{}{took}\n", pair[side], unit.built, unit.lost, unit.destroyed);
+                    }
+                    if let Some(giants) = &giants {
+                        lines += &giants.lines(name, seed, pair, ticks);
                     }
                     let mut out = std::io::stdout().lock();
                     out.write_all(lines.as_bytes()).and_then(|()| out.flush()).expect("stdout takes the results");

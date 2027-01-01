@@ -3,7 +3,7 @@ use std::hash::Hasher;
 use std::sync::Arc;
 use twox_hash::XxHash64;
 
-use super::blueprints::{BlueprintDb, FactionId, Res, Rings, UnitClass};
+use super::blueprints::{BlueprintDb, BlueprintId, FactionId, Res, Rings, UnitClass};
 use super::air::{bomb_lands_on, BOMB_GRAVITY};
 use super::combat::{dome_entry, entry_hit, firing_solution_within, missile_velocity, probe_surface, probe_terrain, shot_is_clear, GRAVITY};
 use super::commands::SimCommand;
@@ -486,6 +486,23 @@ pub struct SimWorld {
     /// The T4 structures begun and finished this tick, for everyone to be told of. Only told, so
     /// neither hashed nor saved.
     pub(super) game_ender_news: Vec<GameEnderNews>,
+    /// What each hit took off its target this tick, kept only when asked for (`log_hits`): for
+    /// measuring what units do in a match. Not part of the game state.
+    #[serde(skip)]
+    hit_log: Option<Vec<Hit>>,
+}
+
+/// One hit, as `SimWorld::hits` gives it.
+#[derive(Copy, Clone, Debug)]
+pub struct Hit {
+    /// Who dealt it, while it still stood.
+    pub by: Option<SimId>,
+    pub target: SimId,
+    pub blueprint: Option<BlueprintId>,
+    pub team: Team,
+    /// The health it took, no more than the target had left, and the target's whole health.
+    pub taken: Fp,
+    pub of: Fp,
 }
 
 impl SimWorld {
@@ -612,7 +629,18 @@ impl SimWorld {
             commander_blasts: Vec::new(),
             launched: Vec::new(),
             game_ender_news: Vec::new(),
+            hit_log: None,
         }
+    }
+
+    /// From now on, keeps each tick's hits for `hits`.
+    pub fn log_hits(&mut self) {
+        self.hit_log = Some(Vec::new());
+    }
+
+    /// The last tick's hits, in the order they were dealt: none unless `log_hits` asked for them.
+    pub fn hits(&self) -> &[Hit] {
+        self.hit_log.as_deref().unwrap_or_default()
     }
 
     /// Does the one-time map preparation now, so that it cannot land on the first tick.

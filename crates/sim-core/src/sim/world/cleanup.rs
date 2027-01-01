@@ -35,6 +35,9 @@ impl SimWorld {
         self.dead_units.clear();
         self.blasts.clear();
         self.commander_blasts.clear();
+        if let Some(log) = &mut self.hit_log {
+            log.clear();
+        }
         self.step_wrecks();
         for (id, damage) in std::mem::take(&mut self.strikes) {
             if let Some((_, entity)) = self.find_unit(id) {
@@ -67,7 +70,11 @@ impl SimWorld {
                     // Each hit counts for no more than the unit's whole health, as in the
                     // inspiration.
                     let counted = damage.min(health.max).max(Fp::ZERO);
+                    let had = health.current;
                     health.current = health.current.saturating_sub(damage);
+                    if let Some(log) = self.hit_log.as_mut().filter(|_| was_alive) {
+                        log.push(Hit { by: source, target: *id, blueprint: blueprint.map(|unit| unit.0), team: stats.team, taken: damage.min(had).max(Fp::ZERO), of: health.max });
+                    }
                     let dies = was_alive && health.current <= Fp::ZERO;
                     let (id, x, y, blueprint, team, owner) = (*id, position.0.x.to_bits(), position.0.y.to_bits(), blueprint.map(|b| b.0), stats.team, stats.owner);
                     let built = construction.map_or(Res::ONE, |construction| construction.progress);
