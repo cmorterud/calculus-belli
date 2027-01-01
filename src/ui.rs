@@ -3767,6 +3767,7 @@ pub fn watch_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, 
     let ((), controls) = hud::panel_rect(ctx, "watch controls", Align2::CENTER_TOP, Vec2::new(aside, 4.0), |ui| {
         let controls = |ui: &mut egui::Ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
+            let gap = if worded { 6.0 } else { 2.0 };
             let (glyph, hint) = if state.paused { (Glyph::Resume, "[Space] Resume") } else { (Glyph::Pause, "[Space] Pause") };
             if glyph_button(ui, Glyph::Menu, "", false, "[Esc] Menu\nSettings, and leaving.").clicked() {
                 actions.push(UiAction::OpenMenu);
@@ -3774,7 +3775,7 @@ pub fn watch_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, 
             if glyph_button(ui, glyph, "", state.paused, hint).clicked() {
                 actions.push(UiAction::TogglePause);
             }
-            ui.add_space(6.0);
+            ui.add_space(gap);
             if worded {
                 ui.label(bold_keys("See [V]"));
             }
@@ -3788,7 +3789,7 @@ pub fn watch_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, 
                     actions.push(UiAction::SetView(view));
                 }
             }
-            ui.add_space(6.0);
+            ui.add_space(gap);
             if worded {
                 ui.label(bold_keys("Speed [-] [=]"));
             }
@@ -3798,7 +3799,7 @@ pub fn watch_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, 
                     actions.push(UiAction::SetSpeed(speed));
                 }
             }
-            ui.add_space(6.0);
+            ui.add_space(gap);
             range_menu(ui, ranges);
             ally_colors_button(ui, snapshot, actions);
             if !state.replay {
