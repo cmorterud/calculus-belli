@@ -3015,6 +3015,8 @@ fn paused_banner(ctx: &egui::Context) {
 
 /// How wide the game controls last were, kept in the context's memory.
 const CONTROLS_WIDTH: &str = "game controls width";
+/// Where `watch_bar` keeps how wide its controls are with their words.
+const WATCH_CONTROLS_WIDTH: &str = "watch controls width";
 
 /// The panels along the top of the screen: the economy at the top left, game controls in the
 /// middle, and the clock, the players, and the map at the top right.
@@ -3754,8 +3756,16 @@ pub fn watch_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, 
         });
         crate::minimap::note_economy_bottom(ctx, panel.bottom());
     }
-    hud::panel(ctx, "watch controls", Align2::CENTER_TOP, Vec2::new(0.0, 4.0), |ui| {
-        ui.horizontal(|ui| {
+    // Between the economies and the score, which leave too little room for its words in a narrow
+    // window: it goes without them there, in two rows if need be, and keeps every button.
+    let (left, right) = between_top_panels(ctx);
+    let full = ctx.data(|data| data.get_temp::<f32>(egui::Id::unique(WATCH_CONTROLS_WIDTH))).unwrap_or(0.0);
+    let worded = full <= right - left;
+    let middle = ctx.content_rect().center().x;
+    let half = if worded { full / 2.0 } else { (right - left) / 2.0 };
+    let aside = middle.min(right - half).max(left + half) - middle;
+    let ((), controls) = hud::panel_rect(ctx, "watch controls", Align2::CENTER_TOP, Vec2::new(aside, 4.0), |ui| {
+        let controls = |ui: &mut egui::Ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
             let (glyph, hint) = if state.paused { (Glyph::Resume, "[Space] Resume") } else { (Glyph::Pause, "[Space] Pause") };
             if glyph_button(ui, Glyph::Menu, "", false, "[Esc] Menu\nSettings, and leaving.").clicked() {
@@ -3765,20 +3775,26 @@ pub fn watch_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, 
                 actions.push(UiAction::TogglePause);
             }
             ui.add_space(6.0);
-            ui.label(bold_keys("See [V]"));
+            if worded {
+                ui.label(bold_keys("See [V]"));
+            }
             for view in WATCH_VIEWS {
                 let hint = match view {
                     None => "Everything on the map, with no fog of war, and both teams' economies.".to_string(),
                     Some(team) => format!("Only what {} sees, with its fog of war and economy, as if playing as {}.", view_name(view), team_name(team)),
                 };
-                if ui.selectable_label(state.view == view, view_name(view)).on_hover_text(hint).clicked() && state.view != view {
+                let hint = if worded { hint } else { format!("[V] See\n{hint}") };
+                if ui.selectable_label(state.view == view, view_name(view)).on_hover_text(bold_keys(&hint)).clicked() && state.view != view {
                     actions.push(UiAction::SetView(view));
                 }
             }
             ui.add_space(6.0);
-            ui.label(bold_keys("Speed [-] [=]"));
+            if worded {
+                ui.label(bold_keys("Speed [-] [=]"));
+            }
             for speed in WATCH_SPEEDS {
-                if ui.selectable_label(state.speed == speed, format!("{speed}x")).on_hover_text(format!("{speed} seconds of the match each second")).clicked() && state.speed != speed {
+                let hint = format!("{}{speed} seconds of the match each second", if worded { "" } else { "[-] Slower, [=] faster\n" });
+                if ui.selectable_label(state.speed == speed, format!("{speed}x")).on_hover_text(bold_keys(&hint)).clicked() && state.speed != speed {
                     actions.push(UiAction::SetSpeed(speed));
                 }
             }
@@ -3788,8 +3804,17 @@ pub fn watch_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, 
             if !state.replay {
                 save_replay_button(ui, actions);
             }
-        });
+        };
+        if worded {
+            ui.horizontal(controls);
+        } else {
+            ui.set_max_width((right - left - 22.0).max(200.0));
+            ui.horizontal_wrapped(controls);
+        }
     });
+    if worded {
+        ctx.data_mut(|data| data.insert_temp(egui::Id::unique(WATCH_CONTROLS_WIDTH), controls.width()));
+    }
     let ((), score) = hud::panel_rect(ctx, "score", Align2::RIGHT_TOP, Vec2::new(-4.0, 4.0), |ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
         score_header(ui, SCORE_WIDTH, snapshot.tick, &format!("{}x", state.speed));
@@ -4024,6 +4049,18 @@ fn clear_of(ctx: &egui::Context, above: &[&str], least: f32) -> f32 {
         ctx.memory(|memory| memory.areas().visible_last_frame(&layer).then(|| memory.area_rect(layer.id)).flatten()).map(|rect| rect.bottom() + 6.0)
     };
     above.iter().filter_map(bottom).fold(least, f32::max)
+}
+
+/// The room at the top of the screen between the economy and the score, where they were last frame.
+fn between_top_panels(ctx: &egui::Context) -> (f32, f32) {
+    let panel = |name: &str| {
+        let layer = egui::LayerId::new(egui::Order::Middle, egui::Id::unique(name));
+        ctx.memory(|memory| memory.areas().visible_last_frame(&layer).then(|| memory.area_rect(layer.id)).flatten())
+    };
+    let screen = ctx.content_rect();
+    let left = panel("economy").map_or(screen.left(), |rect| rect.right());
+    let right = panel("score").map_or(screen.right(), |rect| rect.left());
+    (left + 4.0, right - 4.0)
 }
 
 /// What the pointer's next click does, below an online match's banner.
