@@ -39,6 +39,27 @@ pub fn pocket(cost: &[u8], cells: usize, start: (usize, usize)) -> Option<Vec<us
     Some(seen.into_iter().collect())
 }
 
+/// Whether a cell that `open` holds for is part of ground larger than a pocket, going by `open` alone.
+pub fn is_open_ground(start: (i64, i64), open: impl Fn(i64, i64) -> bool) -> bool {
+    let mut found = vec![start];
+    let mut seen = std::collections::BTreeSet::from([start]);
+    let mut next = 0;
+    while next < found.len() {
+        let (x, y) = found[next];
+        next += 1;
+        for cell in [(x + 1, y), (x - 1, y), (x, y + 1), (x, y - 1)] {
+            if !seen.contains(&cell) && open(cell.0, cell.1) {
+                if found.len() == POCKET_CELLS {
+                    return true;
+                }
+                seen.insert(cell);
+                found.push(cell);
+            }
+        }
+    }
+    false
+}
+
 /// The nearest open cell to `point` that is in no pocket and that `allowed` accepts; of equals,
 /// the one nearest `toward`, then by rules that turn with the map, as `nearest_passable_cell`'s
 /// do. A pocket that `home` is in counts as open ground.

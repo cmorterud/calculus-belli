@@ -8,6 +8,8 @@ use crate::sim::blueprints::{BlueprintDb, BlueprintId, UnitClass, WeaponKind};
 use crate::sim::commands::SimCommand;
 use crate::sim::components::{BuildTask, RallyKind, RallyStop, SimId, Team};
 use crate::sim::config::TERRAIN_CELL_UNITS;
+use crate::sim::flowfield::clearance_for_radius;
+use crate::sim::terrain::Terrain;
 use crate::sim::world::{SimSnapshot, UnitView, WreckMotion, WreckView};
 
 pub const RAW_TO_WORLD: f64 = 1.0 / 4096.0;
@@ -1377,7 +1379,16 @@ pub struct PlacementMap<'a> {
     pub vents: &'a [(u32, u32)],
     /// Sorted (y, x) cells of water deep enough for ships, where naval structures go.
     pub water_cells: &'a [(u32, u32)],
+    /// The ground, for whether a T4 unit could leave where it is raised.
+    pub terrain: Option<&'a Terrain>,
     pub blueprints: &'a BlueprintDb,
+}
+
+/// Whether a T4 unit raised at a cell would be shut in there by cliffs or shores, in a clearing with
+/// no way out as wide as it is.
+pub fn would_be_shut_in(map: &PlacementMap<'_>, blueprint: BlueprintId, cell: (u32, u32)) -> bool {
+    let unit = map.blueprints.get(blueprint);
+    unit.field_built && map.terrain.is_some_and(|terrain| !terrain.has_way_off_site(unit.move_class(), clearance_for_radius(unit.radius), cell.0, cell.1, u32::from(unit.footprint)))
 }
 
 /// A client-side preview of whether a structure fits. The simulation has the final say, and
@@ -1397,7 +1408,8 @@ pub fn placement_is_valid(map: &PlacementMap<'_>, blueprint: BlueprintId, cell: 
     let cell_units = f64::from(TERRAIN_CELL_UNITS);
     let structures: Vec<(f64, f64, f64)> = units
         .iter()
-        .filter(|other| other.is_structure)
+        // A T4 unit being raised holds its ground as a structure does.
+        .filter(|other| other.is_structure || (other.built_permille < 1000 && other.blueprint != u16::MAX && map.blueprints.get(BlueprintId(other.blueprint)).field_built))
         .map(|other| (f64::from(other.x) * RAW_TO_WORLD, f64::from(other.y) * RAW_TO_WORLD, f64::from(other.radius) * RAW_TO_WORLD))
         .chain(pending.iter().map(|build| (build.center[0], build.center[1], build.width * 0.5)))
         .collect();
@@ -1421,7 +1433,7 @@ pub fn placement_is_valid(map: &PlacementMap<'_>, blueprint: BlueprintId, cell: 
             }
         }
     }
-    true
+    !would_be_shut_in(map, blueprint, cell)
 }
 
 #[cfg(test)]
@@ -2205,7 +2217,7 @@ mod tests {
         let (generator, extractor, factory) = (db.id("power_generator"), db.id("mass_extractor"), db.id("land_factory_t1"));
         let blocked = [(10, 10)];
         let deposits = [(20, 20)];
-        let map = PlacementMap { cells_per_side: 512, blocked_cells: &blocked, deposits: &deposits, vents: &[], water_cells: &[], blueprints: &db };
+        let map = PlacementMap { cells_per_side: 512, blocked_cells: &blocked, deposits: &deposits, vents: &[], water_cells: &[], terrain: None, blueprints: &db };
         let existing = [view(1, Team::Blue, factory, &db, 1_030.0, 1_030.0)];
         assert!(placement_is_valid(&map, generator, (100, 100), &existing, &[]));
         assert!(!placement_is_valid(&map, generator, (10, 10), &existing, &[]), "on a wall");
@@ -2214,6 +2226,26 @@ mod tests {
         assert!(placement_is_valid(&map, extractor, (20, 20), &existing, &[]));
         assert!(!placement_is_valid(&map, extractor, (21, 20), &existing, &[]), "off a deposit");
         assert!(!placement_is_valid(&map, factory, (510, 100), &existing, &[]), "off the map");
+    }
+
+    /// The preview and the simulation agree on where a T4 unit may be raised, and a T4 unit being
+    /// raised holds its ground: the preview was green over one.
+    #[test]
+    fn a_t4_unit_is_placed_on_clear_ground_it_can_leave() {
+        let db = BlueprintDb::standard();
+        // A clearing of 14 cells in the middle of cliffs.
+        let inside = |cell: u32| (200..214).contains(&cell);
+        let blocked: Vec<bool> = (0..512 * 512).map(|cell| (100..300).contains(&(cell % 512)) && (100..300).contains(&(cell / 512)) && !(inside(cell % 512) && inside(cell / 512))).collect();
+        let terrain = Terrain::from_heights(512 * TERRAIN_CELL_UNITS, vec![320; 513 * 513], &blocked, Fp::ZERO);
+        let blocked_cells: Vec<(u32, u32)> = (0..512).flat_map(|y| (0..512).map(move |x| (y, x))).filter(|&(y, x)| !terrain.cell_is_open(x, y)).collect();
+        let map = PlacementMap { cells_per_side: 512, blocked_cells: &blocked_cells, deposits: &[], vents: &[], water_cells: &[], terrain: Some(&terrain), blueprints: &db };
+        let (rampart, generator) = (db.id("rampart"), db.id("power_generator"));
+        assert!(would_be_shut_in(&map, rampart, (202, 202)) && !placement_is_valid(&map, rampart, (202, 202), &[], &[]));
+        assert!(placement_is_valid(&map, generator, (202, 202), &[], &[]), "a structure never leaves");
+        assert!(placement_is_valid(&map, rampart, (350, 350), &[], &[]));
+        let raised = UnitView { built_permille: 400, ..view(1, Team::Blue, rampart, &db, 7_080.0, 7_080.0) };
+        assert!(!placement_is_valid(&map, generator, (351, 351), &[raised], &[]), "on one being raised");
+        assert!(placement_is_valid(&map, generator, (351, 351), &[UnitView { built_permille: 1000, ..raised }], &[]), "a finished one steps aside");
     }
 
     fn flat_heights() -> HeightField {
@@ -2226,7 +2258,7 @@ mod tests {
         let extractor = db.id("mass_extractor");
         let heights = flat_heights();
         let deposits = [(100, 100), (110, 100), (140, 100)];
-        let map = PlacementMap { cells_per_side: 512, blocked_cells: &[], deposits: &deposits, vents: &[], water_cells: &[], blueprints: &db };
+        let map = PlacementMap { cells_per_side: 512, blocked_cells: &[], deposits: &deposits, vents: &[], water_cells: &[], terrain: None, blueprints: &db };
         let target_at = |camera: &Camera, offset_px: f64| {
             let screen = camera.world_to_screen(deposit_position((100, 100), &heights)).unwrap();
             let cursor = [screen[0] + offset_px, screen[1]];
@@ -2249,7 +2281,7 @@ mod tests {
         let extractor = db.id("mass_extractor");
         let heights = flat_heights();
         let deposits = [(100, 100), (102, 100)];
-        let map = PlacementMap { cells_per_side: 512, blocked_cells: &[], deposits: &deposits, vents: &[], water_cells: &[], blueprints: &db };
+        let map = PlacementMap { cells_per_side: 512, blocked_cells: &[], deposits: &deposits, vents: &[], water_cells: &[], terrain: None, blueprints: &db };
         let mut camera = Camera::new(10_240.0, [1600.0, 1000.0]);
         camera.look_at(2_000.0, 2_000.0, 1_500.0);
         let cursor = camera.world_to_screen(deposit_position((100, 100), &heights)).unwrap();
@@ -2265,7 +2297,7 @@ mod tests {
         let generator = db.id("power_generator");
         let heights = flat_heights();
         let deposits = [(100, 100)];
-        let map = PlacementMap { cells_per_side: 512, blocked_cells: &[], deposits: &deposits, vents: &[], water_cells: &[], blueprints: &db };
+        let map = PlacementMap { cells_per_side: 512, blocked_cells: &[], deposits: &deposits, vents: &[], water_cells: &[], terrain: None, blueprints: &db };
         let mut camera = Camera::new(10_240.0, [1600.0, 1000.0]);
         camera.look_at(2_000.0, 2_000.0, 300.0);
         let target = placement_target(&map, generator, [800.0, 500.0], Some([2_030.0, 2_010.0]), &camera, &heights, &[], &[], 1.0);
@@ -2304,7 +2336,7 @@ mod tests {
     fn queued_builds_block_placement_but_their_neighbors_are_free() {
         let db = db();
         let (generator, factory) = (db.id("power_generator"), db.id("land_factory_t1"));
-        let map = PlacementMap { cells_per_side: 512, blocked_cells: &[], deposits: &[], vents: &[], water_cells: &[], blueprints: &db };
+        let map = PlacementMap { cells_per_side: 512, blocked_cells: &[], deposits: &[], vents: &[], water_cells: &[], terrain: None, blueprints: &db };
         // A queued factory covering cells 50 to 52.
         let pending = [PendingBuild { center: [1_030.0, 1_030.0, 0.0], width: 60.0 }];
         assert!(!placement_is_valid(&map, generator, (51, 51), &[], &pending), "on top of a queued build");

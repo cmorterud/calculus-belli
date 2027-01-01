@@ -3910,6 +3910,50 @@ pub fn push_ghost(out: &mut InstanceBatches, key: &str, faction: FactionId, grou
     out.push(look.shape, part([shown, shown * along, height * up], heading));
 }
 
+/// The same for a T4 unit about to be raised where it will stand: the whole unit, guns and arms
+/// too, as it will be drawn there, in the preview's one color.
+#[allow(clippy::too_many_arguments)]
+pub fn push_unit_ghost(out: &mut InstanceBatches, unit: &Blueprint, faction: FactionId, team: Team, looks: &[UnitLook], ground: [f64; 3], valid: bool, eye: [f64; 3]) {
+    let raw = |value: f64| (value / RAW_TO_WORLD) as i32;
+    let radius = unit.radius.to_num::<f64>();
+    let standing = UnitView {
+        id: SimId(0),
+        team,
+        x: raw(ground[0]),
+        y: raw(ground[1]),
+        z: raw(ground[2] + radius),
+        radius: raw(radius),
+        blueprint: unit.id.0,
+        faction,
+        health_permille: 1000,
+        built_permille: 1000,
+        is_structure: false,
+        facing: [0, 0],
+        aim: [0, 0],
+        extra_aims: [[0; 2]; 3],
+        pitches: [0; 4],
+        working: false,
+        assembling: None,
+        upgrade: None,
+        remembered: false,
+        ally: false,
+        owner: None,
+    };
+    let mut drawn = InstanceBatches::default();
+    build_unit_instances(&[], &[standing], 1.0, eye, &[], looks, &[], &Palette::default(), &mut Motion::new(), &mut drawn);
+    let color = if valid { GHOST_VALID } else { GHOST_INVALID };
+    for (batch, parts) in out.by_shape.iter_mut().zip(drawn.by_shape) {
+        batch.extend(parts.into_iter().map(|mut part| {
+            // Its parts go on as they stand: how far round they are, and how far kicked back.
+            let [hull, glow] = [part.hull[3], part.glow[3]];
+            part.color = [color[0], color[1], color[2], NO_ICON];
+            (part.hull, part.glow) = (bytes(color), bytes(color));
+            (part.hull[3], part.glow[3], part.marks) = (hull, glow, 0);
+            part
+        }));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4509,6 +4553,32 @@ mod tests {
                 build_unit_instances(&[built], &[built], 0.0, [0.0, 0.0, 100.0], &[], &looks, &[], &Palette::default(), &mut Motion::new(), &mut drawn);
                 assert_eq!(parts(&ghost), parts(&drawn), "the {}'s {}", faction.key, blueprint.key);
             }
+        }
+    }
+
+    /// A T4 unit's preview is of all of it, and stands as the unit will: without its guns and arms a
+    /// Drophammer was a box on legs.
+    #[test]
+    fn a_t4_units_placement_preview_is_the_whole_unit() {
+        let db = BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let parts = |out: &InstanceBatches| -> Vec<(Shape, [[f32; 4]; 4])> { Shape::ALL.into_iter().flat_map(|shape| out.shape(shape).iter().map(move |part| (shape, part.model_matrix))).collect() };
+        for blueprint in db.iter().filter(|blueprint| blueprint.field_built) {
+            let faction = db.factions().iter().find(|faction| blueprint.fielded_by(faction.id)).expect("someone fields it").id;
+            let radius = blueprint.radius.to_num::<f64>();
+            let mut ghost = InstanceBatches::default();
+            push_unit_ghost(&mut ghost, blueprint, faction, Team::Blue, &looks, [0.0; 3], false, [0.0, 0.0, 500.0]);
+            let raw = |value: f64| (value / RAW_TO_WORLD) as i32;
+            let raised = UnitView { z: raw(radius), radius: raw(radius), blueprint: blueprint.id.0, faction, ..unit(1, 0) };
+            let mut drawn = InstanceBatches::default();
+            build_unit_instances(&[raised], &[raised], 0.0, [0.0, 0.0, 500.0], &[], &looks, &[], &Palette::default(), &mut Motion::new(), &mut drawn);
+            assert_eq!(parts(&ghost).len(), parts(&drawn).len(), "{}", blueprint.key);
+            assert!(parts(&ghost).len() > 1, "{} has guns or arms of its own", blueprint.key);
+            for ((shape, at), (other, built)) in parts(&ghost).iter().zip(parts(&drawn)) {
+                assert_eq!(*shape, other, "{}", blueprint.key);
+                assert!(at.iter().flatten().zip(built.iter().flatten()).all(|(a, b)| (a - b).abs() < 0.5), "{}'s {shape:?} stands where it will", blueprint.key);
+            }
+            ghost.for_each_mut(|part| assert_eq!(part.color[..3], GHOST_INVALID));
         }
     }
 

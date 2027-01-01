@@ -61,7 +61,7 @@ A siege T4 unit (`role = "artillery"`) is solved differently, because artillery 
 
 A T4 unit is too large for any factory, so engineers raise it where it will stand, and a ship on the water it will sail (the hovering T3 engineers reach it there). A submarine whose guns are not torpedoes or missiles, as the Meridian, comes out on the surface, where they fire, and dives only on order. The block the model writes says `field_built = true`; add the unit's id to the `builds` list of each builder that should raise it (Rampart, Drophammer, Courser, Cleaver and Isobath are on `command_rig` and `t3_engineer`). Only T3 builders and the commander can start one. It shows on the builder bar under **T** (T4 units).
 
-While it is being raised it is a site: it cannot move or fire, it blocks the ground under it like a structure (a square as wide as the unit), and it can be shot. Once finished, the ground is freed and it takes orders like any unit.
+While it is being raised it is a site: it cannot move or fire, it blocks the ground under it like a structure (a square as wide as the unit), and it can be shot. It can only be raised where it can drive off once finished: not in a clearing among cliffs or water that is too narrow for it to leave (`Terrain::has_way_off_site`). Once finished, the ground is freed and it takes orders like any unit.
 
 ## 4. Check it
 

@@ -282,7 +282,9 @@ impl PlaytestScenario {
                 *value = Res::from_num(ENERGY);
             }
             // A little materiel, though there is nothing to build: with none stored, the economy
-            // counts as stalled, and the resource bar says so.
+            // counts as stalled, and the resource bar says so. It works out its share only once
+            // something builds or has upkeep, so a side with neither starts with all of it.
+            economy.satisfaction = Res::ONE;
             for value in [&mut economy.base_mass_capacity, &mut economy.mass_capacity, &mut economy.mass] {
                 *value = Res::from_num(MATERIEL);
             }
