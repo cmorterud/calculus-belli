@@ -38,14 +38,21 @@
     const href = (selector) => document.querySelector(selector)?.href;
     const glue = href("link[rel=modulepreload][href$='.js']");
     const wasm = href("link[rel=preload][href$='.wasm']");
-    const source = `const game = import(${JSON.stringify(glue)}).then(async (game) => { await game.default({ module_or_path: ${JSON.stringify(wasm)} }); return game; });
-      self.onmessage = async ({ data: { id, ask, given } }) => {
+    // Where the game is comes as the first message, so that no address is ever part of the code.
+    const source = `let game;
+      self.onmessage = async ({ data: { glue, wasm, id, ask, given } }) => {
+        if (glue) {
+          game = import(glue).then(async (game) => { await game.default({ module_or_path: wasm }); return game; });
+          game.catch(() => {});
+          return;
+        }
         try {
           const answer = (await game)[ask](...given);
           self.postMessage({ id, answer }, answer?.picture ? [answer.picture.buffer, answer.heights.buffer, answer.ways.buffer] : []);
         } catch (error) { self.postMessage({ id, error: String(error?.message ?? error) }); }
       };`;
     const worker = new Worker(URL.createObjectURL(new Blob([source], { type: 'text/javascript' })), { type: 'module', name: 'map editor' });
+    worker.postMessage({ glue, wasm });
     const waiting = new Map();
     let next = 0;
     worker.onmessage = ({ data: { id, answer, error } }) => {
