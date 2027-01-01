@@ -123,7 +123,7 @@ impl AiBrain {
                 // stall from spending all the mass, with energy to spare, does not hold it back:
                 // the AI spends every bit of mass it makes, so that kind of stall never ends.
                 let energy_to_spare = economy.satisfaction >= Res::ONE || economy.energy >= economy.energy_capacity / 2;
-                let energy_ready = energy_to_spare && (self.rich(&economy) || energy_income >= (mass_income * 10).min(UPGRADE_ENERGY_INCOME));
+                let energy_ready = energy_to_spare && (self.rich(&economy) || self.energy_to_spare(&economy) || energy_income >= (mass_income * 10).min(UPGRADE_ENERGY_INCOME));
                 allowed && energy_ready && mass_income >= income
             });
             let roster = self.roster();
@@ -142,7 +142,7 @@ impl AiBrain {
                 upgrade_under_way = true;
                 upgrade.expect("just checked")
             } else {
-                if army >= self.skill.max_army {
+                if army >= self.skill.most_army(world.current_tick) {
                     continue;
                 }
                 // A squad for a transport is made whatever the map: flying is a way across.

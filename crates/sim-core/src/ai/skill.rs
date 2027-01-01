@@ -43,8 +43,15 @@ pub enum Difficulty {
     Hard,
 }
 
+/// Easy's army grows by one unit every 45 seconds from ten minutes in, so that an opponent left
+/// alone does not stand still for the rest of the match (2026-12-31, the design owner's pick).
+const EASY_ARMY_GROWTH: (u32, u32) = (6_000, 450);
+
 /// An income percentage no income reaches (`Skill::tech_percent`).
 const NEVER_PERCENT: i64 = 1_000_000;
+
+/// From when an Easy AI beside a person attacks by itself: an opponent's waits for twelve minutes.
+const ALLY_ATTACK_TICKS: u32 = 4_800;
 
 impl Difficulty {
     /// From its name, as given on the command line or in the page address.
@@ -78,6 +85,8 @@ impl Difficulty {
                 first_wave: 3,
                 largest_wave: 5,
                 max_army: 7,
+                army_growth: None,
+                spares_generators: false,
                 max_aircraft: 0,
                 max_fleet: 2,
                 first_attack_tick: 9_000,
@@ -97,6 +106,7 @@ impl Difficulty {
                 first_wave: 6,
                 largest_wave: 12,
                 max_army: 15,
+                army_growth: Some(EASY_ARMY_GROWTH),
                 max_aircraft: 4,
                 max_fleet: 3,
                 first_attack_tick: 7_200,
@@ -117,6 +127,8 @@ impl Difficulty {
                 upgrade_alone: false,
                 first_upgrade_tick: 0,
                 finer: false,
+                backs_allies: false,
+                spares_generators: true,
                 own_units_tick: None,
             },
             Self::Normal => Skill {
@@ -129,6 +141,7 @@ impl Difficulty {
                 first_wave: FIRST_WAVE,
                 largest_wave: LARGEST_WAVE,
                 max_army: usize::MAX,
+                army_growth: None,
                 max_aircraft: usize::MAX,
                 max_fleet: usize::MAX,
                 first_attack_tick: 0,
@@ -149,6 +162,8 @@ impl Difficulty {
                 upgrade_alone: false,
                 first_upgrade_tick: 0,
                 finer: false,
+                backs_allies: false,
+                spares_generators: false,
                 own_units_tick: Some(NORMAL_OWN_UNITS_TICKS),
             },
             // Normal's numbers, but for strike aircraft in smaller groups, sooner; the rest of the
@@ -175,6 +190,8 @@ pub(super) struct Skill {
     pub(super) largest_wave: usize,
     /// The most land combat units, aircraft, and ships it keeps.
     pub(super) max_army: usize,
+    /// From when the most land combat units grows, and every how many ticks by one.
+    pub(super) army_growth: Option<(u32, u32)>,
     pub(super) max_aircraft: usize,
     pub(super) max_fleet: usize,
     /// It defends from the start, but sets out to attack only from this tick.
@@ -209,6 +226,25 @@ pub(super) struct Skill {
     /// Whether it does what only Hard does (`tactics`): balances energy against materiel, keeps its
     /// commander safe, and joins its allies' attacks.
     pub(super) finer: bool,
+    /// Whether it sets out with an attack a person on its team makes (`Skill::beside_a_person`).
+    pub(super) backs_allies: bool,
+    /// Whether it leaves off generators while its energy is full and well ahead of what it spends.
+    pub(super) spares_generators: bool,
     /// From when it builds its faction's own units and T4 ones, if it ever does.
     pub(super) own_units_tick: Option<u32>,
+}
+
+impl Skill {
+    /// An Easy AI on a person's own side: it keeps building and attacks with them. With an
+    /// opponent's limits, two of them made 12 of their team's 224 kills in the design owner's match
+    /// (2026-12-31). It still thinks and climbs the tech tree as Easy does.
+    pub(super) fn beside_a_person(self) -> Self {
+        Self { max_engineers: 5, max_factories: self.max_factories * 2, max_army: 40, largest_wave: self.largest_wave * 2, first_attack_tick: self.first_attack_tick.min(ALLY_ATTACK_TICKS), backs_allies: true, ..self }
+    }
+
+    /// The most land combat units it keeps at `tick`.
+    pub(super) fn most_army(&self, tick: u32) -> usize {
+        let grown = self.army_growth.map_or(0, |(from, every)| tick.saturating_sub(from) / every);
+        self.max_army.saturating_add(grown as usize)
+    }
 }

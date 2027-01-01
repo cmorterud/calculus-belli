@@ -1,10 +1,11 @@
 //! The scripted opponent: full matches, replays, and playing by the player's rules.
 
-use sim_core::ai::{advance_ai_vs_ai, play_match, replay_match, AiBrain, Difficulty};
+use sim_core::ai::{advance_ai_vs_ai, ai_commands, play_match, replay_match, AiBrain, Difficulty};
+use sim_core::ai_strategy::Strategy;
 use sim_core::sim::blueprints::BlueprintId;
 use sim_core::sim::commands::SimCommand;
 use sim_core::math::fp::{fp_int, Fp, Vec2Fp};
-use sim_core::sim::components::{Blueprinted, Position, Team, UnitStats};
+use sim_core::sim::components::{Blueprinted, Combat, MoveClass, PlayerId, Position, Team, UnitStats};
 use sim_core::sim::scenario;
 use sim_core::sim::world::SimWorld;
 
@@ -598,8 +599,9 @@ fn mobile_units(world: &SimWorld, team: Team) -> usize {
 #[test]
 #[cfg_attr(debug_assertions, ignore = "release only")]
 fn an_easy_ai_keeps_a_small_army() {
-    // 15 land units, 4 aircraft, 3 ships, 3 engineers, and the commander.
-    const EASY_MOST: usize = 26;
+    // 15 land units, 4 aircraft, 3 ships, 3 engineers, and the commander, and from ten minutes
+    // in, one more land unit every 45 seconds.
+    let easy_most = |tick: u32| 26 + (tick.saturating_sub(6_000) / 450) as usize;
     for seed in [1, 2, 3] {
         for easy in [Team::Blue, Team::Red] {
             let mut world = scenario::skirmish(seed).world;
@@ -611,7 +613,7 @@ fn an_easy_ai_keeps_a_small_army() {
             while world.current_tick < 12_000 && world.match_result.is_none() {
                 advance_ai_vs_ai(&mut world, &mut brains);
                 if world.current_tick.is_multiple_of(600) {
-                    assert!(mobile_units(&world, easy) <= EASY_MOST, "seed {seed}: easy {easy:?} has {} units at tick {}", mobile_units(&world, easy), world.current_tick);
+                    assert!(mobile_units(&world, easy) <= easy_most(world.current_tick), "seed {seed}: easy {easy:?} has {} units at tick {}", mobile_units(&world, easy), world.current_tick);
                     weak = weak.max(mobile_units(&world, easy));
                     strong = strong.max(mobile_units(&world, easy.enemy()));
                 }
@@ -619,6 +621,51 @@ fn an_easy_ai_keeps_a_small_army() {
             assert!(strong * 2 >= weak * 3, "seed {seed}: normal fielded at most {strong} units to easy {easy:?}'s {weak}");
         }
     }
+}
+
+/// On a person's side, an Easy AI does more than it would against them: at ten minutes it has half
+/// as large an army again at least, and it attacks before an opponent would. And it leaves off
+/// generators once its energy is full: following materiel alone, each put up about 50 here.
+#[test]
+#[cfg_attr(debug_assertions, ignore = "release only")]
+fn an_easy_ai_beside_a_person_builds_and_attacks_with_them() {
+    let play = |beside: bool| {
+        let map = sim_core::replay::MapRef::Bundled { name: "caldera".into() };
+        let mut world = map.resolve(3).expect("a map for three a side").scenario(1).world;
+        let mut brains: Vec<AiBrain> = (1..6)
+            .map(|player| {
+                let brain = AiBrain::for_player(&world, PlayerId(player), 1, Difficulty::Easy, Strategy::balanced());
+                if beside && player < 3 { brain.beside_a_person(Difficulty::Easy) } else { brain }
+            })
+            .collect();
+        let (mut army, mut first_attack) = (0, u32::MAX);
+        while world.current_tick < 9_000 {
+            let commands: Vec<SimCommand> = ai_commands(&world, &mut brains).into_iter().map(|given| given.command).collect();
+            world.advance_tick(&commands);
+            if world.current_tick.is_multiple_of(100) {
+                let stats = world.player_stats();
+                if world.current_tick == 6_000 {
+                    army = stats[1].army + stats[2].army;
+                }
+                let middle = Fp::from_num(5_120);
+                let across = world.units.iter().any(|&(_, entity)| {
+                    let unit = world.ecs.get::<&UnitStats>(entity).expect("units have stats");
+                    [1, 2].contains(&unit.owner.0) && unit.move_class != MoveClass::Air && world.ecs.get::<&Combat>(entity).is_ok() && world.ecs.get::<&Position>(entity).expect("placed").0.x > middle
+                });
+                if across {
+                    first_attack = first_attack.min(world.current_tick);
+                }
+            }
+        }
+        let generators = count_owned(&world, Team::Blue, "power_generator");
+        (army, first_attack, generators)
+    };
+    let (alone, beside) = (play(false), play(true));
+    // Less the two commanders, worth 2,000 each.
+    assert!((beside.0 - 4_000) * 2 >= (alone.0 - 4_000) * 3, "armies worth {} beside a person, {} against one", beside.0, alone.0);
+    assert!(beside.1 < 7_200, "they crossed the middle at tick {}", beside.1);
+    // 103 between them when they followed materiel alone, and 61 since.
+    assert!(beside.2 <= 80, "they built {} generators between them in fifteen minutes", beside.2);
 }
 
 /// Easy is still a game: it builds a base and an army, and attacks, but not in the first

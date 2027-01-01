@@ -523,6 +523,15 @@ impl AiBrain {
         Self::with_plan(team, seed, starts, difficulty, Strategy::balanced())
     }
 
+    /// The same brain, on the side of a person who plays: an Easy one helps them more than an Easy
+    /// opponent would press them. The other difficulties play as they do anywhere.
+    pub fn beside_a_person(mut self, difficulty: Difficulty) -> Self {
+        if difficulty == Difficulty::Easy {
+            self.skill = self.skill.beside_a_person();
+        }
+        self
+    }
+
     /// A brain for one team, playing a strategy at a difficulty.
     pub fn with_plan(team: Team, seed: u64, starts: [Vec2Fp; 2], difficulty: Difficulty, strategy: &'static Strategy) -> Self {
         let skill = difficulty.skill().with_strategy(strategy);
@@ -699,6 +708,14 @@ impl AiBrain {
     /// before saving energy.
     fn rich(&self, economy: &crate::sim::production::Economy) -> bool {
         self.skill.finer && economy.mass * 2 > economy.mass_capacity && economy.mass > Res::from_num(RICH_MASS)
+    }
+
+    /// For Easy: whether its energy is full, with half as much again coming in as going
+    /// out, so that more generators would only add to what is wasted. Following materiel alone, two
+    /// Easy AIs, which spend little of either, each put up 60 generators and wasted over half of
+    /// what they made (2026-12-31, the design owner's match).
+    fn energy_to_spare(&self, economy: &crate::sim::production::Economy) -> bool {
+        self.skill.spares_generators && economy.energy * 10 >= economy.energy_capacity * 9 && economy.energy_income * 2 >= economy.energy_demand * 3
     }
 
     fn roster(&self) -> &Roster {

@@ -398,7 +398,7 @@ impl AiBrain {
                 continue;
             }
             let Ok(order) = world.ecs.get::<&Order>(entity) else { continue };
-            if let Some(goal) = order.slot.filter(|_| order.kind == OrderKind::AttackMove) {
+            if let Some(goal) = order.slot.filter(|_| order.kind == OrderKind::AttackMove || self.skill.backs_allies && order.kind == OrderKind::Move) {
                 if goal.distance_squared(&self.enemy_home) < goal.distance_squared(&self.home) {
                     going.push(goal);
                 }

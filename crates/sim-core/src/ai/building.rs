@@ -221,7 +221,7 @@ impl AiBrain {
         let generators_coming = forces.generators_building + generators_planned;
         // Aircraft cost far more energy for their mass than anything on the ground.
         let ratio = if forces.air_factories.is_empty() { 12 } else { 20 };
-        let energy_lags = energy_income < mass_income * ratio;
+        let energy_lags = energy_income < mass_income * ratio && !self.energy_to_spare(economy);
         // Hard counts what the generators already on their way will make: in a shortage every idle
         // builder started one, and energy then sat full for minutes while mass ran short.
         let enough_coming = self.skill.finer && !forces.energy_crisis && {

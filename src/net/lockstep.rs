@@ -256,7 +256,10 @@ impl Lockstep {
             .into_iter()
             .map(|(slot, computer)| {
                 let ai = AiSeat::named(&computer.level, &computer.strategy, self.seed, slot.into()).unwrap_or(AiSeat { difficulty: Difficulty::Normal, strategy: Strategy::balanced() });
-                AiBrain::for_player(world, PlayerId(slot), self.seed, ai.difficulty, ai.strategy)
+                let brain = AiBrain::for_player(world, PlayerId(slot), self.seed, ai.difficulty, ai.strategy);
+                let team = world.players[usize::from(slot)];
+                let beside = self.status.players.iter().any(|player| player.computer.is_none() && world.players.get(usize::from(player.slot)) == Some(&team));
+                if beside { brain.beside_a_person(ai.difficulty) } else { brain }
             })
             .collect()
     }
