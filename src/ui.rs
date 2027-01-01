@@ -573,8 +573,9 @@ fn draw_unit_art(painter: &egui::Painter, rect: Rect, db: &BlueprintDb, key: &st
 
 /// The panel that says how an online match's connection is (`app::online::online_banner`).
 pub const ONLINE_BANNER: &str = "online-banner";
-/// The lines that go below it, each clear of those before (`clear_of`): what a click does, what
-/// was ordered, and the commander's alarm.
+/// The lines that go below it, each clear of those before (`clear_of`): a playtest scenario's
+/// score, what a click does, what was ordered, and the commander's alarm.
+const SCENARIO_SCORE: &str = "scenario score";
 const CLICK_HINT: &str = "click hint";
 const ORDER_FEEDBACK: &str = "order feedback";
 
@@ -2577,7 +2578,7 @@ pub fn scenario_score(ctx: &egui::Context, snapshot: &SimSnapshot, blueprints: &
         let red = share(Team::Red);
         format!("Blue keeps {:.0}%  ·  Red keeps {:.0}%  ·  score {:+.2}", blue * 100.0, red * 100.0, blue - red)
     };
-    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("scenario score"), Align2::CENTER_TOP, Vec2::new(0.0, 48.0));
+    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique(SCENARIO_SCORE), Align2::CENTER_TOP, Vec2::new(0.0, 48.0));
     area.interactable(false).show(ctx, |ui| {
         arrival.fade(ui);
         egui::Frame::popup(ui.style()).show(ui, |ui| {
@@ -4086,9 +4087,15 @@ fn between_top_panels(ctx: &egui::Context) -> (f32, f32) {
     (left + 4.0, right - 4.0)
 }
 
-/// What the pointer's next click does, below an online match's banner.
+/// What the pointer's next click does, below an online match's banner and a scenario's score, and
+/// below a panel at the side that it reaches in a narrow window.
 fn click_hint(ctx: &egui::Context, text: impl Into<egui::WidgetText>) {
-    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique(CLICK_HINT), Align2::CENTER_TOP, Vec2::new(0.0, clear_of(ctx, &[ONLINE_BANNER], 62.0)));
+    let (left, right) = between_top_panels(ctx);
+    let id = egui::Id::unique(CLICK_HINT);
+    let reaches = ctx.memory(|memory| memory.area_rect(id)).map_or([false; 2], |rect| [rect.left() < left, rect.right() > right]);
+    let beside = ["economy", "score"].into_iter().zip(reaches).filter_map(|(panel, reached)| reached.then_some(panel));
+    let above: Vec<&str> = [ONLINE_BANNER, SCENARIO_SCORE].into_iter().chain(beside).collect();
+    let (area, arrival) = hud::arriving_area(ctx, id, Align2::CENTER_TOP, Vec2::new(0.0, clear_of(ctx, &above, 62.0)));
     area.interactable(false).show(ctx, |ui| {
         arrival.fade(ui);
         egui::Frame::popup(ui.style()).show(ui, |ui| {
@@ -7273,6 +7280,34 @@ mod tests {
             for pair in rects.windows(2) {
                 assert!(pair[0].bottom() < pair[1].top(), "with {lines} lines in the banner: {rects:?}");
             }
+        }
+    }
+
+    /// Until 2027-01-01 the line on placing a T4 covered a scenario's score, and in a window 1,280
+    /// pixels wide the figures at the end of the economy panel.
+    #[test]
+    fn how_to_place_something_covers_neither_the_panels_nor_a_scenarios_score() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        let db = BlueprintDb::standard();
+        let now = snapshot(vec![], vec![]);
+        for (width, scenario) in [(1280.0, false), (1280.0, true), (1920.0, false), (1920.0, true)] {
+            for pass in 0..60 {
+                let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(width, 800.0))), time: Some(f64::from(pass) / 60.0), ..egui::RawInput::default() };
+                ctx.run_pass(input, |ctx| {
+                    hud::panel_rect(ctx, "economy", Align2::LEFT_TOP, Vec2::new(4.0, 4.0), |ui| economy_rows(ui, &now.economy, None, false));
+                    if scenario {
+                        scenario_score(ctx, &now, &db, [1.0; 2], 3, false);
+                    }
+                    placement_hint(ctx, &db, db.id("dreadnought"));
+                })
+                .drop_without_applying_deltas();
+            }
+            let rect = |name: &str| ctx.memory(|memory| memory.area_rect(egui::Id::unique(name))).expect("shown");
+            let hint = rect(CLICK_HINT);
+            assert!(!hint.intersects(rect("economy")), "{width} wide: {hint:?} lies over {:?}", rect("economy"));
+            assert!(!scenario || !hint.intersects(rect(SCENARIO_SCORE)), "{width} wide: {hint:?} lies over {:?}", rect(SCENARIO_SCORE));
+            assert!(width < 1900.0 || scenario || hint.top() < 70.0, "where there is room it stays near the top: {hint:?}");
         }
     }
 
