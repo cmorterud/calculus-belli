@@ -35,6 +35,11 @@
 # factions = ["garrison"]      # who fields it (data/factions.toml); everyone if left out
 # length = 168                 # land and sea: its model's length; its radius is half that
 # setup_seconds = 5            # artillery only: stands still this long before its guns fire
+# strength_over_rule = 1.5     # its strength over the one its target solves, in health and damage
+#
+# In AI matches a land T4 unit should destroy at least about 0.7 of its cost, as its hits take it
+# (`roster_trial --t4`): a T3 Heavy Walker takes about its own. One that falls short sets
+# `strength_over_rule`.
 
 [[experimental]]
 id = "rampart"
@@ -45,7 +50,12 @@ role = "artillery"
 cost = 8000
 speed_over_line = 0.75
 length = 160
-answer = "t3_heavy_walker"
+# The siege it is solved by asks little of a gun nothing can answer: it left this weaker for its cost
+# than the Mobile Heavy Artillery, and in AI matches it destroyed 0.46 of its cost. Twice as strong it
+# destroys about 0.7. Like all artillery it then beats Heavy Walkers that come at it in a block, and
+# loses to them spread out ([counters] micro_cells), and aircraft beat it (2027-01-01).
+strength_over_rule = 2
+answer = "t3_heavy_gunship"
 weapons = [
     # Six huge guns, one a turret, not the thirteen of the T3 artillery's that its strength made,
     # which left it a stack of Mobile Heavy Artillery (2026-12-23, the design owner's pick). Its
@@ -174,6 +184,10 @@ role = "heavy"
 cost = 8000
 speed_over_line = 0.75
 length = 180
+# It is solved against walkers in a block, of which each shell strikes seven; in AI matches it strikes
+# two, and it destroyed 0.41 of its cost. Half as strong again, one shell kills a whole Heavy Walker,
+# and it destroys about 0.6, 0.75 as its army's only T4 unit (2027-01-01).
+strength_over_rule = 1.5
 answer = "t3_strategic_bomber"
 weapons = [
     { job = "surface", kind = "gun", share = 0.85, guns = 1, blast = 60, reload_seconds = 3 },

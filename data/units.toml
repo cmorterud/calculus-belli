@@ -2729,21 +2729,21 @@ factions = ["garrison"]
 mass = 8000
 energy = 40000
 build_time = 48000
-health = 18456
+health = 36912
 speed = "4.6"
 turn_rate = 90
 turn_radius = 267
 radius = 80
 field_built = true
 vision = 580
-weapon = { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "1496.8", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 }
+weapon = { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "2993.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 }
 extra_weapons = [
-    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "1496.8", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 },
-    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "1496.8", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 },
-    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "1496.8", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 },
-    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "1496.8", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 },
-    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "1496.8", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 },
-    { range = 1088, reload_ticks = 3, projectile_speed = 40, damage = "47.4", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "2993.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "2993.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "2993.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "2993.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 },
+    { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "2993.7", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 },
+    { range = 1088, reload_ticks = 3, projectile_speed = 40, damage = "94.9", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
 ]
 # experimental end: rampart
 
@@ -3040,15 +3040,15 @@ factions = ["garrison"]
 mass = 8000
 energy = 40000
 build_time = 48000
-health = 45912
+health = 68868
 speed = "4.6"
 turn_rate = 90
 turn_radius = 300
 radius = 90
 field_built = true
 vision = 580
-weapon = { range = 759, reload_ticks = 30, projectile_speed = 139, damage = "3407.9", turn_rate = 114, splash_radius = 60 }
+weapon = { range = 759, reload_ticks = 30, projectile_speed = 139, damage = "5111.9", turn_rate = 114, splash_radius = 60 }
 extra_weapons = [
-    { range = 1088, reload_ticks = 3, projectile_speed = 40, damage = "60.1", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
+    { range = 1088, reload_ticks = 3, projectile_speed = 40, damage = "90.2", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
 ]
 # experimental end: drophammer

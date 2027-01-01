@@ -54,11 +54,6 @@ const FEWEST_DROPPED: usize = 4;
 /// Materiel in store from which Hard counts as rich.
 const RICH_MASS: i32 = 1_000;
 
-/// TEMPORARY, for trials: a choice made from outside.
-pub(crate) fn knob(name: &str) -> Option<String> {
-    std::env::var(format!("TRIAL_{name}")).ok()
-}
-
 #[derive(Clone)]
 struct Roster {
     /// Its faction's units raised in the field, too big for a factory (T4), in the data's order.
@@ -153,12 +148,7 @@ impl Roster {
                 .blueprints
                 .iter()
                 .filter(|unit| unit.field_built && unit.fielded_by(faction))
-                .filter(|unit| match knob("ESCORT").as_deref() {
-                    Some("none") => false,
-                    Some("siege") => unit.class == UnitClass::Artillery,
-                    Some("all") => matches!(unit.class, UnitClass::Artillery | UnitClass::Bot | UnitClass::Tank),
-                    _ => unit.class == UnitClass::Artillery || (matches!(unit.class, UnitClass::Bot | UnitClass::Tank) && unit.speed < line_speed),
-                })
+                .filter(|unit| unit.class == UnitClass::Artillery || (matches!(unit.class, UnitClass::Bot | UnitClass::Tank) && unit.speed < line_speed))
                 .map(|unit| unit.id)
                 .collect(),
             game_enders: world.blueprints.iter().filter(|unit| unit.is_game_ender() && unit.fielded_by(faction)).map(|unit| unit.id).collect(),
