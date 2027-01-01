@@ -776,7 +776,11 @@ pub fn derive(units: &str, spec: &Spec) -> Result<Derivation, String> {
     let keeps = number(&targets()["counters"]["winner_survivors"].as_array().expect("a band")[0]);
     // A bomber is solved as siege artillery is, against the T3 position with its SAMs.
     let siege = spec.role == "artillery" || spec.role == "bomber";
-    let strength = if siege {
+    let over_rule = spec.strength_over_rule.unwrap_or(1.0);
+    if over_rule <= 0.0 {
+        return Err("strength_over_rule must be above zero".into());
+    }
+    let strength = over_rule * if siege {
         // A siege experimental (2026-12-20, the design owner's pick): the least strength at which
         // its cost breaks the T3 position as fast as an equal cost of artillery must
         // ([siege] seconds_max at T3), outranging it; its answer catches it in the field.
