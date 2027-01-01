@@ -148,26 +148,33 @@ fn hard_keeps_gunships_home_for_an_enemy_t4_unit() {
 }
 
 /// A Rampart waits for an escort, then goes with it, and stops where it can just reach its target.
+/// So does a Drophammer, which is slower than the army it would otherwise trail behind.
 #[test]
-fn hard_sends_a_siege_unit_with_an_escort_to_where_it_can_just_reach() {
+fn hard_sends_a_slow_t4_unit_with_an_escort_to_where_it_can_just_reach() {
+    for key in ["rampart", "drophammer"] {
+        goes_with_an_escort(key);
+    }
+}
+
+fn goes_with_an_escort(key: &str) {
     let mut world = against_the_breakers();
     let (home, target) = (world.start_of(PlayerId(0)), world.start_of(PlayerId(1)));
-    let rampart = squad(&mut world, "rampart", PlayerId(0), 1, Vec2Fp::new(home.x + fp_int(300), home.y))[0];
+    let giant = squad(&mut world, key, PlayerId(0), 1, Vec2Fp::new(home.x + fp_int(300), home.y))[0];
     world.current_tick = 9_000;
     let sent = |world: &SimWorld| {
         brain(world, PlayerId(0), 1, Difficulty::Hard).think(world).into_iter().find_map(|command| match command {
-            SimCommand::AttackMove { units, goal } | SimCommand::FormationMove { units, goal, .. } if units.contains(&rampart) => Some((units.len(), goal)),
+            SimCommand::AttackMove { units, goal } | SimCommand::FormationMove { units, goal, .. } if units.contains(&giant) => Some((units.len(), goal)),
             _ => None,
         })
     };
     squad(&mut world, "t2_heavy_tank", PlayerId(0), 10, Vec2Fp::new(home.x + fp_int(200), home.y + fp_int(300)));
-    assert_eq!(sent(&world), None, "ten tanks are too few");
+    assert_eq!(sent(&world), None, "{key}: ten tanks are too few");
     squad(&mut world, "t2_heavy_tank", PlayerId(0), 10, Vec2Fp::new(home.x + fp_int(200), home.y + fp_int(600)));
     let (units, goal) = sent(&world).expect("twenty are enough");
-    assert_eq!(units, 21, "all of them go with it");
-    let reach = world.blueprints.get(world.blueprints.id("rampart")).weapon.expect("howitzers").range;
+    assert_eq!(units, 21, "{key}: all of them go with it");
+    let reach = world.blueprints.get(world.blueprints.id(key)).weapon.expect("armed").range;
     let off = goal.distance_squared(&target);
-    assert!(off < wide_mul(reach, reach) && off > wide_mul(reach / fp_int(2), reach / fp_int(2)), "it stops within reach, not on top of its target");
+    assert!(off < wide_mul(reach, reach) && off > wide_mul(reach / fp_int(2), reach / fp_int(2)), "{key}: it stops within reach, not on top of its target");
 }
 
 /// Two Hard AIs for the first ten minutes on Stillwater, on four seeds. Their builders finish what

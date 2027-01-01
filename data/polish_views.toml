@@ -443,6 +443,25 @@ tick = 60
 look_at = [2290, 760, 560]
 orbit = [20, 45]
 
+# The Garrison's T4 bot from the front and close, and landing a blow on a crowd of tanks.
+[[view]]
+name = "drophammer"
+scenario = "t4_garrison_up_close"
+factions = ["garrison", "directorate"]
+tick = 20
+look_at = [2680, 760, 300]
+orbit = [160, 26]
+
+[[view]]
+name = "drophammer_firing"
+scenario = "t4_drophammer_duel"
+factions = ["garrison", "breakers"]
+tick = 135
+frames = 8
+every = 6
+look_at = [2950, 2560, 480]
+orbit = [30, 34]
+
 [[view]]
 name = "directorate_t4"
 scenario = "t4_directorate_up_close"

@@ -1427,3 +1427,173 @@ pub fn pintle_gun(mesh: &mut MeshBuilder) {
     });
     mesh.flash([0.0, 0.49, 0.12], 0.08);
 }
+
+/// An outline with its four corners cut, `half` wide, from `back` to `front`.
+fn cut_plate(half: f32, back: f32, front: f32, cut: f32) -> [[f32; 2]; 8] {
+    [[-half + cut, back], [half - cut, back], [half, back + cut], [half, front - cut], [half - cut, front], [-half + cut, front], [-half, front - cut], [-half, back + cut]]
+}
+
+/// The Drophammer's legs: two pillars, each a square column of plate on a foot like a
+/// bridge's footing.
+pub fn drophammer_legs(mesh: &mut MeshBuilder) {
+    mesh.paint(Material::Metal);
+    mesh.beam([-0.25, 0.0, -0.06], [0.25, 0.0, -0.06], 0.075, 0.06);
+    mesh.paint(Material::Hull);
+    mesh.prism(&cut_plate(0.12, -0.13, 0.14, 0.03), [-0.15, 0.0], [0.7, 1.0]);
+    for side in [-1.0_f32, 1.0] {
+        let hip = [0.23 * side, 0.0, -0.05];
+        let (knee, ankle) = ([0.265 * side, 0.09, -0.22], [0.27 * side, -0.02, -0.42]);
+        mesh.moving(motion::SWING, hip, |mesh| {
+            // The thigh and the shin: thick plate over a dark joint.
+            mesh.paint(Material::Metal);
+            mesh.beam(hip, knee, 0.075, 0.06);
+            mesh.beam(knee, ankle, 0.062, 0.055);
+            mesh.rod([ankle[0], -0.11, -0.42], [hip[0] + 0.02 * side, -0.08, -0.1], 0.02);
+            mesh.paint(Material::Hull);
+            mesh.beam([0.236 * side, 0.02, -0.065], [0.26 * side, 0.085, -0.175], 0.098, 0.082);
+            mesh.prism(&cut_plate(0.105, -0.085, 0.115, 0.025).map(|[x, y]| [x + ankle[0], y]), [-0.44, -0.27], [1.0, 0.86]);
+            // The knee, in the team's color, a square block of plate standing out over the shin.
+            mesh.paint(Material::Trim);
+            mesh.bevel([knee[0] - 0.09, 0.08, -0.285], [knee[0] + 0.09, 0.175, -0.165], 0.025);
+            mesh.block([side * 0.374 - 0.008, -0.05, -0.425], [side * 0.374 + 0.008, 0.08, -0.31]);
+            // The foot, and three square toes.
+            mesh.paint(Material::Metal);
+            mesh.prism(&cut_plate(0.135, -0.17, 0.18, 0.03).map(|[x, y]| [x + ankle[0], y]), [-0.5, -0.465], [1.0, 1.0]);
+            mesh.paint(Material::Hull);
+            mesh.prism(&cut_plate(0.13, -0.165, 0.175, 0.03).map(|[x, y]| [x + ankle[0], y]), [-0.465, -0.415], [1.0, 0.8]);
+            for toe in [-0.085_f32, 0.0, 0.085] {
+                mesh.bevel([ankle[0] + toe - 0.036, 0.13, -0.5], [ankle[0] + toe + 0.036, 0.235, -0.435], 0.015);
+            }
+        });
+    }
+    mesh.detail(|mesh| {
+        for side in [-1.0_f32, 1.0] {
+            let hip = [0.23 * side, 0.0, -0.05];
+            mesh.moving(motion::SWING, hip, |mesh| {
+                mesh.paint(Material::Panel);
+                for z in [-0.4_f32, -0.36, -0.32] {
+                    mesh.block([side * 0.27 - 0.05, 0.1, z - 0.01], [side * 0.27 + 0.05, 0.118, z + 0.01]);
+                }
+            });
+        }
+    });
+}
+
+/// The Drophammer: one block of a body that carries one colossal gun over its right shoulder, as
+/// long as it is tall, with a slab of armor on its left arm to stand behind while it loads.
+pub fn drophammer(mesh: &mut MeshBuilder) {
+    mesh.paint(Material::Metal);
+    mesh.prism(&cut_plate(0.14, -0.13, 0.13, 0.04), [-0.05, 0.04], [1.0, 1.1]);
+    // The trunk: broader as it rises, then drawn in to a flat roof.
+    mesh.paint(Material::Hull);
+    mesh.prism(&cut_plate(0.25, -0.22, 0.2, 0.06), [0.03, 0.2], [0.74, 1.0]);
+    mesh.prism(&cut_plate(0.25, -0.22, 0.2, 0.06), [0.2, 0.37], [1.0, 0.86]);
+    // Its breastplate, in the team's color, and the furnace grille under it.
+    mesh.paint(Material::Trim);
+    let at = |x: f32, y: f32, z: f32| Vec3::new(x, y, z);
+    mesh.cuboid([at(-0.17, 0.17, 0.2), at(0.12, 0.17, 0.2), at(0.12, 0.225, 0.2), at(-0.17, 0.225, 0.2)], [at(-0.14, 0.14, 0.355), at(0.09, 0.14, 0.355), at(0.09, 0.19, 0.355), at(-0.14, 0.19, 0.355)]);
+    mesh.paint(Material::Glow);
+    for z in [0.09_f32, 0.12, 0.15] {
+        mesh.block([-0.09, 0.15, z - 0.008], [0.09, 0.178 + (z - 0.09) * 0.25, z + 0.008]);
+    }
+    // The bridge: a low armored box left of the gun, one slit of glass across it.
+    mesh.paint(Material::Hull);
+    mesh.prism(&cut_plate(0.09, -0.09, 0.12, 0.025).map(|[x, y]| [x - 0.07, y + 0.03]), [0.36, 0.41], [1.0, 1.0]);
+    mesh.paint(Material::Glass);
+    mesh.prism(&cut_plate(0.086, -0.086, 0.116, 0.025).map(|[x, y]| [x - 0.07, y + 0.03]), [0.41, 0.432], [1.0, 1.0]);
+    mesh.paint(Material::Hull);
+    mesh.prism(&cut_plate(0.098, -0.1, 0.13, 0.028).map(|[x, y]| [x - 0.07, y + 0.03]), [0.432, 0.475], [1.0, 0.8]);
+    // The cradle the gun lies in: two cheeks of plate on the right shoulder, on a buttress.
+    mesh.paint(Material::Metal);
+    mesh.block([0.09, -0.16, 0.34], [0.31, 0.12, 0.385]);
+    mesh.paint(Material::Hull);
+    for x in [0.062_f32, 0.338] {
+        mesh.cuboid([at(x - 0.02, -0.17, 0.3), at(x + 0.02, -0.17, 0.3), at(x + 0.02, 0.13, 0.3), at(x - 0.02, 0.13, 0.3)], [at(x - 0.02, -0.1, 0.535), at(x + 0.02, -0.1, 0.535), at(x + 0.02, 0.06, 0.535), at(x - 0.02, 0.06, 0.535)]);
+    }
+    mesh.bevel([0.22, -0.16, 0.1], [0.36, 0.12, 0.31], 0.04);
+    mesh.paint(Material::Trim);
+    mesh.block([0.354, -0.1, 0.14], [0.366, 0.07, 0.27]);
+    mesh.block([0.354, -0.07, 0.4], [0.364, 0.03, 0.51]);
+    // The left shoulder, square and broad, for the flak to stand on.
+    mesh.paint(Material::Hull);
+    mesh.prism(&cut_plate(0.115, -0.17, 0.13, 0.03).map(|[x, y]| [x - 0.31, y]), [0.2, 0.34], [0.85, 1.0]);
+    mesh.paint(Material::Trim);
+    mesh.prism(&cut_plate(0.115, -0.17, 0.13, 0.03).map(|[x, y]| [x - 0.31, y]), [0.34, 0.385], [1.0, 0.86]);
+    mesh.paint(Material::Metal);
+    mesh.frustum([-0.3, -0.04], [0.38, 0.405], [0.06, 0.05], 8);
+    // The arm under it, and the slab it holds before it.
+    mesh.beam([-0.34, -0.02, 0.24], [-0.36, 0.0, 0.06], 0.045, 0.05);
+    mesh.beam([-0.36, -0.03, 0.05], [-0.37, 0.22, 0.05], 0.04, 0.045);
+    mesh.paint(Material::Hull);
+    let slab = |y: f32, out: f32, z: [f32; 2]| ([at(-0.47 - out, y, z[0]), at(-0.2 + out, y, z[0]), at(-0.2 + out, y + 0.05, z[0]), at(-0.47 - out, y + 0.05, z[0])], [at(-0.49 - out, y - 0.03, z[1]), at(-0.18 + out, y - 0.03, z[1]), at(-0.18 + out, y + 0.03, z[1]), at(-0.49 - out, y + 0.03, z[1])]);
+    let (bottom, top) = slab(0.24, 0.0, [-0.22, 0.24]);
+    mesh.cuboid(bottom, top);
+    mesh.paint(Material::Trim);
+    let (bottom, top) = slab(0.258, -0.055, [-0.14, 0.18]);
+    mesh.cuboid(bottom, top);
+    // Its engines behind: a block of radiators, two square stacks, and the magazine under the breech.
+    mesh.paint(Material::Hull);
+    mesh.bevel([-0.21, -0.31, 0.07], [0.05, -0.19, 0.32], 0.03);
+    mesh.paint(Material::Panel);
+    mesh.bevel([0.07, -0.34, 0.06], [0.33, -0.18, 0.3], 0.03);
+    mesh.paint(Material::Metal);
+    for x in [-0.16_f32, -0.05] {
+        mesh.block([x - 0.03, -0.29, 0.31], [x + 0.03, -0.23, 0.52]);
+        mesh.paint(Material::Glow);
+        mesh.block([x - 0.02, -0.28, 0.52], [x + 0.02, -0.24, 0.525]);
+        mesh.paint(Material::Metal);
+    }
+    mesh.detail(|mesh| {
+        mesh.paint(Material::Panel);
+        for z in [0.13_f32, 0.18, 0.23, 0.28] {
+            mesh.block([-0.18, -0.322, z - 0.014], [0.02, -0.3, z + 0.014]);
+        }
+        mesh.paint(Material::Metal);
+        for z in [0.12_f32, 0.18, 0.24] {
+            mesh.rod([0.1, -0.35, z], [0.3, -0.35, z], 0.022);
+        }
+        for x in [-0.44_f32, -0.23] {
+            for z in [-0.17_f32, 0.2] {
+                mesh.block([x - 0.013, 0.27, z - 0.013], [x + 0.013, 0.3, z + 0.013]);
+            }
+        }
+        mesh.rod([-0.15, 0.0, 0.47], [-0.16, -0.05, 0.68], 0.005);
+        mesh.rod([-0.2, -0.16, 0.36], [-0.21, -0.2, 0.6], 0.005);
+    });
+}
+
+/// The Drophammer's gun, about its trunnions: a square barrel as thick as a tank, stepped down
+/// from a breech like a safe to a slotted brake.
+pub fn drophammer_gun(mesh: &mut MeshBuilder) {
+    mesh.paint(Material::Metal);
+    mesh.beam([-0.125, 0.0, 0.0], [0.125, 0.0, 0.0], 0.05, 0.05);
+    mesh.moving(motion::RECOIL, [0.0; 3], |mesh| {
+        mesh.paint(Material::Hull);
+        mesh.beam([0.0, -0.36, 0.0], [0.0, 0.14, 0.0], 0.1, 0.1);
+        mesh.paint(Material::Trim);
+        mesh.block([-0.07, -0.3, 0.098], [0.07, 0.1, 0.112]);
+        for x in [-0.1_f32, 0.1] {
+            mesh.block([x - 0.008, -0.31, -0.06], [x + 0.008, -0.17, 0.06]);
+        }
+        mesh.paint(Material::Metal);
+        mesh.beam([0.0, -0.4, 0.0], [0.0, -0.36, 0.0], 0.07, 0.07);
+        mesh.beam([0.0, 0.14, 0.0], [0.0, 0.42, 0.0], 0.08, 0.08);
+        mesh.beam([0.0, 0.42, 0.0], [0.0, 0.8, 0.0], 0.062, 0.062);
+        for y in [0.2_f32, 0.4] {
+            mesh.beam([0.0, y - 0.02, 0.0], [0.0, y + 0.02, 0.0], 0.092, 0.092);
+        }
+        mesh.paint(Material::Hull);
+        mesh.beam([0.0, 0.7, 0.0], [0.0, 0.76, 0.0], 0.092, 0.09);
+        mesh.beam([0.0, 0.79, 0.0], [0.0, 0.88, 0.0], 0.096, 0.094);
+        mesh.paint(Material::Trim);
+        mesh.beam([0.0, 0.52, 0.0], [0.0, 0.64, 0.0], 0.068, 0.068);
+        mesh.paint(Material::Glass);
+        mesh.beam([0.0, 0.87, 0.0], [0.0, 0.884, 0.0], 0.055, 0.055);
+        // The recoil cylinders over the barrel.
+        mesh.paint(Material::Metal);
+        for x in [-0.045_f32, 0.045] {
+            mesh.rod([x, 0.1, 0.1], [x, 0.38, 0.1], 0.022);
+        }
+    });
+    mesh.flash([0.0, 0.9, 0.0], 0.12);
+}

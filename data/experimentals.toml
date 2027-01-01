@@ -161,6 +161,26 @@ weapons = [
 ]
 factions = ["breakers"]
 
+# The Garrison's T4 bot (2026-12-31, the design owner's ask and pick): one colossal gun over its
+# shoulder that lands one blow every three seconds, whose shell bursts as wide as a squad stands. It
+# breaks massed tanks and walkers, the armies that reach a Rampart, and loses to whatever is big
+# enough to take the blow: another T4 bot, or bombers, which its few flak guns do not hold off.
+[[experimental]]
+id = "drophammer"
+name = "Drophammer"
+domain = "land"
+movement = "land"
+role = "heavy"
+cost = 8000
+speed_over_line = 0.75
+length = 180
+answer = "t3_strategic_bomber"
+weapons = [
+    { job = "surface", kind = "gun", share = 0.85, guns = 1, blast = 60, reload_seconds = 3 },
+    { job = "air", kind = "flak", share = 0.15 },
+]
+factions = ["garrison"]
+
 # The Directorate's line on land (2026-12-27, the design owner's pick of three): a tripod as fast as
 # the T3 line that walks the sea floor where nothing but sonar finds it, silent there, and comes
 # ashore to fight with three lasers. Its few guns at aircraft are too few for Strategic Bombers,

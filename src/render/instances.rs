@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::f32::consts::FRAC_1_SQRT_2;
 
 use super::grading::Pad;
-use super::meshes::{Shape, CLEAVER_GUN_SHARE, CLEAVER_SHARE};
+use super::meshes::{Shape, CLEAVER_GUN_SHARE, CLEAVER_SHARE, DROPHAMMER_GUN_SHARE, DROPHAMMER_SHARE};
 use super::pipeline::LOD_DOT_RATIO;
 use crate::sim::blueprints::{Blueprint, BlueprintDb, FactionId, Targets, WeaponDef, WeaponKind};
 use crate::sim::components::{MoveClass, SimId, Team};
@@ -2171,6 +2171,22 @@ pub fn unit_look(key: &str) -> UnitLook {
                 ..look(Shape::BreakersCleaver, Some([1.00, 0.55, 0.80]), 1.0)
             }
         }
+        // Drophammer: one gun over its right shoulder, and flak on its left.
+        "drophammer" => {
+            let share = DROPHAMMER_SHARE;
+            let length = 180.0 / share;
+            let on_it = |[x, y, z]: [f32; 3]| [x * share, y * share, (z + 0.5) * share - 0.5];
+            UnitLook {
+                base: Some(Shape::DrophammerLegs),
+                length,
+                muzzle_blast: 0.7,
+                turrets: mounts([
+                    mount(Shape::DrophammerGun, 0, on_it([0.2, -0.02, 0.47]), false, share / DROPHAMMER_GUN_SHARE),
+                    ship_mount(Shape::ShipAntiAir, 1, on_it([-0.3, -0.04, 0.405]), length * 1.6),
+                ]),
+                ..look(Shape::Drophammer, Some([1.00, 0.50, 0.15]), 1.0)
+            }
+        }
         // Isobath: a laser between each two legs, and an anti-air gun over each leg.
         "isobath" => UnitLook {
             base: Some(Shape::SurveyIsobathLegs),
@@ -3026,9 +3042,9 @@ pub fn build_unit_instances(
                             }
                         });
                         // Isobath's guns are all on turrets that stand on its body, which keeps over its legs.
-                        let upper = if look.is_some_and(|look| look.has_laser_gun() || look.shape == Shape::BreakersCleaver) {
+                        let upper = if look.is_some_and(|look| look.has_laser_gun() || matches!(look.shape, Shape::BreakersCleaver | Shape::Drophammer)) {
                             // A laser points right along its beam, which would show it lagging its aim, and
-                            // Cleaver's chest carries its arms round, which would leave it behind.
+                            // a bot's chest carries its guns round, which would leave them behind.
                             let aim = turned(unit.aim, before.map(|before| before.aim), alpha).unwrap_or(rest);
                             motion.headings.insert(unit.id, aim);
                             aim
@@ -3250,8 +3266,8 @@ pub fn build_unit_instances(
                             };
                         }
                         let aim = |weapon: u8| aims[usize::from(weapon).min(GUNS - 1)];
-                        // Turrets stand on the hull, but for Cleaver's arms, which turn with its chest.
-                        let carrier = if look.shape == Shape::BreakersCleaver { upper } else { body };
+                        // Turrets stand on the hull, but for the T4 bots' guns, which turn with the chest.
+                        let carrier = if matches!(look.shape, Shape::BreakersCleaver | Shape::Drophammer) { upper } else { body };
                         let parts: Vec<_> = mounted_turrets(look, center, [drawn; 3], carrier, aim)
                             .zip(look.turrets.into_iter().flatten())
                             .collect();
@@ -5731,6 +5747,7 @@ mod tests {
             ShotStyle::resolve(&shot, Some(&looks[db.id(key).0 as usize]), false).scale
         };
         assert!(scale("cleaver", 0) > 3.0 && scale("cleaver", 1) > 3.0);
+        assert!(scale("drophammer", 0) > 2.0);
         assert_eq!([scale("cleaver", 2), scale("courser", 0), scale("t2_heavy_tank", 0), scale("t2_point_defense", 0)], [1.0; 4]);
         // The Heavy Point Defense's shots are light, but its gun is the greatest a base has.
         assert!(scale("t3_heavy_point_defense", 0) > 2.0);
