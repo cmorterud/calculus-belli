@@ -7,8 +7,9 @@
 //! Options: `--maps a,b` (every bundled map), `--pairs garrison:breakers,...` (every pair),
 //! `--seeds 1-4`, `--difficulties normal,normal`, `--threads n`, `--replay` (play each again from
 //! its orders as well), `--t4` (what each T4 land unit did), `--set rampart.health=30000` (any
-//! number of a unit's, for trying it out) and `--without rampart` (nothing builds it), each as often
-//! as wanted. Each side is one faction, as on most maps two factions swapped between the sides play
+//! number of a unit's, for trying it out), `--spec rampart.weapons.0.blast=40` (anything in its entry in
+//! data/experimentals.toml, with every stat derived again) and `--without rampart` (nothing builds it),
+//! each as often as wanted. Each side is one faction, as on most maps two factions swapped between the sides play
 //! the same match over.
 //!
 //! A line that starts with `match` holds: map, seed, the two factions, the winner (0, 1, draw, or
@@ -24,6 +25,7 @@ use std::io::Write;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::Arc;
 
+use sim_balance::experimentals;
 use sim_balance::soak::match_tick_limit;
 use sim_core::ai::{advance_ai_vs_ai, play_match_as, replay_match_as, AiBrain, Difficulty};
 use sim_core::ai_strategy::Strategy;
@@ -37,16 +39,14 @@ use sim_core::sim::world::{MatchResult, SimWorld};
 #[path = "trial/t4_record.rs"]
 mod t4_record;
 
-/// The units with some of their numbers changed, `unit.field=value`, and with some that nothing
-/// builds.
-fn changed_data(set: &[String], without: &[String]) -> BlueprintDb {
-    let mut data: toml::Table = STANDARD_DATA.parse().expect("data/units.toml is valid");
-    let units = data["unit"].as_array_mut().expect("units");
-    for change in set {
-        let (path, value) = change.split_once('=').unwrap_or_else(|| panic!("--set unit.field=value, not {change}"));
-        let (unit, fields) = path.split_once('.').expect("unit.field");
+/// Makes each change, `id.field=value`, to one of `items`; a field of a field, or a place in a list,
+/// after another point.
+fn change(items: &mut [toml::Value], changes: &[String]) {
+    for change in changes {
+        let (path, value) = change.split_once('=').unwrap_or_else(|| panic!("id.field=value, not {change}"));
+        let (id, fields) = path.split_once('.').expect("id.field");
         let value: toml::Table = format!("value = {value}").parse().unwrap_or_else(|error| panic!("{change}: {error}"));
-        let mut at = units.iter_mut().find(|item| item["id"].as_str() == Some(unit)).unwrap_or_else(|| panic!("no unit {unit}"));
+        let mut at = items.iter_mut().find(|item| item["id"].as_str() == Some(id)).unwrap_or_else(|| panic!("no {id}"));
         for field in fields.split('.') {
             at = match field.parse::<usize>() {
                 Ok(index) => &mut at[index],
@@ -55,6 +55,24 @@ fn changed_data(set: &[String], without: &[String]) -> BlueprintDb {
         }
         *at = value["value"].clone();
     }
+}
+
+/// The units with some T4 entries changed (`specs`) and derived again, then some numbers (`set`), and
+/// with some that nothing builds.
+fn changed_data(specs: &[String], set: &[String], without: &[String]) -> BlueprintDb {
+    let mut units = STANDARD_DATA.to_string();
+    let mut entries: toml::Table = experimentals::EXPERIMENTALS.parse().expect("data/experimentals.toml is valid");
+    change(entries["experimental"].as_array_mut().expect("T4 units"), specs);
+    for spec in experimentals::parse(&toml::to_string(&entries).expect("it was read")).expect("the changed T4 units are valid").experimental {
+        if specs.iter().any(|change| change.split('.').next() == Some(&spec.id)) {
+            let made = experimentals::derive(STANDARD_DATA, &spec).unwrap_or_else(|error| panic!("{}: {error}", spec.id));
+            eprintln!("{}: strength {:.3}, {:+.2} against {}\n{}", spec.id, made.strength, -made.answer_score, spec.answer, made.block);
+            units = experimentals::with_block(&units, &spec.id, &made.block);
+        }
+    }
+    let mut data: toml::Table = units.parse().expect("the units are valid");
+    let units = data["unit"].as_array_mut().expect("units");
+    change(units, set);
     for unit in units.iter_mut() {
         if let Some(builds) = unit.get_mut("builds").and_then(toml::Value::as_array_mut) {
             builds.retain(|made| !without.iter().any(|unit| made.as_str() == Some(unit)));
@@ -124,7 +142,7 @@ fn main() {
     let mut difficulties = [Difficulty::Normal; 2];
     let mut threads = std::thread::available_parallelism().map_or(1, usize::from);
     let (mut replay, mut t4) = (false, false);
-    let (mut set, mut without) = (Vec::new(), Vec::new());
+    let (mut specs, mut set, mut without) = (Vec::new(), Vec::new(), Vec::new());
     let two = |text: &str, between: char| -> [String; 2] {
         let (a, b) = text.split_once(between).unwrap_or((text, text));
         [a.to_string(), b.to_string()]
@@ -149,15 +167,16 @@ fn main() {
                 let (name, value) = value.split_once('=').expect("NAME=value");
                 std::env::set_var(format!("TRIAL_{name}"), value);
             }
+            "--spec" => specs.push(value),
             "--set" => set.push(value),
             "--without" => without.push(value),
             "--threads" => threads = value.parse().expect("a number"),
             _ => panic!("no such option: {flag}"),
         }
     }
-    let changed = !set.is_empty() || !without.is_empty();
+    let changed = !specs.is_empty() || !set.is_empty() || !without.is_empty();
     assert!(!(replay && changed), "--replay plays with the standard units");
-    let db = Arc::new(if changed { changed_data(&set, &without) } else { BlueprintDb::standard() });
+    let db = Arc::new(if changed { changed_data(&specs, &set, &without) } else { BlueprintDb::standard() });
     if t4 {
         print!("{}", t4_record::Record::header());
     }
