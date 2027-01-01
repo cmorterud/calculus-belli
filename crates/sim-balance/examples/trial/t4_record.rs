@@ -46,6 +46,9 @@ struct Giant {
     shots: u32,
     credited: i64,
     dealt: [f64; 7],
+    /// How many things on the ground or afloat its hits struck, and the health those took.
+    hits: u32,
+    health_taken: f64,
     /// The share of its whole health each kind of unit took.
     taken: BTreeMap<String, f64>,
     /// The mass of each side's army and defenses round it, summed over the looks it was fighting in.
@@ -97,7 +100,12 @@ impl Record {
             }
             *self.dealt.entry((side, key)).or_default() += mass;
             if let Some(giant) = hit.by.and_then(|by| self.giants.get_mut(&by.0)) {
-                giant.dealt[kind_of(unit)] += mass;
+                let kind = kind_of(unit);
+                giant.dealt[kind] += mass;
+                if kind != 6 {
+                    giant.hits += 1;
+                    giant.health_taken += hit.taken.to_num::<f64>();
+                }
                 giant.fought_at = Some(tick);
             }
         }
@@ -149,6 +157,7 @@ impl Record {
         for giant in self.giants.values() {
             let _ = write!(out, "t4\t{name}\t{seed}\t{}\t{}\t{}\t{}\t{ticks}", giant.side, factions[giant.side], factions[1 - giant.side], giant.key);
             let _ = write!(out, "\t{}\t{}\t{}\t{:.2}\t{}\t{}\t{}\t{}\t{}", giant.born, giant.last, u8::from(giant.died), giant.health, giant.idle, giant.in_reach, giant.fighting, giant.shots, giant.credited);
+            let _ = write!(out, "\t{}\t{:.0}", giant.hits, giant.health_taken);
             for dealt in giant.dealt {
                 let _ = write!(out, "\t{dealt:.0}");
             }
@@ -163,7 +172,7 @@ impl Record {
     /// The names of a line's fields, for what reads them.
     pub fn header() -> String {
         let kinds: Vec<String> = KINDS.iter().map(|kind| format!("dealt_{kind}")).collect();
-        format!("t4_fields\tmap\tseed\tside\tfaction\tfoe\tunit\tticks\tborn\tlast\tdied\thealth\tidle\tin_reach\tfighting\tshots\tcredited\t{}\tfirst_with\tfirst_against\twith\tagainst\ttaken\n", kinds.join("\t"))
+        format!("t4_fields\tmap\tseed\tside\tfaction\tfoe\tunit\tticks\tborn\tlast\tdied\thealth\tidle\tin_reach\tfighting\tshots\tcredited\thits\thealth_taken\t{}\tfirst_with\tfirst_against\twith\tagainst\ttaken\n", kinds.join("\t"))
     }
 }
 

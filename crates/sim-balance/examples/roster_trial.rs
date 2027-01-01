@@ -145,6 +145,10 @@ fn main() {
             "--pairs" => pairs = value.split(',').map(|pair| two(pair, ':')).collect(),
             "--seeds" => [first, last] = two(&value, '-').map(|seed| seed.parse().expect("a seed")),
             "--difficulties" => difficulties = two(&value, ',').map(|name| Difficulty::from_name(&name).expect("a difficulty")),
+            "--env" => {
+                let (name, value) = value.split_once('=').expect("NAME=value");
+                std::env::set_var(format!("TRIAL_{name}"), value);
+            }
             "--set" => set.push(value),
             "--without" => without.push(value),
             "--threads" => threads = value.parse().expect("a number"),
