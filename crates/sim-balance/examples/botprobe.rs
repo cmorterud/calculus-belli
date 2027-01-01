@@ -15,6 +15,7 @@ fn main() {
             "guns" => w.guns = Some(n() as usize),
             "reload" => w.reload_seconds = Some(n()),
             "reach" => w.reach_over_rule = Some(n()),
+            "strength" => spec.strength_over_rule = Some(n()),
             "speed" => spec.speed_over_line = n(),
             "setup" => spec.setup_seconds = if n() > 0.0 { Some(n()) } else { None },
             "cost" => spec.cost = n(),

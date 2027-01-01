@@ -78,6 +78,9 @@ pub struct Spec {
     /// target, as Rampart's 5, 2026-12-22). The siege it is solved by waits for it, so its guns
     /// hit harder for it.
     pub setup_seconds: Option<f64>,
+    /// Its strength over the one its target solves, in health and damage alike (a design target): for a
+    /// unit that AI matches show does less for its cost than its test fight says.
+    pub strength_over_rule: Option<f64>,
     /// On land and at sea: how long its model is, in world units (the design owner's pick, 2026-12-23
     /// for ships and 2026-12-31 on land: a T4 unit takes up the room it is drawn in). Its radius is
     /// half that, and it is drawn twice its radius long.
