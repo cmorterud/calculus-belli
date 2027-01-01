@@ -281,6 +281,7 @@
     kept ??= crypto.randomUUID?.() ?? String(Date.now());
     const stored = maps.put({ key: kept, map: JSON.parse(now), toml, picture: thumbnail(), changed: Date.now() });
     if (stored) maps.setOpen(kept);
+    at('me-kept').classList.toggle('lost', !stored);
     setText(at('me-kept'), stored ? 'Saved in this browser' : 'Not saved: this browser has no room, or keeps nothing. Download the map to keep it.');
     return toml;
   };
