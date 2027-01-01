@@ -280,6 +280,9 @@ fn skirmish_from(seed: u64, starts: [Vec2Fp; 2]) -> Scenario {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct MapData {
     pub name: String,
+    /// What the map looks like, one of `maps::CLIMATES`, where its file says; empty for the look
+    /// that goes with its name. Only a look: the simulation never reads it.
+    pub climate: String,
     pub map_units: i32,
     /// One per cell corner, row by row, in sixteenths of a unit.
     pub heights: Vec<i16>,

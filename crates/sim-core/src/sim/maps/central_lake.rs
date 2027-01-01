@@ -228,5 +228,5 @@ pub fn central_lake(settings: &MapSettings) -> MapData {
         layouts.push(vec![west_a, west_c, west_d, west_b, east_a, east_c, east_d, east_b]);
     }
     let (deposits, vents, scenery) = (layout.deposits, layout.vents, layout.scenery);
-    MapData { name: settings.id.clone(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(WATER_UNITS), deposits, vents, starts, layouts, scenery, landmarks: Vec::new() }
+    MapData { name: settings.id.clone(), climate: String::new(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(WATER_UNITS), deposits, vents, starts, layouts, scenery, landmarks: Vec::new() }
 }

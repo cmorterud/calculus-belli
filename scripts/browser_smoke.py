@@ -1,4 +1,4 @@
-"""Serve Trunk's dist and smoke-test the home page, the game, the lobby, and what a crash does, in headless Chromium."""
+"""Serve Trunk's dist and smoke-test the home page, the game, the lobby, the map editor, and what a crash does, in headless Chromium."""
 
 import os
 from functools import partial
@@ -189,6 +189,44 @@ def check_lobby(browser, url):
         page.close()
 
 
+def check_map_editor(browser, url):
+    """The map editor (assets/web/map-editor.js) makes a map, keeps it, opens it from a link, and plays it."""
+    context = browser.new_context(viewport={"width": 1280, "height": 800}, device_scale_factor=1)
+    page = context.new_page()
+    errors = []
+    page.on("pageerror", lambda error: errors.append(str(error)))
+    try:
+        page.goto(f"{url}/#map-editor", wait_until="domcontentloaded")
+        fine = page.get_by_text("Ready to play")
+        fine.wait_for(timeout=30_000)
+        page.get_by_role("textbox", name="The map's name").fill("Smoke Hills")
+        page.get_by_role("button", name="Hill", exact=True).click()
+        box = page.locator("#me-canvas").bounding_box()
+        page.mouse.click(box["x"] + box["width"] * 0.45, box["y"] + box["height"] * 0.3)
+        page.get_by_text("Saved in this browser").wait_for(timeout=20_000)
+        kept = page.evaluate("window.simMaps.all()[0]")
+        assert kept["map"]["name"] == "Smoke Hills" and len(kept["map"]["raise"]) == 3, kept["map"]
+        assert 'name = "Smoke Hills"' in kept["toml"], kept["toml"]
+        # Its link, in a browser that has no such map.
+        page.evaluate("Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (text) => { window.copied = text; } } })")
+        page.get_by_role("button", name="Share", exact=True).click()
+        page.wait_for_function("window.copied", timeout=10_000)
+        link = page.evaluate("window.copied")
+        friend = browser.new_context(viewport={"width": 1280, "height": 800}).new_page()
+        friend.on("pageerror", lambda error: errors.append(str(error)))
+        friend.goto(link, wait_until="domcontentloaded")
+        friend.wait_for_function("window.simMaps.all()[0]?.toml", timeout=30_000)
+        assert friend.evaluate("window.simMaps.all()[0].toml") == kept["toml"], "the link's map differs"
+        friend.context.close()
+        page.get_by_role("button", name="Try it").click()
+        page.wait_for_function("window.simEngineStats?.tick > 3", timeout=60_000)
+        assert "map=file" in page.url, page.url
+        assert not errors, "\n".join(errors)
+        print("The map editor made a map, shared it and played it", flush=True)
+    finally:
+        context.close()
+
+
 class Site(SimpleHTTPRequestHandler):
     """dist, with the headers the published site sends (assets/web/_headers): a script or connection
     they block is a console error, which fails check_game. These tests' own waits need eval, which
@@ -218,6 +256,7 @@ def main():
                 check_tally(browser, f"http://127.0.0.1:{server.server_port}")
                 check_game(browser, f"http://127.0.0.1:{server.server_port}")
                 check_lobby(browser, f"http://127.0.0.1:{server.server_port}")
+                check_map_editor(browser, f"http://127.0.0.1:{server.server_port}")
                 check_crashes(browser, f"http://127.0.0.1:{server.server_port}")
                 browser.close()
         finally:

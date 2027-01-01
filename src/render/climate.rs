@@ -1,11 +1,14 @@
-//! Climates: each map's colors for its ground, rock, sand, water and sky, from a table here keyed
-//! by the map's name, so that map files, and the simulation's checksums, are untouched. The
+//! Climates: each map's colors for its ground, rock, sand, water and sky. A map file may name one
+//! (`climate`); the maps that come with the game have theirs in a table here, keyed by the map's
+//! name. The simulation, and its checksums, know nothing of either. The
 //! shaders read the chosen climate from a uniform buffer, and the minimap draws with the same
 //! colors.
 //!
 //! Colors are in linear light, as the shaders work in.
 
 use bytemuck::{Pod, Zeroable};
+
+use crate::sim::scenario::MapData;
 
 /// The colors of one climate, laid out as the shaders' `Climate` struct: each a `vec4`, the
 /// last component unused except where said.
@@ -166,16 +169,34 @@ pub const SALT: Climate = Climate {
 };
 
 impl Climate {
-    /// The climate of the map by this name. Maps not in the table are temperate.
-    pub fn for_map(name: &str) -> Self {
-        match name {
-            "saddleback" | "sunken_road" => ARID,
-            "twin_passes" | "caldera" => VOLCANIC,
-            "scattered_isles" | "lantern_atoll" => TROPICAL,
-            "hoarfrost_sound" => WINTER,
-            "saltreach" => SALT,
+    /// The climate of a map: the one it names, or the one that goes with its name.
+    pub fn for_map(map: &MapData) -> Self {
+        match climate_name(map) {
+            "arid" => ARID,
+            "volcanic" => VOLCANIC,
+            "tropical" => TROPICAL,
+            "winter" => WINTER,
+            "salt" => SALT,
             _ => TEMPERATE,
         }
+    }
+}
+
+/// A map's climate by name, one of `maps::CLIMATES`.
+pub fn climate_name(map: &MapData) -> &str {
+    if map.climate.is_empty() { usual_climate(&map.name) } else { &map.climate }
+}
+
+/// The climate of the map by this name, where it names none itself. Maps not in the table are
+/// temperate.
+pub fn usual_climate(map: &str) -> &'static str {
+    match map {
+        "saddleback" | "sunken_road" => "arid",
+        "twin_passes" | "caldera" => "volcanic",
+        "scattered_isles" | "lantern_atoll" => "tropical",
+        "hoarfrost_sound" => "winter",
+        "saltreach" => "salt",
+        _ => "temperate",
     }
 }
 
@@ -209,11 +230,23 @@ mod tests {
 
     #[test]
     fn the_bundled_maps_each_have_a_climate_and_others_are_temperate() {
-        assert_eq!(Climate::for_map("saddleback"), ARID);
-        assert_eq!(Climate::for_map("twin_passes"), VOLCANIC);
-        assert_eq!(Climate::for_map("scattered_isles"), TROPICAL);
-        assert_eq!(Climate::for_map("highland"), TEMPERATE);
-        assert_eq!(Climate::for_map("generated"), TEMPERATE);
+        let map = |name: &str, climate: &str| MapData { name: name.into(), climate: climate.into(), ..crate::sim::maps::bundled("whetstone").expect("a bundled map") };
+        for (name, climate) in [("saddleback", ARID), ("twin_passes", VOLCANIC), ("scattered_isles", TROPICAL), ("hoarfrost_sound", WINTER), ("saltreach", SALT), ("highland", TEMPERATE), ("generated", TEMPERATE)] {
+            assert_eq!(Climate::for_map(&map(name, "")), climate, "{name}");
+        }
+        assert_eq!(Climate::for_map(&map("caldera", "winter")), WINTER, "what the map file says comes first");
+    }
+
+    /// Every climate a map file may name has colors and plants of its own here.
+    #[test]
+    fn every_climate_a_map_file_may_name_is_drawn() {
+        use crate::render::flora::Flora;
+        let whetstone = crate::sim::maps::bundled("whetstone").expect("a bundled map");
+        for climate in crate::sim::maps::CLIMATES {
+            let map = MapData { climate: climate.into(), ..whetstone.clone() };
+            assert_eq!(climate == "temperate", Climate::for_map(&map) == TEMPERATE, "{climate}");
+            assert_eq!(climate == "temperate", Flora::for_map(&map) == Flora::Temperate, "{climate}");
+        }
     }
 
     #[test]

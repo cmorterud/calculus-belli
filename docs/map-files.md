@@ -12,9 +12,20 @@ fair to every start. The named maps that come with the game are map files themse
 and [`saltreach.toml`](../data/maps/saltreach.toml) are hand-shaped: they lay their
 ground out themselves, stroke by stroke (see [Hand-shaped maps](#hand-shaped-maps) below).
 
+## The map editor
+
+The easy way to make a hand-shaped map is the editor at <https://calculusbelli.com/#map-editor>
+(**Map editor** on the home page). It writes these files: draw hills, ridges, water and the rest on
+the map, and everything on one side appears on the other. It opens and downloads `.toml` map files,
+so a map can go back and forth between it and a text editor; comments in the file are lost on the
+way. Maps made there are kept in the browser, and **Share** makes a link with the whole map in it.
+
+The picture is the game's own: the page runs the game's map generator (`src/map_editor.rs`), so the
+ground, the trees, and where armies cannot go are as they will be in a match.
+
 ## Playing one
 
-* **In the browser:** on the setup page pick **Your own map file**, then choose the file. The page
+* **In the browser:** on the setup page pick **Your own map**, then one made in the editor, or a file. The page
   keeps it in the browser's storage, so the game's address (`?map=file`) plays it again after a
   reload. Under **Generate a map**, **Save as a map file** downloads the settings chosen there as
   a map file to keep or change by hand.
@@ -36,6 +47,7 @@ resources = "rich"      # sparse, normal, or rich: deposits and vents
 reclaim = "some"        # none, some, or lots: rock fields and woods
 terrain = "hilly"       # flat, hilly, or rugged
 water = "lots"          # central_lake and islands only: some or lots
+# climate = "winter"    # the look: temperate, arid, volcanic, tropical, winter, or salt; temperate if left out
 # valleys = 3           # passes only: 1, 3, or 5 (1 or 3 at 5 km); 3 if left out (1 at 5 km)
 ```
 

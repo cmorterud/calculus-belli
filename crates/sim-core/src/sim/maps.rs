@@ -35,7 +35,9 @@ pub use islands::islands;
 pub use passes::passes;
 pub use twin_passes::twin_passes;
 
+pub mod file;
 pub mod shaped;
+pub mod survey;
 
 /// The maps that come with the game, by the name `--map` takes.
 pub const BUNDLED: [&str; 12] = ["highland", "twin_passes", "saddleback", "stillwater", "scattered_isles", "caldera", "sunken_road", "lantern_atoll", "whetstone", "dovetail", "hoarfrost_sound", "saltreach"];
@@ -58,8 +60,16 @@ pub fn team_sizes(name: &str) -> Vec<usize> {
     }
 }
 
+/// What a map file's `climate` may say: how the map looks (src/render/climate.rs), and nothing of
+/// how it plays.
+pub const CLIMATES: [&str; 6] = ["temperate", "arid", "volcanic", "tropical", "winter", "salt"];
+
 /// A map from its settings, by its kind.
 pub fn generate(settings: &MapSettings) -> MapData {
+    MapData { climate: settings.climate.clone(), ..made(settings) }
+}
+
+fn made(settings: &MapSettings) -> MapData {
     match settings.kind.as_str() {
         "passes" => passes(settings),
         "central_lake" => central_lake(settings),
@@ -71,7 +81,7 @@ pub fn generate(settings: &MapSettings) -> MapData {
 
 /// A named map's settings, as its file in data/maps gives them (GAME_SPECIFICATION.md §17.3):
 /// a kind of map, and what it is generated from.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct MapSettings {
     pub id: String,
@@ -95,6 +105,10 @@ pub struct MapSettings {
     /// Passes map has none.
     #[serde(default)]
     pub water: String,
+    /// One of `CLIMATES`, for how the map looks; empty for the look that goes with its id, which
+    /// for any map but those that come with the game is temperate.
+    #[serde(default)]
+    pub climate: String,
     /// A shaped map's layout, laid out by hand in its file: empty for every other kind.
     #[serde(skip)]
     pub shape: shaped::Shape,
@@ -105,7 +119,10 @@ const SHAPE_KEYS: [&str; 12] = ["water_level", "start", "teams", "raise", "crate
 
 /// A map file's text read: its settings, and a shaped map's layout.
 fn read(text: &str) -> Result<MapSettings, String> {
-    let mut table: toml::Table = toml::from_str(text).map_err(|error: toml::de::Error| error.message().to_string())?;
+    from_table(toml::from_str(text).map_err(|error: toml::de::Error| error.message().to_string())?)
+}
+
+fn from_table(mut table: toml::Table) -> Result<MapSettings, String> {
     let mut layout = toml::Table::new();
     for key in SHAPE_KEYS {
         if let Some(value) = table.remove(key) {
@@ -203,6 +220,7 @@ impl MapSettings {
             reclaim: one_of("reclaim", &choices.reclaim, "some", &["none", "some", "lots"])?,
             terrain: one_of("terrain", &choices.terrain, "hilly", &["flat", "hilly", "rugged"])?,
             water,
+            climate: String::new(),
             shape: shaped::Shape::default(),
         })
     }
@@ -213,6 +231,9 @@ impl MapSettings {
     /// partway. Its `id` names it in the game, and `name` is what it is called.
     pub fn from_file(text: &str) -> Result<Self, String> {
         let given = read(text).map_err(|error| format!("the map file cannot be read: {error}"))?;
+        if !given.climate.is_empty() && !CLIMATES.contains(&given.climate.as_str()) {
+            return Err(format!("climate is {}, not {}", CLIMATES.join(", "), given.climate));
+        }
         if given.kind == "shaped" {
             return Self::shaped_file(given);
         }
@@ -247,7 +268,7 @@ impl MapSettings {
             0
         };
         let name = given.name.trim();
-        Ok(Self { id: id.to_string(), name: if name.is_empty() { id.to_string() } else { name.chars().take(64).collect() }, valleys, ..usual })
+        Ok(Self { id: id.to_string(), name: if name.is_empty() { id.to_string() } else { name.chars().take(64).collect() }, valleys, climate: given.climate, ..usual })
     }
 
     /// A shaped map's file, checked by making the map.

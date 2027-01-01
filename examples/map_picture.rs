@@ -35,6 +35,7 @@ fn skirmish_map(seed: u64) -> MapData {
         .collect();
     MapData {
         name: "skirmish".to_string(),
+        climate: String::new(),
         map_units,
         heights: world.terrain.heights().to_vec(),
         blocked,

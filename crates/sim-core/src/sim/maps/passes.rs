@@ -208,7 +208,7 @@ pub fn passes(settings: &MapSettings) -> MapData {
     // Made with the range across the map, and turned so that it runs up it: the sides face each
     // other west and east, as the camera sees both alike, rather than one looking down at the
     // other.
-    quarter_turn(MapData { name: settings.id.clone(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(-1000), deposits, vents, starts, layouts, scenery, landmarks: Vec::new() })
+    quarter_turn(MapData { name: settings.id.clone(), climate: String::new(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(-1000), deposits, vents, starts, layouts, scenery, landmarks: Vec::new() })
 }
 
 /// A map turned a quarter turn, north to west: a point (x, y) goes to (width - y, x).

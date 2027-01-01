@@ -21,6 +21,7 @@ pub mod guide;
 pub mod hud;
 pub mod icons;
 pub mod input;
+pub mod map_editor;
 pub mod match_summary;
 pub mod menu_access;
 pub mod minimap;

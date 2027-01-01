@@ -31,6 +31,35 @@ pub fn sim_worker_main(queued: js_sys::Array) {
     sim_engine::sim_worker::worker_main(queued);
 }
 
+/// The map editor's worker (assets/web/map-editor.js) asks these three.
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn map_editor_open(file: &str) -> Result<String, String> {
+    sim_engine::map_editor::open(file)
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn map_editor_file(map: &str) -> Result<String, String> {
+    sim_engine::map_editor::file(map)
+}
+
+#[cfg(target_arch = "wasm32")]
+#[wasm_bindgen::prelude::wasm_bindgen]
+pub fn map_editor_sketch(map: &str, side: usize) -> Result<js_sys::Object, String> {
+    let sketch = sim_engine::map_editor::sketch(map, side)?;
+    let object = js_sys::Object::new();
+    for (key, value) in [
+        ("about", wasm_bindgen::JsValue::from(sketch.about.as_str())),
+        ("picture", js_sys::Uint8ClampedArray::from(sketch.picture.as_slice()).into()),
+        ("heights", js_sys::Int16Array::from(sketch.heights.as_slice()).into()),
+        ("ways", js_sys::Uint8Array::from(sketch.ways.as_slice()).into()),
+    ] {
+        js_sys::Reflect::set(&object, &key.into(), &value).map_err(|_| "the page takes no answer".to_string())?;
+    }
+    Ok(object)
+}
+
 fn main() {
     #[cfg(target_arch = "wasm32")]
     {
