@@ -11,7 +11,7 @@ use sim_engine::input::orders::{PendingBuild, RightClick, free_deposits, line_ce
 use sim_engine::render::{links, planetfall};
 use sim_engine::render::pipeline::UiFrame;
 use sim_engine::sim::blueprints::BlueprintId;
-use sim_engine::sim::components::SimId;
+use sim_engine::sim::components::{MoveClass, SimId};
 use sim_engine::sim::config::TERRAIN_CELL_UNITS;
 use sim_engine::sim::world::SimSnapshot;
 use sim_engine::templates::Fit;
@@ -168,12 +168,17 @@ impl Game {
             .collect()
     }
 
-    /// A structure with its lowest corner at `cell`, on the ground under its middle.
+    /// A structure with its lowest corner at `cell`, on the ground under its middle, or on the
+    /// water for what floats.
     fn placement_site(&self, blueprint: BlueprintId, cell: (u32, u32), valid: bool) -> PlacementSite {
         let cell_units = f64::from(TERRAIN_CELL_UNITS);
-        let width = f64::from(self.map.blueprints.get(blueprint).footprint) * cell_units;
+        let unit = self.map.blueprints.get(blueprint);
+        let width = f64::from(unit.footprint) * cell_units;
         let (x, y) = (f64::from(cell.0) * cell_units + width * 0.5, f64::from(cell.1) * cell_units + width * 0.5);
-        PlacementSite { blueprint, center: [x, y, self.map.heights.height_at(x, y)], width, valid }
+        let ground = self.map.heights.height_at(x, y);
+        let floats = unit.on_water || unit.move_class() == MoveClass::Hover;
+        let height = if floats { ground.max(f64::from(self.map.water_level)) } else { ground };
+        PlacementSite { blueprint, center: [x, y, height], width, valid }
     }
 
     /// Runs the interface, and hands back what to draw of it. What the player asks for goes in
