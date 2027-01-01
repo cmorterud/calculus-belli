@@ -12,7 +12,7 @@
 //!
 //! | Stat | Rule |
 //! | --- | --- |
-//! | strength | solved: beats an equal cost of its domain's T3 line keeping `winner_survivors[0]`; artillery (a siege experimental, 2026-12-20) breaks the T3 position within its cost's share of `[siege] seconds_max` at T3 |
+//! | strength | solved: beats an equal cost of its domain's T3 line keeping `winner_survivors[0]`, times its designer's `strength_over_rule`; artillery (a siege experimental, 2026-12-20) breaks the T3 position within its cost's share of `[siege] seconds_max` at T3 |
 //! | health, damage | the strength split by its time to kill, `[model]` at T4 times its role |
 //! | reach | `[model]` closing share at T4 x its speed x its time to kill; artillery and anti-air as multiples of the T4 line's reach; at sea, the Battleship's guns and anti-air carried one tier on (closing share and time to kill, T3 to T4) times its role |
 //! | speed | the entry's multiple of its domain's T3 line unit |
@@ -78,6 +78,9 @@ pub struct Spec {
     /// target, as Rampart's 5, 2026-12-22). The siege it is solved by waits for it, so its guns
     /// hit harder for it.
     pub setup_seconds: Option<f64>,
+    /// Its strength over the one its target solves, in health and damage alike (a design target): for a
+    /// unit that AI matches show does less for its cost than its test fight says.
+    pub strength_over_rule: Option<f64>,
     /// On land and at sea: how long its model is, in world units (the design owner's pick, 2026-12-23
     /// for ships and 2026-12-31 on land: a T4 unit takes up the room it is drawn in). Its radius is
     /// half that, and it is drawn twice its radius long.
@@ -773,7 +776,11 @@ pub fn derive(units: &str, spec: &Spec) -> Result<Derivation, String> {
     let keeps = number(&targets()["counters"]["winner_survivors"].as_array().expect("a band")[0]);
     // A bomber is solved as siege artillery is, against the T3 position with its SAMs.
     let siege = spec.role == "artillery" || spec.role == "bomber";
-    let strength = if siege {
+    let over_rule = spec.strength_over_rule.unwrap_or(1.0);
+    if over_rule <= 0.0 {
+        return Err("strength_over_rule must be above zero".into());
+    }
+    let strength = over_rule * if siege {
         // A siege experimental (2026-12-20, the design owner's pick): the least strength at which
         // its cost breaks the T3 position as fast as an equal cost of artillery must
         // ([siege] seconds_max at T3), outranging it; its answer catches it in the field.
@@ -813,7 +820,7 @@ pub fn derive(units: &str, spec: &Spec) -> Result<Derivation, String> {
                 format!("breaks the T3 position{} in {seconds:.0} s{}, its cost's share of [siege] seconds_max at T3 ({:.0} s)", if shape.flight.is_some() { " and its SAMs" } else { "" }, spec.setup_seconds.map_or(String::new(), |setup| format!(" with its {setup} s setup")), share * number(&targets()["siege"]["seconds_max"].as_array().expect("by tier")[2])) + &premium
             } else {
                 format!("beats an equal cost of {} keeping {keeps} ([counters] winner_survivors)", shape.line_key)
-            },
+            } + &if over_rule == 1.0 { String::new() } else { format!("; x {over_rule} for its designer's strength_over_rule") },
         ),
         ("health".into(), format!("{}", unit.health), format!("strength x sqrt(time to kill), time to kill {:.1} s ([model] T4 {})", shape.time_to_kill, if shape.flight.is_some() { "on land, what it bombs".to_string() } else { format!("x role {}", spec.role) })),
         ("speed".into(), format!("{}", unit.speed), format!("{} x {}'s", spec.speed_over_line, shape.line_key)),
@@ -904,8 +911,8 @@ pub fn stat_source(key: &str, family: crate::stat_sources::Family) -> Option<Opt
         });
     }
     Some(match family {
-        Family::Health | Family::Damage if spec.role == "artillery" => rule("the strength at which its cost breaks the T3 position within its share of [siege] seconds_max at T3, split by [model] time_to_kill_tier at T4 and its role"),
-        Family::Health | Family::Damage => rule("the strength that beats an equal cost of its domain's T3 line keeping [counters] winner_survivors, split by [model] time_to_kill_tier at T4 and its role"),
+        Family::Health | Family::Damage if spec.role == "artillery" => rule("the strength at which its cost breaks the T3 position within its share of [siege] seconds_max at T3, times its designer's strength_over_rule where the entry sets one, split by [model] time_to_kill_tier at T4 and its role"),
+        Family::Health | Family::Damage => rule("the strength that beats an equal cost of its domain's T3 line keeping [counters] winner_survivors, times its designer's strength_over_rule where the entry sets one, split by [model] time_to_kill_tier at T4 and its role"),
         Family::Body if spec.length.is_some() => rule("half its model's length, as the Battleship's is, so that it takes up the room it is drawn in"),
         Family::Body => rule("the ground an equal cost of its T3 line unit stands on, [price_list] line"),
         Family::Range => rule("[model] closing_share_land at T4 x its speed x its time to kill; times its designer's reach_over_rule where the entry sets one; artillery [model] artillery_over_line and anti-air [model] mobile_anti_air_over_line of the T4 line's reach; at sea, the Battleship's guns and anti-air carried from T3 to T4 by [model] closing_share_land and time_to_kill_tier, times its role"),

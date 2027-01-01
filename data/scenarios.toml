@@ -1111,7 +1111,7 @@ id = "t4_rampart_siege"
 title = "Rampart: a siege gun against a T3 position"
 theme = "land"
 blue_faction = "garrison"
-shows = "The position the Rampart is solved to break: heavy point defenses under a heavy shield. It outranges them, braces on its jacks, and shells the position down without loss in about two and a half minutes."
+shows = "The position the Rampart is solved to break: heavy point defenses under a heavy shield. It outranges them, braces on its jacks, and shells the position down without loss in a little over a minute."
 try = "Attack-move at the position. Then try walking it by hand in short steps: every move takes it off its jacks, and it must brace again before it fires. With fog of war on, keep the scout alive to spot for it."
 blue = [
     { unit = "rampart", count = 1, at = [700, 2_560] },

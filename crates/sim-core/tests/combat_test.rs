@@ -1389,3 +1389,29 @@ fn a_shell_that_strikes_within_the_tick_it_was_fired_in_says_where_from() {
     assert!(landed(60).iter().all(|shell| shell.from.is_some()));
     assert!(landed(300).iter().all(|shell| shell.from.is_none()));
 }
+
+/// What `roster_trial --t4` counts by: each hit, no larger than the health it took, and no change to
+/// the match for being written down.
+#[test]
+fn the_hit_log_says_what_each_hit_took_and_changes_nothing() {
+    let run = |logged: bool| {
+        let mut world = flat_world(false);
+        if logged {
+            world.log_hits();
+        }
+        let source = passive_unit(&mut world, Team::Blue, point(100, 100));
+        let target = passive_unit(&mut world, Team::Red, point(225, 100));
+        shoot(&mut world, point(100, 100), point(400, 100), fp_int(50), source, Team::Blue);
+        let mut hits = Vec::new();
+        for _ in 0..40 {
+            world.advance_tick(&[]);
+            hits.extend(world.hits().iter().map(|hit| (hit.by, hit.target, hit.taken, hit.of)));
+        }
+        (hits, source, target, world.compute_checksum())
+    };
+    let (hits, source, target, checksum) = run(true);
+    assert_eq!(hits, [(Some(source), target, fp_int(10), fp_int(100))]);
+    let (none, .., unlogged) = run(false);
+    assert!(none.is_empty(), "kept only when asked for");
+    assert_eq!(checksum, unlogged);
+}
