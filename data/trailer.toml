@@ -237,10 +237,39 @@ start = 10
 end = 200
 speed = 0.8
 camera = [
-    { tick = 10, look_at = [0, 0, 90], follow = { side = "blue", units = ["rampart"] }, yaw = 40, pitch = 16 },
-    { tick = 90, look_at = [20, 0, 100], follow = { side = "blue", units = ["rampart"] }, yaw = 330, pitch = 17 },
-    { tick = 91, look_at = [80, 0, 105], follow = { side = "blue", units = ["rampart"] }, yaw = 100, pitch = 14, cut = true },
-    { tick = 200, look_at = [100, 0, 120], follow = { side = "blue", units = ["rampart"] }, yaw = 120, pitch = 16 },
+    { tick = 10, look_at = [0, 0, 114], follow = { side = "blue", units = ["rampart"] }, yaw = 40, pitch = 16 },
+    { tick = 90, look_at = [25, 0, 124], follow = { side = "blue", units = ["rampart"] }, yaw = 330, pitch = 17 },
+    { tick = 91, look_at = [100, 0, 136], follow = { side = "blue", units = ["rampart"] }, yaw = 100, pitch = 14, cut = true },
+    { tick = 200, look_at = [120, 0, 152], follow = { side = "blue", units = ["rampart"] }, yaw = 120, pitch = 16 },
+]
+
+[[piece]]
+name = "drophammer"
+title = "Garrison Corps T4: the Drophammer stands over its tanks and lands a blow every three seconds on the column coming at it"
+map = "sunken_road"
+blue_faction = "garrison"
+red_faction = "breakers"
+blue = [
+    { unit = "drophammer", count = 1, at = [4200, 13600] },
+    { unit = "t2_heavy_tank", count = 12, at = [4300, 13790], columns = 6 },
+    { unit = "t3_heavy_walker", count = 4, at = [4260, 13440], columns = 4 },
+]
+red = [
+    { unit = "t2_heavy_tank", count = 60, at = [5500, 13600], columns = 12 },
+    { unit = "t1_medium_tank", count = 40, at = [5700, 13600], columns = 10 },
+]
+order = [
+    { tick = 0, side = "blue", kind = "attack_move", at = [5000, 13600] },
+    { tick = 0, side = "red", kind = "attack_move", at = [4200, 13600] },
+]
+start = 20
+end = 220
+speed = 0.8
+camera = [
+    { tick = 20, look_at = [115, 0, 202], follow = { side = "blue", units = ["drophammer"] }, yaw = 318, pitch = 12.5 },
+    { tick = 110, look_at = [140, 0, 208], follow = { side = "blue", units = ["drophammer"] }, yaw = 345, pitch = 12.5 },
+    { tick = 111, look_at = [-310, 0, 212], follow = { side = "red", units = ["t2_heavy_tank"] }, yaw = 290, pitch = 13, cut = true },
+    { tick = 220, look_at = [-310, 0, 212], follow = { side = "red", units = ["t2_heavy_tank"] }, yaw = 280, pitch = 13 },
 ]
 
 [[piece]]
@@ -265,10 +294,10 @@ start = 5
 end = 150
 speed = 0.6
 camera = [
-    { tick = 5, look_at = [80, 60, 200], follow = { side = "blue", units = ["dreadnought"] }, yaw = 40, pitch = 19 },
-    { tick = 70, look_at = [110, 30, 190], follow = { side = "blue", units = ["dreadnought"] }, yaw = 68, pitch = 18 },
-    { tick = 71, look_at = [-150, 0, 175], follow = { side = "blue", units = ["dreadnought"] }, yaw = 245, pitch = 15, cut = true },
-    { tick = 101, look_at = [-150, -30, 170], follow = { side = "blue", units = ["dreadnought"] }, yaw = 236, pitch = 15 },
+    { tick = 5, look_at = [105, 80, 265], follow = { side = "blue", units = ["dreadnought"] }, yaw = 40, pitch = 19 },
+    { tick = 70, look_at = [145, 40, 255], follow = { side = "blue", units = ["dreadnought"] }, yaw = 68, pitch = 18 },
+    { tick = 71, look_at = [-190, 0, 250], follow = { side = "blue", units = ["dreadnought"] }, yaw = 245, pitch = 15, cut = true },
+    { tick = 101, look_at = [-190, -38, 244], follow = { side = "blue", units = ["dreadnought"] }, yaw = 236, pitch = 15 },
     { tick = 102, look_at = [-30, 90, 140], follow = { side = "red", units = ["t3_battleship"] }, yaw = 322, pitch = 16, cut = true },
     { tick = 150, look_at = [-30, 90, 150], follow = { side = "red", units = ["t3_battleship"] }, yaw = 298, pitch = 17 },
 ]
@@ -292,14 +321,14 @@ order = [
     { tick = 0, side = "blue", kind = "move", at = [4500, 4900] },
     { tick = 120, side = "red", kind = "spread_attack", at = [5100, 4900] },
 ]
-start = 195
-end = 380
+start = 228
+end = 413
 speed = 0.8
 camera = [
-    { tick = 195, look_at = [-90, 0, 130], follow = { side = "blue" }, yaw = 225, pitch = 18 },
-    { tick = 295, look_at = [-90, 0, 135], follow = { side = "blue" }, yaw = 262, pitch = 19 },
-    { tick = 296, look_at = [-60, 0, 85], follow = { side = "blue" }, yaw = 122, pitch = 13, cut = true },
-    { tick = 380, look_at = [-60, 0, 95], follow = { side = "blue" }, yaw = 92, pitch = 15 },
+    { tick = 228, look_at = [-100, 0, 148], follow = { side = "blue" }, yaw = 225, pitch = 18 },
+    { tick = 328, look_at = [-100, 0, 154], follow = { side = "blue" }, yaw = 262, pitch = 19 },
+    { tick = 329, look_at = [-75, 0, 106], follow = { side = "blue" }, yaw = 122, pitch = 13, cut = true },
+    { tick = 413, look_at = [-75, 0, 116], follow = { side = "blue" }, yaw = 92, pitch = 15 },
 ]
 
 [[piece]]
@@ -309,8 +338,8 @@ map = "lantern_atoll"
 blue_faction = "breakers"
 red_faction = "garrison"
 blue = [
-    { unit = "courser", count = 1, at = [6700, 4900] },
-    { unit = "t2_assault_hovercraft", count = 10, at = [6830, 4900], columns = 5 },
+    { unit = "courser", count = 1, at = [7400, 4900] },
+    { unit = "t2_assault_hovercraft", count = 10, at = [7560, 4900], columns = 5 },
 ]
 red = [
     { unit = "t2_point_defense", cell = [238, 236] },
@@ -322,16 +351,16 @@ red = [
 ]
 order = [
     { tick = 0, side = "blue", kind = "attack_move", at = [4600, 4900] },
-    { tick = 60, side = "red", kind = "spread_attack", at = [5000, 4900] },
+    { tick = 200, side = "red", kind = "spread_attack", at = [5000, 4900] },
 ]
-start = 20
-end = 260
+start = 160
+end = 400
 speed = 0.8
 camera = [
-    { tick = 20, look_at = [85, 0, 128], follow = { side = "blue", units = ["courser"] }, yaw = 128, pitch = 20 },
-    { tick = 120, look_at = [85, 0, 128], follow = { side = "blue", units = ["courser"] }, yaw = 65, pitch = 20 },
-    { tick = 121, look_at = [-70, 0, 150], follow = { side = "blue", units = ["courser"] }, yaw = 285, pitch = 16, cut = true },
-    { tick = 260, look_at = [-70, 0, 165], follow = { side = "blue", units = ["courser"] }, yaw = 262, pitch = 18 },
+    { tick = 160, look_at = [110, 0, 165], follow = { side = "blue", units = ["courser"] }, yaw = 128, pitch = 20 },
+    { tick = 260, look_at = [110, 0, 165], follow = { side = "blue", units = ["courser"] }, yaw = 65, pitch = 20 },
+    { tick = 261, look_at = [-80, 0, 172], follow = { side = "blue", units = ["courser"] }, yaw = 285, pitch = 16, cut = true },
+    { tick = 400, look_at = [-80, 0, 186], follow = { side = "blue", units = ["courser"] }, yaw = 262, pitch = 18 },
 ]
 
 [[piece]]
@@ -356,10 +385,10 @@ start = 20
 end = 220
 speed = 0.8
 camera = [
-    { tick = 20, look_at = [70, 0, 180], follow = { side = "blue", units = ["cleaver"] }, yaw = 125, pitch = 14 },
-    { tick = 110, look_at = [70, 0, 180], follow = { side = "blue", units = ["cleaver"] }, yaw = 65, pitch = 14 },
-    { tick = 111, look_at = [-60, 0, 150], follow = { side = "blue", units = ["cleaver"] }, yaw = 295, pitch = 16, cut = true },
-    { tick = 220, look_at = [-60, 0, 150], follow = { side = "blue", units = ["cleaver"] }, yaw = 255, pitch = 18 },
+    { tick = 20, look_at = [85, 0, 215], follow = { side = "blue", units = ["cleaver"] }, yaw = 125, pitch = 14 },
+    { tick = 110, look_at = [85, 0, 215], follow = { side = "blue", units = ["cleaver"] }, yaw = 65, pitch = 14 },
+    { tick = 111, look_at = [-75, 0, 212], follow = { side = "blue", units = ["cleaver"] }, yaw = 295, pitch = 16, cut = true },
+    { tick = 220, look_at = [-75, 0, 212], follow = { side = "blue", units = ["cleaver"] }, yaw = 255, pitch = 18 },
 ]
 
 [[piece]]
@@ -369,7 +398,8 @@ map = "hoarfrost_sound"
 blue_faction = "directorate"
 red_faction = "breakers"
 blue = [
-    { unit = "ecliptic", count = 2, at = [10850, 4760], columns = 2 },
+    { unit = "ecliptic", count = 1, at = [10850, 4650] },
+    { unit = "ecliptic", count = 1, at = [10790, 4870] },
     { unit = "t3_air_superiority", count = 8, at = [10650, 4760], columns = 4 },
 ]
 red = [
@@ -389,8 +419,8 @@ start = 10
 end = 95
 speed = 0.5
 camera = [
-    { tick = 10, look_at = [-790, 0, 470], follow = { side = "blue", units = ["ecliptic"] }, yaw = 270, pitch = 20 },
-    { tick = 40, look_at = [-790, 0, 470], follow = { side = "blue", units = ["ecliptic"] }, yaw = 270, pitch = 20 },
+    { tick = 10, look_at = [-830, 0, 510], follow = { side = "blue", units = ["ecliptic"] }, yaw = 270, pitch = 20 },
+    { tick = 40, look_at = [-830, 0, 510], follow = { side = "blue", units = ["ecliptic"] }, yaw = 270, pitch = 20 },
     { tick = 41, look_at = [12880, 4760, 290], yaw = 295, pitch = 22, cut = true },
     { tick = 95, look_at = [12880, 4760, 330], yaw = 318, pitch = 24 },
 ]
@@ -480,8 +510,8 @@ start = 5
 end = 130
 speed = 0.5
 camera = [
-    { tick = 5, look_at = [60, 40, 150], follow = { side = "blue" }, yaw = 45, pitch = 16 },
-    { tick = 60, look_at = [80, 40, 160], follow = { side = "blue" }, yaw = 75, pitch = 17 },
+    { tick = 5, look_at = [75, 48, 184], follow = { side = "blue" }, yaw = 45, pitch = 16 },
+    { tick = 60, look_at = [98, 48, 195], follow = { side = "blue" }, yaw = 75, pitch = 17 },
     { tick = 61, look_at = [-60, 0, 110], follow = { side = "red", units = ["t3_battleship"] }, yaw = 320, pitch = 16, cut = true },
     { tick = 130, look_at = [-60, 0, 120], follow = { side = "red", units = ["t3_battleship"] }, yaw = 345, pitch = 17 },
 ]
@@ -729,5 +759,5 @@ order = [
 start = 53
 end = 54
 camera = [
-    { tick = 53, look_at = [-84, 10, 98], follow = { side = "blue", units = ["rampart"] }, yaw = 2, pitch = 16.5 },
+    { tick = 53, look_at = [-121, 13, 134], follow = { side = "blue", units = ["rampart"] }, yaw = 2, pitch = 16.5 },
 ]
