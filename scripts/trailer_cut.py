@@ -50,14 +50,16 @@ TRAILER = [
     ("sound_battle", 28.8, 3.0, None),
     ("swarm", 9.3, 3.0, None),
     ("swarm", 16.8, 3.0, None),
-    ("isobath", 0.6, 3.0, ("T4 \u00b7 Survey Directorate", "Isobath")),
+    ("isobath", 0.5, 3.0, ("T4 \u00b7 Survey Directorate", "Isobath")),
     ("rampart", 3.5, 3.0, ("T4 \u00b7 Garrison Corps", "Rampart")),
-    ("courser", 8.0, 1.5, ("T4 \u00b7 Breakers\u2019 Union", "Courser")),
-    ("courser", 28.2, 1.5, None),
+    ("drophammer", 5.4, 1.5, ("T4 \u00b7 Garrison Corps", "Drophammer")),
+    ("drophammer", 17.0, 1.5, None),
+    ("courser", 7.6, 1.5, ("T4 \u00b7 Breakers\u2019 Union", "Courser")),
+    ("courser", 16.9, 1.5, None),
     ("cleaver", 7.6, 3.0, ("T4 \u00b7 Breakers\u2019 Union", "Cleaver")),
-    ("dreadnoughts", 14.3, 3.0, ("T4 \u00b7 Garrison Corps", "Dreadnought")),
-    ("meridian", 2.0, 3.0, ("T4 \u00b7 Survey Directorate", "Meridian")),
-    ("ecliptic", 3.6, 1.5, ("T4 \u00b7 Survey Directorate", "Ecliptic")),
+    ("dreadnoughts", 14.6, 3.0, ("T4 \u00b7 Garrison Corps", "Dreadnought")),
+    ("meridian", 1.6, 3.0, ("T4 \u00b7 Survey Directorate", "Meridian")),
+    ("ecliptic", 3.2, 1.5, ("T4 \u00b7 Survey Directorate", "Ecliptic")),
     ("ecliptic", 9.3, 1.5, None),
     ("isochrone", 0.9, 1.5, ("T4 \u00b7 Survey Directorate", "Isochrone")),
     ("isochrone", 3.25, 4.5, None),
@@ -89,7 +91,7 @@ DISCORD = [
 ]
 # How fierce the fight is over each film, for the score: seconds and 0 to 1.
 CUTS = {
-    "trailer": (TRAILER, "0:0.05,15:0.25,26:0.4,30:0.8,48:1,79.5:1,82.5:0.7,84.5:1,90.5:0.3,96.5:0.1"),
+    "trailer": (TRAILER, "0:0.05,15:0.25,26:0.4,30:0.8,48:1,84:1,85.5:0.7,87:1,93.5:0.3,99.5:0.1"),
     "short": (SHORT, "0:0.3,9:0.7,18:1,22.5:0.6,27:0.1"),
     "discord": (DISCORD, "0:0.9,4:0.7,7.5:1,19:0.9,22:1,25:0.7,29:0.1"),
 }
