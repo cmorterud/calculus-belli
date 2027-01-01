@@ -88,5 +88,5 @@ pub fn twin_passes() -> MapData {
     }
     let starts = [cell_point(start), cell_point((last - start.0, last - start.1))];
     let (deposits, vents, scenery) = (layout.deposits, layout.vents, layout.scenery);
-    MapData { name: "twin_passes".into(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(WATER_UNITS), deposits, vents, starts, layouts: Vec::new(), scenery, landmarks: Vec::new() }
+    MapData { name: "twin_passes".into(), climate: String::new(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(WATER_UNITS), deposits, vents, starts, layouts: Vec::new(), scenery, landmarks: Vec::new() }
 }

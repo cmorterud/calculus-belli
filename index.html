@@ -44,6 +44,9 @@
   <!--quick-match--><link data-trunk rel="copy-file" href="assets/web/quick-match.js" /><!--/quick-match-->
   <link data-trunk rel="copy-file" href="assets/web/map-starts.js" />
   <link data-trunk rel="copy-file" href="assets/web/lobby.js" />
+  <link data-trunk rel="copy-file" href="assets/web/map-editor.js" />
+  <link data-trunk rel="copy-file" href="assets/web/map-view.js" />
+  <link data-trunk rel="copy-file" href="assets/web/map-editor.css" />
   <!-- Whether "Play" opens the lobby (data/site.toml, [lobby]) or the older setup form. -->
   <meta name="match-lobby" content="__SITE_LOBBY__">
   <!-- trunk builds the game for the browser and wires it in here. It loads while the player
@@ -204,7 +207,7 @@
     .lobby .countdown { font-size: 18px; font-weight: 600; color: var(--brass-strong); }
     .lobby .button.is-ready { background: var(--materiel); }
     /* The loading picture stays over the canvas until the game's first frame is on it. */
-    html.drawn #loading, body:has(canvas) #landing, html.playing #landing { display: none; }
+    html.drawn #loading, body:has(> canvas) #landing, html.playing #landing { display: none; }
 
     /* A choice for whoever has a mouse, which the game needs. */
     @media (hover: none) and (pointer: coarse) { @media not all and (any-pointer: fine) { .needs-mouse { display: none !important; } } }
@@ -271,7 +274,7 @@
     .start.lead .about { font-size: 17px; max-width: 40ch; }
     .start.wide { grid-column: span 2; }
     .start.learn { background: linear-gradient(150deg, #58763e, #3c4a2b); }
-    .more-ways { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); margin: 20px 0 0; padding: 0; list-style: none; gap: 0 24px; }
+    .more-ways { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); margin: 20px 0 0; padding: 0; list-style: none; gap: 0 24px; }
     .more-ways a { display: block; height: 100%; box-sizing: border-box; padding: 16px 0; border-top: 1px solid var(--line); color: var(--muted); font-size: 15px; text-decoration: none; transition: border-color 0.15s; }
     .more-ways strong { display: block; color: var(--text-strong); font-size: 17px; font-weight: 600; }
     .more-ways a:hover { border-top-color: var(--brass); }
@@ -375,6 +378,13 @@
     .map:hover::after { border-color: var(--rim); }
     .map:has(input:checked)::after { border: 3px solid var(--brass); }
     .map:has(input:focus-visible) { outline: 2px solid var(--brass-strong); outline-offset: 2px; }
+    .my-maps { display: grid; justify-items: start; gap: 12px; margin-bottom: 20px; }
+    .my-maps ul { display: grid; grid-template-columns: repeat(auto-fill, minmax(112px, 1fr)); gap: 12px; width: 100%; margin: 0; padding: 0; list-style: none; }
+    .my-maps ul:empty { display: none; }
+    .my-maps ul button { display: block; width: 100%; padding: 0; font: 15px/1.3 var(--font); color: var(--text-strong); text-align: left; overflow-wrap: anywhere; background: none; border: 0; cursor: pointer; }
+    .my-maps img { display: block; width: 100%; aspect-ratio: 1; object-fit: cover; margin-bottom: 6px; border-radius: 9px; box-shadow: 0 0 0 1px var(--line); }
+    .my-maps button:hover img { box-shadow: 0 0 0 2px var(--rim); }
+    .my-maps button[aria-pressed="true"] img { box-shadow: 0 0 0 3px var(--brass); }
     .map .text { position: absolute; inset: auto 0 0 0; padding: 26px 9px 8px; background: linear-gradient(rgb(11 13 12 / 0), rgb(11 13 12 / 0.9)); }
     .map strong { display: block; color: var(--text-strong); font-size: 14px; line-height: 1.2; font-weight: 600; }
     .map .facts, .map .about { display: none; }
@@ -609,6 +619,7 @@
           <ul class="more-ways">
             <li><a href="#watch"><strong>Watch a match</strong>Two AIs fight it out, or replay one of yours.</a></li>
             <li><a href="scenarios/" data-local-href="?scenarios"><strong>Scenarios</strong>Dozens of small set battles to try and win.</a></li>
+            <li><a href="#map-editor"><strong>Map editor</strong>Shape a map of your own, then play on it.</a></li>
             <li><a href="?map=playtest"><strong>Sandbox</strong>Every unit in the game, free to build and test.</a></li>
             <li><a href="?battle"><strong>5,000-unit battle</strong>Two huge armies collide. Sit back and watch.</a></li>
           </ul>
@@ -697,7 +708,7 @@
       <section class="block" aria-labelledby="maps-heading">
         <div class="wrap">
           <h2 id="maps-heading">Pick your ground</h2>
-          <p class="intro">From a quick duel in the hills to a 6v6 war across the salt.</p>
+          <p class="intro">From a quick duel in the hills to a 6v6 war across the salt. Or <a href="#map-editor">shape a map of your own</a>.</p>
           <div class="map-strip">
             <a href="#play=skirmish"><img src="maps/skirmish.png" alt="" loading="lazy"><span>Skirmish<small>10 km &middot; 1v1</small></span></a>
             <a href="#play=highland"><img src="maps/highland.png" alt="" loading="lazy"><span>Highland<small>10 km &middot; up to 3v3</small></span></a>
@@ -912,18 +923,23 @@
                   <input type="radio" name="map" value="file" id="map-file" data-teams="1v1">
                   <img src="maps/generate.png" alt="Three kinds of map side by side, as a map file can ask for: passes, a central lake, or islands">
                   <span class="text">
-                    <strong>Your own map file</strong>
-                    <span class="facts" id="map-file-facts">A .toml file from your computer</span>
-                    <span class="about">A map file names a kind of map and its settings, as the generator's are, or lays a map out by hand, ridge by ridge. Save one from <em>Generate a map</em>, or start from one of the game's own.</span>
+                    <strong>Your own map</strong>
+                    <span class="facts" id="map-file-facts">One you made, or a map file</span>
+                    <span class="about">One from the map editor, or a map file: one a friend sent, one saved from <em>Generate a map</em>, or one of the game's own.</span>
                   </span>
                 </label>
               </fieldset>
 
               <fieldset id="file-options" class="sub" hidden disabled aria-labelledby="file-heading">
-                <h3 id="file-heading">The map file</h3>
+                <h3 id="file-heading">Your own map</h3>
+                <div class="my-maps">
+                  <p class="hint" id="my-maps-none">You have not made a map yet. The map editor is where you do: shape the ground, place the starts, and play on it.</p>
+                  <ul id="my-maps" aria-label="Maps you made"></ul>
+                  <a class="button ghost small" href="#map-editor">Open the map editor</a>
+                </div>
                 <div class="fields">
                   <div class="field">
-                    <label for="map-file-input">File</label>
+                    <label for="map-file-input">Or a map file</label>
                     <input id="map-file-input" type="file" accept=".toml,text/plain" aria-describedby="map-file-hint">
                     <span class="hint" id="map-file-hint" role="status">Pick a map file. It stays in this browser, so a reload plays it again.</span>
                   </div>
@@ -1222,6 +1238,99 @@
       </div>
     </main>
 
+    <!-- The map editor (assets/web/map-editor.js, .css): shape a map, keep it, share it, play it.
+         Its script and styles load the first time it is opened. -->
+    <main id="view-map-editor" data-view="map-editor" data-title="Map editor | __SITE_NAME__" hidden>
+      <div class="me-bar">
+        <h1 tabindex="-1">Map editor</h1>
+        <input class="text" id="me-name" aria-label="The map's name" maxlength="48" autocomplete="off" spellcheck="false">
+        <button class="button ghost small" type="button" id="me-open">My maps</button>
+        <button class="button ghost small" type="button" id="me-share">Share</button>
+        <span class="me-kept" id="me-kept" role="status"></span>
+        <button class="button ghost small" type="button" id="me-try" title="A 1v1 against the Beginner AI, with the whole map in sight">Try it</button>
+        <button class="button primary small" type="button" id="me-setup">Set up a match</button>
+      </div>
+      <div class="me-body">
+        <div class="me-tools" id="me-tools" role="toolbar" aria-label="Tools" aria-orientation="vertical">
+          <div role="group">
+            <button type="button" data-tool="select" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 3l14 8-6 1.6L10.5 19z"/></svg>Select</button>
+          </div>
+          <div role="group">
+            <button type="button" data-tool="hill" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18c4 0 5-9 10-9s6 9 10 9"/></svg>Hill</button>
+            <button type="button" data-tool="ridge" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 19l6-10 3 4 4-8 7 14"/></svg>Ridge</button>
+            <button type="button" data-tool="plateau" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 18h3l2-9h10l2 9h3"/></svg>Plateau</button>
+            <button type="button" data-tool="canyon" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 7h5l2 10h6l2-10h5"/></svg>Canyon</button>
+            <button type="button" data-tool="crater" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 17l4-7c2 6 10 6 12 0l4 7"/></svg>Crater</button>
+            <button type="button" data-tool="ramp" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18h18V8z"/></svg>Ramp</button>
+            <button type="button" data-tool="level" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 15h18M7 11l-2-2M12 10V6M17 11l2-2"/></svg>Flatten</button>
+          </div>
+          <div role="group">
+            <button type="button" data-tool="water" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 9c3-3 5 3 8 0s5 3 8 0 3 0 4 0M2 15c3-3 5 3 8 0s5 3 8 0 3 0 4 0"/></svg>Water</button>
+          </div>
+          <div role="group">
+            <button type="button" data-tool="start" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 21V4l12 4-12 5"/></svg>Start</button>
+            <button type="button" data-tool="deposit" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 4l7 8-7 8-7-8z"/></svg>Deposit</button>
+            <button type="button" data-tool="vent" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M13 3L6 13h5l-1 8 7-11h-5z"/></svg>Vent</button>
+            <button type="button" data-tool="wood" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l6 9h-4l4 6H6l4-6H6zM12 18v3"/></svg>Wood</button>
+            <button type="button" data-tool="rocks" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 18l3-7 5-2 3 4 4 1 3 4z"/></svg>Rocks</button>
+            <button type="button" data-tool="name" aria-pressed="false"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6V4h16v2M12 4v16M9 20h6"/></svg>Name</button>
+          </div>
+        </div>
+        <div class="me-stage" id="me-stage">
+          <p class="me-wait" id="me-wait">Loading the map maker&hellip;</p>
+          <div class="me-over top">
+            <div class="me-group" role="group" aria-label="View">
+              <button type="button" id="me-flat" aria-pressed="true">From above</button>
+              <button type="button" id="me-solid" aria-pressed="false">3D</button>
+            </div>
+            <label class="me-tick"><input type="checkbox" id="me-walk"> Where armies can't go</label>
+            <label class="me-tick"><input type="checkbox" id="me-grid"> 1 km grid</label>
+            <div class="me-group right">
+              <button type="button" id="me-undo" disabled>Undo</button>
+              <button type="button" id="me-redo" disabled>Redo</button>
+            </div>
+          </div>
+          <div class="me-over bottom">
+            <p class="me-hint"><span id="me-hint"></span> <span id="me-place"></span></p>
+            <div class="me-group right">
+              <button type="button" id="me-out" aria-label="Zoom out">&minus;</button>
+              <button type="button" id="me-fit">Whole map</button>
+              <button type="button" id="me-in" aria-label="Zoom in">+</button>
+            </div>
+          </div>
+          <p class="me-say" id="me-say" role="status"></p>
+        </div>
+        <section class="me-panel" aria-labelledby="me-panel-heading">
+          <div class="me-status">
+            <ul id="me-problems" aria-live="polite"></ul>
+            <p class="me-note" id="me-counts"></p>
+          </div>
+          <div class="me-panel-head">
+            <h2 id="me-panel-heading" tabindex="-1">Map</h2>
+            <button type="button" id="me-panel-back" hidden>Back to the map</button>
+          </div>
+          <div id="me-panel-body"></div>
+        </section>
+      </div>
+      <dialog class="me-shelf" id="me-maps" aria-labelledby="me-maps-heading">
+        <div class="me-shelf-head"><h2 id="me-maps-heading">My maps</h2><button class="button ghost small" type="button" data-close>Close</button></div>
+        <p class="me-note" id="me-mine-none">Maps you make are kept here, in this browser.</p>
+        <ul class="me-cards" id="me-mine"></ul>
+        <h3>Start a new one</h3>
+        <div class="me-blank" id="me-blank" role="group" aria-label="A new map, by its size"></div>
+        <p class="me-note">Every map is fair: what you put on one side, the other side gets too, turned half way round.</p>
+        <h3>Or change one of the game's</h3>
+        <ul class="me-cards" id="me-game-maps"></ul>
+        <h3>Or open a map file</h3>
+        <label class="me-file">A .toml file <input type="file" id="me-file" accept=".toml,text/plain"></label>
+      </dialog>
+      <dialog class="me-shelf small" id="me-link-box" aria-labelledby="me-link-heading">
+        <div class="me-shelf-head"><h2 id="me-link-heading">A link to this map</h2><button class="button ghost small" type="button" data-close>Close</button></div>
+        <input class="text" id="me-link" readonly aria-label="A link to this map">
+        <p class="me-note">Copy it from here. The whole map is in the link.</p>
+      </dialog>
+    </main>
+
     <!-- Join: where an invite link (#join=<id>) lands: the match, a name, and Join. -->
     <main id="view-join" data-view="join" data-title="Join a match | __SITE_NAME__" hidden>
       <div class="wrap">
@@ -1432,7 +1541,7 @@
       <div class="wrap">
         <nav aria-labelledby="footer-play">
           <h2 id="footer-play">Play</h2>
-          <ul><li><a href="#play">Set up a match</a></li><li><a href="?tutorial">Tutorial</a></li><li><a href="?campaign">Campaign</a></li><li><a href="scenarios/" data-local-href="?scenarios">Scenarios</a></li><li><a href="#watch">Watch and replays</a></li></ul>
+          <ul><li><a href="#play">Set up a match</a></li><li><a href="#map-editor">Map editor</a></li><li><a href="?tutorial">Tutorial</a></li><li><a href="?campaign">Campaign</a></li><li><a href="scenarios/" data-local-href="?scenarios">Scenarios</a></li><li><a href="#watch">Watch and replays</a></li></ul>
         </nav>
         <nav aria-labelledby="footer-more">
           <h2 id="footer-more">More</h2>
@@ -1548,6 +1657,23 @@
     // A picked map file stays in the browser's storage, where the game reads it (?map=file).
     const mapFileKey = 'sim-engine-map-file';
     const storedMapFile = () => storage.get(mapFileKey);
+    // The maps made in the map editor (#map-editor), kept in this browser: each with the editor's own
+    // `map`, the map file the game plays (`toml`), a small `picture` and when it was last `changed`.
+    window.simMaps = (() => {
+      const mapsKey = 'calculus-belli-maps';
+      const openKey = 'calculus-belli-map-editing';
+      const all = () => { try { return JSON.parse(storage.get(mapsKey)) ?? []; } catch { return []; } };
+      const write = (maps) => storage.set(mapsKey, JSON.stringify(maps));
+      return {
+        all,
+        get: (key) => all().find((entry) => entry.key === key),
+        put: (entry) => write([...all().filter((other) => other.key !== entry.key), entry]),
+        remove: (key) => write(all().filter((entry) => entry.key !== key)),
+        // The one the editor had open last, to open again.
+        open: () => storage.get(openKey),
+        setOpen: (key) => storage.set(openKey, key),
+      };
+    })();
     // Enough of a map file to describe it and offer the matches it has starts for; the game
     // reads the whole file, and says what is wrong with one it cannot make.
     const readMapFile = (text) => {
@@ -1614,11 +1740,36 @@
         return;
       }
       const file = readMapFile(text);
+      const mine = window.simMaps.all().find((entry) => entry.toml === text && entry.picture);
+      Object.assign(radio.nextElementSibling, mine ? { src: mine.picture, alt: '' } : { src: 'maps/generate.png', alt: 'Three kinds of map side by side, as a map file can ask for: passes, a central lake, or islands' });
       radio.dataset.teams = file.sizes.map((per) => `${per}v${per}`).join(' ');
       mapNames.file = file.name;
       document.getElementById('map-file-facts').textContent = `${file.name} · ${kindNames[file.kind] || file.kind || '?'} · ${file.size || '?'} km · up to ${file.players} players`;
       document.getElementById('map-file-hint').textContent = `Playing ${file.name}. Pick another file to change it.`;
     };
+    // The maps made here, to pick one without leaving the form. They may have changed in the editor
+    // since, so they are written again each time the form is opened.
+    const showMyMaps = () => {
+      const mine = window.simMaps.all().filter((entry) => entry.toml).sort((a, b) => b.changed - a.changed);
+      document.getElementById('my-maps-none').hidden = mine.length > 0;
+      document.getElementById('my-maps').replaceChildren(...mine.map((entry) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('aria-pressed', String(entry.toml === storedMapFile()));
+        const picture = Object.assign(new Image(), { src: entry.picture || 'maps/generate.png', alt: '' });
+        button.append(picture, entry.map.name);
+        button.addEventListener('click', () => {
+          storage.set(mapFileKey, entry.toml);
+          for (const other of document.querySelectorAll('#my-maps button')) other.setAttribute('aria-pressed', String(other === button));
+          showMapFile();
+          syncAll();
+        });
+        const item = document.createElement('li');
+        item.append(button);
+        return item;
+      }));
+    };
+    addEventListener('hashchange', () => { if (/^#(play|lobby)/.test(location.hash)) { showMapFile(); showMyMaps(); } });
     document.getElementById('map-file-input').addEventListener('change', async (event) => {
       const [file] = event.target.files;
       if (!file) return;
@@ -1632,6 +1783,7 @@
         return;
       }
       showMapFile();
+      showMyMaps();
       syncAll();
     });
     // The generator's settings, as a map file to keep.
@@ -2255,6 +2407,7 @@
     // (a map's data-teams; a generated map's follow from its starts, `sizesFor`). One it cannot
     // hold is greyed out, and a choice it cannot hold steps down to the largest it can.
     showMapFile();
+    showMyMaps();
     const fitPlayers = (select, hint, name, teams) => {
       const allowed = [...select.options].filter((option) => teams.includes(option.value));
       for (const option of select.options) {
@@ -2665,6 +2818,18 @@
   <!--/quick-match-->
   <script src="map-starts.js"></script>
   <script src="lobby.js"></script>
+  <script>
+    // The map editor's script and styles, the first time it is opened (#map-editor).
+    (() => {
+      const load = () => {
+        if (!/^#map-editor(=|$)/.test(location.hash) || document.getElementById('map-editor-style')) return;
+        document.head.append(Object.assign(document.createElement('link'), { id: 'map-editor-style', rel: 'stylesheet', href: 'map-editor.css' }));
+        document.body.append(Object.assign(document.createElement('script'), { src: 'map-editor.js' }));
+      };
+      addEventListener('hashchange', load);
+      if (!playing) load();
+    })();
+  </script>
   <script>
     // The set pieces are looping videos: each plays only while on screen (and the page is shown),
     // so a visitor downloads just what they look at, and none plays for anyone who asks for

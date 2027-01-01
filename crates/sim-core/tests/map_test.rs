@@ -28,6 +28,7 @@ fn test_map() -> MapData {
     let scenery = vec![(WreckKind::Tree, point(4_000, 3_000)), (WreckKind::Rock, point(6_000, 7_000))];
     MapData {
         name: "test".into(),
+        climate: String::new(),
         map_units: 10_240,
         heights,
         blocked,

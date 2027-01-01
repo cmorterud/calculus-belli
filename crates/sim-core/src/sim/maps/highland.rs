@@ -92,5 +92,5 @@ pub fn highland() -> MapData {
     let layouts = vec![team(&[start, allies[0]]), team(&[start, allies[0], allies[1]])];
     let starts = [cell_point(start), cell_point((last - start.0, last - start.1))];
     let (deposits, vents, scenery) = (layout.deposits, layout.vents, layout.scenery);
-    MapData { name: "highland".into(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(-1000), deposits, vents, starts, layouts, scenery, landmarks: Vec::new() }
+    MapData { name: "highland".into(), climate: String::new(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(-1000), deposits, vents, starts, layouts, scenery, landmarks: Vec::new() }
 }

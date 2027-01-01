@@ -51,18 +51,18 @@ pub struct MapInfo {
     pub landmarks: Vec<(String, [f64; 2])>,
 }
 
-/// The colors a map is drawn in (render/climate.rs), by its name.
+/// The colors a map is drawn in (render/climate.rs).
 pub fn climate_of(source: &MapSource) -> Climate {
     match source {
-        MapSource::Map(map) | MapSource::Teams(map, _) | MapSource::Campaign(_, map) => Climate::for_map(&map.name),
+        MapSource::Map(map) | MapSource::Teams(map, _) | MapSource::Campaign(_, map) => Climate::for_map(map),
         MapSource::Skirmish | MapSource::SkirmishSwapped | MapSource::Playtest | MapSource::Scenario(_) | MapSource::Lesson(_) => Climate::default(),
     }
 }
 
-/// What grows on a map, and what its rocks are like (render/flora.rs), by its name.
+/// What grows on a map, and what its rocks are like (render/flora.rs).
 pub fn flora_of(source: &MapSource) -> Flora {
     match source {
-        MapSource::Map(map) | MapSource::Teams(map, _) | MapSource::Campaign(_, map) => Flora::for_map(&map.name),
+        MapSource::Map(map) | MapSource::Teams(map, _) | MapSource::Campaign(_, map) => Flora::for_map(map),
         MapSource::Skirmish | MapSource::SkirmishSwapped | MapSource::Playtest | MapSource::Scenario(_) | MapSource::Lesson(_) => Flora::default(),
     }
 }

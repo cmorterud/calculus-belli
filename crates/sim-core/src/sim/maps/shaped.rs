@@ -24,7 +24,7 @@ use crate::sim::scenario::MapData;
 use crate::sim::terrain::{add_noise_octave, HEIGHT_FRAC_BITS, SEA_DEPTH_UNITS};
 
 /// A line on the map, or a single point, with the width the stroke covers either side of it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Stroke {
     /// One point makes a round stroke; more make a line through them, in order.
@@ -81,7 +81,7 @@ fn one_or_more<'de, D: serde::Deserializer<'de>>(deserializer: D) -> Result<Vec<
 }
 
 /// A crater: a bowl pressed into the ground, with a ring of raised rim round it.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Crater {
     pub at: [i32; 2],
@@ -99,7 +99,7 @@ pub struct Crater {
 }
 
 /// A wood or a rock field: so many trees or rocks scattered within `radius` of a point.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Clump {
     pub at: [i32; 2],
@@ -109,7 +109,7 @@ pub struct Clump {
 
 /// A named place on the map, for players to call it by: shown on the map's picture and over the
 /// ground when the camera is far out.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Landmark {
     pub name: String,
@@ -117,7 +117,7 @@ pub struct Landmark {
 }
 
 /// Everything a shaped map's file lays out, beside the settings every map file has.
-#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Deserialize)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Shape {
     /// The height of the sea's surface; nothing for a dry map. The sea floor is
@@ -169,8 +169,16 @@ const fn most_players(size_km: u32) -> u32 {
     if size_km >= 20 { 12 } else { MapSettings::most_players(size_km) }
 }
 
-/// What is wrong with a shaped map's layout, if anything, short of making it.
-pub(super) fn check(settings: &MapSettings) -> Result<(), String> {
+/// Something wrong with a shaped map: what, and the place in its file that it is about, if it is
+/// about one (the editor points at it).
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+pub struct Problem {
+    pub text: String,
+    pub at: Option<[i32; 2]>,
+}
+
+/// What is wrong with a shaped map's pieces, if anything, that leaves nothing to make.
+fn check_pieces(settings: &MapSettings) -> Result<(), String> {
     let shape = &settings.shape;
     let map = settings.size_km as i32 * 1024;
     let inside = |what: &str, at: [i32; 2]| {
@@ -275,34 +283,36 @@ pub(super) fn check(settings: &MapSettings) -> Result<(), String> {
             return Err("a landmark's name is from 1 to 40 letters".into());
         }
     }
-    // Every start, with its image, far enough from every other for a base of its own.
+    Ok(())
+}
+
+/// The starts that are too near another, or its image, for both to have a base of their own.
+fn crowded(settings: &MapSettings) -> Vec<Problem> {
+    let shape = &settings.shape;
+    let map = settings.size_km as i32 * 1024;
+    let mut problems = Vec::new();
     let cells = map / TERRAIN_CELL_UNITS;
     let cell = |at: [i32; 2]| ((at[0] / TERRAIN_CELL_UNITS).min(cells - 1), (at[1] / TERRAIN_CELL_UNITS).min(cells - 1));
     let turned = |(x, y): (i32, i32)| (cells - 1 - x, cells - 1 - y);
-    for team in std::iter::once(vec![start]).chain(shape.teams.iter().cloned()) {
+    for team in shape.start.iter().map(|&start| vec![start]).chain(shape.teams.iter().cloned()) {
         let mine: Vec<(i32, i32)> = team.iter().map(|&at| cell(at)).collect();
         let every: Vec<(i32, i32)> = mine.iter().copied().chain(mine.iter().map(|&at| turned(at))).collect();
         for (index, &one) in every.iter().enumerate() {
             if every[index + 1..].iter().any(|&other| chebyshev(one, other) < BASE_CELLS * 2) {
-                return Err(format!("the start at {}, {} is too near another start, or its image, for both to have room for a base", one.0 * TERRAIN_CELL_UNITS, one.1 * TERRAIN_CELL_UNITS));
+                let at = team[index % team.len()];
+                let problem = Problem { text: format!("the start at {}, {} is too near another start, or its image, for both to have room for a base", one.0 * TERRAIN_CELL_UNITS, one.1 * TERRAIN_CELL_UNITS), at: Some(at) };
+                if !problems.iter().any(|known: &Problem| known.at == problem.at) {
+                    problems.push(problem);
+                }
             }
         }
     }
-    Ok(())
+    problems
 }
 
 /// A square root, rounded down, of a whole number.
 fn root(value: i64) -> i64 {
-    if value <= 0 {
-        return 0;
-    }
-    let mut guess = value;
-    let mut next = (guess + 1) / 2;
-    while next < guess {
-        guess = next;
-        next = (guess + value / guess) / 2;
-    }
-    guess
+    value.max(0).isqrt()
 }
 
 /// Smoothstep of a share from 0 to 256.
@@ -311,45 +321,80 @@ fn smooth(share: i64) -> i64 {
     t * t * (768 - 2 * t) / 65_536
 }
 
-/// How far a place is outside a stroke's full width (below zero, inside it), how far along the
-/// line its nearest point is, as a share of the line's length from 0 to 65,536, and the line's
-/// width there. Where the width changes along a line, the place is measured from whichever
-/// piece of the line it is least outside, so that the stroke's edge runs on smoothly round a
-/// bend.
-fn nearest(stroke: &Stroke, at: (i64, i64)) -> (i64, i64, i64) {
-    let points = &stroke.points;
-    let width = |index: usize| i64::from(stroke.widths.get(index).copied().unwrap_or(stroke.width));
-    let to = |point: [i32; 2]| (i64::from(point[0]), i64::from(point[1]));
-    if points.len() == 1 {
-        let (x, y) = to(points[0]);
-        return (root((at.0 - x).pow(2) + (at.1 - y).pow(2)) - width(0), 0, width(0));
+/// One straight piece of a stroke's line, with what measuring from it takes.
+struct Piece {
+    from: (i64, i64),
+    across: (i64, i64),
+    /// Its length squared, and its length.
+    span: i64,
+    length: i64,
+    /// How long the line is before it.
+    before: i64,
+    /// The width at its start, and how much that changes by its end.
+    width: i64,
+    widens: i64,
+    /// The box round it: left, top, right, bottom.
+    bounds: (i64, i64, i64, i64),
+}
+
+/// A stroke's line, ready to be measured from.
+struct Line {
+    pieces: Vec<Piece>,
+    total: i64,
+    widest: i64,
+    edge: i64,
+}
+
+impl Line {
+    fn new(stroke: &Stroke) -> Self {
+        let width = |index: usize| i64::from(stroke.widths.get(index).copied().unwrap_or(stroke.width));
+        let to = |index: usize| stroke.points.get(index).map_or((0, 0), |point| (i64::from(point[0]), i64::from(point[1])));
+        let mut before = 0;
+        // A single point is a piece of no length.
+        let pieces = (0..stroke.points.len().max(2) - 1)
+            .map(|index| {
+                let end = if stroke.points.len() == 1 { index } else { index + 1 };
+                let (from, until) = (to(index), to(end));
+                let across = (until.0 - from.0, until.1 - from.1);
+                let span = across.0.pow(2) + across.1.pow(2);
+                let length = root(span);
+                before += length;
+                let bounds = (from.0.min(until.0), from.1.min(until.1), from.0.max(until.0), from.1.max(until.1));
+                Piece { from, across, span, length, before: before - length, width: width(index), widens: width(end) - width(index), bounds }
+            })
+            .collect();
+        Self { pieces, total: before.max(1), widest: i64::from(stroke.widest()), edge: i64::from(stroke.edge) }
     }
-    let lengths: Vec<i64> = points
-        .windows(2)
-        .map(|pair| {
-            let ((ax, ay), (bx, by)) = (to(pair[0]), to(pair[1]));
-            root((bx - ax).pow(2) + (by - ay).pow(2))
-        })
-        .collect();
-    let total = lengths.iter().sum::<i64>().max(1);
-    let (mut best, mut along, mut before, mut wide) = (i64::MAX, 0, 0, width(0));
-    for (index, pair) in points.windows(2).enumerate() {
-        let ((ax, ay), (bx, by)) = (to(pair[0]), to(pair[1]));
-        let (dx, dy) = (bx - ax, by - ay);
-        let span = dx * dx + dy * dy;
-        // How far along this piece the nearest point is, from 0 to 65,536.
-        let t = if span == 0 { 0 } else { (((at.0 - ax) * dx + (at.1 - ay) * dy) * 65_536 / span).clamp(0, 65_536) };
-        let (px, py) = (ax + dx * t / 65_536, ay + dy * t / 65_536);
-        let here = width(index) + (width(index + 1) - width(index)) * smooth(t / 256) / 256;
-        let outside = root((at.0 - px).pow(2) + (at.1 - py).pow(2)) - here;
-        if outside < best {
-            best = outside;
-            along = before + lengths[index] * t / 65_536;
-            wide = here;
+
+    /// How far a place is outside the stroke's full width (below zero, inside it), how far along
+    /// the line its nearest point is, as a share of the line's length from 0 to 65,536, and the
+    /// line's width there. Where the width changes along a line, the place is measured from
+    /// whichever piece of the line it is least outside, so that the stroke's edge runs on
+    /// smoothly round a bend. Nothing where the stroke does not reach.
+    fn nearest(&self, at: (i64, i64)) -> Option<(i64, i64, i64)> {
+        let mut found = None;
+        // At its very edge it still reaches, where it has none to fade over.
+        let mut best = self.edge + 1;
+        for piece in &self.pieces {
+            // No nearer than the box round it is: most pieces of a long line are passed by here.
+            let (left, top, right, bottom) = piece.bounds;
+            let away = (left - at.0).max(at.0 - right).max((top - at.1).max(at.1 - bottom));
+            if away - self.widest >= best {
+                continue;
+            }
+            // How far along this piece the nearest point is, from 0 to 65,536.
+            let ((ax, ay), (dx, dy)) = (piece.from, piece.across);
+            let t = if piece.span == 0 { 0 } else { (((at.0 - ax) * dx + (at.1 - ay) * dy) * 65_536 / piece.span).clamp(0, 65_536) };
+            let (px, py) = (ax + dx * t / 65_536, ay + dy * t / 65_536);
+            let here = piece.width + piece.widens * smooth(t / 256) / 256;
+            let outside = root((at.0 - px).pow(2) + (at.1 - py).pow(2)) - here;
+            if outside < best {
+                best = outside;
+                found = Some((outside, (piece.before + piece.length * t / 65_536) * 65_536 / self.total, here));
+            }
         }
-        before += lengths[index];
+        found
     }
-    (best, along * 65_536 / total, wide)
 }
 
 /// How much of a stroke reaches a place `outside` its full width, from 0 to 256: all of it
@@ -405,7 +450,8 @@ impl Draft {
                         continue;
                     }
                     let at = (i64::from(x * TERRAIN_CELL_UNITS), i64::from(y * TERRAIN_CELL_UNITS));
-                    let (own, other) = (effect(at), effect((map - at.0, map - at.1)));
+                    let own = if index == 0 { effect(at) } else { None };
+                    let other = if within(image, x, y) { effect((map - at.0, map - at.1)) } else { None };
                     let chosen = match (own, other) {
                         (Some(a), Some(b)) if a.0 == b.0 => Some((a.0, (a.1 + b.1) / 2)),
                         (Some(a), Some(b)) => Some(if a.0 > b.0 { a } else { b }),
@@ -424,7 +470,30 @@ impl Draft {
 
 /// A shaped map from its settings, or what is wrong with them.
 pub(super) fn make(settings: &MapSettings) -> Result<MapData, String> {
-    check(settings)?;
+    check_pieces(settings)?;
+    if let Some(problem) = crowded(settings).into_iter().next() {
+        return Err(problem.text);
+    }
+    let (map, problems) = lay_out(settings);
+    problems.into_iter().next().map_or(Ok(map), |problem| Err(problem.text))
+}
+
+/// A shaped map as far as it can be made, with everything wrong with it: what the editor shows
+/// while a map is being worked on. No map where its pieces themselves make no sense.
+pub(super) fn try_make(settings: &MapSettings) -> (Option<MapData>, Vec<Problem>) {
+    if let Err(text) = check_pieces(settings) {
+        return (None, vec![Problem { text, at: None }]);
+    }
+    let mut problems = crowded(settings);
+    let (map, more) = lay_out(settings);
+    problems.extend(more);
+    (Some(map), problems)
+}
+
+/// The map that `settings`, whose pieces are checked, lay out. A start, deposit or vent that
+/// does not fit where it is put is left out and told.
+fn lay_out(settings: &MapSettings) -> (MapData, Vec<Problem>) {
+    let mut problems = Vec::new();
     let shape = &settings.shape;
     let cells = (settings.size_km as i32 * 1024 / TERRAIN_CELL_UNITS) as usize;
     let mut draft = Draft::new(cells, settings.seed, 300);
@@ -450,18 +519,19 @@ pub(super) fn make(settings: &MapSettings) -> Result<MapData, String> {
 
     let floor = shape.water_level.map(|level| i64::from(level - SEA_DEPTH_UNITS));
     for stroke in &shape.sea {
-        let floor = floor.expect("checked: a sea has a water level");
+        let (line, floor) = (Line::new(stroke), floor.expect("checked: a sea has a water level"));
         let effect = |at: (i64, i64)| {
-            let (outside, _, width) = nearest(stroke, at);
+            let (outside, _, width) = line.nearest(at)?;
             let share = reach(width, stroke.edge, false, outside);
             (share > 0).then(|| (share, raw(floor)))
         };
         draft.stroke(&stroke.points, stroke.widest() + stroke.edge, false, &effect);
     }
     for stroke in &shape.raise {
+        let line = Line::new(stroke);
         let (round, height) = (stroke.profile == "round", i64::from(stroke.height[0]));
         let effect = |at: (i64, i64)| {
-            let (outside, _, width) = nearest(stroke, at);
+            let (outside, _, width) = line.nearest(at)?;
             let share = reach(width, stroke.edge, round, outside);
             (share > 0).then(|| {
                 let rough = i64::from(stroke.rough) * crag(at) / 512;
@@ -494,6 +564,7 @@ pub(super) fn make(settings: &MapSettings) -> Result<MapData, String> {
             let sample = |units: i32| (units / TERRAIN_CELL_UNITS).clamp(0, draft.samples as i32 - 1) as usize;
             i64::from(draft.heights[sample(at[1]) * draft.samples + sample(at[0])]) >> HEIGHT_FRAC_BITS
         };
+        let line = Line::new(stroke);
         let ends = (stroke.points[0], stroke.points[stroke.points.len() - 1]);
         let (from, to) = match stroke.height[..] {
             [] => (ground(ends.0), ground(ends.1)),
@@ -501,7 +572,7 @@ pub(super) fn make(settings: &MapSettings) -> Result<MapData, String> {
             [from, to, ..] => (i64::from(from), i64::from(to)),
         };
         let effect = |at: (i64, i64)| {
-            let (outside, along, width) = nearest(stroke, at);
+            let (outside, along, width) = line.nearest(at)?;
             let share = reach(width, stroke.edge, false, outside);
             (share > 0).then(|| (share, raw(from + (to - from) * along / 65_536)))
         };
@@ -513,9 +584,11 @@ pub(super) fn make(settings: &MapSettings) -> Result<MapData, String> {
     let cell = |at: [i32; 2]| ((at[0] / TERRAIN_CELL_UNITS).min(units_cells - 1), (at[1] / TERRAIN_CELL_UNITS).min(units_cells - 1));
     let start = cell(shape.start.expect("checked"));
     let mut bases = vec![start];
+    let mut given = vec![shape.start.expect("checked")];
     for &at in shape.teams.iter().flatten() {
         if !bases.contains(&cell(at)) {
             bases.push(cell(at));
+            given.push(at);
         }
     }
     for &base in &bases {
@@ -534,9 +607,9 @@ pub(super) fn make(settings: &MapSettings) -> Result<MapData, String> {
     let blocked = draft.blocked(water_raw);
     let mut layout = Layout { cells: units_cells, blocked: &blocked, deposits: Vec::new(), vents: Vec::new(), scenery: Vec::new() };
     let named = |at: [i32; 2]| format!("{}, {}", at[0], at[1]);
-    for &base in &bases {
+    for (&base, &at) in bases.iter().zip(&given) {
         if !layout.open(base, 3) {
-            return Err(format!("the start at {}, {} is not on open, level ground", base.0 * TERRAIN_CELL_UNITS, base.1 * TERRAIN_CELL_UNITS));
+            problems.push(Problem { text: format!("the start at {} is not on open, level ground", named(at)), at: Some(at) });
         }
         let beside: &[(i32, i32)] = match settings.resources.as_str() {
             "sparse" => &[(-6, -4), (5, -6), (-4, 7)],
@@ -549,12 +622,12 @@ pub(super) fn make(settings: &MapSettings) -> Result<MapData, String> {
     }
     for &at in &shape.deposits {
         if !layout.deposit(cell(at)) {
-            return Err(format!("the deposit at {} is not on open, level ground clear of the others, or its image is not", named(at)));
+            problems.push(Problem { text: format!("the deposit at {} is not on open, level ground clear of the others, or its image is not", named(at)), at: Some(at) });
         }
     }
     for &at in &shape.vents {
         if !layout.vent(cell(at)) {
-            return Err(format!("the vent at {} does not fit on open, level ground clear of deposits and other vents, or its image does not", named(at)));
+            problems.push(Problem { text: format!("the vent at {} does not fit on open, level ground clear of deposits and other vents, or its image does not", named(at)), at: Some(at) });
         }
     }
     let amount = match settings.reclaim.as_str() {
@@ -586,5 +659,5 @@ pub(super) fn make(settings: &MapSettings) -> Result<MapData, String> {
     let (deposits, vents, scenery) = (layout.deposits, layout.vents, layout.scenery);
     let water_level = fp_int(shape.water_level.unwrap_or(-1000));
     let landmarks = shape.landmark.iter().map(|landmark| (landmark.name.trim().to_string(), Vec2Fp::new(fp_int(landmark.at[0]), fp_int(landmark.at[1])))).collect();
-    Ok(MapData { name: settings.id.clone(), map_units: draft.map_units(), heights: draft.heights, blocked, water_level, deposits, vents, starts, layouts, scenery, landmarks })
+    (MapData { name: settings.id.clone(), climate: String::new(), map_units: draft.map_units(), heights: draft.heights, blocked, water_level, deposits, vents, starts, layouts, scenery, landmarks }, problems)
 }

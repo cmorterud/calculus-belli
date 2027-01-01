@@ -260,5 +260,5 @@ pub fn islands(settings: &MapSettings) -> MapData {
     let far = *sites.last().expect("a map has a start site");
     let starts = [at(far, false, false), at(far, true, true)];
     let (deposits, vents, scenery) = (layout.deposits, layout.vents, layout.scenery);
-    MapData { name: settings.id.clone(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(WATER_UNITS), deposits, vents, starts, layouts, scenery, landmarks: Vec::new() }
+    MapData { name: settings.id.clone(), climate: String::new(), map_units: map, heights: draft.heights, blocked, water_level: fp_int(WATER_UNITS), deposits, vents, starts, layouts, scenery, landmarks: Vec::new() }
 }

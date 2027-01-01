@@ -62,7 +62,9 @@
     }
     if (map.Custom) {
       const file = readMapFile(map.Custom.toml);
-      return { name: file.name, facts: `A map file, up to ${file.players} players`, picture, sizes: file.sizes };
+      // One made here has its picture; a friend's, or one from a file, has none to show.
+      const mine = window.simMaps.all().find((entry) => entry.toml === map.Custom.toml && entry.picture);
+      return { name: file.name, facts: `${mine ? 'Your own map' : 'A map file'}, up to ${file.players} players`, picture: mine?.picture ?? picture, sizes: file.sizes, seen: !!mine };
     }
     return { name: card?.querySelector('strong').textContent ?? 'A map', facts: card?.querySelector('.facts').textContent ?? '', picture, sizes: (card?.querySelector('input').dataset.teams ?? '1v1').split(' ').map((teams) => Number(teams[0])) };
   };
@@ -426,7 +428,7 @@
     setText(at('room-map-facts'), about.facts + (online && !host && !room.fog ? '. No fog of war' : ''));
     if (at('room-map-picture').getAttribute('src') !== about.picture) at('room-map-picture').src = about.picture;
     // The picture of a map not made yet would be of another, with other starts.
-    at('room-map-picture').hidden = !!startsOn(room.map) && !!(room.map.Generated || room.map.Custom);
+    at('room-map-picture').hidden = !!startsOn(room.map) && !!(room.map.Generated || (room.map.Custom && !about.seen));
     at('room-map-change').hidden = !host;
     at('rules-fold').hidden = !host;
     at('graphics-fold').hidden = online;

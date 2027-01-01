@@ -73,7 +73,7 @@ fn main() {
 fn bundled(map: &MapData) -> Picture {
     let places = |points: &[Vec2Fp]| points.iter().map(|at| [at.x.to_num(), at.y.to_num()]).collect::<Vec<_>>();
     let teams: Vec<_> = map.layouts.iter().flat_map(|layout| places(layout)).collect();
-    draw(&scenario::from_map(map, 1), Climate::for_map(&map.name), Flora::for_map(&map.name), &places(&map.starts), &teams)
+    draw(&scenario::from_map(map, 1), Climate::for_map(map), Flora::for_map(map), &places(&map.starts), &teams)
 }
 
 /// A match's map from straight above, before anyone has built, with its starts marked.

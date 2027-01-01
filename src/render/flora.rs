@@ -4,12 +4,13 @@
 //! the scenery's id and where it stands, so it is the same every frame and on every machine, and
 //! the simulation, which knows only trees and rocks, is untouched.
 
+use super::climate::climate_name;
 use super::instances::{painted, Tilt, UnitInstanceRaw};
 use super::meshes::Shape;
 use crate::sim::components::WreckKind;
+use crate::sim::scenario::MapData;
 
-/// What grows on a map, and what its rocks are like: by its climate (climate.rs), keyed the
-/// same way by the map's name.
+/// What grows on a map, and what its rocks are like: by its climate (climate.rs).
 #[derive(Copy, Clone, Debug, Default, PartialEq, Eq)]
 pub enum Flora {
     /// Conifers and broadleaf trees among grey rocks capped with moss.
@@ -28,14 +29,14 @@ pub enum Flora {
 }
 
 impl Flora {
-    /// The flora of the map by this name. Maps not in the table are temperate.
-    pub fn for_map(name: &str) -> Self {
-        match name {
-            "saddleback" | "sunken_road" => Self::Arid,
-            "twin_passes" | "caldera" => Self::Volcanic,
-            "scattered_isles" | "lantern_atoll" => Self::Tropical,
-            "hoarfrost_sound" => Self::Winter,
-            "saltreach" => Self::Salt,
+    /// The flora of a map, by its climate.
+    pub fn for_map(map: &MapData) -> Self {
+        match climate_name(map) {
+            "arid" => Self::Arid,
+            "volcanic" => Self::Volcanic,
+            "tropical" => Self::Tropical,
+            "winter" => Self::Winter,
+            "salt" => Self::Salt,
             _ => Self::Temperate,
         }
     }
