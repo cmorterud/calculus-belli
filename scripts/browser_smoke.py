@@ -218,6 +218,14 @@ def check_map_editor(browser, url):
         friend.wait_for_function("window.simMaps.all()[0]?.toml", timeout=30_000)
         assert friend.evaluate("window.simMaps.all()[0].toml") == kept["toml"], "the link's map differs"
         friend.context.close()
+        # A browser with no room for it says so, on a page too narrow to say that a map is saved.
+        full = browser.new_context(viewport={"width": 900, "height": 700}).new_page()
+        full.add_init_script("Storage.prototype.setItem = () => { throw new Error('full'); }")
+        full.goto(f"{url}/#map-editor", wait_until="domcontentloaded")
+        full.get_by_text("Ready to play").wait_for(timeout=30_000)
+        full.get_by_role("textbox", name="The map's name").fill("Nowhere")
+        full.get_by_text("Not saved").wait_for(timeout=20_000)
+        full.context.close()
         page.get_by_role("button", name="Try it").click()
         page.wait_for_function("window.simEngineStats?.tick > 3", timeout=60_000)
         assert "map=file" in page.url, page.url

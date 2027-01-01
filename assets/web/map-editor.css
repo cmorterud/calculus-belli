@@ -11,6 +11,7 @@
 .me-bar .text { flex: 0 1 280px; width: auto; min-width: 120px; min-height: 40px; padding: 0 12px; font-size: 17px; font-weight: 600; color: var(--text-strong); background: transparent; border-color: transparent; }
 .me-bar .text:is(:hover, :focus) { background: var(--panel-raised); border-color: var(--rim); }
 .me-kept { flex: 1; min-width: 0; padding-left: 8px; color: var(--muted); font-size: 14px; }
+.me-kept.lost { color: #ff9a86; }
 .me-bar .button[aria-disabled="true"] { opacity: 0.5; }
 
 .me-body { display: grid; grid-template-columns: 132px minmax(0, 1fr) 320px; min-height: 0; }
@@ -96,7 +97,10 @@
   .me-body { grid-template-columns: 64px minmax(0, 1fr) 280px; }
   .me-tools { padding: 10px 6px; }
   .me-tools button { justify-content: center; padding: 0; min-height: 42px; font-size: 0; gap: 0; }
-  .me-kept, .me-tick:has(#me-grid) { display: none; }
+  .me-kept:not(.lost), .me-tick:has(#me-grid) { display: none; }
+  /* That a map is not being saved is said at any width, on a line of its own. */
+  .me-bar:has(.lost) { flex-wrap: wrap; }
+  .me-kept.lost { order: 1; flex: 1 0 100%; }
   .me-bar .text { flex: 1; }
 }
 /* On a narrow page the map comes first, its tools in a row over it, and the panel under it. */
