@@ -209,8 +209,14 @@ impl Terrain {
     /// stood there. It was, so tanks sent near one that had been shot down made for a spot in the
     /// water they had no way to, and a land factory could be put there.
     pub fn set_structure_cells(&mut self, cell_x: u32, cell_y: u32, size: u32, blocked: bool) {
+        self.set_structure_columns(cell_x, cell_y, size, size, blocked);
+    }
+
+    /// As `set_structure_cells`, for only the `columns` columns from `cell_x` on of a structure
+    /// `size` cells deep: a land factory leaves the ground before its doors open.
+    pub fn set_structure_columns(&mut self, cell_x: u32, cell_y: u32, columns: u32, size: u32, blocked: bool) {
         for y in cell_y..cell_y + size {
-            for x in cell_x..cell_x + size {
+            for x in cell_x..cell_x + columns {
                 let (x, y) = (x as usize, y as usize);
                 self.land_cost[y * self.cells + x] = if blocked { COST_IMPASSABLE } else { self.bare_land_cost[y * self.cells + x] };
                 // A structure on the water blocks ships too, and once gone leaves the water as it was.
@@ -229,6 +235,39 @@ impl Terrain {
     pub fn cell_is_open(&self, cell_x: u32, cell_y: u32) -> bool {
         let (x, y) = (cell_x as usize, cell_y as usize);
         x < self.cells && y < self.cells && self.land_cost[y * self.cells + x] != COST_IMPASSABLE
+    }
+
+    /// Whether a unit of this class fits with its middle in a cell, `clearance` cells open all round it
+    /// (`flowfield::clearance_for_radius`), with no structure on the map.
+    fn bare_ground_fits(&self, class: MoveClass, clearance: i64, x: i64, y: i64) -> bool {
+        let open = |x: i64, y: i64| {
+            if x < 0 || y < 0 || x >= self.cells as i64 || y >= self.cells as i64 {
+                return false;
+            }
+            let (x, y) = (x as usize, y as usize);
+            let land = self.bare_land_cost[y * self.cells + x] != COST_IMPASSABLE;
+            match class {
+                MoveClass::Naval | MoveClass::Submarine => self.naval_cost_of(x, y) != COST_IMPASSABLE,
+                MoveClass::Hover | MoveClass::Seabed => land || self.wet(x, y),
+                MoveClass::Air => true,
+                MoveClass::Land => land,
+            }
+        };
+        (-clearance..=clearance).all(|dy| (-clearance..=clearance).all(|dx| open(x + dx, y + dy)))
+    }
+
+    /// Whether a unit raised on a site `size` cells across (`Blueprint::field_built`) could go anywhere
+    /// from there: not shut in by cliffs or shores in a clearing with no way out as wide as it is.
+    /// Structures do not count: a unit drives out over its own side's (`sim::pockets`).
+    pub fn has_way_off_site(&self, class: MoveClass, clearance: u8, cell_x: u32, cell_y: u32, size: u32) -> bool {
+        if class == MoveClass::Air {
+            return true;
+        }
+        let fits = |x: i64, y: i64| self.bare_ground_fits(class, i64::from(clearance), x, y);
+        // It stands on the site's middle: a cell's, or the corner of four.
+        let (x, y) = (i64::from(cell_x + size / 2), i64::from(cell_y + size / 2));
+        let back = i64::from(size.is_multiple_of(2));
+        (y - back..=y).any(|y| (x - back..=x).any(|x| fits(x, y) && super::pockets::is_open_ground((x, y), fits)))
     }
 
     pub const fn map_units(&self) -> i32 {

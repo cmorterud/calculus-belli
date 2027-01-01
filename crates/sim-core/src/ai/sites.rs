@@ -141,7 +141,7 @@ impl AiBrain {
                     let clear = (y - gap..y + size + gap).all(|row| {
                         (x - gap..x + size + gap).all(|column| {
                             let spot = (column as u32, row as u32);
-                            world.terrain.cell_is_open(spot.0, spot.1) && !planned.contains(&spot)
+                            world.terrain.cell_is_open(spot.0, spot.1) && !world.is_built_on(spot.0, spot.1) && !planned.contains(&spot)
                         })
                     });
                     if clear && world.can_place(blueprint, cell.0, cell.1) {

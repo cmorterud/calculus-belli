@@ -148,53 +148,70 @@ fn hard_keeps_gunships_home_for_an_enemy_t4_unit() {
 }
 
 /// A Rampart waits for an escort, then goes with it, and stops where it can just reach its target.
+/// So does a Drophammer, which is slower than the army it would otherwise trail behind.
 #[test]
-fn hard_sends_a_siege_unit_with_an_escort_to_where_it_can_just_reach() {
+fn hard_sends_a_slow_t4_unit_with_an_escort_to_where_it_can_just_reach() {
+    for key in ["rampart", "drophammer"] {
+        goes_with_an_escort(key);
+    }
+}
+
+fn goes_with_an_escort(key: &str) {
     let mut world = against_the_breakers();
     let (home, target) = (world.start_of(PlayerId(0)), world.start_of(PlayerId(1)));
-    let rampart = squad(&mut world, "rampart", PlayerId(0), 1, Vec2Fp::new(home.x + fp_int(300), home.y))[0];
+    let giant = squad(&mut world, key, PlayerId(0), 1, Vec2Fp::new(home.x + fp_int(300), home.y))[0];
     world.current_tick = 9_000;
     let sent = |world: &SimWorld| {
         brain(world, PlayerId(0), 1, Difficulty::Hard).think(world).into_iter().find_map(|command| match command {
-            SimCommand::AttackMove { units, goal } | SimCommand::FormationMove { units, goal, .. } if units.contains(&rampart) => Some((units.len(), goal)),
+            SimCommand::AttackMove { units, goal } | SimCommand::FormationMove { units, goal, .. } if units.contains(&giant) => Some((units.len(), goal)),
             _ => None,
         })
     };
     squad(&mut world, "t2_heavy_tank", PlayerId(0), 10, Vec2Fp::new(home.x + fp_int(200), home.y + fp_int(300)));
-    assert_eq!(sent(&world), None, "ten tanks are too few");
+    assert_eq!(sent(&world), None, "{key}: ten tanks are too few");
     squad(&mut world, "t2_heavy_tank", PlayerId(0), 10, Vec2Fp::new(home.x + fp_int(200), home.y + fp_int(600)));
     let (units, goal) = sent(&world).expect("twenty are enough");
-    assert_eq!(units, 21, "all of them go with it");
-    let reach = world.blueprints.get(world.blueprints.id("rampart")).weapon.expect("howitzers").range;
+    assert_eq!(units, 21, "{key}: all of them go with it");
+    let reach = world.blueprints.get(world.blueprints.id(key)).weapon.expect("armed").range;
     let off = goal.distance_squared(&target);
-    assert!(off < wide_mul(reach, reach) && off > wide_mul(reach / fp_int(2), reach / fp_int(2)), "it stops within reach, not on top of its target");
+    assert!(off < wide_mul(reach, reach) && off > wide_mul(reach / fp_int(2), reach / fp_int(2)), "{key}: it stops within reach, not on top of its target");
 }
 
-/// Two Hard AIs for the first ten minutes on Saddleback. Their builders finish what they help with
-/// and are then free: helping never ends at a factory or a silo, and late in a match all of them
-/// stood at one. And they go on making every T1 land unit once enemy aircraft are about.
+/// Two Hard AIs for the first ten minutes on Stillwater, on four seeds. Their builders finish what
+/// they help with and are then free: helping never ends at a factory or a silo, and late in a match
+/// all of them stood at one. And they go on making every T1 land unit once enemy aircraft are about.
+/// Each of these matches has two to four after that; on Saddleback, with fewer aircraft, whether one
+/// has any turns on small things.
 #[test]
 #[cfg_attr(debug_assertions, ignore = "release only")]
 fn hard_frees_its_builders_and_makes_every_t1_unit() {
-    let mut world = MapSource::Map(Arc::new(saddleback())).scenario(1).world;
-    let mut brains = [0, 1].map(|player| brain(&world, PlayerId(player), 1, Difficulty::Hard));
-    let (anti_air, artillery) = (world.blueprints.id("t1_mobile_aa"), world.blueprints.id("t1_light_artillery"));
-    let (mut finish, mut assist, mut air_seen, mut artillery_after) = (0, 0, false, 0);
-    for _ in 0..6_000 {
-        for command in advance_ai_vs_ai(&mut world, &mut brains) {
-            match command {
-                SimCommand::Finish { .. } => finish += 1,
-                SimCommand::Assist { .. } => assist += 1,
-                SimCommand::QueueUnit { blueprint, .. } => {
-                    air_seen |= blueprint == anti_air;
-                    artillery_after += usize::from(air_seen && blueprint == artillery);
+    let playing: Vec<_> = (1..=4)
+        .map(|seed| {
+            std::thread::spawn(move || {
+                let mut world = MapSource::Map(Arc::new(bundled("stillwater").expect("a bundled map"))).scenario(seed).world;
+                let mut brains = [0, 1].map(|player| brain(&world, PlayerId(player), seed, Difficulty::Hard));
+                let (anti_air, artillery) = (world.blueprints.id("t1_mobile_aa"), world.blueprints.id("t1_light_artillery"));
+                let (mut finish, mut assist, mut air_seen, mut artillery_after) = (0, 0, false, 0);
+                for _ in 0..6_000 {
+                    for command in advance_ai_vs_ai(&mut world, &mut brains) {
+                        match command {
+                            SimCommand::Finish { .. } => finish += 1,
+                            SimCommand::Assist { .. } => assist += 1,
+                            SimCommand::QueueUnit { blueprint, .. } => {
+                                air_seen |= blueprint == anti_air;
+                                artillery_after += usize::from(air_seen && blueprint == artillery);
+                            }
+                            _ => {}
+                        }
+                    }
                 }
-                _ => {}
-            }
-        }
-    }
-    assert!(finish > 0 && assist == 0, "{finish} orders to finish something, {assist} to help for good");
-    assert!(artillery_after > 1, "only {artillery_after} Light Artillery once anti-air was wanted");
+                assert!(finish > 0 && assist == 0, "seed {seed}: {finish} orders to finish something, {assist} to help for good");
+                artillery_after
+            })
+        })
+        .collect();
+    let artillery_after: Vec<usize> = playing.into_iter().map(|playing| playing.join().expect("a match failed")).collect();
+    assert!(artillery_after.iter().sum::<usize>() >= 8, "only {artillery_after:?} Light Artillery once anti-air was wanted");
 }
 
 /// Most of its engineers' build rate goes on a T4 unit it has begun, the rest on other things, and
@@ -220,25 +237,36 @@ fn hard_puts_most_of_its_engineers_on_a_t4_unit_it_has_begun() {
     assert_eq!(helping(Difficulty::Normal), 0);
 }
 
-/// Hard finishes T4 units in time to use them: each side has had one by the 29th minute on
-/// Stillwater. Before 2026-12-31 the first of this match came in the 36th.
+/// Hard finishes T4 units in time to use them: over twelve matches on Stillwater, seven of the 24
+/// sides or more have had one by the 27th minute. With the AIs started 0 to 45 ticks late, 8 to 13
+/// do; without the extra engineers and most of them put to it, 0 to 5 do (2026-12-31). Fewer matches
+/// or an earlier minute do not tell the two apart: by the 25th it is 1 to 9 against 0 to 4.
 #[test]
 #[cfg_attr(debug_assertions, ignore = "release only")]
 fn hard_finishes_t4_units() {
-    let source = MapSource::Map(Arc::new(bundled("stillwater").expect("a bundled map")));
-    let mut world = source.scenario(1).world;
-    let factions = ["garrison", "directorate"].map(|key| world.blueprints.find_faction(key).expect("a faction"));
-    world = source.scenario(1).with_team_factions(factions).world;
-    let mut brains = [0, 1].map(|player| brain(&world, PlayerId(player), 1, Difficulty::Hard));
-    let mut finished = [false; 2];
-    while world.current_tick < 17_400 && finished != [true; 2] {
-        advance_ai_vs_ai(&mut world, &mut brains);
-        for &(_, entity) in &world.units {
-            let giant = world.ecs.get::<&Blueprinted>(entity).is_ok_and(|unit| world.blueprints.get(unit.0).field_built);
-            if giant && world.ecs.get::<&Construction>(entity).is_err() {
-                finished[world.ecs.get::<&UnitStats>(entity).expect("units have stats").team.index()] = true;
-            }
-        }
-    }
-    assert_eq!(finished, [true; 2], "a T4 unit for each side by minute 29");
+    let playing: Vec<_> = (1..=12)
+        .map(|seed| {
+            std::thread::spawn(move || {
+                let source = MapSource::Map(Arc::new(bundled("stillwater").expect("a bundled map")));
+                let mut world = source.scenario(seed).world;
+                let factions = ["garrison", "directorate"].map(|key| world.blueprints.find_faction(key).expect("a faction"));
+                world = source.scenario(seed).with_team_factions(factions).world;
+                let mut brains = [0, 1].map(|player| brain(&world, PlayerId(player), seed, Difficulty::Hard));
+                let mut finished = [false; 2];
+                while world.current_tick < 16_200 && finished != [true; 2] && world.match_result.is_none() {
+                    advance_ai_vs_ai(&mut world, &mut brains);
+                    for &(_, entity) in &world.units {
+                        let giant = world.ecs.get::<&Blueprinted>(entity).is_ok_and(|unit| world.blueprints.get(unit.0).field_built);
+                        if giant && world.ecs.get::<&Construction>(entity).is_err() {
+                            finished[world.ecs.get::<&UnitStats>(entity).expect("units have stats").team.index()] = true;
+                        }
+                    }
+                }
+                finished
+            })
+        })
+        .collect();
+    let finished: Vec<[bool; 2]> = playing.into_iter().map(|playing| playing.join().expect("a match failed")).collect();
+    let sides = finished.iter().flatten().filter(|&&side| side).count();
+    assert!(sides >= 7, "only {sides} sides had a T4 unit by minute 27: {finished:?}");
 }

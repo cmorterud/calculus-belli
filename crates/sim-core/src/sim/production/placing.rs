@@ -2,6 +2,7 @@
 //! with, where a structure may stand, and what makes way for it.
 
 use super::*;
+use crate::sim::flowfield::clearance_for_radius;
 
 /// A new site starts with this share of its health, so that it exists to be shot at.
 const SITE_STARTING_HEALTH_PERMILLE: i32 = 10;
@@ -94,7 +95,8 @@ impl SimWorld {
             for x in cell_x..cell_x + size {
                 // A structure on the water needs deep water under all of it, and one on land, land.
                 let open = if unit.on_water { self.terrain.cell_is_navigable(x, y) } else { self.terrain.cell_is_open(x, y) };
-                if !open {
+                // A factory's aprons are open to drive over, but not to build on.
+                if !open || self.is_built_on(x, y) {
                     return false;
                 }
                 // Deposits are saved for extractors, and vents for geothermal plants.
@@ -106,7 +108,13 @@ impl SimWorld {
                 }
             }
         }
-        true
+        // A T4 unit raised in a clearing it was too wide to leave stood there for the whole match.
+        !unit.field_built || self.terrain.has_way_off_site(unit.move_class(), clearance_for_radius(unit.radius), cell_x, cell_y, size)
+    }
+
+    /// Whether a structure takes up a cell, a factory's open aprons included.
+    pub fn is_built_on(&self, cell_x: u32, cell_y: u32) -> bool {
+        self.occupancy.contains_key(&self.cell_index(cell_x, cell_y))
     }
 
     /// Whether anything of a team's stands on a cell.
@@ -128,16 +136,48 @@ impl SimWorld {
         id
     }
 
-    /// Trees and rocks on a new structure's ground are cleared, and the team gets what they
-    /// held, as though its builder had reclaimed them first. Debris stays where it is.
+    /// Whether a wreck, tree or rock reaches onto a structure's ground. One that only meets its
+    /// edge, as a destroyed neighbor's does, is beside it.
+    fn reaches_onto(wreck: &Wreck, cell_x: u32, cell_y: u32, size: u32) -> bool {
+        let cell = fp_int(TERRAIN_CELL_UNITS);
+        let inside = |value: Fp, first: u32| value + wreck.radius > cell * first as i32 && value - wreck.radius < cell * (first + size) as i32;
+        inside(wreck.position.x, cell_x) && inside(wreck.position.y, cell_y)
+    }
+
+    /// What a builder has to reclaim before it can start a structure at a cell: the nearest to
+    /// `here` of the debris, trees and rocks that the structure would touch. `None` if there is
+    /// nothing, or the structure could not start there anyway. Debris still falling through the
+    /// air is not in the way, and nor is any on the sea floor well under a structure that floats.
+    pub(super) fn wreck_in_the_way(&self, blueprint: BlueprintId, cell_x: u32, cell_y: u32, here: Vec2Fp) -> Option<(SimId, hecs::Entity)> {
+        if !self.can_place(blueprint, cell_x, cell_y) {
+            return None;
+        }
+        let unit = self.blueprints.get(blueprint);
+        let size = u32::from(unit.footprint);
+        self.wrecks
+            .iter()
+            .filter_map(|&(id, entity)| {
+                let wreck = self.ecs.get::<&Wreck>(entity).expect("wreck list only holds wrecks");
+                if !Self::reaches_onto(&wreck, cell_x, cell_y, size) || self.wreck_in_the_air(entity) {
+                    return None;
+                }
+                if unit.on_water && self.wreck_height(entity, &wreck) + wreck.radius / 2 < self.terrain.water_level() {
+                    return None;
+                }
+                Some((wreck.position.distance_squared(&here), id, entity))
+            })
+            .min_by_key(|&(distance, id, _)| (distance, id))
+            .map(|(_, id, entity)| (id, entity))
+    }
+
+    /// Trees and rocks on the ground of a structure placed without a builder, by a scenario or a
+    /// test, are cleared, and the team gets what they held. Debris stays where it is. A builder
+    /// has reclaimed all of it by the time it places one (`wreck_in_the_way`).
     fn clear_scenery(&mut self, owner: PlayerId, cell_x: u32, cell_y: u32, size: u32) {
-        let low = cell_center(cell_x, cell_y, 1) - Vec2Fp::new(fp_int(TERRAIN_CELL_UNITS / 2), fp_int(TERRAIN_CELL_UNITS / 2));
-        let high = low + Vec2Fp::new(fp_int(TERRAIN_CELL_UNITS * size as i32), fp_int(TERRAIN_CELL_UNITS * size as i32));
         let mut cleared = Vec::new();
         for &(id, entity) in &self.wrecks {
             let wreck = *self.ecs.get::<&Wreck>(entity).expect("wreck list only holds wrecks");
-            let inside = |value: Fp, low: Fp, high: Fp| value + wreck.radius > low && value - wreck.radius < high;
-            if wreck.kind.is_scenery() && inside(wreck.position.x, low.x, high.x) && inside(wreck.position.y, low.y, high.y) {
+            if wreck.kind.is_scenery() && Self::reaches_onto(&wreck, cell_x, cell_y, size) {
                 cleared.push((id, entity, wreck));
             }
         }
@@ -192,7 +232,10 @@ impl SimWorld {
             .insert(entity, (Footprint { cell_x, cell_y, size }, Adjacency::default()))
             .expect("entity was just spawned");
         self.structures.push((id, entity));
-        self.terrain.set_structure_cells(cell_x, cell_y, size, true);
+        // The ground before a land factory's doors stays open, so that units can come out of it and
+        // go between it and whatever it touches.
+        let apron = self.blueprints.get(blueprint).apron_cells();
+        self.terrain.set_structure_columns(cell_x + apron, cell_y, size - 2 * apron, size, true);
         self.flow_field.invalidate_cells(cell_x, cell_y, size);
         self.move_units_off(cell_x, cell_y, size);
         for y in cell_y..cell_y + size {
@@ -518,7 +561,7 @@ impl SimWorld {
             // A structure's build power only drives its own upgrades, but for an engineering
             // station's, which helps whatever is in reach.
             let arm_ticks = if unit.class == UnitClass::Engineer { ENGINEER_ARM_TICKS } else { 0 };
-            self.ecs.insert_one(entity, Builder { power, range, tasks: Vec::new(), arm_ticks, arms: 0, arms_held: false, post: None }).expect("entity was just spawned");
+            self.ecs.insert_one(entity, Builder { power, range, tasks: Vec::new(), arm_ticks, arms: 0, arms_held: false, post: None, cut_off: Vec::new() }).expect("entity was just spawned");
             self.builders.push((id, entity));
         }
     }

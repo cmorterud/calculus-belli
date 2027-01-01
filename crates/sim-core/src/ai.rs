@@ -58,6 +58,9 @@ const RICH_MASS: i32 = 1_000;
 struct Roster {
     /// Its faction's units raised in the field, too big for a factory (T4), in the data's order.
     giants: Vec<BlueprintId>,
+    /// Those that go only with an escort (`AiBrain::command_siege`): T4 siege units, and any land unit
+    /// slower than the T3 line, which in a wave with each unit at its own speed arrives last and alone.
+    escorted: Vec<BlueprintId>,
     /// Its faction's T4 structures.
     game_enders: Vec<BlueprintId>,
     /// Engineers by tier, T1 first.
@@ -136,10 +139,18 @@ impl Roster {
         if own_units {
             tactics::add_own_units(world, faction, &mut land_mix);
         }
+        let line_speed = world.blueprints.get(id("t3_heavy_walker")).speed;
         Self {
             own_units,
             land_mix,
             giants: world.blueprints.iter().filter(|unit| unit.field_built && unit.fielded_by(faction)).map(|unit| unit.id).collect(),
+            escorted: world
+                .blueprints
+                .iter()
+                .filter(|unit| unit.field_built && unit.fielded_by(faction))
+                .filter(|unit| unit.class == UnitClass::Artillery || (matches!(unit.class, UnitClass::Bot | UnitClass::Tank) && unit.speed < line_speed))
+                .map(|unit| unit.id)
+                .collect(),
             game_enders: world.blueprints.iter().filter(|unit| unit.is_game_ender() && unit.fielded_by(faction)).map(|unit| unit.id).collect(),
             engineers: [id("t1_engineer"), id("t2_engineer"), id("t3_engineer")],
             bot: id("t1_light_walker"),
@@ -241,7 +252,7 @@ struct Forces {
     /// Idle fighters, and idle strike aircraft, and all aircraft.
     idle_fighters: Vec<SimId>,
     idle_strike: Vec<SimId>,
-    /// Its idle T4 siege units.
+    /// Its idle T4 units that wait for an escort (`Roster::escorted`).
     idle_siege: Vec<SimId>,
     /// Its T3 strike aircraft, idle or not.
     gunships: Vec<SimId>,

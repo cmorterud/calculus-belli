@@ -103,12 +103,27 @@ impl SimWorld {
         // Out the way it faces, unless that is blocked, or leads into a gap that structures have
         // closed off, which it could not leave.
         let (class, team) = (unit.move_class(), self.ecs.get::<&UnitStats>(entity).expect("units have stats").team);
-        let mut exits: Vec<_> = exits_after(heading, center, toward).into_iter().map(|(x, y)| ((x, y), center + Vec2Fp::new(reach * x, reach * y))).collect();
+        let at = |(x, y): (i32, i32), reach: Fp| ((x, y), center + Vec2Fp::new(reach * x, reach * y));
+        let apron = self.blueprints.get(self.ecs.get::<&Blueprinted>(entity).expect("factories have blueprints").0).apron_cells();
+        let mut exits: Vec<_> = if apron > 0 {
+            // Only by its doors, never through a side: past its apron, or, where something stands
+            // there, onto it, and from there along the lane.
+            let footprint = *self.ecs.get::<&Footprint>(entity).expect("structures have footprints");
+            let on_apron = fp_int((footprint.size - apron) as i32 * TERRAIN_CELL_UNITS / 2);
+            [heading, (-heading.0, -heading.1)].into_iter().flat_map(|way| [at(way, reach), at(way, on_apron)]).collect()
+        } else {
+            exits_after(heading, center, toward).into_iter().map(|way| at(way, reach)).collect()
+        };
         exits.retain(|(_, point)| self.terrain.in_bounds(*point) && self.terrain.passable_for(class, *point));
         let flies = class == super::super::components::MoveClass::Air;
+        // A rally point on a factory's apron is on the factory: nobody is meant to stay there.
+        let meant = rally.filter(|&rally| {
+            let (x, y) = self.terrain.unit_cell_of(rally);
+            !self.is_built_on(x as u32, y as u32)
+        });
         let exit = exits
             .iter()
-            .find(|(_, point)| flies || !self.is_shut_in(class, *point, rally))
+            .find(|(_, point)| flies || !self.is_shut_in(class, *point, meant))
             .map(|&(way, point)| (Some(way), point))
             .or_else(|| self.way_out(class, 0, team, center, toward).map(|point| (None, point)))
             .or_else(|| exits.first().map(|&(way, point)| (Some(way), point)))
@@ -135,6 +150,9 @@ impl SimWorld {
                 self.send_along_rally(id, exit, &route);
             }
         } else {
+            // With no rally point it would stop in the lane, in the way of the next: it goes on to
+            // the nearest ground with nothing built on it.
+            let rally = rally.or_else(|| if apron > 0 { self.clear_of_aprons(class, exit, toward) } else { None });
             let entity = self.find_unit(id).expect("just spawned").1;
             self.ecs.insert_one(entity, super::super::components::LeavingFactory { exit, rally, ferry, route }).expect("just spawned");
         }

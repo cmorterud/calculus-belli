@@ -850,7 +850,9 @@ impl Turning {
     pub fn face_toward(&mut self, toward: Vec2Fp) -> bool {
         let rate = if self.radius == Fp::ZERO { self.max_turn } else { self.max_turn * PIVOT_SHARE };
         self.facing = rotate_toward(self.facing, toward, rate.max(Fp::from_bits(1)));
-        self.facing.x * toward.x + self.facing.y * toward.y >= FACED
+        // A unit vector's square, worked out in fixed point, can fall short of `FACED` itself: a tank
+        // shut in that faced its way out exactly still waited to face it, for good (2026-12-31).
+        self.facing == toward || self.facing.x * toward.x + self.facing.y * toward.y >= FACED
     }
 
     /// The widest turning circle on that side that still reaches the goal, `goal_distance`
@@ -1214,6 +1216,10 @@ pub struct Builder {
     /// works from its post even beyond its build range. Held only while its task is on that
     /// structure.
     pub post: Option<(SimId, Vec2Fp)>,
+    /// Wrecks it found for itself, on patrol or an attack-move, and could not get to: it does not
+    /// go for them again until it is given a new order.
+    #[serde(default)]
+    pub cut_off: Vec<SimId>,
 }
 
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]

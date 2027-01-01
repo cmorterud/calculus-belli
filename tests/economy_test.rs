@@ -1834,7 +1834,7 @@ fn a_queued_build_gives_a_full_size_outline_and_blocks_its_spot() {
 
     let deposits: Vec<(u32, u32)> = world.deposits.clone();
     let cells_per_side = world.terrain.cells_per_side() as u32;
-    let map = PlacementMap { cells_per_side, blocked_cells: &[], deposits: &deposits, vents: &[], water_cells: &[], blueprints: &world.blueprints };
+    let map = PlacementMap { terrain: None, cells_per_side, blocked_cells: &[], deposits: &deposits, vents: &[], water_cells: &[], blueprints: &world.blueprints };
     assert!(!placement_is_valid(&map, generator, (101, 101), &current.units, &pending), "a queued factory must block its spot");
     assert!(placement_is_valid(&map, generator, (120, 120), &current.units, &pending));
 }
@@ -1970,7 +1970,7 @@ fn a_rock_gives_mass_by_its_size_and_no_energy() {
 }
 
 #[test]
-fn building_over_trees_and_rocks_clears_them_for_what_they_held_but_leaves_debris() {
+fn a_structure_placed_without_a_builder_clears_trees_and_rocks_but_leaves_debris() {
     use sim_engine::sim::components::{Wreck, WreckKind};
     let mut world = test_world();
     set_resources(&mut world, Team::Blue, 1_000, 1_000);

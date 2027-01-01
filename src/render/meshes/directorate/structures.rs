@@ -6,23 +6,23 @@ use super::super::*;
 pub fn factory(mesh: &mut MeshBuilder) {
     mesh.survey_plinth([0.48, 0.46], -0.44);
     mesh.survey_gate(0.0, 0.44, -0.44, 0.78, 0.07);
-    mesh.survey_station([-0.36, 0.33], -0.44, 0.07, 0.14);
+    mesh.survey_station([-0.19, 0.37], -0.44, 0.07, 0.14);
 }
 
 pub fn factory_t2(mesh: &mut MeshBuilder) {
     mesh.survey_plinth([0.49, 0.47], -0.44);
-    for x in [-0.2_f32, 0.2] {
+    for x in [-0.14_f32, 0.14] {
         mesh.survey_gate(x, 0.44, -0.44, 0.8, 0.06);
     }
     mesh.survey_mast(0.42, -0.44, 0.42, 0.05);
-    for x in [-0.4_f32, 0.4] {
-        mesh.survey_station([x, -0.3], -0.44, 0.06, 0.13);
+    for x in [-0.23_f32, 0.23] {
+        mesh.survey_station([x, -0.37], -0.44, 0.06, 0.13);
     }
 }
 
 pub fn factory_t3(mesh: &mut MeshBuilder) {
     mesh.survey_plinth([0.49, 0.48], -0.44);
-    for (x, rise) in [(-0.3_f32, 0.7), (0.0, 0.88), (0.3, 0.7)] {
+    for (x, rise) in [(-0.21_f32, 0.7), (0.0, 0.88), (0.21, 0.7)] {
         mesh.survey_gate(x, 0.45, -0.44, rise, 0.055);
     }
 }
@@ -30,7 +30,7 @@ pub fn factory_t3(mesh: &mut MeshBuilder) {
 pub fn factory_t2_support(mesh: &mut MeshBuilder) {
     mesh.survey_plinth([0.48, 0.46], -0.44);
     mesh.survey_gate(0.12, 0.42, -0.44, 0.62, 0.06);
-    mesh.survey_station([-0.3, 0.0], -0.44, 0.12, 0.3);
+    mesh.survey_station([-0.17, 0.33], -0.44, 0.12, 0.3);
 }
 
 pub fn factory_t3_support(mesh: &mut MeshBuilder) {
@@ -38,7 +38,7 @@ pub fn factory_t3_support(mesh: &mut MeshBuilder) {
     for x in [-0.14_f32, 0.14] {
         mesh.survey_gate(x, 0.42, -0.44, 0.68, 0.055);
     }
-    for (x, y) in [(-0.37_f32, -0.3_f32), (0.37, 0.3)] {
+    for (x, y) in [(-0.2_f32, -0.34_f32), (0.2, 0.34)] {
         mesh.survey_station([x, y], -0.44, 0.09, 0.24);
     }
 }

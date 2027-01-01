@@ -25,7 +25,7 @@ movement = "seabed"
 build_power = 10
 build_range = 200
 # Its fabrication packs (the enhancements below) unlock the T2 and T3 structures on its list.
-builds = ["land_factory_t1", "mass_extractor", "power_generator", "mass_storage", "energy_storage", "t1_point_defense", "radar", "shield_generator", "tactical_missile_launcher", "tactical_missile_defense", "stealth_field_generator", "strategic_missile_launcher", "strategic_missile_defense", "rig_yard", "geothermal_plant", "mass_fabricator", "mass_fabricator_t3", "air_factory", "naval_factory", "t1_aa_turret", "airfield", "t2_flak", "t3_sam", "mass_extractor_t2", "power_generator_t2", "radar_t2", "t2_point_defense", "land_factory_t2_support", "air_factory_t2_support", "mass_extractor_t3", "power_generator_t3", "deep_scan_array", "land_factory_t3_support", "air_factory_t3_support", "t2_artillery", "t3_artillery", "naval_factory_t2_support", "naval_factory_t3_support", "t1_sonar", "t1_torpedo_launcher", "t2_sonar", "t3_sonar", "t2_torpedo_launcher", "wall", "t3_heavy_point_defense", "t3_heavy_shield", "rampart", "courser", "cleaver", "isobath", "dreadnought", "meridian", "ecliptic", "bombard", "isochrone", "riveter"]
+builds = ["land_factory_t1", "mass_extractor", "power_generator", "mass_storage", "energy_storage", "t1_point_defense", "radar", "shield_generator", "tactical_missile_launcher", "tactical_missile_defense", "stealth_field_generator", "strategic_missile_launcher", "strategic_missile_defense", "rig_yard", "geothermal_plant", "mass_fabricator", "mass_fabricator_t3", "air_factory", "naval_factory", "t1_aa_turret", "airfield", "t2_flak", "t3_sam", "mass_extractor_t2", "power_generator_t2", "radar_t2", "t2_point_defense", "land_factory_t2_support", "air_factory_t2_support", "mass_extractor_t3", "power_generator_t3", "deep_scan_array", "land_factory_t3_support", "air_factory_t3_support", "t2_artillery", "t3_artillery", "naval_factory_t2_support", "naval_factory_t3_support", "t1_sonar", "t1_torpedo_launcher", "t2_sonar", "t3_sonar", "t2_torpedo_launcher", "wall", "t3_heavy_point_defense", "t3_heavy_shield", "rampart", "drophammer", "courser", "cleaver", "isobath", "dreadnought", "meridian", "ecliptic", "bombard", "isochrone", "riveter"]
 weapon = { range = 440, reload_ticks = 7, projectile_speed = 80, damage = 70, turn_rate = 469 }
 # The inspiration's Discharge: 7,500 in store to fire; on landing, up to 90% of the store at 6 energy a point,
 # from 1,250 to 15,000 damage, as much as the toughest enemy there takes; 400 to commanders, 800
@@ -431,7 +431,7 @@ radius = 13
 vision = 580
 build_power = 30
 build_range = 53
-builds = ["land_factory_t1", "mass_extractor", "power_generator", "mass_storage", "energy_storage", "t1_point_defense", "shield_generator", "tactical_missile_launcher", "tactical_missile_defense", "strategic_missile_launcher", "strategic_missile_defense", "radar", "stealth_field_generator", "rig_yard", "geothermal_plant", "mass_fabricator", "mass_fabricator_t3", "air_factory", "naval_factory", "t1_aa_turret", "airfield", "t2_flak", "t3_sam", "mass_extractor_t2", "power_generator_t2", "radar_t2", "t2_point_defense", "land_factory_t2_support", "air_factory_t2_support", "mass_extractor_t3", "power_generator_t3", "deep_scan_array", "land_factory_t3_support", "air_factory_t3_support", "t2_artillery", "t3_artillery", "naval_factory_t2_support", "naval_factory_t3_support", "t1_sonar", "t1_torpedo_launcher", "t2_sonar", "t3_sonar", "t2_torpedo_launcher", "wall", "t3_heavy_point_defense", "t3_heavy_shield", "rampart", "courser", "cleaver", "isobath", "dreadnought", "meridian", "ecliptic", "bombard", "isochrone", "riveter"]
+builds = ["land_factory_t1", "mass_extractor", "power_generator", "mass_storage", "energy_storage", "t1_point_defense", "shield_generator", "tactical_missile_launcher", "tactical_missile_defense", "strategic_missile_launcher", "strategic_missile_defense", "radar", "stealth_field_generator", "rig_yard", "geothermal_plant", "mass_fabricator", "mass_fabricator_t3", "air_factory", "naval_factory", "t1_aa_turret", "airfield", "t2_flak", "t3_sam", "mass_extractor_t2", "power_generator_t2", "radar_t2", "t2_point_defense", "land_factory_t2_support", "air_factory_t2_support", "mass_extractor_t3", "power_generator_t3", "deep_scan_array", "land_factory_t3_support", "air_factory_t3_support", "t2_artillery", "t3_artillery", "naval_factory_t2_support", "naval_factory_t3_support", "t1_sonar", "t1_torpedo_launcher", "t2_sonar", "t3_sonar", "t2_torpedo_launcher", "wall", "t3_heavy_point_defense", "t3_heavy_shield", "rampart", "drophammer", "courser", "cleaver", "isobath", "dreadnought", "meridian", "ecliptic", "bombard", "isochrone", "riveter"]
 
 # Intel (GAME_SPECIFICATION.md §9). Ranges are in units, and upkeep is energy per second
 # while running: a team that cannot pay switches its sensors off until it can. The commander
@@ -2732,8 +2732,8 @@ build_time = 48000
 health = 18456
 speed = "4.6"
 turn_rate = 90
-turn_radius = 203
-radius = 61
+turn_radius = 267
+radius = 80
 field_built = true
 vision = 580
 weapon = { range = 1783, reload_ticks = 142, projectile_speed = "48.5", damage = "1496.8", turn_rate = 25, artillery = true, min_range = 446, splash_radius = 50, spread = 60, setup_ticks = 50 }
@@ -2758,18 +2758,18 @@ factions = ["garrison"]
 mass = 9000
 energy = 45000
 build_time = 54000
-health = 109122
+health = 110012
 speed = 5
 turn_rate = 19
-turn_radius = 280
-radius = 84
+turn_radius = 377
+radius = 113
 field_built = true
 vision = 1000
 movement = "naval"
-weapon = { range = 3406, reload_ticks = 92, projectile_speed = 150, damage = "1648.5", turn_rate = 124, splash_radius = 15, spread = 6, lobbed = true, salvo = { shots = 4, ticks = 4 } }
+weapon = { range = 3406, reload_ticks = 91, projectile_speed = 150, damage = "1643.9", turn_rate = 94, splash_radius = 15, spread = 6, lobbed = true, salvo = { shots = 4, ticks = 4 } }
 extra_weapons = [
-    { range = 3406, reload_ticks = 92, projectile_speed = 150, damage = "1648.5", turn_rate = 124, splash_radius = 15, spread = 6, lobbed = true, salvo = { shots = 4, ticks = 4 } },
-    { range = 1640, reload_ticks = 3, projectile_speed = 40, damage = "107.5", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
+    { range = 3406, reload_ticks = 91, projectile_speed = 150, damage = "1643.9", turn_rate = 94, splash_radius = 15, spread = 6, lobbed = true, salvo = { shots = 4, ticks = 4 } },
+    { range = 1640, reload_ticks = 3, projectile_speed = 40, damage = "108.4", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
 ]
 # experimental end: dreadnought
 
@@ -2787,14 +2787,14 @@ build_time = 54000
 health = 110012
 speed = "5.8"
 turn_rate = 22
-turn_radius = 270
-radius = 81
+turn_radius = 350
+radius = 105
 field_built = true
 vision = 1000
 movement = "submarine"
-weapon = { range = 3406, reload_ticks = 3, damage = "216.8", turn_rate = 134, kind = "laser" }
+weapon = { range = 3406, reload_ticks = 3, damage = "216.8", turn_rate = 105, kind = "laser" }
 extra_weapons = [
-    { range = 3406, reload_ticks = 3, damage = "216.8", turn_rate = 134, kind = "laser" },
+    { range = 3406, reload_ticks = 3, damage = "216.8", turn_rate = 105, kind = "laser" },
     { range = 1640, reload_ticks = 3, projectile_speed = 90, damage = "108.4", turn_rate = 180, targets = "air" },
 ]
 # experimental end: meridian
@@ -2834,16 +2834,16 @@ build_time = 43200
 health = 45548
 speed = "9.2"
 turn_rate = 181
-turn_radius = 193
-radius = 58
+turn_radius = 300
+radius = 90
 field_built = true
 vision = 580
 movement = "hover"
-weapon = { range = 717, reload_ticks = 10, projectile_speed = 131, damage = "476.8", turn_rate = 212, splash_radius = 30 }
+weapon = { range = 717, reload_ticks = 10, projectile_speed = 131, damage = "476.8", turn_rate = 141, splash_radius = 30 }
 extra_weapons = [
-    { range = 717, reload_ticks = 10, projectile_speed = 131, damage = "476.8", turn_rate = 212, splash_radius = 30 },
-    { range = 717, reload_ticks = 10, projectile_speed = 131, damage = "476.8", turn_rate = 212, splash_radius = 30 },
-    { range = 717, reload_ticks = 10, projectile_speed = 131, damage = "476.8", turn_rate = 212, splash_radius = 30 },
+    { range = 717, reload_ticks = 10, projectile_speed = 131, damage = "476.8", turn_rate = 141, splash_radius = 30 },
+    { range = 717, reload_ticks = 10, projectile_speed = 131, damage = "476.8", turn_rate = 141, splash_radius = 30 },
+    { range = 717, reload_ticks = 10, projectile_speed = 131, damage = "476.8", turn_rate = 141, splash_radius = 30 },
     { range = 1088, reload_ticks = 3, projectile_speed = 90, damage = 101, turn_rate = 180, targets = "air" },
 ]
 # experimental end: courser
@@ -2862,15 +2862,15 @@ build_time = 43200
 health = 93185
 speed = "6.1"
 turn_rate = 120
-turn_radius = 193
-radius = 58
+turn_radius = 260
+radius = 78
 field_built = true
 vision = 580
 movement = "seabed"
-weapon = { range = 594, reload_ticks = 3, damage = "390.2", turn_rate = 184, kind = "laser" }
+weapon = { range = 594, reload_ticks = 3, damage = "390.2", turn_rate = 140, kind = "laser" }
 extra_weapons = [
-    { range = 594, reload_ticks = 3, damage = "390.2", turn_rate = 184, kind = "laser" },
-    { range = 594, reload_ticks = 3, damage = "390.2", turn_rate = 184, kind = "laser" },
+    { range = 594, reload_ticks = 3, damage = "390.2", turn_rate = 140, kind = "laser" },
+    { range = 594, reload_ticks = 3, damage = "390.2", turn_rate = 140, kind = "laser" },
     { range = 1088, reload_ticks = 3, projectile_speed = 90, damage = "206.6", turn_rate = 180, targets = "air" },
 ]
 # experimental end: isobath
@@ -3015,16 +3015,40 @@ factions = ["breakers"]
 mass = 8000
 energy = 40000
 build_time = 48000
-health = 103329
+health = 104172
 speed = "6.1"
 turn_rate = 120
-turn_radius = 203
-radius = 61
+turn_radius = 300
+radius = 90
 field_built = true
 vision = 580
-weapon = { range = 773, reload_ticks = 30, projectile_speed = 141, damage = "6489.9", turn_rate = 176 }
+weapon = { range = 773, reload_ticks = 30, projectile_speed = 141, damage = "6542.8", turn_rate = 123 }
 extra_weapons = [
-    { range = 773, reload_ticks = 30, projectile_speed = 141, damage = "6489.9", turn_rate = 176 },
-    { range = 1088, reload_ticks = 3, projectile_speed = 90, damage = "229.1", turn_rate = 180, targets = "air" },
+    { range = 773, reload_ticks = 30, projectile_speed = 141, damage = "6542.8", turn_rate = 123 },
+    { range = 1088, reload_ticks = 3, projectile_speed = 90, damage = "230.9", turn_rate = 180, targets = "air" },
 ]
 # experimental end: cleaver
+
+# experimental begin: drophammer
+# Derived from data/experimentals.toml by `--balance-derive experimental drophammer` (src/experimentals.rs).
+[[unit]]
+id = "drophammer"
+name = "Drophammer"
+class = "bot"
+tier = 4
+factions = ["garrison"]
+mass = 8000
+energy = 40000
+build_time = 48000
+health = 45912
+speed = "4.6"
+turn_rate = 90
+turn_radius = 300
+radius = 90
+field_built = true
+vision = 580
+weapon = { range = 759, reload_ticks = 30, projectile_speed = 139, damage = "3407.9", turn_rate = 114, splash_radius = 60 }
+extra_weapons = [
+    { range = 1088, reload_ticks = 3, projectile_speed = 40, damage = "60.1", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
+]
+# experimental end: drophammer

@@ -11,7 +11,7 @@ use sim_engine::render::scene::MapFeatures;
 use sim_engine::sim::blueprints::BlueprintDb;
 use sim_engine::sim::config::TERRAIN_CELL_UNITS;
 use sim_engine::sim::scenario::{MapSource, Scenario};
-use sim_engine::sim::terrain::HEIGHT_FRAC_BITS;
+use sim_engine::sim::terrain::{Terrain, HEIGHT_FRAC_BITS};
 
 /// A map's file name as players see it: `twin_passes` as Twin Passes.
 pub fn display_name(name: &str) -> String {
@@ -37,6 +37,7 @@ pub struct MapInfo {
     wall_cells: Vec<([f64; 2], f64)>,
     blocked_cells: Vec<(u32, u32)>,
     water_cells: Vec<(u32, u32)>,
+    terrain: Terrain,
     pub deposits: Vec<(u32, u32)>,
     pub vents: Vec<(u32, u32)>,
     pub blueprints: Arc<BlueprintDb>,
@@ -114,6 +115,7 @@ pub fn read_map(source: &MapSource, scenario: &Scenario) -> MapInfo {
         wall_cells,
         blocked_cells,
         water_cells,
+        terrain: world.terrain.clone(),
         deposits: world.deposits.clone(),
         vents: world.vents.clone(),
         blueprints: Arc::clone(&world.blueprints),
@@ -157,6 +159,7 @@ impl MapInfo {
             deposits: &self.deposits,
             vents: &self.vents,
             water_cells: &self.water_cells,
+            terrain: Some(&self.terrain),
             blueprints: &self.blueprints,
         }
     }

@@ -63,6 +63,9 @@ blows every three seconds. A direct shot that does more than 600 damage, as the 
 bigger the more it does, goes off with a blast, strikes with a fire of its own, and is heard as an
 installation's (`great_shot` in `src/render/instances.rs`). That holds for any faction's.
 
+The Garrison Corps' T4 bot is the same idea on its feet: the Drophammer is one block of a body with one
+colossal gun over its shoulder, a slab of armor on the other arm, and one blow every three seconds.
+
 The three point defenses share a one-cell plot, so their size says which is which: a T2's model takes up
 about four times the room of a T1's, and a T3's is bigger again (`bigger_point_defenses_are_far_bulkier`).
 The Heavy Point Defense's shots are light and quick, but it is the greatest direct gun a base has, and it

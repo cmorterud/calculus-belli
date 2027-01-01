@@ -4,7 +4,7 @@ use std::collections::BTreeMap;
 use std::f32::consts::FRAC_1_SQRT_2;
 
 use super::grading::Pad;
-use super::meshes::{Shape, CLEAVER_GUN_SHARE, CLEAVER_SHARE};
+use super::meshes::{Shape, CLEAVER_GUN_SHARE, CLEAVER_SHARE, DROPHAMMER_GUN_SHARE, DROPHAMMER_SHARE};
 use super::pipeline::LOD_DOT_RATIO;
 use crate::sim::blueprints::{Blueprint, BlueprintDb, FactionId, Targets, WeaponDef, WeaponKind};
 use crate::sim::components::{MoveClass, SimId, Team};
@@ -141,6 +141,9 @@ const RAISE_RING_TURNS: f64 = 0.2;
 /// world units, half of it below the ground so that it sits flush on a slope.
 const APRON_WIDTH: f32 = 1.1;
 const APRON_HEIGHT: f32 = 2.4;
+/// How far in from a land factory's edge its floor is ramped, for what drives over it, as a share
+/// of half its width.
+const FLOOR_RAMP: f64 = 0.16;
 /// How far above the ground a unit's underside may be and still stand on it, in world units.
 const GROUNDED_WITHIN: f64 = 3.0;
 /// How far up into the foundation the concrete footing under it on a slope reaches, from the
@@ -576,6 +579,8 @@ pub struct Motion {
     /// The bays of the finished factories drawn this frame, for an aircraft just made in one
     /// to lift off from.
     bays: Vec<Bay>,
+    /// The land factories among last frame's, whose floors the units crossing them stand on.
+    floors: Vec<Bay>,
     /// Aircraft lifting off from the bays they were made in, by id.
     lifts: BTreeMap<SimId, Lift>,
 }
@@ -597,6 +602,8 @@ struct Bay {
     at: [f64; 2],
     reach: f64,
     floor: f64,
+    /// How far its floor is above the ground, for a land factory, whose aprons units drive over.
+    step: f64,
 }
 
 /// An aircraft lifting off from its factory's bay: where it stood there, and when it began.
@@ -1715,7 +1722,7 @@ const T4_ARTILLERY_HEIGHT_SHARE: f32 = 1.0;
 
 /// How far Isobath stoops under the sea, and how high its legs' tops stand when it does not, both
 /// as shares of its size (`UnitLook::stoop`).
-const ISOBATH_STOOP: f32 = 0.24;
+const ISOBATH_STOOP: f32 = 0.35;
 const STOOPING_LEGS: f32 = 0.4;
 /// The depth it stands at its full height in, as a share of the depth that hides it.
 const STANDS_AT: f64 = 0.7;
@@ -2099,8 +2106,8 @@ pub fn unit_look(key: &str) -> UnitLook {
                 mount(Shape::RampartGun, 3, [0.33, -0.02, -0.165], false, 1.0),
                 mount(Shape::RampartGun, 4, [-0.24, -0.3, -0.105], false, 1.0),
                 mount(Shape::RampartGun, 5, [0.24, -0.3, -0.105], false, 1.0),
-                ship_mount(Shape::ShipAntiAir, 6, [-0.1, -0.38, -0.14], 70.0),
-                ship_mount(Shape::ShipAntiAir, 6, [0.1, -0.38, -0.14], 70.0),
+                ship_mount(Shape::ShipAntiAir, 6, [-0.1, -0.38, -0.14], 92.0),
+                ship_mount(Shape::ShipAntiAir, 6, [0.1, -0.38, -0.14], 92.0),
             ]),
             ..look(Shape::RampartCitadel, Some([1.00, 0.55, 0.15]), 1.0)
         },
@@ -2111,12 +2118,12 @@ pub fn unit_look(key: &str) -> UnitLook {
             turrets: mounts([
                 mount(Shape::DreadnoughtTurret, 0, [0.0, 0.27, -0.12], false, 0.68),
                 mount(Shape::DreadnoughtTurret, 1, [0.0, -0.345, -0.16], true, 0.68),
-                ship_mount(Shape::ShipAntiAir, 2, [-0.145, 0.08, -0.13], 168.0),
-                ship_mount(Shape::ShipAntiAir, 2, [0.145, 0.08, -0.13], 168.0),
-                ship_mount(Shape::ShipAntiAir, 2, [-0.145, -0.08, -0.13], 168.0),
-                ship_mount(Shape::ShipAntiAir, 2, [0.145, -0.08, -0.13], 168.0),
-                ship_mount(Shape::ShipAntiAir, 2, [-0.07, -0.1, 0.0], 168.0),
-                ship_mount(Shape::ShipAntiAir, 2, [0.07, -0.1, 0.0], 168.0),
+                ship_mount(Shape::ShipAntiAir, 2, [-0.145, 0.08, -0.13], 226.0),
+                ship_mount(Shape::ShipAntiAir, 2, [0.145, 0.08, -0.13], 226.0),
+                ship_mount(Shape::ShipAntiAir, 2, [-0.145, -0.08, -0.13], 226.0),
+                ship_mount(Shape::ShipAntiAir, 2, [0.145, -0.08, -0.13], 226.0),
+                ship_mount(Shape::ShipAntiAir, 2, [-0.07, -0.1, 0.0], 226.0),
+                ship_mount(Shape::ShipAntiAir, 2, [0.07, -0.1, 0.0], 226.0),
             ]),
             ..look(Shape::Dreadnought, Some([1.00, 0.45, 0.20]), 0.6)
         },
@@ -2125,24 +2132,23 @@ pub fn unit_look(key: &str) -> UnitLook {
             turrets: mounts([
                 mount(Shape::SurveyMeridianLaser, 0, [0.0, 0.29, -0.155], false, 0.7),
                 mount(Shape::SurveyMeridianLaser, 1, [0.0, -0.33, -0.195], true, 0.7),
-                ship_mount(Shape::ShipAntiAir, 2, [-0.22, 0.12, -0.3], 162.0),
-                ship_mount(Shape::ShipAntiAir, 2, [0.22, 0.12, -0.3], 162.0),
-                ship_mount(Shape::ShipAntiAir, 2, [-0.22, -0.34, -0.3], 162.0),
-                ship_mount(Shape::ShipAntiAir, 2, [0.22, -0.34, -0.3], 162.0),
+                ship_mount(Shape::ShipAntiAir, 2, [-0.22, 0.12, -0.3], 210.0),
+                ship_mount(Shape::ShipAntiAir, 2, [0.22, 0.12, -0.3], 210.0),
+                ship_mount(Shape::ShipAntiAir, 2, [-0.22, -0.34, -0.3], 210.0),
+                ship_mount(Shape::ShipAntiAir, 2, [0.22, -0.34, -0.3], 210.0),
             ]),
             ..look(Shape::SurveyMeridian, Some([0.55, 0.85, 1.00]), 0.6)
         },
         // Courser: two guns abreast over its bow and one on each flank, and an anti-air gun behind
-        // each of those. It is drawn larger than it stands, as the T3 units are, so that it towers over them (Cody, 2026-12-30).
+        // each of those.
         "courser" => UnitLook {
-            length: 146.0,
             turrets: mounts([
                 mount(Shape::BreakersCourserGun, 0, [-0.145, 0.23, -0.262], false, 1.0),
                 mount(Shape::BreakersCourserGun, 1, [0.145, 0.23, -0.262], false, 1.0),
                 mount(Shape::BreakersCourserGun, 2, [-0.275, -0.05, -0.155], false, 1.0),
                 mount(Shape::BreakersCourserGun, 3, [0.275, -0.05, -0.155], false, 1.0),
-                ship_mount(Shape::ShipAntiAir, 4, [-0.185, -0.28, -0.09], 146.0),
-                ship_mount(Shape::ShipAntiAir, 4, [0.185, -0.28, -0.09], 146.0),
+                ship_mount(Shape::ShipAntiAir, 4, [-0.185, -0.28, -0.09], 180.0),
+                ship_mount(Shape::ShipAntiAir, 4, [0.185, -0.28, -0.09], 180.0),
             ]),
             ..look(Shape::BreakersCourser, Some([1.00, 0.55, 0.80]), 1.0)
         },
@@ -2150,7 +2156,7 @@ pub fn unit_look(key: &str) -> UnitLook {
         "cleaver" => {
             // Its models are shrunk to fit their boxes (`CLEAVER_SHARE`), about its feet.
             let share = CLEAVER_SHARE;
-            let length = 140.0 / share;
+            let length = 180.0 / share;
             let on_it = |[x, y, z]: [f32; 3]| [x * share, y * share, (z + 0.5) * share - 0.5];
             UnitLook {
                 base: Some(Shape::BreakersCleaverLegs),
@@ -2165,6 +2171,22 @@ pub fn unit_look(key: &str) -> UnitLook {
                 ..look(Shape::BreakersCleaver, Some([1.00, 0.55, 0.80]), 1.0)
             }
         }
+        // Drophammer: one gun over its right shoulder, and flak on its left.
+        "drophammer" => {
+            let share = DROPHAMMER_SHARE;
+            let length = 180.0 / share;
+            let on_it = |[x, y, z]: [f32; 3]| [x * share, y * share, (z + 0.5) * share - 0.5];
+            UnitLook {
+                base: Some(Shape::DrophammerLegs),
+                length,
+                muzzle_blast: 0.7,
+                turrets: mounts([
+                    mount(Shape::DrophammerGun, 0, on_it([0.2, -0.02, 0.47]), false, share / DROPHAMMER_GUN_SHARE),
+                    ship_mount(Shape::ShipAntiAir, 1, on_it([-0.3, -0.04, 0.405]), length * 1.6),
+                ]),
+                ..look(Shape::Drophammer, Some([1.00, 0.50, 0.15]), 1.0)
+            }
+        }
         // Isobath: a laser between each two legs, and an anti-air gun over each leg.
         "isobath" => UnitLook {
             base: Some(Shape::SurveyIsobathLegs),
@@ -2173,9 +2195,9 @@ pub fn unit_look(key: &str) -> UnitLook {
                 mount(Shape::SurveyIsobathLaser, 0, [0.0, 0.31, -0.06], false, 0.95),
                 mount(Shape::SurveyIsobathLaser, 1, [-0.257, -0.17, -0.06], false, 0.95),
                 mount(Shape::SurveyIsobathLaser, 2, [0.257, -0.17, -0.06], false, 0.95),
-                ship_mount(Shape::ShipAntiAir, 3, [-0.29, 0.193, -0.058], 76.0),
-                ship_mount(Shape::ShipAntiAir, 3, [0.29, 0.193, -0.058], 76.0),
-                ship_mount(Shape::ShipAntiAir, 3, [0.0, -0.35, -0.058], 76.0),
+                ship_mount(Shape::ShipAntiAir, 3, [-0.29, 0.193, -0.058], 102.0),
+                ship_mount(Shape::ShipAntiAir, 3, [0.29, 0.193, -0.058], 102.0),
+                ship_mount(Shape::ShipAntiAir, 3, [0.0, -0.35, -0.058], 102.0),
             ]),
             ..look(Shape::SurveyIsobath, Some([0.45, 0.85, 1.00]), 1.0)
         },
@@ -2184,8 +2206,8 @@ pub fn unit_look(key: &str) -> UnitLook {
         "bombard" => UnitLook { base: Some(Shape::BombardKeep), gun_reach: T4_ARTILLERY_GUN_REACH, muzzle_blast: 1.6, ..look(Shape::BombardGun, Some([1.00, 0.42, 0.10]), T4_ARTILLERY_HEIGHT_SHARE) },
         "isochrone" => UnitLook { base: Some(Shape::SurveyIsochroneRings), gun_reach: T4_ARTILLERY_GUN_REACH, muzzle_blast: 1.2, ..look(Shape::SurveyIsochroneGun, Some([0.45, 0.85, 1.00]), T4_ARTILLERY_HEIGHT_SHARE) },
         "riveter" => UnitLook { base: Some(Shape::BreakersRiveterWorks), gun_reach: T4_ARTILLERY_GUN_REACH, muzzle_blast: 0.8, ..look(Shape::BreakersRiveterGun, Some([1.00, 0.40, 0.75]), T4_ARTILLERY_HEIGHT_SHARE) },
-        // Ecliptic: as big as the other T4 units, and three and a half times as long as a Strategic Bomber.
-        "ecliptic" => UnitLook { length: 156.0, ..look(Shape::SurveyEcliptic, Some([1.00, 0.74, 0.26]), 0.5) },
+        // Ecliptic: as big as the other T4 units, and nearly five times as long as a Strategic Bomber.
+        "ecliptic" => UnitLook { length: 210.0, ..look(Shape::SurveyEcliptic, Some([1.00, 0.74, 0.26]), 0.5) },
         // An experimental is drawn as a placeholder until its designer has a model made for it
         // (2026-12-05): a walker's body on heavy legs on land, a battleship's hull at sea, in a
         // warning red, at its own size.
@@ -2557,7 +2579,8 @@ pub fn build_unit_instances(
     let mut next_selected = 0;
     let mut next_work = 0;
     motion.tool_tips.clear();
-    motion.bays.clear();
+    motion.floors.clear();
+    motion.floors.extend(motion.bays.drain(..).filter(|bay| bay.step > 0.0));
     motion.lasers.clear();
     merge_by_id(
         previous,
@@ -2600,6 +2623,14 @@ pub fn build_unit_instances(
                 let on_ground = motion.ground.as_ref().is_some_and(|ground| center[2] - f64::from(unit.radius) * RAW_TO_WORLD - ground.height_at(center[0], center[1]) < GROUNDED_WITHIN);
                 if shift != 0.0 && on_ground && motion.water.is_none_or(|water| center[2] - f64::from(unit.radius) * RAW_TO_WORLD > water) {
                     center[2] += shift;
+                }
+                // On a factory's floor it stands on that, up a short ramp at its edge.
+                if on_ground {
+                    let up = motion.floors.iter().map(|bay| {
+                        let within = bay.reach - (center[0] - bay.at[0]).abs().max((center[1] - bay.at[1]).abs());
+                        bay.step * (within / (bay.reach * FLOOR_RAMP)).clamp(0.0, 1.0)
+                    });
+                    center[2] += up.fold(0.0, f64::max);
                 }
             }
             // An aircraft just made lifts off its factory's bay floor, rather than appearing over it.
@@ -2702,7 +2733,7 @@ pub fn build_unit_instances(
                 let sunk = if raised { f64::from(height * (1.0 - (RAISE_FROM + (1.0 - RAISE_FROM) * built))) } else { 0.0 };
                 if let (Some(floor), true) = (shape.bay_floor(), unit.built_permille >= 1000) {
                     let ground = center[2] - f64::from(height) * 0.5;
-                    motion.bays.push(Bay { at: [center[0], center[1]], reach: f64::from(footprint) * 0.5, floor: ground + f64::from(height * floor) });
+                    motion.bays.push(Bay { at: [center[0], center[1]], reach: f64::from(footprint) * 0.5, floor: ground + f64::from(height * floor), step: if shape.has_aprons() { f64::from(height * floor) } else { 0.0 } });
                 }
                 let shade = 0.55 + 0.45 * built;
                 let (trim, hull) = (
@@ -3011,9 +3042,9 @@ pub fn build_unit_instances(
                             }
                         });
                         // Isobath's guns are all on turrets that stand on its body, which keeps over its legs.
-                        let upper = if look.is_some_and(|look| look.has_laser_gun() || look.shape == Shape::BreakersCleaver) {
+                        let upper = if look.is_some_and(|look| look.has_laser_gun() || matches!(look.shape, Shape::BreakersCleaver | Shape::Drophammer)) {
                             // A laser points right along its beam, which would show it lagging its aim, and
-                            // Cleaver's chest carries its arms round, which would leave it behind.
+                            // a bot's chest carries its guns round, which would leave them behind.
                             let aim = turned(unit.aim, before.map(|before| before.aim), alpha).unwrap_or(rest);
                             motion.headings.insert(unit.id, aim);
                             aim
@@ -3235,8 +3266,8 @@ pub fn build_unit_instances(
                             };
                         }
                         let aim = |weapon: u8| aims[usize::from(weapon).min(GUNS - 1)];
-                        // Turrets stand on the hull, but for Cleaver's arms, which turn with its chest.
-                        let carrier = if look.shape == Shape::BreakersCleaver { upper } else { body };
+                        // Turrets stand on the hull, but for the T4 bots' guns, which turn with the chest.
+                        let carrier = if matches!(look.shape, Shape::BreakersCleaver | Shape::Drophammer) { upper } else { body };
                         let parts: Vec<_> = mounted_turrets(look, center, [drawn; 3], carrier, aim)
                             .zip(look.turrets.into_iter().flatten())
                             .collect();
@@ -3879,6 +3910,50 @@ pub fn push_ghost(out: &mut InstanceBatches, key: &str, faction: FactionId, grou
     out.push(look.shape, part([shown, shown * along, height * up], heading));
 }
 
+/// The same for a T4 unit about to be raised where it will stand: the whole unit, guns and arms
+/// too, as it will be drawn there, in the preview's one color.
+#[allow(clippy::too_many_arguments)]
+pub fn push_unit_ghost(out: &mut InstanceBatches, unit: &Blueprint, faction: FactionId, team: Team, looks: &[UnitLook], ground: [f64; 3], valid: bool, eye: [f64; 3]) {
+    let raw = |value: f64| (value / RAW_TO_WORLD) as i32;
+    let radius = unit.radius.to_num::<f64>();
+    let standing = UnitView {
+        id: SimId(0),
+        team,
+        x: raw(ground[0]),
+        y: raw(ground[1]),
+        z: raw(ground[2] + radius),
+        radius: raw(radius),
+        blueprint: unit.id.0,
+        faction,
+        health_permille: 1000,
+        built_permille: 1000,
+        is_structure: false,
+        facing: [0, 0],
+        aim: [0, 0],
+        extra_aims: [[0; 2]; 3],
+        pitches: [0; 4],
+        working: false,
+        assembling: None,
+        upgrade: None,
+        remembered: false,
+        ally: false,
+        owner: None,
+    };
+    let mut drawn = InstanceBatches::default();
+    build_unit_instances(&[], &[standing], 1.0, eye, &[], looks, &[], &Palette::default(), &mut Motion::new(), &mut drawn);
+    let color = if valid { GHOST_VALID } else { GHOST_INVALID };
+    for (batch, parts) in out.by_shape.iter_mut().zip(drawn.by_shape) {
+        batch.extend(parts.into_iter().map(|mut part| {
+            // Its parts go on as they stand: how far round they are, and how far kicked back.
+            let [hull, glow] = [part.hull[3], part.glow[3]];
+            part.color = [color[0], color[1], color[2], NO_ICON];
+            (part.hull, part.glow) = (bytes(color), bytes(color));
+            (part.hull[3], part.glow[3], part.marks) = (hull, glow, 0);
+            part
+        }));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4478,6 +4553,32 @@ mod tests {
                 build_unit_instances(&[built], &[built], 0.0, [0.0, 0.0, 100.0], &[], &looks, &[], &Palette::default(), &mut Motion::new(), &mut drawn);
                 assert_eq!(parts(&ghost), parts(&drawn), "the {}'s {}", faction.key, blueprint.key);
             }
+        }
+    }
+
+    /// A T4 unit's preview is of all of it, and stands as the unit will: without its guns and arms a
+    /// Drophammer was a box on legs.
+    #[test]
+    fn a_t4_units_placement_preview_is_the_whole_unit() {
+        let db = BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let parts = |out: &InstanceBatches| -> Vec<(Shape, [[f32; 4]; 4])> { Shape::ALL.into_iter().flat_map(|shape| out.shape(shape).iter().map(move |part| (shape, part.model_matrix))).collect() };
+        for blueprint in db.iter().filter(|blueprint| blueprint.field_built) {
+            let faction = db.factions().iter().find(|faction| blueprint.fielded_by(faction.id)).expect("someone fields it").id;
+            let radius = blueprint.radius.to_num::<f64>();
+            let mut ghost = InstanceBatches::default();
+            push_unit_ghost(&mut ghost, blueprint, faction, Team::Blue, &looks, [0.0; 3], false, [0.0, 0.0, 500.0]);
+            let raw = |value: f64| (value / RAW_TO_WORLD) as i32;
+            let raised = UnitView { z: raw(radius), radius: raw(radius), blueprint: blueprint.id.0, faction, ..unit(1, 0) };
+            let mut drawn = InstanceBatches::default();
+            build_unit_instances(&[raised], &[raised], 0.0, [0.0, 0.0, 500.0], &[], &looks, &[], &Palette::default(), &mut Motion::new(), &mut drawn);
+            assert_eq!(parts(&ghost).len(), parts(&drawn).len(), "{}", blueprint.key);
+            assert!(parts(&ghost).len() > 1, "{} has guns or arms of its own", blueprint.key);
+            for ((shape, at), (other, built)) in parts(&ghost).iter().zip(parts(&drawn)) {
+                assert_eq!(*shape, other, "{}", blueprint.key);
+                assert!(at.iter().flatten().zip(built.iter().flatten()).all(|(a, b)| (a - b).abs() < 0.5), "{}'s {shape:?} stands where it will", blueprint.key);
+            }
+            ghost.for_each_mut(|part| assert_eq!(part.color[..3], GHOST_INVALID));
         }
     }
 
@@ -5716,6 +5817,7 @@ mod tests {
             ShotStyle::resolve(&shot, Some(&looks[db.id(key).0 as usize]), false).scale
         };
         assert!(scale("cleaver", 0) > 3.0 && scale("cleaver", 1) > 3.0);
+        assert!(scale("drophammer", 0) > 2.0);
         assert_eq!([scale("cleaver", 2), scale("courser", 0), scale("t2_heavy_tank", 0), scale("t2_point_defense", 0)], [1.0; 4]);
         // The Heavy Point Defense's shots are light, but its gun is the greatest a base has.
         assert!(scale("t3_heavy_point_defense", 0) > 2.0);

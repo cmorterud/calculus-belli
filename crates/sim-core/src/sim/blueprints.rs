@@ -755,6 +755,14 @@ impl Blueprint {
         self.class == UnitClass::Factory
     }
 
+    /// How many columns of cells at each of its two doors, east and west, are open for units to
+    /// drive over, though nothing can be built on them. Land factories have them:
+    /// two that touch have a lane between them, where they once shut each other's doors and their
+    /// units drove out through a wall (2026-12-31).
+    pub fn apron_cells(&self) -> u32 {
+        u32::from(self.is_structure() && self.factory_kind == Some(FactoryKind::Land))
+    }
+
     /// Whether it builds missiles on a missile queue of its own (`UnitClass::Silo`).
     pub fn is_silo(&self) -> bool {
         self.class == UnitClass::Silo
