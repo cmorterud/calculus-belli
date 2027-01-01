@@ -53,12 +53,12 @@ tick = 99
 [[screenshot]]
 name = "10-t4-isobath"
 piece = "isobath"
-tick = 300
+tick = 262
 
 [[screenshot]]
 name = "11-t4-courser"
 piece = "courser"
-tick = 100
+tick = 226
 
 [[screenshot]]
 name = "12-t4-meridian"
@@ -78,7 +78,12 @@ tick = 292
 [[screenshot]]
 name = "16-t4-cleaver"
 piece = "cleaver"
-tick = 92
+tick = 96
+
+[[screenshot]]
+name = "17-t4-drophammer"
+piece = "drophammer"
+tick = 66
 
 # Not one to post: the ground of the link preview (scripts/launch_art.py).
 [[screenshot]]

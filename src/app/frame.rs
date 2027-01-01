@@ -348,8 +348,12 @@ impl Game {
         // The structures being placed: the one in hand or its row, or the template's.
         let faction = ui::team_faction(current, player_team());
         for site in &shown.placement_sites {
-            let key = &self.map.blueprints.get(site.blueprint).key;
-            instances::push_ghost(&mut self.scene_instances, key, faction, site.center, site.width, site.valid, eye);
+            let unit = self.map.blueprints.get(site.blueprint);
+            if unit.field_built {
+                instances::push_unit_ghost(&mut self.scene_instances, unit, faction, player_team(), &self.world_scene.looks, site.center, site.valid, eye);
+            } else {
+                instances::push_ghost(&mut self.scene_instances, &unit.key, faction, site.center, site.width, site.valid, eye);
+            }
         }
         drawn_units_and_shells
     }

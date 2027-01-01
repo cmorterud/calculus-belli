@@ -240,7 +240,7 @@ mod tests {
 
     impl Ground {
         fn map(&self) -> PlacementMap<'_> {
-            PlacementMap { cells_per_side: 200, blocked_cells: &[], deposits: &self.deposits, vents: &[], water_cells: &[], blueprints: &self.db }
+            PlacementMap { cells_per_side: 200, blocked_cells: &[], deposits: &self.deposits, vents: &[], water_cells: &[], terrain: None, blueprints: &self.db }
         }
 
         fn everything(&self) -> Vec<BlueprintId> {

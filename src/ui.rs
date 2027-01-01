@@ -403,6 +403,12 @@ pub fn item_details(db: &BlueprintDb, blueprint: BlueprintId) -> String {
 /// The tech levels a build menu can show.
 const MENU_TIERS: [u8; 3] = [1, 2, 3];
 
+/// The tech level a build menu lists something at. T4 units and the T4 artillery are T3 builders'
+/// to raise, and stand at the end of their T3 menu, under T.
+fn menu_tier(option: BlueprintId, db: &BlueprintDb) -> u8 {
+    db.get(option).tier.min(MENU_TIERS[MENU_TIERS.len() - 1])
+}
+
 /// Where the tech level each kind of build bar shows is remembered.
 const BUILDER_TIER_MEMORY: &str = "builder_menu_tier";
 const FACTORY_TIER_MEMORY: &str = "factory_menu_tier";
@@ -421,7 +427,7 @@ pub fn build_tiers(ctx: &egui::Context) -> BuildTiers {
 /// The level after the one shown, among those a bar has items of, going round to the first.
 pub fn next_tier(chosen: Option<u8>, options: &[BlueprintId], db: &BlueprintDb) -> Option<u8> {
     let shown = shown_tier(chosen, options, db)?;
-    let has = |tier: u8| options.iter().any(|option| db.get(*option).tier == tier);
+    let has = |tier: u8| options.iter().any(|option| menu_tier(*option, db) == tier);
     MENU_TIERS.into_iter().filter(|tier| *tier > shown).find(|tier| has(*tier)).or_else(|| MENU_TIERS.into_iter().find(|tier| has(*tier)))
 }
 
@@ -443,7 +449,7 @@ pub fn cycle_build_tiers(ctx: &egui::Context, snapshot: &SimSnapshot, selected: 
 /// The items a bar shows at a level: by group (factories, then resources, defenses, intel, and
 /// strategic weapons), and within a group in the order of their slots, which give them their keys.
 pub fn bar_items(options: &[BlueprintId], tier: u8, db: &BlueprintDb) -> Vec<BlueprintId> {
-    let mut items: Vec<BlueprintId> = options.iter().copied().filter(|option| db.get(*option).tier == tier).collect();
+    let mut items: Vec<BlueprintId> = options.iter().copied().filter(|option| menu_tier(*option, db) == tier).collect();
     items.sort_by_key(|option| {
         let key = &db.get(*option).key;
         hotkeys::bar_order(key).unwrap_or((usize::MAX, usize::MAX))
@@ -454,7 +460,7 @@ pub fn bar_items(options: &[BlueprintId], tier: u8, db: &BlueprintDb) -> Vec<Blu
 /// The tech level a build menu shows: the one last chosen, if the menu has something of it,
 /// or else the highest it has anything of, the best the selection can build.
 pub fn shown_tier(chosen: Option<u8>, options: &[BlueprintId], db: &BlueprintDb) -> Option<u8> {
-    let has = |tier: u8| options.iter().any(|option| db.get(*option).tier == tier);
+    let has = |tier: u8| options.iter().any(|option| menu_tier(*option, db) == tier);
     chosen.filter(|tier| has(*tier)).or_else(|| MENU_TIERS.into_iter().rev().find(|tier| has(*tier)))
 }
 
@@ -567,8 +573,9 @@ fn draw_unit_art(painter: &egui::Painter, rect: Rect, db: &BlueprintDb, key: &st
 
 /// The panel that says how an online match's connection is (`app::online::online_banner`).
 pub const ONLINE_BANNER: &str = "online-banner";
-/// The lines that go below it, each clear of those before (`clear_of`): what a click does, what
-/// was ordered, and the commander's alarm.
+/// The lines that go below it, each clear of those before (`clear_of`): a playtest scenario's
+/// score, what a click does, what was ordered, and the commander's alarm.
+const SCENARIO_SCORE: &str = "scenario score";
 const CLICK_HINT: &str = "click hint";
 const ORDER_FEEDBACK: &str = "order feedback";
 
@@ -583,8 +590,11 @@ pub fn icon_button(ui: &mut egui::Ui, db: &BlueprintDb, option: BlueprintId, suf
     let unit = db.get(option);
     let suffix = suffix.trim().trim_matches(|c| c == '(' || c == ')').to_string();
     hud::square_button(ui, Vec2::splat(BAR_BUTTON), false, true, |painter, rect| {
-        // The bar's toggle says the level, so there are no tech dots.
+        // The bar's toggle says the level, so there are no tech dots, but for a T4 on the T3 bar.
         unit_art(painter, rect, db, &unit.key);
+        if unit.tier > menu_tier(option, db) {
+            hud::outlined_text(painter, rect.left_bottom() + Vec2::new(2.0, 0.0), Align2::LEFT_BOTTOM, &format!("T{}", unit.tier), hud::strong(hud::SMALL), Color32::WHITE);
+        }
         if let Some(letter) = blueprint_hotkey(&unit.key) {
             let font = hud::strong(hud::LEAD);
             hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-2.0, 0.0), Align2::RIGHT_BOTTOM, &hotkeys::key_name(letter), font, Color32::WHITE);
@@ -600,7 +610,7 @@ fn tier_toggles(ui: &mut egui::Ui, id: egui::Id, options: &[BlueprintId], shown:
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
         for tier in MENU_TIERS {
-            let available = options.iter().any(|option| db.get(*option).tier == tier);
+            let available = options.iter().any(|option| menu_tier(*option, db) == tier);
             let toggle = hud::square_button(ui, Vec2::new(28.0, (BAR_BUTTON - 4.0) / 3.0), tier == shown, available, |painter, rect| {
                 let color = if tier == shown { Color32::WHITE } else { hud::DIM_TEXT };
                 painter.text(rect.center(), Align2::CENTER_CENTER, format!("T{tier}"), hud::strong(hud::SMALL), color);
@@ -683,6 +693,13 @@ fn build_bar(
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 4.0;
         tier_toggles(ui, id, options, shown, db);
+        // Closer together where that is enough for a T3 engineer's bar, with its T4s, not to scroll.
+        let items = bar_items(options, shown, db);
+        let families: std::collections::BTreeSet<_> = items.iter().map(|option| hotkeys::bar_order(&db.get(*option).key).map(|(family, _)| family)).collect();
+        let wide = (items.len() + usize::from(upgrade.is_some())) as f32 * (BAR_BUTTON + 4.0) + families.len() as f32 * 10.0;
+        if wide > ui.available_width() {
+            ui.spacing_mut().item_spacing.x = 2.0;
+        }
         egui::ScrollArea::horizontal().id_salt(memory).show(ui, |ui| {
             ui.horizontal(|ui| {
                 if let Some(upgrade) = upgrade {
@@ -690,7 +707,7 @@ fn build_bar(
                     ui.separator();
                 }
                 let mut last_group = None;
-                for option in bar_items(options, shown, db) {
+                for option in items {
                     // A divider between families, which share a key.
                     let group = hotkeys::bar_order(&db.get(option).key).map(|(family, _)| family);
                     if last_group.is_some_and(|last| last != group) {
@@ -1347,7 +1364,7 @@ pub fn builder_options(snapshot: &SimSnapshot, selected: &[SimId], db: &Blueprin
         .builds
         .iter()
         .copied()
-        .filter(|option| builders.iter().all(|unit| db.can_build(BlueprintId(unit.blueprint), *option, unit.faction) && db.get(*option).tier <= unit_build_tier(snapshot, unit, db)))
+        .filter(|option| builders.iter().all(|unit| db.can_build(BlueprintId(unit.blueprint), *option, unit.faction) && menu_tier(*option, db) <= unit_build_tier(snapshot, unit, db)))
         .filter(|option| support_allowed(snapshot, team, *option, db))
         .collect()
 }
@@ -1494,7 +1511,7 @@ pub fn hotkey_action(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintD
     let mut matching: Vec<UiAction> = menu
         .options
         .iter()
-        .filter(|(option, _)| Some(db.get(*option).tier) == shown && is_key(*option))
+        .filter(|(option, _)| Some(menu_tier(*option, db)) == shown && is_key(*option))
         .map(|(option, able)| queue_action(&menu, able, *option))
         .collect();
     match matching.len() {
@@ -2561,7 +2578,7 @@ pub fn scenario_score(ctx: &egui::Context, snapshot: &SimSnapshot, blueprints: &
         let red = share(Team::Red);
         format!("Blue keeps {:.0}%  ·  Red keeps {:.0}%  ·  score {:+.2}", blue * 100.0, red * 100.0, blue - red)
     };
-    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique("scenario score"), Align2::CENTER_TOP, Vec2::new(0.0, 48.0));
+    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique(SCENARIO_SCORE), Align2::CENTER_TOP, Vec2::new(0.0, 48.0));
     area.interactable(false).show(ctx, |ui| {
         arrival.fade(ui);
         egui::Frame::popup(ui.style()).show(ui, |ui| {
@@ -2940,10 +2957,16 @@ fn slim_line(ui: &mut egui::Ui, line: &ScoreLine, actions: &mut Vec<UiAction>) {
     painter.rect(swatch, 1.0, line.color, Stroke::new(1.0_f32, Color32::from_black_alpha(160)), egui::StrokeKind::Middle);
     let font = if line.player { hud::strong(hud::BODY) } else { hud::regular(hud::BODY) };
     let name = painter.text(Pos2::new(rect.left() + 16.0 + indent, rect.center().y), Align2::LEFT_CENTER, &line.name, font, hud::TEXT);
+    let mut named = name.right();
     if line.state.0 != "Playing" {
-        painter.text(Pos2::new(name.right() + 6.0, rect.center().y), Align2::LEFT_CENTER, &line.state.0, hud::regular(hud::SMALL), line.state.1);
+        named = painter.text(Pos2::new(name.right() + 6.0, rect.center().y), Align2::LEFT_CENTER, &line.state.0, hud::regular(hud::SMALL), line.state.1).right();
     }
-    painter.text(Pos2::new(rect.left() + SLIM_COLUMNS[0], rect.center().y), Align2::RIGHT_CENTER, slim_income(&line.figures[1]), hud::regular(hud::BODY), hud::DIM_TEXT);
+    // Once someone has won, an ally's "Victorious" needs the income's room.
+    let income = painter.layout_no_wrap(slim_income(&line.figures[1]), hud::regular(hud::BODY), hud::DIM_TEXT);
+    let at = Pos2::new(rect.left() + SLIM_COLUMNS[0] - income.size().x, rect.center().y - income.size().y / 2.0);
+    if at.x >= named + 4.0 {
+        painter.galley(at, income, hud::DIM_TEXT);
+    }
     painter.text(Pos2::new(rect.left() + SLIM_COLUMNS[1], rect.center().y), Align2::RIGHT_CENTER, &line.figures[2], hud::regular(hud::BODY), hud::TEXT);
     let hint = "Materiel income a second, and the materiel its mobile units in sight cost.";
     let response = response.on_hover_text(if line.jump.is_some() { format!("{hint}\nClick to look at their base.") } else { hint.to_string() });
@@ -3015,6 +3038,8 @@ fn paused_banner(ctx: &egui::Context) {
 
 /// How wide the game controls last were, kept in the context's memory.
 const CONTROLS_WIDTH: &str = "game controls width";
+/// Where `watch_bar` keeps how wide its controls are with their words.
+const WATCH_CONTROLS_WIDTH: &str = "watch controls width";
 
 /// The panels along the top of the screen: the economy at the top left, game controls in the
 /// middle, and the clock, the players, and the map at the top right.
@@ -3754,9 +3779,18 @@ pub fn watch_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, 
         });
         crate::minimap::note_economy_bottom(ctx, panel.bottom());
     }
-    hud::panel(ctx, "watch controls", Align2::CENTER_TOP, Vec2::new(0.0, 4.0), |ui| {
-        ui.horizontal(|ui| {
+    // Between the economies and the score, which leave too little room for its words in a narrow
+    // window: it goes without them there, in two rows if need be, and keeps every button.
+    let (left, right) = between_top_panels(ctx);
+    let full = ctx.data(|data| data.get_temp::<f32>(egui::Id::unique(WATCH_CONTROLS_WIDTH))).unwrap_or(0.0);
+    let worded = full <= right - left;
+    let middle = ctx.content_rect().center().x;
+    let half = if worded { full / 2.0 } else { (right - left) / 2.0 };
+    let aside = middle.min(right - half).max(left + half) - middle;
+    let ((), controls) = hud::panel_rect(ctx, "watch controls", Align2::CENTER_TOP, Vec2::new(aside, 4.0), |ui| {
+        let controls = |ui: &mut egui::Ui| {
             ui.spacing_mut().item_spacing.x = 4.0;
+            let gap = if worded { 6.0 } else { 2.0 };
             let (glyph, hint) = if state.paused { (Glyph::Resume, "[Space] Resume") } else { (Glyph::Pause, "[Space] Pause") };
             if glyph_button(ui, Glyph::Menu, "", false, "[Esc] Menu\nSettings, and leaving.").clicked() {
                 actions.push(UiAction::OpenMenu);
@@ -3764,32 +3798,47 @@ pub fn watch_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, 
             if glyph_button(ui, glyph, "", state.paused, hint).clicked() {
                 actions.push(UiAction::TogglePause);
             }
-            ui.add_space(6.0);
-            ui.label(bold_keys("See [V]"));
+            ui.add_space(gap);
+            if worded {
+                ui.label(bold_keys("See [V]"));
+            }
             for view in WATCH_VIEWS {
                 let hint = match view {
                     None => "Everything on the map, with no fog of war, and both teams' economies.".to_string(),
                     Some(team) => format!("Only what {} sees, with its fog of war and economy, as if playing as {}.", view_name(view), team_name(team)),
                 };
-                if ui.selectable_label(state.view == view, view_name(view)).on_hover_text(hint).clicked() && state.view != view {
+                let hint = if worded { hint } else { format!("[V] See\n{hint}") };
+                if ui.selectable_label(state.view == view, view_name(view)).on_hover_text(bold_keys(&hint)).clicked() && state.view != view {
                     actions.push(UiAction::SetView(view));
                 }
             }
-            ui.add_space(6.0);
-            ui.label(bold_keys("Speed [-] [=]"));
+            ui.add_space(gap);
+            if worded {
+                ui.label(bold_keys("Speed [-] [=]"));
+            }
             for speed in WATCH_SPEEDS {
-                if ui.selectable_label(state.speed == speed, format!("{speed}x")).on_hover_text(format!("{speed} seconds of the match each second")).clicked() && state.speed != speed {
+                let hint = format!("{}{speed} seconds of the match each second", if worded { "" } else { "[-] Slower, [=] faster\n" });
+                if ui.selectable_label(state.speed == speed, format!("{speed}x")).on_hover_text(bold_keys(&hint)).clicked() && state.speed != speed {
                     actions.push(UiAction::SetSpeed(speed));
                 }
             }
-            ui.add_space(6.0);
+            ui.add_space(gap);
             range_menu(ui, ranges);
             ally_colors_button(ui, snapshot, actions);
             if !state.replay {
                 save_replay_button(ui, actions);
             }
-        });
+        };
+        if worded {
+            ui.horizontal(controls);
+        } else {
+            ui.set_max_width((right - left - 22.0).max(200.0));
+            ui.horizontal_wrapped(controls);
+        }
     });
+    if worded {
+        ctx.data_mut(|data| data.insert_temp(egui::Id::unique(WATCH_CONTROLS_WIDTH), controls.width()));
+    }
     let ((), score) = hud::panel_rect(ctx, "score", Align2::RIGHT_TOP, Vec2::new(-4.0, 4.0), |ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
         score_header(ui, SCORE_WIDTH, snapshot.tick, &format!("{}x", state.speed));
@@ -4026,9 +4075,27 @@ fn clear_of(ctx: &egui::Context, above: &[&str], least: f32) -> f32 {
     above.iter().filter_map(bottom).fold(least, f32::max)
 }
 
-/// What the pointer's next click does, below an online match's banner.
+/// The room at the top of the screen between the economy and the score, where they were last frame.
+fn between_top_panels(ctx: &egui::Context) -> (f32, f32) {
+    let panel = |name: &str| {
+        let layer = egui::LayerId::new(egui::Order::Middle, egui::Id::unique(name));
+        ctx.memory(|memory| memory.areas().visible_last_frame(&layer).then(|| memory.area_rect(layer.id)).flatten())
+    };
+    let screen = ctx.content_rect();
+    let left = panel("economy").map_or(screen.left(), |rect| rect.right());
+    let right = panel("score").map_or(screen.right(), |rect| rect.left());
+    (left + 4.0, right - 4.0)
+}
+
+/// What the pointer's next click does, below an online match's banner and a scenario's score, and
+/// below a panel at the side that it reaches in a narrow window.
 fn click_hint(ctx: &egui::Context, text: impl Into<egui::WidgetText>) {
-    let (area, arrival) = hud::arriving_area(ctx, egui::Id::unique(CLICK_HINT), Align2::CENTER_TOP, Vec2::new(0.0, clear_of(ctx, &[ONLINE_BANNER], 62.0)));
+    let (left, right) = between_top_panels(ctx);
+    let id = egui::Id::unique(CLICK_HINT);
+    let reaches = ctx.memory(|memory| memory.area_rect(id)).map_or([false; 2], |rect| [rect.left() < left, rect.right() > right]);
+    let beside = ["economy", "score"].into_iter().zip(reaches).filter_map(|(panel, reached)| reached.then_some(panel));
+    let above: Vec<&str> = [ONLINE_BANNER, SCENARIO_SCORE].into_iter().chain(beside).collect();
+    let (area, arrival) = hud::arriving_area(ctx, id, Align2::CENTER_TOP, Vec2::new(0.0, clear_of(ctx, &above, 62.0)));
     area.interactable(false).show(ctx, |ui| {
         arrival.fade(ui);
         egui::Frame::popup(ui.style()).show(ui, |ui| {
@@ -5647,6 +5714,30 @@ mod tests {
     use super::*;
 
     #[test]
+    fn the_slim_score_panels_words_never_lie_over_each_other() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        let line = |name: &str, income: &str, state: &str| ScoreLine { color: BLUE, name: name.to_string(), figures: [String::new(), income.to_string(), "80.4k".to_string()], state: (state.to_string(), hud::GAIN), player: true, jump: None };
+        let lines = [line("You", "+0", "Victorious"), line("Ally 2 (AI)", "+209", "Victorious"), line("Ally 3 (AI)", "+160", "Playing"), line("Blue", "+1240", "2 of 3 playing")];
+        let input = || egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0))), ..egui::RawInput::default() };
+        let mut words: Vec<(String, Rect)> = Vec::new();
+        for _ in 0..2 {
+            let output = ctx.run_ui(input(), |root| {
+                egui::CentralPanel::default().show(root, |ui| lines.iter().for_each(|line| slim_line(ui, line, &mut Vec::new())));
+            });
+            words = output.shapes.iter().filter_map(|shape| if let egui::Shape::Text(text) = &shape.shape { Some((text.galley.text().to_string(), text.visual_bounding_rect())) } else { None }).collect();
+            output.drop_without_applying_deltas();
+        }
+        for (index, (word, rect)) in words.iter().enumerate() {
+            for (other, at) in &words[index + 1..] {
+                assert!(!rect.shrink(1.0).intersects(at.shrink(1.0)), "{word:?} lies over {other:?}");
+            }
+        }
+        let said: Vec<&str> = words.iter().map(|(word, _)| word.as_str()).collect();
+        assert!(said.contains(&"+160/s") && !said.contains(&"+209/s"), "the income goes only where there is no room: {said:?}");
+    }
+
+    #[test]
     fn a_transports_room_is_told_by_tier_beside_what_is_aboard() {
         let def = crate::sim::blueprints::TransportDef { slots: [6, 2, 1] };
         assert_eq!(cargo_room(def, [0, 0, 0]), [6, 2, 1]);
@@ -6335,6 +6426,34 @@ mod tests {
         let up_to_t2 = &options[..3];
         assert_eq!(shown_tier(None, up_to_t2, &db), Some(2), "the best the selection can build");
         assert_eq!(shown_tier(Some(1), &[], &db), None, "no items, no menu");
+    }
+
+    #[test]
+    fn a_t3_builder_has_its_factions_t4s_on_its_bar() {
+        let db = BlueprintDb::standard();
+        for faction in db.factions() {
+            let fielded: Vec<BlueprintId> = db.builds_for(db.id("t3_engineer"), faction.id).filter(|made| db.get(*made).tier == 4).collect();
+            assert!(fielded.len() >= 3, "{} has T4 units and an installation: {fielded:?}", faction.key);
+            let engineer = |id: u32, key: &str| UnitView { blueprint: db.id(key).0, faction: faction.id, ..unit(id, 0.0) };
+            let current = snapshot(vec![engineer(1, "t3_engineer"), engineer(2, "t2_engineer")], vec![]);
+            let options = builder_options(&current, &[SimId(1)], &db);
+            let bar = bar_items(&options, 3, &db);
+            assert!(fielded.iter().all(|made| bar.contains(made)), "{}'s T3 engineer shows every T4 it can raise", faction.key);
+            // The key goes round them, one after the other.
+            let mut placing = None;
+            let mut placed = Vec::new();
+            for _ in &fielded {
+                let Some(UiAction::BeginPlacement(next)) = hotkey_action(&current, &[SimId(1)], &db, 'T', BuildTiers::default(), placing) else { panic!("T places a T4") };
+                placing = Some(next);
+                placed.push(next);
+            }
+            placed.sort_by_key(|made| made.0);
+            let mut every = fielded.clone();
+            every.sort_by_key(|made| made.0);
+            assert_eq!(placed, every);
+            // A T2 engineer raises none.
+            assert!(builder_options(&current, &[SimId(2)], &db).iter().all(|option| db.get(*option).tier < 4));
+        }
     }
 
     fn build(db: &BlueprintDb, key: &str, cell_x: u32, site: Option<SimId>) -> BuildTask {
@@ -7161,6 +7280,34 @@ mod tests {
             for pair in rects.windows(2) {
                 assert!(pair[0].bottom() < pair[1].top(), "with {lines} lines in the banner: {rects:?}");
             }
+        }
+    }
+
+    /// Until 2027-01-01 the line on placing a T4 covered a scenario's score, and in a window 1,280
+    /// pixels wide the figures at the end of the economy panel.
+    #[test]
+    fn how_to_place_something_covers_neither_the_panels_nor_a_scenarios_score() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        let db = BlueprintDb::standard();
+        let now = snapshot(vec![], vec![]);
+        for (width, scenario) in [(1280.0, false), (1280.0, true), (1920.0, false), (1920.0, true)] {
+            for pass in 0..60 {
+                let input = egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(width, 800.0))), time: Some(f64::from(pass) / 60.0), ..egui::RawInput::default() };
+                ctx.run_pass(input, |ctx| {
+                    hud::panel_rect(ctx, "economy", Align2::LEFT_TOP, Vec2::new(4.0, 4.0), |ui| economy_rows(ui, &now.economy, None, false));
+                    if scenario {
+                        scenario_score(ctx, &now, &db, [1.0; 2], 3, false);
+                    }
+                    placement_hint(ctx, &db, db.id("dreadnought"));
+                })
+                .drop_without_applying_deltas();
+            }
+            let rect = |name: &str| ctx.memory(|memory| memory.area_rect(egui::Id::unique(name))).expect("shown");
+            let hint = rect(CLICK_HINT);
+            assert!(!hint.intersects(rect("economy")), "{width} wide: {hint:?} lies over {:?}", rect("economy"));
+            assert!(!scenario || !hint.intersects(rect(SCENARIO_SCORE)), "{width} wide: {hint:?} lies over {:?}", rect(SCENARIO_SCORE));
+            assert!(width < 1900.0 || scenario || hint.top() < 70.0, "where there is room it stays near the top: {hint:?}");
         }
     }
 

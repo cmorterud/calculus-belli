@@ -157,3 +157,44 @@ fn a_group_told_to_raise_a_t4_unit_all_work_on_it_in_every_faction() {
         assert_eq!(working, engineers.len(), "{faction}: working on it");
     }
 }
+
+/// A T4 unit is not raised where it could never leave (2026-12-31): each was made a third wider, and
+/// in a clearing with a narrow way out one stood where it was finished for the whole match.
+#[test]
+fn a_t4_unit_is_not_raised_in_a_clearing_it_is_too_wide_to_leave() {
+    let cells = (MAP / 20) as usize;
+    // Cliffs 30 cells wide round a clearing of 14 cells, with a way out to the east.
+    let world = |way_out: usize| {
+        let blocked: Vec<bool> = (0..cells * cells)
+            .map(|cell| {
+                let (x, y) = (cell % cells, cell / cells);
+                let cliffs = (170..244).contains(&x) && (170..244).contains(&y);
+                let clearing = (200..214).contains(&x) && (200..214).contains(&y);
+                let way = x >= 214 && (200..200 + way_out).contains(&y);
+                cliffs && !clearing && !way
+            })
+            .collect();
+        let heights = vec![(20 << HEIGHT_FRAC_BITS) as i16; (cells + 1) * (cells + 1)];
+        let terrain = Terrain::from_heights(MAP, heights, &blocked, Fp::ZERO);
+        let config = SimConfig { map_units: MAP, terrain: TerrainStyle::Flat, fog_of_war: false, ..SimConfig::default() };
+        SimWorld::with_terrain(config, 1, terrain)
+    };
+    for key in ["rampart", "drophammer", "cleaver", "courser", "isobath"] {
+        let (narrow, wide) = (world(6), world(9));
+        let blueprint = narrow.blueprints.id(key);
+        assert!(!narrow.can_place(blueprint, 202, 202), "{key} could not get out");
+        assert!(wide.can_place(blueprint, 202, 202), "{key} could");
+        assert!(narrow.can_place(blueprint, 100, 100), "{key} on open ground");
+        assert!(narrow.can_place(narrow.blueprints.id("land_factory_t1"), 202, 202), "its tanks get out");
+    }
+
+    // What the rule lets through does get out.
+    let mut world = world(9);
+    let blueprint = world.blueprints.id("drophammer");
+    let id = world.spawn_finished_structure(blueprint, Team::Blue, 202, 202).expect("it fits");
+    world.advance_tick(&[SimCommand::Move { units: vec![id], goal: Vec2Fp::new(fp_int(5_400), fp_int(4_100)) }]);
+    for _ in 0..600 {
+        world.advance_tick(&[]);
+    }
+    assert!(world.unit_position(id).expect("standing").x > fp_int(244 * 20), "it got out: {:?}", world.unit_position(id));
+}
