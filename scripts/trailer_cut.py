@@ -55,7 +55,7 @@ TRAILER = [
     ("drophammer", 5.4, 1.5, ("T4 \u00b7 Garrison Corps", "Drophammer")),
     ("drophammer", 17.0, 1.5, None),
     ("courser", 7.6, 1.5, ("T4 \u00b7 Breakers\u2019 Union", "Courser")),
-    ("courser", 16.9, 1.5, None),
+    ("courser", 16.8, 1.5, None),
     ("cleaver", 7.6, 3.0, ("T4 \u00b7 Breakers\u2019 Union", "Cleaver")),
     ("dreadnoughts", 14.6, 3.0, ("T4 \u00b7 Garrison Corps", "Dreadnought")),
     ("meridian", 1.6, 3.0, ("T4 \u00b7 Survey Directorate", "Meridian")),
