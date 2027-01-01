@@ -403,6 +403,12 @@ pub fn item_details(db: &BlueprintDb, blueprint: BlueprintId) -> String {
 /// The tech levels a build menu can show.
 const MENU_TIERS: [u8; 3] = [1, 2, 3];
 
+/// The tech level a build menu lists something at. T4 units and the T4 artillery are T3 builders'
+/// to raise, and stand at the end of their T3 menu, under T.
+fn menu_tier(option: BlueprintId, db: &BlueprintDb) -> u8 {
+    db.get(option).tier.min(MENU_TIERS[MENU_TIERS.len() - 1])
+}
+
 /// Where the tech level each kind of build bar shows is remembered.
 const BUILDER_TIER_MEMORY: &str = "builder_menu_tier";
 const FACTORY_TIER_MEMORY: &str = "factory_menu_tier";
@@ -421,7 +427,7 @@ pub fn build_tiers(ctx: &egui::Context) -> BuildTiers {
 /// The level after the one shown, among those a bar has items of, going round to the first.
 pub fn next_tier(chosen: Option<u8>, options: &[BlueprintId], db: &BlueprintDb) -> Option<u8> {
     let shown = shown_tier(chosen, options, db)?;
-    let has = |tier: u8| options.iter().any(|option| db.get(*option).tier == tier);
+    let has = |tier: u8| options.iter().any(|option| menu_tier(*option, db) == tier);
     MENU_TIERS.into_iter().filter(|tier| *tier > shown).find(|tier| has(*tier)).or_else(|| MENU_TIERS.into_iter().find(|tier| has(*tier)))
 }
 
@@ -443,7 +449,7 @@ pub fn cycle_build_tiers(ctx: &egui::Context, snapshot: &SimSnapshot, selected: 
 /// The items a bar shows at a level: by group (factories, then resources, defenses, intel, and
 /// strategic weapons), and within a group in the order of their slots, which give them their keys.
 pub fn bar_items(options: &[BlueprintId], tier: u8, db: &BlueprintDb) -> Vec<BlueprintId> {
-    let mut items: Vec<BlueprintId> = options.iter().copied().filter(|option| db.get(*option).tier == tier).collect();
+    let mut items: Vec<BlueprintId> = options.iter().copied().filter(|option| menu_tier(*option, db) == tier).collect();
     items.sort_by_key(|option| {
         let key = &db.get(*option).key;
         hotkeys::bar_order(key).unwrap_or((usize::MAX, usize::MAX))
@@ -454,7 +460,7 @@ pub fn bar_items(options: &[BlueprintId], tier: u8, db: &BlueprintDb) -> Vec<Blu
 /// The tech level a build menu shows: the one last chosen, if the menu has something of it,
 /// or else the highest it has anything of, the best the selection can build.
 pub fn shown_tier(chosen: Option<u8>, options: &[BlueprintId], db: &BlueprintDb) -> Option<u8> {
-    let has = |tier: u8| options.iter().any(|option| db.get(*option).tier == tier);
+    let has = |tier: u8| options.iter().any(|option| menu_tier(*option, db) == tier);
     chosen.filter(|tier| has(*tier)).or_else(|| MENU_TIERS.into_iter().rev().find(|tier| has(*tier)))
 }
 
@@ -583,8 +589,11 @@ pub fn icon_button(ui: &mut egui::Ui, db: &BlueprintDb, option: BlueprintId, suf
     let unit = db.get(option);
     let suffix = suffix.trim().trim_matches(|c| c == '(' || c == ')').to_string();
     hud::square_button(ui, Vec2::splat(BAR_BUTTON), false, true, |painter, rect| {
-        // The bar's toggle says the level, so there are no tech dots.
+        // The bar's toggle says the level, so there are no tech dots, but for a T4 on the T3 bar.
         unit_art(painter, rect, db, &unit.key);
+        if unit.tier > menu_tier(option, db) {
+            hud::outlined_text(painter, rect.left_bottom() + Vec2::new(2.0, 0.0), Align2::LEFT_BOTTOM, &format!("T{}", unit.tier), hud::strong(hud::SMALL), Color32::WHITE);
+        }
         if let Some(letter) = blueprint_hotkey(&unit.key) {
             let font = hud::strong(hud::LEAD);
             hud::outlined_text(painter, rect.right_bottom() + Vec2::new(-2.0, 0.0), Align2::RIGHT_BOTTOM, &hotkeys::key_name(letter), font, Color32::WHITE);
@@ -600,7 +609,7 @@ fn tier_toggles(ui: &mut egui::Ui, id: egui::Id, options: &[BlueprintId], shown:
     ui.vertical(|ui| {
         ui.spacing_mut().item_spacing.y = 2.0;
         for tier in MENU_TIERS {
-            let available = options.iter().any(|option| db.get(*option).tier == tier);
+            let available = options.iter().any(|option| menu_tier(*option, db) == tier);
             let toggle = hud::square_button(ui, Vec2::new(28.0, (BAR_BUTTON - 4.0) / 3.0), tier == shown, available, |painter, rect| {
                 let color = if tier == shown { Color32::WHITE } else { hud::DIM_TEXT };
                 painter.text(rect.center(), Align2::CENTER_CENTER, format!("T{tier}"), hud::strong(hud::SMALL), color);
@@ -1347,7 +1356,7 @@ pub fn builder_options(snapshot: &SimSnapshot, selected: &[SimId], db: &Blueprin
         .builds
         .iter()
         .copied()
-        .filter(|option| builders.iter().all(|unit| db.can_build(BlueprintId(unit.blueprint), *option, unit.faction) && db.get(*option).tier <= unit_build_tier(snapshot, unit, db)))
+        .filter(|option| builders.iter().all(|unit| db.can_build(BlueprintId(unit.blueprint), *option, unit.faction) && menu_tier(*option, db) <= unit_build_tier(snapshot, unit, db)))
         .filter(|option| support_allowed(snapshot, team, *option, db))
         .collect()
 }
@@ -1494,7 +1503,7 @@ pub fn hotkey_action(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintD
     let mut matching: Vec<UiAction> = menu
         .options
         .iter()
-        .filter(|(option, _)| Some(db.get(*option).tier) == shown && is_key(*option))
+        .filter(|(option, _)| Some(menu_tier(*option, db)) == shown && is_key(*option))
         .map(|(option, able)| queue_action(&menu, able, *option))
         .collect();
     match matching.len() {
@@ -6403,6 +6412,34 @@ mod tests {
         let up_to_t2 = &options[..3];
         assert_eq!(shown_tier(None, up_to_t2, &db), Some(2), "the best the selection can build");
         assert_eq!(shown_tier(Some(1), &[], &db), None, "no items, no menu");
+    }
+
+    #[test]
+    fn a_t3_builder_has_its_factions_t4s_on_its_bar() {
+        let db = BlueprintDb::standard();
+        for faction in db.factions() {
+            let fielded: Vec<BlueprintId> = db.builds_for(db.id("t3_engineer"), faction.id).filter(|made| db.get(*made).tier == 4).collect();
+            assert!(fielded.len() >= 3, "{} has T4 units and an installation: {fielded:?}", faction.key);
+            let engineer = |id: u32, key: &str| UnitView { blueprint: db.id(key).0, faction: faction.id, ..unit(id, 0.0) };
+            let current = snapshot(vec![engineer(1, "t3_engineer"), engineer(2, "t2_engineer")], vec![]);
+            let options = builder_options(&current, &[SimId(1)], &db);
+            let bar = bar_items(&options, 3, &db);
+            assert!(fielded.iter().all(|made| bar.contains(made)), "{}'s T3 engineer shows every T4 it can raise", faction.key);
+            // The key goes round them, one after the other.
+            let mut placing = None;
+            let mut placed = Vec::new();
+            for _ in &fielded {
+                let Some(UiAction::BeginPlacement(next)) = hotkey_action(&current, &[SimId(1)], &db, 'T', BuildTiers::default(), placing) else { panic!("T places a T4") };
+                placing = Some(next);
+                placed.push(next);
+            }
+            placed.sort_by_key(|made| made.0);
+            let mut every = fielded.clone();
+            every.sort_by_key(|made| made.0);
+            assert_eq!(placed, every);
+            // A T2 engineer raises none.
+            assert!(builder_options(&current, &[SimId(2)], &db).iter().all(|option| db.get(*option).tier < 4));
+        }
     }
 
     fn build(db: &BlueprintDb, key: &str, cell_x: u32, site: Option<SimId>) -> BuildTask {
