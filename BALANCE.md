@@ -778,14 +778,17 @@ out close and why: evidence about the process, not a target.
   are back within 20. What it takes to run one is upkeep, not a cost a shot: three generators' output
   over a minute is more energy than anyone can store.
 
-- T4 land units in matches (2027-01-01; `strength_over_rule` in data/experimentals.toml). In 288 Hard
-  AI matches, the mass each one's hits took for each mass spent on it: Isobath 1.54, Courser 1.26,
-  Cleaver 0.82, Rampart 0.46, Drophammer 0.41, by about 0.1 to 0.2 either way; a Heavy Walker takes
-  about its own. Given to the same faction the order holds, and sending all of them with an escort, or
+- T4 land units in matches (2027-01-01; `strength_over_rule` in data/experimentals.toml). In 576 Hard
+  AI matches, the mass each one's hits took for each mass spent on it: Isobath 1.63, Courser 1.18,
+  Cleaver 0.85, Rampart 0.50, Drophammer 0.39, by about 0.1 either way; a Heavy Walker takes about
+  its own. Given to the same faction the order holds, and sending all of them with an escort, or
   none, hardly moves it, so it is the units. The Drophammer is solved against walkers in a block, where
   a shell strikes seven; in matches it strikes two. The Rampart is solved by a siege alone, which left
   it less strength for its materiel (0.43) than the Mobile Heavy Artillery (0.59). Narrower blasts
-  changed nothing. The Drophammer is now 1.5 times its solved strength and the Rampart twice.
+  changed nothing. The Drophammer is now 1.5 times its solved strength and takes 0.50 (0.71 where it
+  is the army's only T4 unit, from 0.52), and the Rampart twice and takes 0.74. Which faction wins
+  does not move by more than the matches can tell. The Drophammer then keeps nearly all of itself
+  against an equal cost of walkers in a block, above `winner_survivors`, and loses to them spread out.
 
 ## Order of work
 

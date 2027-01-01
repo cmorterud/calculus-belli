@@ -74,7 +74,7 @@ cargo run --release -p sim-balance --example roster_trial -- --difficulties hard
 python3 scripts/t4_record.py trial.tsv --killers
 ```
 
-It prints, for each T4 land unit, the mass its hits took for each mass spent on it. A Heavy Walker takes about its own; a T4 land unit should take at least about 0.7. `--spec my_walker.strength_over_rule=1.5` plays the same matches with an entry changed, and nothing written. A few matches say little: on GitHub, 192 to 288 of them place a unit within about 0.15 to 0.2.
+It prints, for each T4 land unit, the mass its hits took for each mass spent on it. A Heavy Walker takes about its own, and the T4 land units 0.5 to 1.6. `--spec my_walker.strength_over_rule=1.5` plays the same matches with an entry changed, and nothing written. A few matches say little: on GitHub, 192 to 288 of them place a unit within about 0.15 to 0.2.
 
 ## What the model does for it
 
