@@ -2940,10 +2940,16 @@ fn slim_line(ui: &mut egui::Ui, line: &ScoreLine, actions: &mut Vec<UiAction>) {
     painter.rect(swatch, 1.0, line.color, Stroke::new(1.0_f32, Color32::from_black_alpha(160)), egui::StrokeKind::Middle);
     let font = if line.player { hud::strong(hud::BODY) } else { hud::regular(hud::BODY) };
     let name = painter.text(Pos2::new(rect.left() + 16.0 + indent, rect.center().y), Align2::LEFT_CENTER, &line.name, font, hud::TEXT);
+    let mut named = name.right();
     if line.state.0 != "Playing" {
-        painter.text(Pos2::new(name.right() + 6.0, rect.center().y), Align2::LEFT_CENTER, &line.state.0, hud::regular(hud::SMALL), line.state.1);
+        named = painter.text(Pos2::new(name.right() + 6.0, rect.center().y), Align2::LEFT_CENTER, &line.state.0, hud::regular(hud::SMALL), line.state.1).right();
     }
-    painter.text(Pos2::new(rect.left() + SLIM_COLUMNS[0], rect.center().y), Align2::RIGHT_CENTER, slim_income(&line.figures[1]), hud::regular(hud::BODY), hud::DIM_TEXT);
+    // Once someone has won, an ally's "Victorious" needs the income's room.
+    let income = painter.layout_no_wrap(slim_income(&line.figures[1]), hud::regular(hud::BODY), hud::DIM_TEXT);
+    let at = Pos2::new(rect.left() + SLIM_COLUMNS[0] - income.size().x, rect.center().y - income.size().y / 2.0);
+    if at.x >= named + 4.0 {
+        painter.galley(at, income, hud::DIM_TEXT);
+    }
     painter.text(Pos2::new(rect.left() + SLIM_COLUMNS[1], rect.center().y), Align2::RIGHT_CENTER, &line.figures[2], hud::regular(hud::BODY), hud::TEXT);
     let hint = "Materiel income a second, and the materiel its mobile units in sight cost.";
     let response = response.on_hover_text(if line.jump.is_some() { format!("{hint}\nClick to look at their base.") } else { hint.to_string() });
@@ -5683,6 +5689,30 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn the_slim_score_panels_words_never_lie_over_each_other() {
+        let ctx = egui::Context::default();
+        install_fonts(&ctx);
+        let line = |name: &str, income: &str, state: &str| ScoreLine { color: BLUE, name: name.to_string(), figures: [String::new(), income.to_string(), "80.4k".to_string()], state: (state.to_string(), hud::GAIN), player: true, jump: None };
+        let lines = [line("You", "+0", "Victorious"), line("Ally 2 (AI)", "+209", "Victorious"), line("Ally 3 (AI)", "+160", "Playing"), line("Blue", "+1240", "2 of 3 playing")];
+        let input = || egui::RawInput { screen_rect: Some(Rect::from_min_size(Pos2::ZERO, Vec2::new(800.0, 600.0))), ..egui::RawInput::default() };
+        let mut words: Vec<(String, Rect)> = Vec::new();
+        for _ in 0..2 {
+            let output = ctx.run_ui(input(), |root| {
+                egui::CentralPanel::default().show(root, |ui| lines.iter().for_each(|line| slim_line(ui, line, &mut Vec::new())));
+            });
+            words = output.shapes.iter().filter_map(|shape| if let egui::Shape::Text(text) = &shape.shape { Some((text.galley.text().to_string(), text.visual_bounding_rect())) } else { None }).collect();
+            output.drop_without_applying_deltas();
+        }
+        for (index, (word, rect)) in words.iter().enumerate() {
+            for (other, at) in &words[index + 1..] {
+                assert!(!rect.shrink(1.0).intersects(at.shrink(1.0)), "{word:?} lies over {other:?}");
+            }
+        }
+        let said: Vec<&str> = words.iter().map(|(word, _)| word.as_str()).collect();
+        assert!(said.contains(&"+160/s") && !said.contains(&"+209/s"), "the income goes only where there is no room: {said:?}");
+    }
 
     #[test]
     fn a_transports_room_is_told_by_tier_beside_what_is_aboard() {
