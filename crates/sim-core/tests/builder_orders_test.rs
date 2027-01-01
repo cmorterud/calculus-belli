@@ -265,6 +265,23 @@ fn factories_assisting_each_other_share_their_work() {
     }
 }
 
+/// Factories that only help each other, with nothing queued by any, are idle: none of them showed on
+/// the side bar, since each had another to help. In a row, the one at its head is the idle one.
+#[test]
+fn factories_that_only_assist_each_other_show_as_idle() {
+    let mut world = rich_world();
+    let factory = world.blueprints.id("land_factory_t1");
+    let tank = world.blueprints.id("t1_medium_tank");
+    let made: Vec<SimId> = (0..3).map(|index| world.spawn_finished_structure(factory, Team::Blue, 30 + 10 * index, 40).unwrap()).collect();
+    let idle = |world: &SimWorld| world.snapshot_for(Some(Team::Blue)).idle_factories;
+    world.advance_tick(&[SimCommand::Assist { units: vec![made[1]], target: made[0] }, SimCommand::Assist { units: vec![made[2]], target: made[1] }]);
+    assert_eq!(idle(&world), [made[0]], "a row's head");
+    world.advance_tick(&[SimCommand::Assist { units: vec![made[0]], target: made[2] }]);
+    assert_eq!(idle(&world), made, "a ring");
+    world.advance_tick(&[SimCommand::QueueUnit { factory: made[1], blueprint: tank, count: 1 }]);
+    assert_eq!(idle(&world), [], "one has work, which the others help with");
+}
+
 /// Helping a factory has no end of its own, so an order queued behind it takes the builder off it:
 /// it used to wait there for good. A site is finished first.
 #[test]

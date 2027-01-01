@@ -103,6 +103,19 @@ fn every_scenario_comes_to_a_fight() {
 /// each group of the base, the undefended base loses all five groups, the base whose defense
 /// holds as many interceptors as the launcher holds missiles loses none, and the one whose
 /// defense is one short loses exactly one.
+/// With nothing to build and full stores, a side whose units have no upkeep was shown as stalled.
+#[test]
+fn no_scenario_shows_a_side_with_full_stores_as_stalled() {
+    for scenario in playtest_scenarios::all() {
+        let id = scenario.id.clone();
+        let mut world = MapSource::Scenario(std::sync::Arc::new(scenario)).scenario(1).world;
+        for _ in 0..2 {
+            world.advance_tick(&[]);
+            assert!(world.economies.iter().all(|economy| economy.satisfaction == 1), "{id} shows a side as stalled at the start");
+        }
+    }
+}
+
 #[test]
 fn the_nuclear_scenarios_land_every_missile_none_and_one() {
     use sim_engine::math::fp::{fp_int, Vec2Fp};

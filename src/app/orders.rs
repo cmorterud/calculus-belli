@@ -3,7 +3,7 @@
 
 use sim_engine::audio;
 use sim_engine::input::feedback::{MarkerKind, OrderFeedback};
-use sim_engine::input::orders::{PendingBuild, RightClick, SENT_ASHORE, formation_commands, leave_out_ships_sent_ashore, mobile_units, move_orders, only_ships_sent_ashore, pending_builds, placement_is_valid, placement_target, queued_commands, right_click_orders, spread_aircraft};
+use sim_engine::input::orders::{PendingBuild, RightClick, SENT_ASHORE, formation_commands, leave_out_ships_sent_ashore, mobile_units, move_orders, only_ships_sent_ashore, pending_builds, placement_is_valid, placement_target, queued_commands, right_click_orders, spread_aircraft, would_be_shut_in};
 use sim_engine::input::selection::Selection;
 use sim_engine::math::fp::{Fp, Vec2Fp};
 use sim_engine::render::camera::{Camera, HeightField};
@@ -435,7 +435,8 @@ pub fn place_structures(
         .collect();
     if valid.is_empty() {
         // Placement stays active, so that the player can try the next spot over.
-        feedback.show_rejected(Some(position_of(last)), "Can't build there");
+        let reason = if would_be_shut_in(&map.placement_map(), blueprint, last) { "It would be too wide to leave there" } else { "Can't build there" };
+        feedback.show_rejected(Some(position_of(last)), reason);
         return false;
     }
     // Only the first can replace existing orders, or each would cancel the one before it. The

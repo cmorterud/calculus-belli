@@ -260,7 +260,16 @@ impl SimWorld {
         idle
     }
 
-    /// A player's finished factories with nothing queued and no other factory to help. A missile
+    /// Whether a factory helps others that all help each other, with nothing queued by any of them:
+    /// none of them is at the head of the row, to count as the idle one.
+    fn helps_in_an_idle_ring(&self, entity: hecs::Entity) -> bool {
+        let chain = self.helped_factories(entity);
+        let waits = |&helped: &hecs::Entity| self.ecs.get::<&Factory>(helped).is_ok_and(|factory| factory.queue.is_empty() && factory.assisting.is_some());
+        !chain.is_empty() && chain.iter().all(waits)
+    }
+
+    /// A player's finished factories with nothing queued and no other factory to help, and those that
+    /// only help each other with nothing queued by any. A missile
     /// launcher is not one: with nothing queued, it is ready with what it has. An
     /// ally's idle factory is not theirs to fill.
     pub(in crate::sim) fn idle_factories(&self, player: PlayerId) -> Vec<SimId> {
@@ -274,7 +283,7 @@ impl SimWorld {
                 self.ecs.get::<&UnitStats>(entity).is_ok_and(|stats| stats.owner == player)
                     && self.ecs.get::<&Construction>(entity).is_err()
                     && makes_units(entity)
-                    && self.ecs.get::<&Factory>(entity).is_ok_and(|factory| factory.queue.is_empty() && factory.assisting.is_none())
+                    && self.ecs.get::<&Factory>(entity).is_ok_and(|factory| factory.queue.is_empty() && (factory.assisting.is_none() || self.helps_in_an_idle_ring(entity)))
             })
             .map(|&(id, _)| id)
             .collect();

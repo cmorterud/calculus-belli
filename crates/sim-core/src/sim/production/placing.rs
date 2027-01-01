@@ -2,6 +2,7 @@
 //! with, where a structure may stand, and what makes way for it.
 
 use super::*;
+use crate::sim::flowfield::clearance_for_radius;
 
 /// A new site starts with this share of its health, so that it exists to be shot at.
 const SITE_STARTING_HEALTH_PERMILLE: i32 = 10;
@@ -107,7 +108,8 @@ impl SimWorld {
                 }
             }
         }
-        true
+        // A T4 unit raised in a clearing it was too wide to leave stood there for the whole match.
+        !unit.field_built || self.terrain.has_way_off_site(unit.move_class(), clearance_for_radius(unit.radius), cell_x, cell_y, size)
     }
 
     /// Whether a structure takes up a cell, a factory's open aprons included.
