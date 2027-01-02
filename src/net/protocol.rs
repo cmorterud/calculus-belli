@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 
 use crate::replay::MapRef;
 use crate::sim::commands::{PlayerCommand, SimCommand};
-use crate::sim::components::PlayerId;
+use crate::sim::components::{PlayerId, Team};
+use crate::sim::world::MatchResult;
 
 pub const PROTOCOL: u32 = 3;
 
@@ -216,7 +217,38 @@ pub enum ClientMessage {
         #[serde(skip_serializing_if = "Option::is_none")]
         tick: Option<u32>,
         out: bool,
+        /// How the match came out, once it has.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        result: Option<SaidResult>,
     },
+}
+
+/// How a match came out, as the relay is told: the relay plays nothing itself, and goes by what the
+/// games agree on (server/src/results.ts).
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SaidResult {
+    Blue,
+    Red,
+    Draw,
+}
+
+impl From<MatchResult> for SaidResult {
+    fn from(result: MatchResult) -> Self {
+        match result {
+            MatchResult::Winner(Team::Blue) => Self::Blue,
+            MatchResult::Winner(Team::Red) => Self::Red,
+            MatchResult::Draw => Self::Draw,
+        }
+    }
+}
+
+/// What a match did to the rating of the player in `slot`.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RatingChange {
+    pub slot: u8,
+    pub before: i32,
+    pub after: i32,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -264,6 +296,8 @@ pub enum ServerMessage {
     Countdown { seconds: Option<u32> },
     /// A rematch exists, with this match's seats and tokens; `asked` are the players who want it.
     Rematch { match_id: String, asked: Vec<u8> },
+    /// The result counted for the players' ratings, as they have accounts on the website.
+    Rated { changes: Vec<RatingChange> },
     /// Chat and pings from the player in `slot`; the sender is sent their own.
     Chat { slot: u8, team: bool, text: String },
     Mark { slot: u8, team: bool, kind: MarkKind, at: [i32; 2] },
@@ -311,5 +345,9 @@ mod tests {
         assert_eq!(hello, r#"{"t":"hello","protocol":1,"version":"v","name":"Ann","faction":"breakers","from":0,"lobby":true}"#);
         let mark = serde_json::to_string(&ClientMessage::Mark { team: true, kind: MarkKind::Help, at: [40, -7] }).unwrap();
         assert_eq!(mark, r#"{"t":"mark","team":true,"kind":"help","at":[40,-7]}"#);
+        let ping = |result: Option<MatchResult>| serde_json::to_string(&ClientMessage::Ping { id: 2, tick: Some(9), out: false, result: result.map(SaidResult::from) }).unwrap();
+        assert_eq!(ping(None), r#"{"t":"ping","id":2,"tick":9,"out":false}"#);
+        assert_eq!(ping(Some(MatchResult::Winner(Team::Red))), r#"{"t":"ping","id":2,"tick":9,"out":false,"result":"red"}"#);
+        assert_eq!(ping(Some(MatchResult::Draw)), r#"{"t":"ping","id":2,"tick":9,"out":false,"result":"draw"}"#);
     }
 }

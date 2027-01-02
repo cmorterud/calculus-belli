@@ -32,7 +32,14 @@ pub struct Site {
     /// The GoatCounter address published pages report a page view to.
     pub counter: String,
     pub quick_match: QuickMatch,
+    pub accounts: Accounts,
     pub lobby: Lobby,
+}
+
+/// Signing in to keep a match history and a rating (server/src/accounts.ts): whether the site has it.
+#[derive(Debug, Clone, Deserialize)]
+pub struct Accounts {
+    pub on: bool,
 }
 
 /// The one screen to set up any match (assets/web/lobby.js): whether the site's Play links open it.
@@ -57,22 +64,22 @@ impl QuickMatch {
         serde_json::json!({ "version": crate::net::protocol::build_version(units_hash), "maps": maps }).to_string()
     }
 
-    /// A page with what it has between `<!--quick-match-->` and `<!--/quick-match-->` kept, or taken
-    /// out while Quick Match is off.
-    fn fill(&self, html: &str) -> String {
-        const OPEN: &str = "<!--quick-match-->";
-        const CLOSE: &str = "<!--/quick-match-->";
-        let mut parts = html.split(OPEN);
-        let mut out = parts.next().unwrap_or_default().to_string();
-        for part in parts {
-            let (about, rest) = part.split_once(CLOSE).expect("each <!--quick-match--> has its <!--/quick-match-->");
-            if self.on {
-                out.push_str(about);
-            }
-            out.push_str(rest);
+}
+
+/// A page with what it has between `<!--part-->` and `<!--/part-->` kept if that part is `on`, and
+/// taken out if it is not.
+fn with_part(html: &str, part: &str, on: bool) -> String {
+    let (open, close) = (format!("<!--{part}-->"), format!("<!--/{part}-->"));
+    let mut pieces = html.split(open.as_str());
+    let mut out = pieces.next().unwrap_or_default().to_string();
+    for piece in pieces {
+        let (about, rest) = piece.split_once(close.as_str()).unwrap_or_else(|| panic!("each {open} has its {close}"));
+        if on {
+            out.push_str(about);
         }
-        out
+        out.push_str(rest);
     }
+    out
 }
 
 /// The site's settings, read once from `data/site.toml` as built into the game.
@@ -91,6 +98,13 @@ pub struct PageMeta<'a> {
 }
 
 impl Site {
+    /// A page with the parts of the site that are off taken out of it. `no-accounts` is for what is
+    /// so only while there are none.
+    fn with_parts(&self, html: &str) -> String {
+        let html = with_part(html, "quick-match", self.quick_match.on);
+        with_part(&with_part(&html, "accounts", self.accounts.on), "no-accounts", !self.accounts.on)
+    }
+
     /// The page's full address.
     pub fn address(&self, path: &str) -> String {
         format!("{}{path}", self.url)
@@ -191,7 +205,7 @@ impl Site {
         let title = format!("{}: {}", self.name, self.tagline);
         let mut head = self.common_tags(&title, &self.description, &self.url, "website");
         let _ = write!(head, "<script type=\"application/ld+json\">{}</script>", self.game_json_ld().replace("</", "<\\/"));
-        self.quick_match.fill(html).replace("<!--__SITE_HEAD__-->", &head)
+        self.with_parts(html).replace("<!--__SITE_HEAD__-->", &head)
             .replace("__SITE_TITLE__", &escape(&title))
             .replace("__SITE_DESCRIPTION__", &escape(&self.description))
             .replace("__SITE_NAME__", &escape(&self.name))
@@ -203,9 +217,18 @@ impl Site {
 
     /// The privacy page (assets/web/privacy.html), for `privacy/`.
     pub fn privacy_page(&self) -> String {
-        let text = self.quick_match.fill(include_str!("../assets/web/privacy.html")).replace("__SITE_NAME__", &escape(&self.name)).replace("__SITE_AUTHOR__", &escape(&self.author));
-        let head = self.head(&PageMeta { path: "privacy/", title: "Privacy", description: &format!("What {}'s website counts and keeps, for how long, and how to turn it off. No accounts, no ads and no cookies.", self.name) });
-        into_folder(&self.text_page(&head, &text))
+        let text = self.with_parts(include_str!("../assets/web/privacy.html")).replace("__SITE_NAME__", &escape(&self.name)).replace("__SITE_AUTHOR__", &escape(&self.author));
+        let head = self.head(&PageMeta { path: "privacy/", title: "Privacy", description: &format!("What {}'s website counts and keeps, for how long, and how to turn it off. {}", self.name, if self.accounts.on { "No ads, no account needed, and a cookie only if you sign in." } else { "No accounts, no ads and no cookies." }) });
+        into_folder(&self.text_page(&head, &text, ""))
+    }
+
+    /// The page to sign in on, with a player's own matches and the public ratings
+    /// (assets/web/ratings.html), for `ratings/`.
+    pub fn ratings_page(&self, db: &crate::sim::blueprints::BlueprintDb) -> String {
+        let factions: Vec<String> = db.factions().iter().map(|faction| format!("{}:{}", json(&faction.key), json(&faction.name))).collect();
+        let text = include_str!("../assets/web/ratings.html").replace("__FACTIONS__", &format!("{{{}}}", factions.join(",")));
+        let head = self.head(&PageMeta { path: "ratings/", title: "Ratings and match history", description: &format!("{} players' ratings from online matches, and your own match history if you sign in. Signing in is optional.", self.name) });
+        into_folder(&self.text_page(&head, &text, "ratings/"))
     }
 
     /// The owner's private page of player counts (assets/web/counts.html), for `counts/`, with the
@@ -215,14 +238,14 @@ impl Site {
         let steps: Vec<String> = crate::sim::lessons::first_match().step.iter().map(|step| json(&step_name(step, db))).collect();
         let text = include_str!("../assets/web/counts.html").replace("__GUIDE_STEPS__", &format!("[{}]", steps.join(",")));
         let head = format!("<title>Player counts | {}</title>\n<meta name=\"robots\" content=\"noindex\">\n<meta name=\"referrer\" content=\"no-referrer\">\n<meta http-equiv=\"Content-Security-Policy\" content=\"script-src 'unsafe-inline'; connect-src 'self'\">\n", escape(&self.name));
-        into_folder(&self.text_page(&head, &text))
+        into_folder(&self.text_page(&head, &text, ""))
     }
 
     /// A page of text in the site's look.
-    fn text_page(&self, head: &str, text: &str) -> String {
+    fn text_page(&self, head: &str, text: &str, path: &str) -> String {
         format!(
             "<!DOCTYPE html>\n<html lang=\"en\">\n<head>\n<meta charset=\"utf-8\">\n<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n{head}<link rel=\"icon\" type=\"image/png\" href=\"thumbnail.png\">\n<link rel=\"stylesheet\" href=\"site.css\">\n</head>\n<body class=\"plain\">\n{}{text}{}</body>\n</html>\n",
-            header(""),
+            header_of(path, self.accounts.on),
             footer()
         )
     }
@@ -294,12 +317,16 @@ pub fn footer() -> &'static str {
 /// (index.html), with the page it is on (`units/` or `scenarios/`) marked. Styled by
 /// `assets/web/site.css`.
 pub fn header(current: &str) -> String {
-    const LINKS: [(&str, &str, &str); 5] = [("?tutorial", "", "Tutorial"), ("?campaign", "", "Campaign"), ("./#watch", "", "Watch"), ("?scenarios", "scenarios/", "Scenarios"), ("?units", "units/", "Units")];
+    header_of(current, site().accounts.on)
+}
+
+fn header_of(current: &str, accounts: bool) -> String {
+    const LINKS: [(&str, &str, &str); 6] = [("?tutorial", "", "Tutorial"), ("?campaign", "", "Campaign"), ("./#watch", "", "Watch"), ("?scenarios", "scenarios/", "Scenarios"), ("?units", "units/", "Units"), ("./ratings/", "ratings/", "Ratings")];
     let mut out = format!(
         "<header class=\"sitebar\"><div>\n<a class=\"brand\" href=\"./\"><img src=\"thumbnail.png\" alt=\"\" width=\"30\" height=\"30\">{}</a>\n<nav id=\"site-nav\" aria-label=\"Main\" popover>",
         escape(&site().name)
     );
-    for (address, page, name) in LINKS {
+    for (address, page, name) in LINKS.into_iter().filter(|(_, page, _)| accounts || *page != "ratings/") {
         let mark = if !page.is_empty() && page == current { " aria-current=\"page\"" } else { "" };
         let _ = write!(out, "<a href=\"{address}\"{mark}>{name}</a>");
     }
@@ -450,6 +477,33 @@ mod tests {
         assert!(!landing.contains("<!--quick-match-->") && !privacy.contains("quick-match-->"));
     }
 
+    /// The same for accounts: off, every page says what is so without them, and on, the privacy page tells of them.
+    #[test]
+    fn accounts_are_on_every_page_or_on_none() {
+        let with = |on| {
+            let mut site = site().clone();
+            site.accounts.on = on;
+            [site.fill_landing(include_str!("../index.html")), site.privacy_page()]
+        };
+        let [landing, privacy] = with(false);
+        for page in [&landing, &privacy] {
+            let page = page.to_lowercase();
+            assert!(!page.contains("ratings/") && !page.contains("sign in") && !page.contains("discord"), "accounts are off, and still on a page");
+        }
+        assert!(privacy.contains("sets no cookies") && privacy.contains("No accounts"));
+        let [landing, privacy] = with(true);
+        assert!(landing.contains("href=\"ratings/\"") && landing.contains("id=\"quick-account\""));
+        assert!(privacy.contains("id=\"accounts\"") && !privacy.contains("sets no cookies") && !privacy.contains("No accounts"));
+        assert!(!landing.contains("accounts-->") && !privacy.contains("accounts-->"));
+    }
+
+    #[test]
+    fn the_ratings_page_names_the_factions_and_links_back_up() {
+        let page = site().ratings_page(&crate::sim::blueprints::BlueprintDb::standard());
+        assert!(page.contains("const FACTIONS = {\"garrison\":\"Garrison Corps\","), "{}", page.split("const FACTIONS").nth(1).unwrap_or_default().lines().next().unwrap_or_default());
+        assert!(page.contains("href=\"../privacy/#accounts\"") && page.contains("href=\"../#quick\"") && !page.contains("href=\"./"));
+    }
+
     /// The lobby numbers a map's starts as the game does, and shows them where they are.
     #[test]
     fn the_lobby_knows_every_maps_starts() {
@@ -524,11 +578,15 @@ mod tests {
 
     #[test]
     fn every_page_has_the_landing_pages_header() {
-        let landing = link_names(include_str!("../index.html"), "<nav id=\"site-nav\"", "</nav>");
-        for page in ["units/", "scenarios/"] {
-            let header = header(page);
-            assert_eq!(link_names(&header, "<nav id=\"site-nav\"", "</nav>"), landing);
-            assert_eq!(header.matches("aria-current").count(), 1);
+        for accounts in [false, true] {
+            let mut site = site().clone();
+            site.accounts.on = accounts;
+            let landing = link_names(&site.fill_landing(include_str!("../index.html")), "<nav id=\"site-nav\"", "</nav>");
+            for page in ["units/", "scenarios/", "ratings/"].into_iter().take(if accounts { 3 } else { 2 }) {
+                let header = header_of(page, accounts);
+                assert_eq!(link_names(&header, "<nav id=\"site-nav\"", "</nav>"), landing);
+                assert_eq!(header.matches("aria-current").count(), 1);
+            }
         }
     }
 

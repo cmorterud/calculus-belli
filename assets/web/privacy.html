@@ -2,11 +2,12 @@
      footer, as privacy/. Each claim is about code: when that changes, change this and its date.
      The counts: server/src/counts.ts and assets/web/player-counts.js. Crash reports: crashes.ts and
      crash-reports.js. The world tally: world.ts. Shared replays: replays.ts. Online: match.ts, lobby.ts.
+     Accounts: accounts.ts, players.ts and ratings.html.
      Page speed: nothing here; it's switched on in Cloudflare's dashboard, under Web Analytics. -->
 <main class="text">
 <h1>Privacy</h1>
-<p class="lead">You can play without an account. This site has no ads and sets no cookies. It counts how many people play and how far they get, without keeping anything that says who they are.</p>
-<p class="muted">Last changed on January 1, 2027.</p>
+<p class="lead">You can play without an account. This site has no ads<!--no-accounts--> and sets no cookies<!--/no-accounts--><!--accounts-->, and sets a cookie only if you sign in<!--/accounts-->. It counts how many people play and how far they get, without keeping anything that says who they are.</p>
+<p class="muted">Last changed on January 2, 2027.</p>
 
 <section class="switch" aria-labelledby="switch-title">
 <h2 id="switch-title">Turn the counting off</h2>
@@ -45,23 +46,33 @@
 
 <h2>Online matches</h2>
 <ul>
-<li><strong>Your name, faction and orders.</strong> The name you type and the faction you pick are shown to the other players, and to anyone with the match's link. The site stores them with the match's settings and every player's orders, so that someone who drops out can come back. Anyone who has the match's ID can download that record. The record is deleted 30 days after the match ends. You don't have to use your real name, and you can ask for a match to be deleted sooner.</li>
+<li><strong>Your name, faction and orders.</strong> The name you type and the faction you pick are shown to the other players, and to anyone with the match's link. The site stores them with the match's settings, every player's orders and who won, so that someone who drops out can come back. Anyone who has the match's ID can download that record. The record is deleted 30 days after the match ends. You don't have to use your real name, and you can ask for a match to be deleted sooner.</li>
 <!--quick-match--><li><strong>Quick Match.</strong> Here the site picks your name from its own word lists, and your opponent sees that one, not a name you typed. While you look for an opponent, the site holds that name, the faction you picked, your IP address, to limit searches from one place, and roughly which part of the world you're in, so that the match runs near you. Nobody else sees the address or the place. All of it goes when you stop looking or get a match. The match is then kept like any other.</li>
 <!--/quick-match--><li><strong>Chat and pings.</strong> These go straight to the other players. The site doesn't store them.<!--quick-match--> With an opponent from Quick Match, chat is off until you turn it on in the game's settings, and then you see what they type.<!--/quick-match--></li>
 </ul>
 
-<h2>Shared replays</h2>
+<!--accounts--><h2 id="accounts">Accounts</h2>
+<p>You can sign in with Google or Discord to keep a history of your online matches and get a rating. Nothing else needs it, and if you don't, the site keeps none of what follows.</p>
+<ul>
+<li><strong>What the site learns from them.</strong> Only an ID that tells you apart from other people. It doesn't ask for your name, email or picture, and can't see anything else there. It keeps the ID in scrambled form, to find your account again. Google or Discord learns that you signed in here, under <a href="https://policies.google.com/privacy">Google's</a> or <a href="https://discord.com/privacy">Discord's</a> own privacy policy.</li>
+<li><strong>What an account holds.</strong> A name the site picks from its own word lists, when you made the account and when you last used it, your rating, and for each online match you played signed in: when it ended, its map, size and length, each player's faction, who won and how, and what it did to your rating. The orders go with the match's own record, after 30 days.</li>
+<li><strong>What others see.</strong> Your name, rating, and how many rated matches you won, lost and drew are on the public <a href="./ratings/">list of ratings</a> after five rated matches, unless you turn that off there. Anyone you play while signed in sees your account's name in their history, as you see theirs, and in Quick Match you play under it. Players who weren't signed in are guests there, with no name unless the site picked it.</li>
+<li><strong>The cookie.</strong> It keeps you signed in, for 90 days from your last visit, and holds nothing but a random key. Another lasts ten minutes at most, while you sign in. Without an account there is neither.</li>
+<li><strong>How long.</strong> Until you delete the account, which you can do on the <a href="./ratings/">ratings page</a>, and where you can also download all of it. It goes at once, and in other players' histories you become a guest. An account nobody has used for two years is deleted too.</li>
+</ul>
+
+<!--/accounts--><h2>Shared replays</h2>
 <p>A replay goes to the site only when you press Share. It holds the match's orders, map, sides and result. Anyone with its link can watch and download it, and it stays until it's deleted. To have one deleted, write to the address below with its link.</p>
 
 <h2>IP addresses</h2>
-<p>Every website receives your IP address when you connect. This one uses it to limit how often one address can send counts, crash reports, world tally reports and replays, and open online matches. For replays and online matches that is remembered for up to an hour. For the rest it is held only in the server's memory, and never stored. The one exception is the site's owner, who can leave their own connection out of the player counts: that is remembered in scrambled form.</p>
+<p>Every website receives your IP address when you connect. This one uses it to limit how often one address can send counts, crash reports, world tally reports and replays, <!--accounts-->sign in, <!--/accounts-->and open online matches. For replays and online matches that is remembered for up to an hour. For the rest it is held only in the server's memory, and never stored. The one exception is the site's owner, who can leave their own connection out of the player counts: that is remembered in scrambled form.</p>
 
 <h2>What stays on your device</h2>
 <p>Your browser keeps your settings, your replays, your saved matches, your last match setup, the maps you make, your player names, the faction you last picked and your seat in an online match, because the game needs them. They stay there until you clear this site's data. The site gets only what's described above, such as the name you play online with.</p>
 <p>The map editor works in your browser and sends your map nowhere. A link that shares a map holds the whole map after the <code>#</code>, a part of the address that browsers don't send to the site. A map you play online goes to the other players through the match, as the rest of its settings do.</p>
 
 <h2>Who handles it</h2>
-<p>Cloudflare runs this site and stores everything above except GoatCounter's page views and the GitHub issues. It handles your connection, IP address included, under <a href="https://www.cloudflare.com/privacypolicy/">its own privacy policy</a>. It can keep recovery copies of deleted counts, crash reports, match records and the IP addresses that opened online matches for up to 30 days. Data may be handled outside your country. None of it is sold or used for ads.</p>
+<p>Cloudflare runs this site and stores everything above except GoatCounter's page views and the GitHub issues. It handles your connection, IP address included, under <a href="https://www.cloudflare.com/privacypolicy/">its own privacy policy</a>. It can keep recovery copies of deleted counts, crash reports, match records<!--accounts-->, accounts<!--/accounts--> and the IP addresses that opened online matches for up to 30 days. Data may be handled outside your country. None of it is sold or used for ads.</p>
 
 <h2>Questions and requests</h2>
 <p>__SITE_NAME__ is made by __SITE_AUTHOR__. To ask what the site has about you, or to have something deleted, write to <a href="mailto:contact@calculusbelli.com">contact@calculusbelli.com</a>. The totals can't be traced to a person, so nobody can find or remove your part in them. If you're unhappy with the answer, you may be able to complain to your country's data protection authority.</p>

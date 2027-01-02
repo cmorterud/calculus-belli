@@ -24,6 +24,8 @@
 //   POST /api/counts                  what players did, added to the day's sums (src/counts.ts)
 //   GET  /api/counts?days=            those sums, for the private page (/counts/) and its key
 //   PUT  /api/counts/me               leaves its owner's own connection out of them, or not
+//   *    /api/account...              signing in, and a player's own matches and rating (src/accounts.ts)
+//   GET  /api/ratings                 the public list of ratings
 //   POST /api/replays                 share a replay: its file's bytes  ->  { id, url }
 //   GET  /api/replays/upload          the same as one binary message on a WebSocket, for the desktop
 //   GET  /r/:id                       a shared replay's page, with its link preview
@@ -31,8 +33,8 @@
 //   GET  /r/:id/replay.simreplay      a shared replay's file (src/replays.ts)
 //
 // Each match is its own Durable Object (src/match.ts); the list is one more (src/lobby.ts), and
-// the world tally (src/world.ts), the crash reports (src/crashes.ts) and the player counts
-// (src/counts.ts) one more each. Shared replays are files in R2 (src/replays.ts).
+// the world tally (src/world.ts), the crash reports (src/crashes.ts), the player counts
+// (src/counts.ts) and the players' accounts (src/players.ts) one more each. Shared replays are files in R2 (src/replays.ts).
 
 import { Match, matchIdFor, type Env } from "./match";
 import { Lobby } from "./lobby";
@@ -42,10 +44,12 @@ import { PlayerCounts, countsRoute } from "./counts";
 import { MOST_SETTINGS, PROTOCOL, startsOf, TEAM_SIZES, type MatchSettings } from "./protocol";
 import { ReplayPress } from "./press";
 import { QuickMatch } from "./quick";
+import { Players } from "./players";
+import { accountRoute, accountsOn, ratingsRoute, withAccount } from "./accounts";
 import { fullAnswer, fullMessage } from "./full";
 import { replayPage, shareRoute, type ReplayEnv } from "./replays";
 
-export { Match, Lobby, WorldTally, ReplayPress, CrashLog, PlayerCounts, QuickMatch };
+export { Match, Lobby, WorldTally, ReplayPress, CrashLog, PlayerCounts, QuickMatch, Players };
 
 const CORS = {
   "access-control-allow-origin": "*",
@@ -68,10 +72,12 @@ export default {
 };
 
 async function answer(request: Request, env: SiteEnv, ctx: ExecutionContext): Promise<Response> {
-  if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean);
-  if (parts[0] === "r" && request.method === "GET") return replayPage(parts, env, url.origin, env.SITE_NAME ?? "Calculus Belli");
+  // Before the rest, which any site's pages may ask: these are for this one's alone.
+  if (parts[0] === "api" && parts[1] === "account" && parts.length <= 4) return accountRoute(request, url, env);
+  if (request.method === "OPTIONS") return new Response(null, { headers: CORS });
+  if (parts[0] === "r" && request.method === "GET") return replayPage(parts, env, url.origin, env.SITE_NAME ?? "Calculus Belli", await accountsOn(env, url.origin));
   if (parts[0] !== "api") return json({ error: "not found" }, 404);
   if (parts[1] === "replays" && (parts.length === 2 || (parts.length === 3 && parts[2] === "upload"))) return shareRoute(request, env, ctx, url.origin, env.SITE_NAME ?? "Calculus Belli");
   if (parts[1] === "health") return json({ ok: true, protocol: PROTOCOL });
@@ -79,6 +85,7 @@ async function answer(request: Request, env: SiteEnv, ctx: ExecutionContext): Pr
   if (parts[1] === "counts" && (parts.length === 2 || (parts.length === 3 && parts[2] === "me"))) return countsRoute(request, url, env, json);
   if (parts[1] === "host" && parts.length === 2) return host(request, url, env);
   if (parts[1] === "quick" && parts.length === 2) return quick(request, env);
+  if (parts[1] === "ratings" && parts.length === 2 && request.method === "GET") return ratingsRoute(url, env, ctx);
   if (parts[1] === "world" && parts.length === 2 && request.method === "GET") return world(url, env, ctx);
   if (parts[1] === "world" && parts[2] === "report" && parts.length === 3) return worldReport(request, env);
   if (parts[1] !== "matches") return json({ error: "not found" }, 404);
@@ -91,7 +98,7 @@ async function answer(request: Request, env: SiteEnv, ctx: ExecutionContext): Pr
   const match = env.MATCH.get(env.MATCH.idFromName(id));
   const action = parts[3] ?? "info";
   if (!["info", "ws", "replay"].includes(action) || parts.length > 4) return json({ error: "not found" }, 404);
-  const response = await match.fetch(new Request(`https://match/${action}`, request));
+  const response = await match.fetch(new Request(`https://match/${action}`, action === "ws" ? await withAccount(request, env) : request));
   // A WebSocket upgrade goes back untouched; everything else gets CORS headers.
   if (response.webSocket) return response;
   return withCors(response);
@@ -126,11 +133,11 @@ async function host(request: Request, url: URL, env: Env): Promise<Response> {
   }
   const made = await makeMatch(env, request, url.searchParams.get("name") ?? undefined, settings);
   if (made instanceof Response) return made.status === 429 ? refused(request, made) : made;
-  return made.match.fetch(new Request("https://match/ws", request));
+  return made.match.fetch(new Request("https://match/ws", await withAccount(request, env)));
 }
 
 async function quick(request: Request, env: Env): Promise<Response> {
-  const response = await env.QUICK.get(env.QUICK.idFromName("quick")).fetch(request);
+  const response = await env.QUICK.get(env.QUICK.idFromName("quick")).fetch(await withAccount(request, env));
   return response.webSocket ? response : withCors(response);
 }
 

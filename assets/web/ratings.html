@@ -1,0 +1,239 @@
+<!-- Signing in, a signed-in player's own rating and matches, and the public list of ratings
+     (server/src/accounts.ts answers, server/src/players.ts keeps). examples/site.rs puts it in ratings/
+     while [accounts] in data/site.toml is on. What it says is kept, privacy.html says too. -->
+<style>
+  .text [hidden] { display: none !important; }
+  .text #said:empty { display: none; }
+  .text .tiles { grid-template-columns: repeat(auto-fit, minmax(min(150px, 40%), 1fr)); }
+  .text .buttons { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; margin: 14px 0; }
+  .text .act { box-sizing: border-box; display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 44px; padding: 0 18px; border: 1px solid var(--rim); border-radius: 8px; background: var(--panel-raised); color: var(--text-strong); font-size: 16px; text-decoration: none; cursor: pointer; }
+  .text .act:hover { border-color: var(--brass); }
+  .text .act:focus-visible, .text summary:focus-visible { outline: 2px solid var(--brass-strong); outline-offset: 2px; }
+  .text .act[disabled] { opacity: 0.6; cursor: default; }
+  .text .act.google { min-width: 230px; background: #131314; border-color: #8e918f; color: #e3e3e3; }
+  .text .act.discord { min-width: 230px; background: #5865f2; border-color: #5865f2; color: #fff; }
+  .text .act.discord:hover { border-color: #fff; }
+  .text .act.bad { border-color: var(--red); color: var(--red); }
+  .text .who { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; margin: 32px 0 16px; }
+  .text .who h2 { margin: 0; font-size: 28px; }
+  .text .tiles span { color: var(--muted); font-size: 15px; }
+  .text .wide-table { overflow-x: auto; }
+  .text .wide-table table { min-width: 640px; }
+  .text .matches :is(th, td) { text-align: left; }
+  .text .matches :is(th, td):nth-last-child(-n + 2) { text-align: right; }
+  .text .won { color: var(--materiel); }
+  .text .lost { color: var(--red); }
+  .text .mine :is(th, td) { background: var(--panel-raised); }
+  .text .mine th::after { content: " (you)"; color: var(--muted); }
+  .text details { margin: 14px 0; }
+  .text summary { cursor: pointer; min-height: 32px; color: var(--brass-strong); }
+  .text #problem { padding: 12px 16px; border: 1px solid var(--red); border-radius: 8px; color: var(--text-strong); }
+</style>
+<main class="text wide">
+<h1>Ratings and match history</h1>
+<p id="problem" role="alert" hidden></p>
+<p id="said" role="status"></p>
+<noscript><p>This page needs scripts to show anything.</p></noscript>
+
+<section id="stranger" hidden>
+<p class="lead">Sign in to keep a history of your online matches and get a rating. You never have to: every match plays the same without.</p>
+<div class="buttons" id="ways"></div>
+<p class="muted">All the site learns from Google or Discord is an ID that tells you apart from other people: no name, email or picture. It picks a name for you, and that name and your rating go on the list below once you have played enough, unless you turn that off. Each makes an account of its own, so use the same one every time. <a href="./privacy/#accounts">What is kept, and for how long</a>.</p>
+</section>
+
+<section id="me" aria-labelledby="name" hidden>
+<div class="who"><h2 id="name"></h2><button class="act" type="button" id="rename">New name</button><button class="act" type="button" id="sign-out">Sign out</button></div>
+<p id="welcome" hidden>You're signed in. The site picked this name for you, so that nobody meets a rude one; ask for another if you like. Your online matches from now on are kept here, and a Quick Match against someone who is signed in too moves your rating. <a id="on-to-quick" href="./#quick" hidden>Go on to Quick Match</a></p>
+<div class="tiles" id="tiles"></div>
+<h2>Your matches</h2>
+<p id="no-matches" hidden>None yet. Your online matches show here once they end. <a href="./#quick">Find an opponent</a>.</p>
+<div class="wide-table matches" id="matches"></div>
+<div class="buttons"><button class="act" type="button" id="more" hidden>Show older matches</button></div>
+<div class="columns" id="breakdown">
+<section><h2>By faction</h2><div id="factions"></div></section>
+<section><h2>By map</h2><div id="maps"></div></section>
+</div>
+<section class="switch" aria-labelledby="account-title">
+<h2 id="account-title">Your account</h2>
+<label><input type="checkbox" id="listed"> Show my name and rating on the public list</label>
+<div class="buttons"><a class="act" href="/api/account/data" download>Download my data</a><button class="act" type="button" id="everywhere">Sign out on every device</button></div>
+<details><summary>Delete my account</summary>
+<p>This deletes your name, rating and history for good. In other players' histories you become a guest.</p>
+<div class="buttons"><button class="act bad" type="button" id="delete">Delete my account</button></div>
+</details>
+</section>
+</section>
+
+<h2>Ratings</h2>
+<p class="muted">From Quick Matches where both players were signed in. Everyone starts at 1500, and beating someone rated higher is worth more. A rating with a question mark is still settling: its player is new, or has been away.</p>
+<p id="no-ratings" hidden></p>
+<div id="ratings"></div>
+</main>
+<script>
+  const FACTIONS = __FACTIONS__;
+  const at = (id) => document.getElementById(id);
+  const make = (tag, properties = {}, ...inside) => {
+    const made = Object.assign(document.createElement(tag), properties);
+    made.append(...inside);
+    return made;
+  };
+  // Every name and number goes in as text, never as HTML.
+  const table = (heads, rows, mark) => make('table', {}, make('thead', {}, make('tr', {}, ...heads.map((head) => make('th', { scope: 'col', textContent: head })))), make('tbody', {}, ...rows.map((cells, index) => make('tr', { className: mark?.(index) ? 'mine' : '' }, ...cells.map((cell, place) => {
+    const made = make(place === 0 ? 'th' : 'td', {}, cell instanceof Node ? cell : String(cell));
+    if (place === 0) made.scope = 'row';
+    return made;
+  })))));
+  const mapName = (map) => ({ generated: 'a generated map', custom: "a player's own map", other: 'another map' })[map] ?? map.split('_').map((word) => word[0].toUpperCase() + word.slice(1)).join(' ');
+  const signed = (change) => (change > 0 ? `+${change}` : change < 0 ? `−${-change}` : '±0');
+  const problem = (text) => {
+    at('problem').textContent = text;
+    at('problem').hidden = !text;
+  };
+  const ask = async (path, body) => {
+    const response = await fetch(path, body === undefined ? {} : { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) });
+    const answer = await response.json().catch(() => ({}));
+    if (!response.ok) throw new Error(answer.error ?? `the site answered ${response.status}`);
+    return answer;
+  };
+  const GOOGLE = '<svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true"><path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z"/><path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z"/><path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z"/><path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z"/></svg>';
+  const WAYS = { google: 'Google', discord: 'Discord' };
+
+  // Sent here by Quick Match, to go back there signed in. (`from` is the visit counts' word: player-counts.js.)
+  const fromQuick = new URLSearchParams(location.search).get('back') === 'quick';
+  let me = null;
+  let matches = [];
+  let ranked = [];
+
+  const showRatings = () => {
+    at('no-ratings').hidden = ranked.length > 0;
+    at('ratings').replaceChildren(...(ranked.length ? [table(['Player', 'Rating', 'Rated matches', 'Won', 'Lost', 'Drawn'], ranked.map((each, index) => [`${index + 1}. ${each.name}`, `${each.rating}${each.provisional ? '?' : ''}`, each.matches, each.won, each.lost, each.draw]), (index) => ranked[index].name === me?.name)] : []));
+  };
+  const result = (match) => {
+    const words = { won: 'Won', lost: 'Lost', draw: 'Draw', none: match.how === 'disputed' ? 'No result: the games disagreed' : 'Not finished' }[match.outcome];
+    const why = match.how === 'left' ? (match.outcome === 'won' ? ', they left' : ', you left') : '';
+    return make('span', { className: match.outcome, textContent: words + why });
+  };
+  const person = (other) => (other.computer ? `${other.computer[0].toUpperCase()}${other.computer.slice(1)} AI` : other.name ? `${other.name}${other.guest ? ' (guest)' : ''}` : 'a guest');
+  const showMatches = (more) => {
+    at('no-matches').hidden = matches.length > 0;
+    at('more').hidden = !more;
+    at('matches').replaceChildren(...(matches.length ? [table(['When', 'Match', 'Against', 'You played', 'Length', 'Result', 'Rating'], matches.map((match) => {
+      const allies = match.others.filter((other) => other.ally).map(person);
+      return [
+        new Date(match.ended).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+        `${match.kind === 'quick' ? 'Quick Match' : `${match.per_team}v${match.per_team}`} on ${mapName(match.map)}`,
+        `${match.others.filter((other) => !other.ally).map(person).join(', ')}${allies.length ? `, with ${allies.join(', ')}` : ''}`,
+        FACTIONS[match.faction] ?? match.faction,
+        `${Math.max(1, Math.round(match.turns / 600))} min`,
+        result(match),
+        match.rating ? `${match.rating.after} (${signed(match.rating.after - match.rating.before)})` : 'Not rated',
+      ];
+    }))] : []));
+  };
+  const showMe = () => {
+    at('stranger').hidden = me.signed_in;
+    at('me').hidden = !me.signed_in;
+    if (!me.signed_in) {
+      at('ways').replaceChildren(...me.with.map((way) => {
+        const link = make('a', { className: `act ${way}`, href: `/api/account/sign-in/${way}${fromQuick ? '?from=quick' : ''}` });
+        if (way === 'google') link.innerHTML = GOOGLE;
+        link.append(`Sign in with ${WAYS[way] ?? way}`);
+        return link;
+      }));
+      if (me.with.length === 0) at('ways').textContent = 'Signing in is closed for now.';
+      return;
+    }
+    at('name').textContent = me.name;
+    at('listed').checked = me.listed;
+    const { rating, provisional, matches: rated } = me.rating;
+    const tile = (figure, about) => make('div', {}, make('strong', { textContent: figure }), make('span', { textContent: about }));
+    const left = after - rated;
+    at('tiles').replaceChildren(
+      tile(rated ? `${rating}${provisional ? '?' : ''}` : 'None yet', rated === 0 ? 'Your rating, after a Quick Match with someone signed in' : left > 0 ? `Your rating. ${left} more rated ${left === 1 ? 'match' : 'matches'} to be on the list` : 'Your rating'),
+      tile(me.total.won, 'Won against people'), tile(me.total.lost, 'Lost'), tile(me.total.draw, 'Drawn'),
+    );
+    const split = (tallies, name) => {
+      const rows = Object.entries(tallies).map(([what, { won, lost, draw }]) => [name(what), won + lost + draw, won, lost, draw]).sort((a, b) => b[1] - a[1]);
+      return table(['', 'Matches', 'Won', 'Lost', 'Drawn'], rows);
+    };
+    const any = Object.keys(me.factions).length > 0;
+    at('breakdown').hidden = !any;
+    if (any) {
+      at('factions').replaceChildren(split(me.factions, (faction) => FACTIONS[faction] ?? faction));
+      at('maps').replaceChildren(split(me.maps, (map) => mapName(map).replace(/^a/, 'A')));
+    }
+  };
+
+  let after = 5;
+  const load = async () => {
+    const [mine, list] = await Promise.allSettled([ask('/api/account'), ask('/api/ratings')]);
+    if (list.status === 'fulfilled') {
+      ranked = list.value.players;
+      after = list.value.after;
+      at('no-ratings').textContent = `Nobody yet. The first to play ${after} rated matches goes to the top.`;
+    } else {
+      at('no-ratings').textContent = `The list could not be read: ${list.reason.message}.`;
+    }
+    if (mine.status === 'fulfilled') {
+      me = mine.value;
+      matches = me.matches ?? [];
+      showMe();
+      if (me.signed_in) showMatches(me.more);
+    } else {
+      problem(`Your account could not be read: ${mine.reason.message}.`);
+    }
+    showRatings();
+  };
+  /** Runs what a button does, and says so if it fails. */
+  const does = (id, what) => at(id).addEventListener('click', async () => {
+    at(id).disabled = true;
+    try {
+      problem('');
+      await what();
+    } catch (error) {
+      problem(`That did not work: ${error.message}.`);
+    }
+    at(id).disabled = false;
+  });
+  does('rename', async () => {
+    const before = me.name;
+    me.name = (await ask('/api/account/rename', {})).name;
+    for (const each of ranked) if (each.name === before) each.name = me.name;
+    showMe();
+    showRatings();
+    at('said').textContent = `You are ${me.name} now.`;
+  });
+  does('more', async () => {
+    const { matches: older, more } = await ask(`/api/account?before=${matches.at(-1).ended}`);
+    matches.push(...(older ?? []));
+    showMatches(more);
+  });
+  const gone = async (what, body, saying) => {
+    await ask(`/api/account/${what}`, body);
+    await load();
+    at('said').textContent = saying;
+  };
+  does('sign-out', () => gone('sign-out', {}, 'You are signed out.'));
+  does('everywhere', () => gone('sign-out', { everywhere: true }, 'You are signed out on every device.'));
+  does('delete', () => gone('delete', {}, 'Your account is deleted.'));
+  at('listed').addEventListener('change', async () => {
+    const listed = at('listed').checked;
+    try {
+      problem('');
+      await ask('/api/account/listed', { listed });
+      at('said').textContent = listed ? 'You are on the public list once you have played enough. It can take a minute.' : 'You are off the public list. It can take a minute.';
+    } catch (error) {
+      at('listed').checked = !listed;
+      problem(`That could not be saved: ${error.message}.`);
+    }
+  });
+
+  // What signing in came to, said once: a reload does not say it again.
+  const came = new URLSearchParams(location.search);
+  const PROBLEMS = { cancelled: 'You did not sign in, so nothing has changed.', failed: 'Signing in did not work. Try again in a moment.', busy: 'Too many sign-ins from your connection. Try again in a minute.' };
+  if (came.has('problem')) problem(PROBLEMS[came.get('problem')] ?? PROBLEMS.failed);
+  at('welcome').hidden = !came.has('welcome');
+  at('on-to-quick').hidden = came.get('welcome') !== 'quick';
+  if (came.has('problem') || came.has('welcome')) history.replaceState(null, '', location.pathname);
+  load();
+</script>

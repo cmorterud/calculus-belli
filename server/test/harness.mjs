@@ -64,9 +64,10 @@ export class Relay {
     return response.json();
   }
 
-  /** A client that queues every message it receives and can wait for the next of a kind. */
-  client(id, token, url = `ws://127.0.0.1:${this.port}/api/matches/${id}/ws`) {
-    const socket = new WebSocket(url);
+  /** A client that queues every message it receives and can wait for the next of a kind. `headers` are for one
+   *  whose page is signed in. */
+  client(id, token, url = `ws://127.0.0.1:${this.port}/api/matches/${id}/ws`, headers = undefined) {
+    const socket = new WebSocket(url, { headers });
     const inbox = [];
     const waiters = [];
     socket.addEventListener("message", (event) => {

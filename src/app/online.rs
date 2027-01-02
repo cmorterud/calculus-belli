@@ -293,6 +293,9 @@ pub fn online_match_end_window(ctx: &egui::Context, result: sim_engine::sim::wor
             "Defeat" => "Your commander has been destroyed.",
             _ => "Both commanders were destroyed.",
         });
+        if let Some(change) = status.rated.iter().find(|change| change.slot == end.slot) {
+            ui.label(rating_line(change));
+        }
         if !others.is_empty() {
             ui.label(format!("{} want{} a rematch.", others.join(" and "), if others.len() == 1 { "s" } else { "" }));
         }
@@ -307,6 +310,16 @@ pub fn online_match_end_window(ctx: &egui::Context, result: sim_engine::sim::wor
             }
         });
     });
+}
+
+/// "Your rating: 1516 (up 16)".
+fn rating_line(change: &sim_engine::net::protocol::RatingChange) -> String {
+    let moved = match change.after - change.before {
+        0 => "no change".to_string(),
+        up @ 1.. => format!("up {up}"),
+        down => format!("down {}", -down),
+    };
+    format!("Your rating: {} ({moved})", change.after)
 }
 
 /// Leaves for another campaign level, on another map: the page loads again at its address, or
@@ -528,6 +541,12 @@ mod tests {
     use web_time::Instant;
 
     use super::*;
+
+    #[test]
+    fn the_end_says_what_became_of_the_rating() {
+        let line = |before, after| rating_line(&sim_engine::net::protocol::RatingChange { slot: 0, before, after });
+        assert_eq!([line(1500, 1516), line(1516, 1500), line(1500, 1500)], ["Your rating: 1516 (up 16)", "Your rating: 1500 (down 16)", "Your rating: 1500 (no change)"]);
+    }
 
     fn said(status: &OnlineStatus, slot: u8, now: Instant) -> Vec<String> {
         connection_lines(status, slot, now).into_iter().map(|(text, _)| text).collect()
