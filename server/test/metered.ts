@@ -56,6 +56,7 @@ export const ReplayPress = metered(real.ReplayPress as unknown as Class, "Replay
 export const CrashLog = metered(real.CrashLog as unknown as Class, "CrashLog");
 export const PlayerCounts = metered(real.PlayerCounts as unknown as Class, "PlayerCounts");
 export const QuickMatch = metered(real.QuickMatch as unknown as Class, "QuickMatch");
+export const Players = metered(real.Players as unknown as Class, "Players");
 
 export default {
   async fetch(request: Request, env: never, ctx: ExecutionContext): Promise<Response> {

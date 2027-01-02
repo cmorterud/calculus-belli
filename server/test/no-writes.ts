@@ -4,7 +4,7 @@
 import relay from "../src/index";
 import { Match as Real } from "../src/match";
 import type { Env } from "../src/match";
-export { Lobby, WorldTally, ReplayPress, CrashLog, PlayerCounts, QuickMatch } from "../src/index";
+export { Lobby, WorldTally, ReplayPress, CrashLog, PlayerCounts, QuickMatch, Players } from "../src/index";
 
 export class Match extends Real {
   constructor(ctx: DurableObjectState, env: Env) {

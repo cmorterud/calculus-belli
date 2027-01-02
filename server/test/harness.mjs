@@ -2,7 +2,7 @@
 // again, and a fake client.
 
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import assert from "node:assert/strict";
 
 export const VERSION = "test-build";
@@ -27,6 +27,8 @@ export class Relay {
     this.own = !port;
     this.port = port || anyPort();
     this.base = `http://127.0.0.1:${this.port}`;
+    // What an earlier run stored, if it happened on the same port.
+    if (this.own) rmSync(`.wrangler/test-${this.port}`, { recursive: true, force: true });
   }
 
   async start() {

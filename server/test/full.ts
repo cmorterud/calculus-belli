@@ -10,5 +10,5 @@ class Refused extends DurableObject {
     throw new Error("Exceeded allowed duration in Durable Objects free tier.");
   }
 }
-export { Refused as Match, Refused as Lobby, Refused as WorldTally, Refused as ReplayPress, Refused as CrashLog, Refused as PlayerCounts, Refused as QuickMatch };
+export { Refused as Match, Refused as Lobby, Refused as WorldTally, Refused as ReplayPress, Refused as CrashLog, Refused as PlayerCounts, Refused as QuickMatch, Refused as Players };
 export default relay;
