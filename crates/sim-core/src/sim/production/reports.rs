@@ -306,7 +306,7 @@ impl SimWorld {
                 if !link.reclaim && self.economies[owner.index()].satisfaction == Res::ZERO {
                     return None;
                 }
-                let (place, z) = if link.reclaim {
+                let (place, z) = if link.reclaim && self.find_unit(link.target).is_none() {
                     let index = self.wrecks.binary_search_by_key(&link.target, |wreck| wreck.0).ok()?;
                     let wreck_entity = self.wrecks[index].1;
                     let wreck = *self.ecs.get::<&Wreck>(wreck_entity).ok()?;
@@ -366,6 +366,9 @@ impl SimWorld {
             }
             BuildTask::Walk { order, .. } => self.order_step(&order),
             BuildTask::Reclaim { target } => {
+                if let Some(point) = unit_point(target) {
+                    return Some(self.plan_step(PlanStepKind::Support, point, 0));
+                }
                 let index = self.wrecks.binary_search_by_key(&target, |wreck| wreck.0).ok()?;
                 let position = self.ecs.get::<&Wreck>(self.wrecks[index].1).ok()?.position;
                 Some(self.plan_step(PlanStepKind::Support, position, 0))

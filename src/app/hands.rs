@@ -8,7 +8,7 @@ use sim_engine::input::feedback::{MarkerKind, OrderFeedback};
 use sim_engine::input::hotkeys;
 use sim_engine::input::orders::{
     assist_orders, attack_ground_orders, capture_orders, discharge_orders, launch_orders, line_cells, mobile_units, move_orders, pending_builds, placement_cell,
-    placement_target, repair_orders, right_click_orders,
+    placement_target, reclaim_orders, repair_orders, right_click_orders,
 };
 use sim_engine::input::selection::{ControlGroups, Selection, group_center};
 use sim_engine::math::fp::{Fp, Vec2Fp};
@@ -424,6 +424,11 @@ impl Hands {
             }
             ArmedOrder::Repair => {
                 if self.click_order(field, self.shift_held, "Click a friendly unit that is being built, damaged, or building something", repair_orders) && !self.shift_held {
+                    self.armed = None;
+                }
+            }
+            ArmedOrder::Reclaim => {
+                if self.click_order(field, self.shift_held, "Click a wreck, tree or rock, or one of your own units other than a commander", reclaim_orders) && !self.shift_held {
                     self.armed = None;
                 }
             }

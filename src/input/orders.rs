@@ -1074,6 +1074,30 @@ pub fn repair_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
     vec![SimCommand::Finish { units: builders, target }]
 }
 
+/// Reclaim what is under the cursor with the selected builders: a wreck, tree or rock, or one of
+/// the player's own units or structures, finished or not, other than a commander. Of a wreck and a
+/// unit both there, the one whose middle is nearer the cursor. Nothing if neither is.
+pub fn reclaim_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
+    let own = nearest_unit(click.units, click.camera, click.team, click.cursor).map(|id| &click.units[click.units.binary_search_by_key(&id, |unit| unit.id).expect("found in this list")]);
+    let own = own.filter(|unit| unit.blueprint != u16::MAX && !click.blueprints.get(BlueprintId(unit.blueprint)).is_commander());
+    let wreck = wreck_under_cursor(click).and_then(|id| click.wrecks.iter().find(|wreck| wreck.id == id));
+    let away = |x: i32, y: i32, z: i32| {
+        let at = click.camera.world_to_screen([x, y, z].map(|value| f64::from(value) * RAW_TO_WORLD));
+        at.map_or(f64::INFINITY, |at| (at[0] - click.cursor[0]).hypot(at[1] - click.cursor[1]))
+    };
+    let target = match (own, wreck) {
+        (Some(unit), Some(wreck)) if away(unit.x, unit.y, unit.z) < away(wreck.x, wreck.y, wreck.z) => unit.id,
+        (_, Some(wreck)) => wreck.id,
+        (Some(unit), None) => unit.id,
+        (None, None) => return Vec::new(),
+    };
+    let builders: Vec<SimId> = sort_selection(click.selected, click.units, click.blueprints).builders.into_iter().filter(|id| *id != target).collect();
+    if builders.is_empty() {
+        return Vec::new();
+    }
+    vec![SimCommand::Reclaim { units: builders, target }]
+}
+
 /// Launch: the selected missile launchers fire at the enemy under the cursor, in sight or on
 /// radar, or at the ground there. Those standing out of reach are left out; a missile submarine
 /// sails into range first. An enemy no launcher's missile can hit, such as an aircraft, is
@@ -2054,6 +2078,35 @@ mod tests {
             click_at(&[SimId(1)], &units, &wrecks, &db, &camera, [1_900.0, 2_050.0]),
             [SimCommand::Reclaim { units: vec![SimId(1)], target: SimId(9) }]
         );
+    }
+
+    #[test]
+    fn the_reclaim_order_takes_wrecks_and_the_players_own_units_but_no_commander() {
+        let db = db();
+        let mut site = view(2, Team::Blue, db.id("land_factory_t1"), &db, 2_100.0, 2_050.0);
+        site.built_permille = 300;
+        let units = [
+            view(1, Team::Blue, db.id("t1_engineer"), &db, 2_000.0, 1_900.0),
+            site,
+            view(3, Team::Blue, db.id("t1_medium_tank"), &db, 1_800.0, 2_050.0),
+            view(4, Team::Blue, db.id("command_rig"), &db, 2_250.0, 2_050.0),
+            view(5, Team::Red, db.id("t1_medium_tank"), &db, 1_700.0, 2_050.0),
+        ];
+        let raw = |value: f64| (value * 4096.0) as i32;
+        let wreck = |id, x: f64| WreckView { id: SimId(id), x: raw(x), y: raw(2_050.0), z: raw(8.0), radius: raw(8.0), mass: 10, energy: 0, kind: crate::sim::components::WreckKind::Debris, motion: WreckMotion::Still };
+        let wrecks = [wreck(8, 1_900.0), wreck(9, 2_122.0)];
+        let camera = camera();
+        let at = |selected: &[SimId], spot: [f64; 2]| reclaim_orders(&RightClick { wrecks: &wrecks, ..click_for(selected, &units, &db, &camera, spot) });
+        let order = |target| vec![SimCommand::Reclaim { units: vec![SimId(1)], target: SimId(target) }];
+        assert_eq!(at(&[SimId(1)], [1_900.0, 2_050.0]), order(8), "debris");
+        assert_eq!(at(&[SimId(1), SimId(3)], [2_100.0, 2_050.0]), order(2), "a site, with the builders selected only");
+        assert_eq!(at(&[SimId(1)], [2_122.0, 2_050.0]), order(9), "debris at its edge, clicked on");
+        assert_eq!(at(&[SimId(1)], [1_800.0, 2_050.0]), order(3), "a finished unit");
+        for (spot, why) in [(2_250.0, "the commander"), (1_700.0, "an enemy"), (1_600.0, "open ground")] {
+            assert!(at(&[SimId(1)], [spot, 2_050.0]).is_empty(), "{why}");
+        }
+        assert!(at(&[SimId(1)], [2_000.0, 1_900.0]).is_empty(), "itself");
+        assert!(at(&[SimId(3)], [1_900.0, 2_050.0]).is_empty(), "a tank cannot");
     }
 
     #[test]

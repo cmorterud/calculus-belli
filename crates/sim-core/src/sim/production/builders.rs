@@ -8,6 +8,8 @@ enum TaskStep {
     Done,
     Work { target: SimId, kind: WorkKind },
     Reclaim { target: SimId, entity: hecs::Entity },
+    /// Reclaim a unit or structure of its own player's.
+    Salvage { target: SimId, entity: hecs::Entity },
     MoveTo(Vec2Fp),
     Wait,
 }
@@ -23,9 +25,9 @@ const POST_RINGS: u32 = 12;
 /// (`SimWorld::claim_post`).
 fn post_target(task: BuildTask) -> Option<SimId> {
     match task {
-        BuildTask::Assist { target } | BuildTask::Repair { target } | BuildTask::Finish { target, .. } => Some(target),
+        BuildTask::Assist { target } | BuildTask::Repair { target } | BuildTask::Finish { target, .. } | BuildTask::Reclaim { target } => Some(target),
         // A capture closes in on the enemy by the shortest way.
-        BuildTask::Capture { .. } | BuildTask::Build { .. } | BuildTask::Reclaim { .. } | BuildTask::Walk { .. } => None,
+        BuildTask::Capture { .. } | BuildTask::Build { .. } | BuildTask::Walk { .. } => None,
     }
 }
 
@@ -138,17 +140,21 @@ impl SimWorld {
                 wreck.energy -= energy;
                 let finished = wreck.mass <= Res::ZERO && wreck.energy <= Res::ZERO;
                 drop(wreck);
-                let owner = self.owner_of(entity);
-                let economy = &mut self.economies[owner.index()];
-                economy.mass_reclaimed += mass;
-                economy.energy_reclaimed += energy;
-                economy.mass_reclaimed_total += mass;
-                economy.energy_reclaimed_total += energy;
+                self.bring_in_reclaim(entity, mass, energy);
                 if finished {
                     self.ecs.despawn(wreck_entity).expect("task checked the wreck");
                     self.wrecks.retain(|wreck| wreck.0 != target);
                     self.settling_wrecks.retain(|wreck| wreck.0 != target);
                 }
+            }
+            TaskStep::Salvage { target, entity: salvaged } => {
+                self.halt(id, entity);
+                if !self.reach_out_arms(entity) {
+                    return;
+                }
+                self.work_links.push(WorkLink { builder: id, target, reclaim: true });
+                let (mass, energy) = self.salvage(target, salvaged, power);
+                self.bring_in_reclaim(entity, mass, energy);
             }
             TaskStep::MoveTo(goal) => {
                 // A field workshop cannot go to work out of its reach, so it lets it go.
@@ -203,6 +209,16 @@ impl SimWorld {
             }
             TaskStep::Wait => self.halt(id, entity),
         }
+    }
+
+    /// Adds what a builder reclaimed this tick to its player's income.
+    fn bring_in_reclaim(&mut self, builder: hecs::Entity, mass: Res, energy: Res) {
+        let owner = self.owner_of(builder);
+        let economy = &mut self.economies[owner.index()];
+        economy.mass_reclaimed += mass;
+        economy.energy_reclaimed += energy;
+        economy.mass_reclaimed_total += mass;
+        economy.energy_reclaimed_total += energy;
     }
 
     /// Whether a builder is where it works on `target` from: at its post round it, if it has one
@@ -547,6 +563,23 @@ impl SimWorld {
             }
             BuildTask::Walk { .. } => unreachable!("walks are handled before looking at a task"),
             BuildTask::Reclaim { target } => {
+                if let Some((_, target_entity)) = self.find_unit(target) {
+                    if target_entity == entity || !self.salvageable(target_entity, self.owner_of(entity)) {
+                        return TaskStep::Done;
+                    }
+                    let target_position = self.ecs.get::<&Position>(target_entity).expect("units have positions").0.xy();
+                    let target_radius = self.ecs.get::<&UnitStats>(target_entity).expect("units have stats").radius;
+                    if !self.reaches(entity, target, here, target_position, range + target_radius) {
+                        return TaskStep::MoveTo(target_position);
+                    }
+                    // An aircraft is out of reach until it lands, and one that another builder
+                    // finished with this tick is gone by the next.
+                    let flying = self.ecs.get::<&Flight>(target_entity).is_ok_and(|flight| flight.altitude > Fp::ZERO);
+                    if flying || self.taken_apart.contains(&target) {
+                        return TaskStep::Wait;
+                    }
+                    return TaskStep::Salvage { target, entity: target_entity };
+                }
                 let Ok(index) = self.wrecks.binary_search_by_key(&target, |wreck| wreck.0) else {
                     return TaskStep::Done;
                 };

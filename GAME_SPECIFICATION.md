@@ -159,6 +159,7 @@ Destroyed units, downed aircraft, shattered base buildings, rocks, and trees lea
 * **Materiel Recovery:** A wreck keeps 90% of the unit's materiel cost, times 90% at T1 (and for commanders), 80% at T2, 70% at T3, or 60% for T4 units, so 81%, 72%, or 63% of it, and 60% of that again if it sank, from a unit that died over water: a T3 battleship that sinks leaves 3,780 of its 10,000. A wreck has 90% of the unit's health. A unit less than half built leaves nothing, nor does a structure that was not finished.
 * **Wrecks at Sea and Downed Aircraft:** A ship's wreck sinks to the sea floor. A downed aircraft's wreck keeps going the way it flew as it falls, onto the land or into the sea, where it sinks too. A wreck on the sea floor can still be reclaimed, by an engineer floating on the water over it (§18.4, Sinking and Falling Wrecks).
 * **Graveyard Flipping:** After a major mid-map clash, the victor can move mobile engineers or commanders into the graveyard to vacuum up thousands of Materiel units in moments, immediately funding higher-tier tech or T4 units.
+* **Undoing One's Own (2027-01-02):** Builders reclaim their own player's units and structures too, on the Reclaim order (G). A structure not finished gives back all that was spent on it; a finished unit gives what its wreck would hold, less for damage, and leaves none. Never a commander, or an ally's.
 * **Environmental Reclaim:** Trees provide fast early Energy (and minor Materiel); rocks provide pure, dense early Materiel.
 
 ### 6.2 Wreckage Blasting (Denial of Reclaim)

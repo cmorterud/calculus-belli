@@ -106,6 +106,10 @@ impl SimWorld {
             hasher.write(&queue.ordered.to_le_bytes());
             hasher.write(&queue.progress.to_bits().to_le_bytes());
         }
+        if let Ok(salvaged) = self.ecs.get::<&super::super::components::Salvaged>(entity) {
+            hasher.write(&[43]);
+            hasher.write(&salvaged.left.to_bits().to_le_bytes());
+        }
         if self.ecs.get::<&Paused>(entity).is_ok() {
             hasher.write(&[11]);
         }

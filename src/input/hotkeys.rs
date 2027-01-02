@@ -25,6 +25,9 @@ pub const REPEAT: char = 'R';
 /// Shared with Repeat, as builders have no queue to repeat: with builders selected and no
 /// factory, R arms a repair.
 pub const REPAIR: char = 'R';
+/// Shared with a factory's third item, as builders' own keys leave it free: with builders selected
+/// and no factory, G arms a reclaim (Cody, 2027-01-02).
+pub const RECLAIM: char = 'G';
 /// Shared with Repeat and Repair too, as aircraft are neither factories nor builders: with
 /// aircraft selected and no factory or builder, R sends them to refuel and be repaired.
 pub const REFUEL: char = 'R';
@@ -322,6 +325,7 @@ pub fn uses_of(letter: char) -> Vec<String> {
         (DISCHARGE, "Discharge, or launch"),
         (UPGRADE, "Upgrade"),
         (REPEAT, "Repeat queue, or repair"),
+        (RECLAIM, "Reclaim"),
         (CLEAR_QUEUE, "Clear queue"),
         (PING, "Online: ping (Alt attack, Shift help)"),
     ];
@@ -377,7 +381,7 @@ pub const OTHER_CONTROLS: [(&str, &str); 31] = [
 /// The game's letter keys that do something, in the order the Controls page lists them: orders
 /// first, then building.
 pub fn rebindable() -> Vec<char> {
-    let mut letters: Vec<char> = [MOVE, ATTACK_MOVE, PATROL, ASSIST, FORMATION, ATTACK_GROUND, STOP, PAUSE, DISCHARGE, UPGRADE, REPEAT, CLEAR_QUEUE, PING].to_vec();
+    let mut letters: Vec<char> = [MOVE, ATTACK_MOVE, PATROL, ASSIST, FORMATION, ATTACK_GROUND, STOP, PAUSE, DISCHARGE, UPGRADE, REPEAT, RECLAIM, CLEAR_QUEUE, PING].to_vec();
     for letter in BUILDER_FAMILIES.iter().map(|(key, _)| *key).chain(SLOT_KEYS).chain(['N']) {
         if !letters.contains(&letter) {
             letters.push(letter);
