@@ -1178,7 +1178,7 @@ There are 119 blueprints. Three of them are ammunition (the tactical missile, th
 
 ### 24.6 T4 units and T4 artillery
 
-T4 units are too large for a factory. An engineer raises each where it will stand, and while it is being raised it is a building site that blocks the ground and can be shot. Each costs 7,200 to 9,000 materiel, except the Ecliptic, which costs 4,662 and, like all aircraft, a great deal more energy (478,850 against about 40,000).
+T4 units are too large for a factory. An engineer raises each where it will stand, and while it is being raised it is a building site that blocks the ground and can be shot. That goes for an aircraft too: the Ecliptic is raised on the ground, on a site as wide as its wings, where ground weapons hit it and anti-air does not. Finished, it rests there until it is given an order, and then takes off. Each costs 7,200 to 9,000 materiel, except the Ecliptic, which costs 4,662 and, like all aircraft, a great deal more energy (478,850 against about 40,000).
 
 Each starts from a strength solved in a test fight: a fighting one beats an equal cost of T3 line units with 40% of itself to spare, and artillery or a bomber breaks a T3 position in the time a siege may take. Where AI matches then showed a unit destroying far more or less for its cost than the others, its health and damage were both scaled: the Rampart by 2, the Drophammer by 1.75, the Isobath by 0.9 and the Courser by 0.85. Each also has a stated *answer*: something that beats it at equal cost.
 

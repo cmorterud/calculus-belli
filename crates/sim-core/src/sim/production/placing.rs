@@ -277,10 +277,11 @@ impl SimWorld {
         self.move_units_off(cell_x, cell_y, size);
         let center = cell_center(cell_x, cell_y, size);
         let id = self.spawn_mobile_inner(blueprint, owner, center, true);
+        let entity = self.find_unit(id).expect("just spawned").1;
+        self.set_down(entity);
         if finished {
             return id;
         }
-        let entity = self.find_unit(id).expect("just spawned").1;
         self.ecs.insert_one(entity, Footprint { cell_x, cell_y, size }).expect("entity was just spawned");
         self.terrain.set_structure_cells(cell_x, cell_y, size, true);
         self.flow_field.invalidate_cells(cell_x, cell_y, size);
@@ -299,6 +300,17 @@ impl SimWorld {
         // Held still until it is finished, as a stunned unit is.
         self.mark_disabled(id, entity);
         id
+    }
+
+    /// Stands an aircraft raised in the field on the ground, landed, rather than in the air where a
+    /// factory's start: what hits ground units hits it, and it takes off once it is finished and
+    /// has somewhere to go (the design owner, 2027-01-02). Anything else is left as it is.
+    fn set_down(&mut self, entity: hecs::Entity) {
+        let Ok(mut flight) = self.ecs.get::<&mut Flight>(entity) else { return };
+        (flight.altitude, flight.speed) = (Fp::ZERO, Fp::ZERO);
+        let radius = self.ecs.get::<&UnitStats>(entity).expect("units have stats").radius;
+        let mut position = self.ecs.get::<&mut Position>(entity).expect("units have positions");
+        position.0.z = super::super::air::flying_height(&self.terrain, position.0.xy(), radius);
     }
 
     /// A field site finished: its ground is open again, and it may move.

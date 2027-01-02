@@ -2814,6 +2814,7 @@ health = 52826
 speed = 32
 radius = 27
 field_built = true
+site_width = 210
 vision = 640
 radar = 1280
 flight = { elevation = 352, turn_rate = 70, break_off = 1000, fuel = 1500, min_speed = 29 }

@@ -1434,7 +1434,10 @@ pub fn placement_is_valid(map: &PlacementMap<'_>, blueprint: BlueprintId, cell: 
         .iter()
         // A T4 unit being raised holds its ground as a structure does.
         .filter(|other| other.is_structure || (other.built_permille < 1000 && other.blueprint != u16::MAX && map.blueprints.get(BlueprintId(other.blueprint)).field_built))
-        .map(|other| (f64::from(other.x) * RAW_TO_WORLD, f64::from(other.y) * RAW_TO_WORLD, f64::from(other.radius) * RAW_TO_WORLD))
+        .map(|other| {
+            let radius = if other.is_structure { f64::from(other.radius) * RAW_TO_WORLD } else { map.blueprints.get(BlueprintId(other.blueprint)).site_radius().to_num::<f64>() };
+            (f64::from(other.x) * RAW_TO_WORLD, f64::from(other.y) * RAW_TO_WORLD, radius)
+        })
         .chain(pending.iter().map(|build| (build.center[0], build.center[1], build.width * 0.5)))
         .collect();
     for y in cell.1..cell.1 + size {

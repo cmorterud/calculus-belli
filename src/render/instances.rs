@@ -202,6 +202,16 @@ const ECLIPTIC_FLAME: [f32; 2] = [0.2, 0.055];
 const ECLIPTIC_FIRE: [f32; 3] = [0.55, 0.80, 1.0];
 /// The speed at which they burn in full, in its drawn lengths a second.
 const ECLIPTIC_CRUISE: f64 = 1.6;
+/// How far below its middle the Ecliptic's belly is, in its length, and how near the ground it comes
+/// down onto it, in world units.
+const ECLIPTIC_BELLY: f64 = 0.1;
+const ECLIPTIC_SETTLES_WITHIN: f64 = 80.0;
+
+/// How much lower than it stands in the simulation the Ecliptic is drawn on the ground, so that it
+/// rests on its belly: its radius there is more than its belly is deep, and it hung over its shadow.
+fn belly_drop(look: &UnitLook, radius: f64) -> f64 {
+    if look.shape == Shape::SurveyEcliptic { (radius - f64::from(look.length) * ECLIPTIC_BELLY).max(0.0) } else { 0.0 }
+}
 /// How much faster a halo turns as its unit goes: turns a second more for each of its own drawn
 /// lengths it goes a second, at most `HALO_FASTEST_TURNS`, smoothed over this many seconds.
 const HALO_TURNS_PER_LENGTH: f64 = 0.35;
@@ -3081,6 +3091,10 @@ pub fn build_unit_instances(
                 if look.and_then(|look| look.base).is_some_and(Shape::walks) {
                     center[2] += f64::from((drawn - size).max(0.0)) * 0.5;
                 }
+                if let (Some(drop), Some(ground)) = (look.map(|look| belly_drop(look, f64::from(size) * 0.5)).filter(|drop| *drop > 0.0), motion.ground.as_ref()) {
+                    let height = center[2] - f64::from(size) * 0.5 - ground.height_at(center[0], center[1]);
+                    center[2] -= drop * (1.0 - height / ECLIPTIC_SETTLES_WITHIN).clamp(0.0, 1.0);
+                }
                 // A vehicle's hull lies along the ground under it and rocks on its tracks or
                 // wheels, and everything on it with it.
                 // A walker's legs swing through their stride as it goes.
@@ -3916,12 +3930,14 @@ pub fn push_ghost(out: &mut InstanceBatches, key: &str, faction: FactionId, grou
 pub fn push_unit_ghost(out: &mut InstanceBatches, unit: &Blueprint, faction: FactionId, team: Team, looks: &[UnitLook], ground: [f64; 3], valid: bool, eye: [f64; 3]) {
     let raw = |value: f64| (value / RAW_TO_WORLD) as i32;
     let radius = unit.radius.to_num::<f64>();
+    // An aircraft stands on the ground it is raised on.
+    let drop = looks.get(usize::from(unit.id.0)).map_or(0.0, |look| belly_drop(&own_look(faction, look), radius));
     let standing = UnitView {
         id: SimId(0),
         team,
         x: raw(ground[0]),
         y: raw(ground[1]),
-        z: raw(ground[2] + radius),
+        z: raw(ground[2] + radius - drop),
         radius: raw(radius),
         blueprint: unit.id.0,
         faction,
@@ -4571,7 +4587,12 @@ mod tests {
             let raw = |value: f64| (value / RAW_TO_WORLD) as i32;
             let raised = UnitView { z: raw(radius), radius: raw(radius), blueprint: blueprint.id.0, faction, ..unit(1, 0) };
             let mut drawn = InstanceBatches::default();
-            build_unit_instances(&[raised], &[raised], 0.0, [0.0, 0.0, 500.0], &[], &looks, &[], &Palette::default(), &mut Motion::new(), &mut drawn);
+            let mut motion = Motion::new();
+            // An aircraft settles onto the ground, which it knows the height of.
+            if blueprint.is_air() {
+                motion.set_ground(crate::render::camera::HeightField::new(2, vec![0; 4], 1_000.0, 1.0));
+            }
+            build_unit_instances(&[raised], &[raised], 0.0, [0.0, 0.0, 500.0], &[], &looks, &[], &Palette::default(), &mut motion, &mut drawn);
             assert_eq!(parts(&ghost).len(), parts(&drawn).len(), "{}", blueprint.key);
             assert!(parts(&ghost).len() > 1, "{} has guns or arms of its own", blueprint.key);
             for ((shape, at), (other, built)) in parts(&ghost).iter().zip(parts(&drawn)) {

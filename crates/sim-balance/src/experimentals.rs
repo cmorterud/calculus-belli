@@ -83,7 +83,9 @@ pub struct Spec {
     pub strength_over_rule: Option<f64>,
     /// On land and at sea: how long its model is, in world units (the design owner's pick, 2026-12-23
     /// for ships and 2026-12-31 on land: a T4 unit takes up the room it is drawn in). Its radius is
-    /// half that, and it is drawn twice its radius long.
+    /// half that, and it is drawn twice its radius long. In the air, its size is its rule's, and this
+    /// is how wide the ground it is raised on is (`site_width`), to keep its wings out of what stands
+    /// beside it (2027-01-02).
     pub length: Option<f64>,
 }
 
@@ -501,8 +503,8 @@ fn air_shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
     if spec.role != "bomber" {
         return Err(format!("role {:?} in the air: a T4 aircraft is a bomber", spec.role));
     }
-    if spec.length.is_some() {
-        return Err("a bomber's size is the Strategic Bomber's rule; `length` is for land and sea".into());
+    if spec.length.is_some_and(|length| length <= 0.0) {
+        return Err("length must be above zero".into());
     }
     if spec.setup_seconds.is_some() {
         return Err("only artillery sets up before it fires".into());
@@ -617,6 +619,9 @@ fn block(spec: &Spec, shape: &Shape, strength: f64, turrets: &[u32]) -> String {
     let _ = writeln!(text, "radius = {}", shape.radius);
     // Too big for a factory: builders raise it in the field (2026-12-22, the design owner's pick).
     let _ = writeln!(text, "field_built = true");
+    if let (Some(length), true) = (spec.length, shape.flight.is_some()) {
+        let _ = writeln!(text, "site_width = {length}");
+    }
     if let Some(sight) = shape.sight {
         let _ = writeln!(text, "vision = {sight}");
     }
@@ -824,7 +829,7 @@ pub fn derive(units: &str, spec: &Spec) -> Result<Derivation, String> {
         ),
         ("health".into(), format!("{}", unit.health), format!("strength x sqrt(time to kill), time to kill {:.1} s ([model] T4 {})", shape.time_to_kill, if shape.flight.is_some() { "on land, what it bombs".to_string() } else { format!("x role {}", spec.role) })),
         ("speed".into(), format!("{}", unit.speed), format!("{} x {}'s", spec.speed_over_line, shape.line_key)),
-        ("radius".into(), format!("{}", unit.radius), match spec.length {
+        ("radius".into(), format!("{}", unit.radius), match spec.length.filter(|_| shape.flight.is_none()) {
             Some(length) => format!("half its model's length, {length}"),
             None => format!("{}'s x sqrt(cost / its cost)", shape.line_key),
         }),
@@ -997,8 +1002,9 @@ mod tests {
             assert_eq!(shape(&db, &spec).expect("it shapes without one").radius, rule, "{id}");
         }
         let mut bomber = specs().iter().find(|spec| spec.id == "ecliptic").expect("the Ecliptic").clone();
-        bomber.length = Some(210.0);
-        assert!(shape(&db, &bomber).is_err(), "a bomber's size is its rule's");
+        let radius = shape(&db, &bomber).expect("it shapes").radius;
+        bomber.length = None;
+        assert_eq!(shape(&db, &bomber).expect("it shapes without one").radius, radius, "a bomber's size is its rule's");
     }
 
     /// Every T4 unit on land is narrow enough to cross every bundled map: with 5 cells kept clear
