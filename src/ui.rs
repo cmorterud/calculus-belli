@@ -4947,21 +4947,77 @@ pub enum RingStyle {
 pub struct RangeOutline {
     kind: RangeKind,
     pieces: Vec<[[f64; 3]; 2]>,
+    /// The pieces of it the guns cannot hit for the ground in between, drawn in fainter dashes.
+    covered: Vec<[[f64; 3]; 2]>,
     /// The ring that reaches furthest from the camera, which carries the name.
     furthest: Option<Circle>,
 }
 
 /// The outlines of these rings, which stand until the rings change.
 pub fn outline_ranges(rings: &RangeRings, heights: &crate::render::camera::HeightField) -> Vec<RangeOutline> {
+    outline_ranges_over(rings, heights, |_| false)
+}
+
+/// The outlines of these rings, with what `covered` says of the ground-fire ring in faint dashes.
+fn outline_ranges_over(rings: &RangeRings, heights: &crate::render::camera::HeightField, covered: impl Fn([f64; 2]) -> bool) -> Vec<RangeOutline> {
     rings
         .iter()
-        .map(|(kind, circles)| RangeOutline {
-            kind: *kind,
-            pieces: coverage_outline(circles).into_iter().map(|piece| piece.map(|point| above_ground(heights, point))).collect(),
-            furthest: circles.iter().max_by(|a, b| (a.0[1] + a.1).total_cmp(&(b.0[1] + b.1))).copied(),
+        .map(|(kind, circles)| {
+            let hidden = |piece: &[[f64; 2]; 2]| *kind == RangeKind::GroundFire && covered([(piece[0][0] + piece[1][0]) / 2.0, (piece[0][1] + piece[1][1]) / 2.0]);
+            let (faint, clear): (Vec<_>, Vec<_>) = coverage_outline(circles).into_iter().partition(hidden);
+            let lay = |pieces: Vec<[[f64; 2]; 2]>| pieces.into_iter().map(|piece| piece.map(|point| above_ground(heights, point))).collect();
+            RangeOutline { kind: *kind, pieces: lay(clear), covered: lay(faint), furthest: circles.iter().max_by(|a, b| (a.0[1] + a.1).total_cmp(&(b.0[1] + b.1))).copied() }
         })
         .collect()
 }
+
+/// What the selection reaches, as it is drawn: its rings, and hatching over the ground inside them
+/// that its guns cannot hit for what rises in between. It stands until a unit moves.
+#[derive(Default)]
+pub struct SelectionReach {
+    outlines: Vec<RangeOutline>,
+    hatching: Vec<[[f64; 3]; 2]>,
+}
+
+/// What of the selection its reach depends on: each unit, what it is, and where.
+pub type ReachKey = Vec<(SimId, u16, [i32; 3])>;
+
+impl SelectionReach {
+    pub fn key(snapshot: &SimSnapshot, selected: &[SimId]) -> ReachKey {
+        selected.iter().take(MOST_RANGES_SHOWN).filter_map(|id| find_unit(snapshot, *id)).map(|unit| (unit.id, unit.blueprint, [unit.x, unit.y, unit.z])).collect()
+    }
+
+    pub fn of(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintDb, heights: &crate::render::camera::HeightField, terrain: &crate::sim::terrain::Terrain, water: Option<f64>) -> Self {
+        let rings = selection_ranges(snapshot, selected, db);
+        let shown = &selected[..selected.len().min(MOST_RANGES_SHOWN)];
+        let Some(ground) = crate::input::line_of_fire::CoveredGround::of(&snapshot.units, shown, db, terrain) else {
+            return Self { outlines: outline_ranges(&rings, heights), hatching: Vec::new() };
+        };
+        // Over the sea behind an island, on the water.
+        let lay = |point: [f64; 2]| {
+            let [x, y, z] = above_ground(heights, point);
+            [x, y, z.max(water.unwrap_or(f64::MIN))]
+        };
+        Self { hatching: ground.hatching().into_iter().map(|line| line.map(lay)).collect(), outlines: outline_ranges_over(&rings, heights, |at| ground.covers(at, terrain)) }
+    }
+
+    pub fn draw(&self, ctx: &egui::Context, camera: &Camera, heights: &crate::render::camera::HeightField, pixels_per_point: f32) {
+        let painter = ctx.layer_painter(egui::LayerId::background());
+        let projector = camera.projector();
+        let to_points = |world: [f64; 3]| projector.to_screen(world).map(|pixels| Pos2::new(pixels[0] as f32 / pixels_per_point, pixels[1] as f32 / pixels_per_point));
+        let color = RangeKind::GroundFire.color().gamma_multiply(HATCH_STRENGTH);
+        let lines: Vec<[Pos2; 2]> = self.hatching.iter().filter_map(|&[from, to]| Some([to_points(from)?, to_points(to)?])).collect();
+        for (stroke, lines) in [(Stroke::new(3.2_f32, Color32::from_black_alpha(110)), &lines), (Stroke::new(1.3_f32, color), &lines)] {
+            painter.extend(lines.iter().map(|&line| egui::Shape::line_segment(line, stroke)));
+        }
+        draw_range_outlines(ctx, camera, heights, &self.outlines, RingStyle::Labelled, pixels_per_point);
+    }
+}
+
+/// How strong the hatching is over what the selection's guns reach and cannot hit, and how strong
+/// their ring stays there, which is dashed too.
+const HATCH_STRENGTH: f32 = 0.75;
+const COVERED_RING: f32 = 0.7;
 
 /// Just off the ground, where a ring runs.
 fn above_ground(heights: &crate::render::camera::HeightField, point: [f64; 2]) -> [f64; 3] {
@@ -4982,12 +5038,12 @@ pub fn draw_range_outlines(ctx: &egui::Context, camera: &Camera, heights: &crate
     };
     let labels = style == RingStyle::Labelled && camera.altitude() < ICON_ALTITUDE;
     let mut named: Vec<Pos2> = Vec::new();
-    for RangeOutline { kind, pieces, furthest } in outlines {
+    for RangeOutline { kind, pieces, covered, furthest } in outlines {
         let color = kind.color().gamma_multiply(opacity);
-        for &[from, to] in pieces {
+        for (&[from, to], strength) in covered.iter().step_by(2).map(|piece| (piece, COVERED_RING)).chain(pieces.iter().map(|piece| (piece, 1.0))) {
             if let (Some(from), Some(to)) = (to_points(from), to_points(to)) {
-                painter.line_segment([from, to], Stroke::new(width + 1.7, Color32::BLACK.gamma_multiply(shadow)));
-                painter.line_segment([from, to], Stroke::new(width, color));
+                painter.line_segment([from, to], Stroke::new(width + 1.7, Color32::BLACK.gamma_multiply(shadow * strength)));
+                painter.line_segment([from, to], Stroke::new(width, color.gamma_multiply(strength)));
             }
         }
         // On the ring's far side from the camera, where it is least in the way, and above any

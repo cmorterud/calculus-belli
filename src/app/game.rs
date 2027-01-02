@@ -136,6 +136,8 @@ pub struct Game {
     /// gathered again only when the snapshot, the toggles, or the view changes.
     pub range_toggles: ui::RangeToggles,
     pub overlay_cache: ((u32, ui::RangeToggles, Option<Team>), Vec<ui::RangeOutline>),
+    /// What the selection reaches, worked out again only when the selection changes or moves.
+    pub reach_cache: (ui::ReachKey, ui::SelectionReach),
     /// Whether allies each show in their own color or all in one, which the person switches with
     /// F9 or the button at the top. It lasts through a restart.
     pub ally_colors: AllyColors,
@@ -386,6 +388,7 @@ impl Game {
             summary_state: SummaryState::default(),
             range_toggles,
             overlay_cache: ((u32::MAX, range_toggles, None), Vec::new()),
+            reach_cache: (Vec::new(), ui::SelectionReach::default()),
             ally_colors: AllyColors::default(),
             orders_view_strength: 0.0,
             cancelled_seen: 0,

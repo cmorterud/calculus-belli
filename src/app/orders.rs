@@ -184,12 +184,13 @@ fn plan_click_orders(
 }
 
 /// Why a right-click would give no orders: over an enemy that nothing selected can ever fire
-/// at, from anywhere it can go, it is out of reach.
-pub fn right_click_refusal(session: &Session, selection: &Selection, camera: &Camera, map: &MapInfo) -> &'static str {
+/// at, from anywhere it can go, it is out of reach, or behind a hill. `otherwise` for the rest.
+pub fn right_click_refusal(session: &Session, selection: &Selection, camera: &Camera, map: &MapInfo, otherwise: &'static str) -> &'static str {
     let click = RightClick { ground: None, ..click_at_cursor(session, selection, camera, map, false) };
     match sim_engine::input::orders::right_click_target(&click) {
         Some(sim_engine::input::orders::PointerTarget::OutOfReach) => "Out of reach: the selected units cannot hit that from anywhere they can go",
-        _ => "The selected units cannot do that",
+        Some(sim_engine::input::orders::PointerTarget::GroundInTheWay) => "Ground in the way: the selected units have no clear shot at that from anywhere they can go",
+        _ => otherwise,
     }
 }
 

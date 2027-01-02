@@ -310,8 +310,11 @@ impl Game {
         }
         // What the selection reaches, while nothing is being placed.
         if self.hands.placing.is_none() {
-            let ranges = ui::selection_ranges(&shown.snapshot, &shown.selected, &self.map.blueprints);
-            ui::draw_range_outlines(ctx, &self.camera, &self.map.heights, &ui::outline_ranges(&ranges, &self.map.heights), ui::RingStyle::Labelled, shown.pixels_per_point);
+            let key = ui::SelectionReach::key(&shown.snapshot, &shown.selected);
+            if self.reach_cache.0 != key {
+                self.reach_cache = (key, ui::SelectionReach::of(&shown.snapshot, &shown.selected, &self.map.blueprints, &self.map.heights, self.map.reach.terrain(), self.map.water()));
+            }
+            self.reach_cache.1.draw(ctx, &self.camera, &self.map.heights, shown.pixels_per_point);
         }
         ui::draw_blips(ctx, &self.camera, &shown.snapshot.blips, shown.pixels_per_point);
         ui::draw_nuclear_missiles(ctx, &self.camera, &shown.nuclear_missiles, shown.pixels_per_point);
@@ -370,7 +373,7 @@ impl Game {
             use sim_engine::input::orders::{Pointer, PointerTarget};
             match sim_engine::input::orders::right_click_pointer(&click) {
                 Some(Pointer::Enemy(PointerTarget::Attack | PointerTarget::Launch)) => target_pointer = true,
-                Some(Pointer::Enemy(PointerTarget::OutOfReach)) => ctx.set_cursor_icon(egui::CursorIcon::NotAllowed),
+                Some(Pointer::Enemy(PointerTarget::OutOfReach | PointerTarget::GroundInTheWay)) => ctx.set_cursor_icon(egui::CursorIcon::NotAllowed),
                 // Over a friend, a wreck or an enemy to capture, the glyph of
                 // what a right-click there does.
                 Some(pointer) => {
