@@ -9,7 +9,7 @@
 //! `--seeds 1-4`, `--difficulties normal,normal`, `--threads n`, `--replay` (play each again from
 //! its orders as well), `--t4` (what each T4 unit did), `--set rampart.health=30000` (any
 //! number of a unit's, for trying it out), `--spec rampart.weapons.0.blast=40` (anything in its entry in
-//! data/experimentals.toml, with every stat derived again) and `--without rampart` (nothing builds it),
+//! data/experimentals.toml, with every stat derived again) `--tempo breakers=1000` (a faction's tempo in data/factions.toml) and `--without rampart` (nothing builds it),
 //! each as often as wanted. Each side is one faction, as on most maps two factions swapped between the sides play
 //! the same match over.
 //!
@@ -60,7 +60,7 @@ fn change(items: &mut [toml::Value], changes: &[String]) {
 
 /// The units with some T4 entries changed (`specs`) and derived again, then some numbers (`set`), and
 /// with some that nothing builds.
-fn changed_data(specs: &[String], set: &[String], without: &[String]) -> BlueprintDb {
+fn changed_data(specs: &[String], set: &[String], without: &[String], tempos: &[String]) -> BlueprintDb {
     let mut units = STANDARD_DATA.to_string();
     let mut entries: toml::Table = experimentals::EXPERIMENTALS.parse().expect("data/experimentals.toml is valid");
     change(entries["experimental"].as_array_mut().expect("T4 units"), specs);
@@ -79,7 +79,14 @@ fn changed_data(specs: &[String], set: &[String], without: &[String]) -> Bluepri
             builds.retain(|made| !without.iter().any(|unit| made.as_str() == Some(unit)));
         }
     }
-    BlueprintDb::parse(&toml::to_string(&data).expect("it was read")).and_then(|db| db.with_factions(FACTION_DATA)).expect("the changed units are valid")
+    let mut factions: toml::Table = FACTION_DATA.parse().expect("data/factions.toml is valid");
+    for tempo in tempos {
+        let (id, permille) = tempo.split_once('=').expect("faction=permille");
+        let faction = factions["faction"].as_array_mut().expect("factions").iter_mut().find(|faction| faction["id"].as_str() == Some(id)).unwrap_or_else(|| panic!("no faction {id}"));
+        faction["tempo_permille"] = toml::Value::Integer(permille.parse().expect("a number"));
+    }
+    let factions = toml::to_string(&factions).expect("it was read");
+    BlueprintDb::parse(&toml::to_string(&data).expect("it was read")).and_then(|db| db.with_factions(&factions)).expect("the changed units are valid")
 }
 
 /// A map by name: one that comes with the game, or `generated:<kind>:<km>:<water>`, made from the
@@ -156,7 +163,7 @@ fn main() {
     let mut difficulties = [Difficulty::Normal; 2];
     let mut threads = std::thread::available_parallelism().map_or(1, usize::from);
     let (mut replay, mut t4) = (false, false);
-    let (mut specs, mut set, mut without) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut specs, mut set, mut without, mut tempos) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let two = |text: &str, between: char| -> [String; 2] {
         let (a, b) = text.split_once(between).unwrap_or((text, text));
         [a.to_string(), b.to_string()]
@@ -180,13 +187,14 @@ fn main() {
             "--spec" => specs.push(value),
             "--set" => set.push(value),
             "--without" => without.push(value),
+            "--tempo" => tempos.push(value),
             "--threads" => threads = value.parse().expect("a number"),
             _ => panic!("no such option: {flag}"),
         }
     }
-    let changed = !specs.is_empty() || !set.is_empty() || !without.is_empty();
+    let changed = !specs.is_empty() || !set.is_empty() || !without.is_empty() || !tempos.is_empty();
     assert!(!(replay && changed), "--replay plays with the standard units");
-    let db = Arc::new(if changed { changed_data(&specs, &set, &without) } else { BlueprintDb::standard() });
+    let db = Arc::new(if changed { changed_data(&specs, &set, &without, &tempos) } else { BlueprintDb::standard() });
     if t4 {
         print!("{}", t4_record::Record::header());
     }
