@@ -1830,7 +1830,7 @@ Ctrl with C captures, with U unloads, with L loads, with T teleports, and with K
 
 ### 33.4 Building
 
-A builder's structures come in ten families, each on one key. Pressing the key starts placing the first of the family, and pressing it again goes on to the next:
+A builder's structures come in ten families, each on one key. Pressing the key starts placing the first of the family, and pressing it again goes on to the next. A key whose family has nothing at the level the bar shows, such as Q at T2, takes it from the nearest level that has some, lower levels first:
 
 | Key | Family | Key | Family |
 | --- | --- | --- | --- |

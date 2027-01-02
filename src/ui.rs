@@ -1492,8 +1492,17 @@ pub fn hotkey_action(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintD
             return (letter == hotkeys::UPGRADE && !units.is_empty()).then_some(UiAction::Upgrade { units });
         };
         // The family on this key, in the bar's order: the first, or the one after what is
-        // being placed, round to the first again.
-        let family: Vec<BlueprintId> = bar_items(&options, shown, db).into_iter().filter(|option| is_key(*option)).collect();
+        // being placed, round to the first again. A family with nothing at the level shown, as
+        // storage has only at T1, is taken from the nearest level that has some of it, lower
+        // levels first (Cody, 2027-01-02).
+        let lower = MENU_TIERS.into_iter().rev().filter(|tier| *tier < shown);
+        let higher = MENU_TIERS.into_iter().filter(|tier| *tier > shown);
+        let family: Vec<BlueprintId> = std::iter::once(shown)
+            .chain(lower)
+            .chain(higher)
+            .map(|tier| bar_items(&options, tier, db).into_iter().filter(|option| is_key(*option)).collect::<Vec<_>>())
+            .find(|family| !family.is_empty())
+            .unwrap_or_default();
         if !family.is_empty() {
             let next = placing.and_then(|current| family.iter().position(|option| *option == current)).map_or(0, |index| (index + 1) % family.len());
             return Some(UiAction::BeginPlacement(family[next]));
@@ -5900,6 +5909,28 @@ mod tests {
         assert_eq!(press('H', Some(1)), None, "H builds nothing");
         // A bot can build nothing, so N mutes instead.
         assert_eq!(hotkey_action(&current, &[SimId(12)], &db, 'N', BuildTiers::default(), None), None);
+    }
+
+    #[test]
+    fn a_build_key_with_nothing_at_the_level_shown_picks_from_the_nearest_that_has_some() {
+        let db = BlueprintDb::standard();
+        let mut engineer = unit(20, 0.0);
+        engineer.blueprint = db.id("t2_engineer").0;
+        let mut current = snapshot(vec![engineer], vec![]);
+        let press = |current: &SimSnapshot, letter: char, builder: Option<u8>, placing: Option<&str>| hotkey_action(current, &[SimId(20)], &db, letter, BuildTiers { builder, factory: None }, placing.map(|key| db.id(key)));
+        let place = |key: &str| Some(UiAction::BeginPlacement(db.id(key)));
+        // Storage is T1 only, and a T2 engineer's bar opens at T2.
+        for shown in [None, Some(2)] {
+            assert_eq!(press(&current, 'Q', shown, None), place("mass_storage"));
+            assert_eq!(press(&current, 'Q', shown, Some("mass_storage")), place("energy_storage"), "and again steps on");
+            assert_eq!(press(&current, 'Q', shown, Some("energy_storage")), place("mass_storage"), "and round");
+        }
+        assert_eq!(press(&current, 'E', Some(2), None), place("mass_extractor_t2"), "a key with something at the level shown stays there");
+        assert_eq!(press(&current, 'A', Some(1), None), place("t2_artillery"), "a higher level when no lower one has any");
+        assert_eq!(press(&current, 'T', Some(2), None), None, "nothing the engineer cannot build");
+        current.units[0].blueprint = db.id("t3_engineer").0;
+        assert_eq!(press(&current, 'V', Some(3), None), place("airfield"), "the nearest lower level, T2, before T1's wall");
+        assert_eq!(press(&current, 'Q', Some(3), None), place("mass_storage"), "two levels down");
     }
 
     #[test]
