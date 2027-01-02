@@ -269,12 +269,15 @@ impl SimWorld {
                     return None;
                 }
                 let switched_on = self.ecs.get::<&Construction>(entity).is_err() && self.ecs.get::<&Paused>(entity).is_err();
+                // A shield close about one unit is drawn as much bigger as the unit is than its body.
+                let room = self.room_of(entity, stats.radius);
+                let drawn = |size: Fp| if shield.radius < room * 2 && stats.radius > Fp::ZERO { size * room / stats.radius } else { size };
                 Some(ShieldView {
                     id,
                     team,
                     center: [x, y, floor.to_bits()],
-                    radius: shield.radius.to_bits(),
-                    height: shield.height.to_bits(),
+                    radius: drawn(shield.radius).to_bits(),
+                    height: drawn(shield.height).to_bits(),
                     health_permille: permille(i64::from(shield.health.to_bits()), i64::from(shield.max_health.to_bits())),
                     up: switched_on && shield.is_up() && !self.is_disabled(id),
                     recharging: shield.recharging,

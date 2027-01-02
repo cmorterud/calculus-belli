@@ -188,15 +188,15 @@ fn blue_army(world: &mut SimWorld) {
         .iter()
         .filter(|def| !def.is_structure() && !def.is_commander() && def.class != super::blueprints::UnitClass::Ammo)
         .filter(|def| def.speed > Fp::ZERO)
-        .map(|def| (world.blueprints.id(&def.key), def.is_air(), matches!(def.movement, MoveClass::Naval | MoveClass::Submarine), def.radius))
+        .map(|def| (world.blueprints.id(&def.key), def.is_air(), matches!(def.movement, MoveClass::Naval | MoveClass::Submarine), (def.radius * 3).max(def.room * 2)))
         .collect();
     let mut counts = [0usize; 3];
-    for (blueprint, air, sea, radius) in kinds {
+    for (blueprint, air, sea, spacing) in kinds {
         let (group, origin) = if sea { (2, BLUE_SEA) } else if air { (1, BLUE_AIR) } else { (0, BLUE_LAND) };
         // Rows of `EACH`, one kind to a row, far enough apart for the largest.
         let row = counts[group];
         counts[group] += 1;
-        let spacing = (radius.to_num::<i32>() * 3).max(40);
+        let spacing = spacing.to_num::<i32>().max(40);
         let row_gap = if sea { 160 } else { 90 };
         for index in 0..EACH {
             let x = origin.0 + (index as i32 - EACH as i32 / 2) * spacing;

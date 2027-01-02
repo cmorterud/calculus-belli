@@ -1814,10 +1814,8 @@ pub fn unit_look(key: &str) -> UnitLook {
         "geothermal_plant" => look(Shape::GeothermalPlant, Some([0.85, 0.60, 0.25]), 0.7),
         "mass_fabricator" => look(Shape::Fabricator, Some([0.40, 0.95, 0.85]), 1.0),
         "mass_fabricator_t3" => look(Shape::FabricatorT3, Some([0.70, 0.45, 1.00]), 0.8),
-        // About their bodies' size, as the T1 Engineer is drawn, which puts the T3 Engineer at
-        // about twice the T1's footprint (Cody, 2026-12-07: it was drawn 33 long, more than three
-        // times the T1's footprint, and looked huge). The T3's 25, a little under its body's 26,
-        // keeps it apart from the Heavy Tank from above.
+        // Bigger by tier, as every unit is, but each smaller than its tier's tank
+        // (`engineers_grow_by_tier_and_stay_smaller_than_their_tanks`).
         "t2_engineer" => UnitLook { base: Some(Shape::EngineerHull), ..look(Shape::EngineerT2, Some(ENGINEER_YELLOW), 1.0) },
         "t3_engineer" => UnitLook { base: Some(Shape::EngineerHull), ..look(Shape::EngineerT3, Some(ENGINEER_YELLOW), 1.0) },
         "land_factory_t3" => look(Shape::FactoryT3, Some([0.10, 0.10, 0.20]), 0.85),
@@ -1878,14 +1876,12 @@ pub fn unit_look(key: &str) -> UnitLook {
         // "realistic" ask): from above, as much ground as the largest full load they take
         // (`transports_are_drawn_big_enough_to_hold_a_full_load`), as their radius in the
         // simulation does ([radii] transports).
-        "t1_light_transport" => UnitLook { length: 43.0, ..look(Shape::Transport, Some([0.85, 0.80, 0.60]), 1.0) },
+        "t1_light_transport" => look(Shape::Transport, Some([0.85, 0.80, 0.60]), 1.0),
         "t2_transport" => UnitLook {
-            length: 76.0,
             turrets: mounts([mount(Shape::ChinTurret, 0, [0.0, 0.34, -0.08], false, 0.3)]),
             ..look(Shape::TransportT2, Some([0.70, 0.75, 0.80]), 1.0)
         },
         "t3_heavy_transport" => UnitLook {
-            length: 107.0,
             turrets: mounts([
                 mount(Shape::ChinTurret, 0, [0.0, 0.36, -0.08], false, 0.35),
                 mount(Shape::DorsalTurret, 1, [0.0, 0.14, 0.13], false, 0.25),
@@ -3058,9 +3054,9 @@ pub fn build_unit_instances(
                 };
                 // A ship, vehicle, or aircraft may be drawn longer or shorter than its footprint.
                 let drawn = look
-                    .map(|look| look.size)
+                    .map(|look| look.length)
                     .filter(|&length| length > 0.0)
-                    .unwrap_or(size);
+                    .unwrap_or_else(|| size.max((f64::from(unit.room) * RAW_TO_WORLD * 2.0) as f32));
                 // One drawn bigger than its body in the simulation, as Cleaver and everything over T1
                 // is, keeps its feet on the ground, or its keel at the same draft.
                 if look.is_some_and(|look| !matches!(look.moves, Moves::Flies | Moves::Hangs | Moves::Dives)) {
@@ -4243,10 +4239,11 @@ mod tests {
         }
     }
 
-    /// The T3 Engineer is drawn with about twice the T1 Engineer's footprint, and the T2's in
-    /// between (Cody, 2026-12-07).
+    /// The engineers show their tiers as everything does, but modestly: each is drawn smaller than
+    /// its tier's tank (the design owner found a T3 Engineer 33 long, beside a T3 tank of 26, huge on
+    /// 2026-12-07, and asked for every unit to show its tier on 2027-01-02).
     #[test]
-    fn the_t3_engineer_has_twice_the_t1_engineers_footprint() {
+    fn engineers_grow_by_tier_and_stay_smaller_than_their_tanks() {
         let db = BlueprintDb::standard();
         let looks = unit_looks(&db);
         let set = super::super::meshes::MeshSet::build();
@@ -4255,8 +4252,8 @@ mod tests {
             length * length / ratio
         };
         let (t1, t2, t3) = (area("t1_engineer"), area("t2_engineer"), area("t3_engineer"));
-        assert!((1.8..=2.3).contains(&(t3 / t1)), "the T3 Engineer covers {:.2} times the T1's ground", t3 / t1);
-        assert!(t1 < t2 && t2 < t3, "the T2 Engineer is between them");
+        assert!(t1 * 1.5 < t2 && t2 * 1.5 < t3, "{t1:.0}, {t2:.0} and {t3:.0}");
+        assert!(t2 < area("t2_heavy_tank") && t3 < area("t3_maul"), "{t2:.0} and {t3:.0}");
     }
 
     /// The two pairs of aircraft that once looked alike from above stay apart: the air
@@ -4510,6 +4507,7 @@ mod tests {
         let blueprint = db.get(db.id("t2_heavy_tank"));
         let mut tank = unit(1, 0);
         tank.blueprint = blueprint.id.0;
+        tank.room = blueprint.room.to_bits();
         let draw = |tank: &UnitView, motion: &mut Motion| {
             let mut out = InstanceBatches::default();
             build_unit_instances(std::slice::from_ref(tank), std::slice::from_ref(tank), 0.0, [0.0; 3], &[], &looks, &[], &Palette::default(), motion, &mut out);

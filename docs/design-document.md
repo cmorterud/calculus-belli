@@ -1080,8 +1080,8 @@ There are 119 blueprints. Three of them are ammunition (the tactical missile, th
 
 | Drawn length | T1 | T2 | T3 | T4 |
 | --- | --- | --- | --- | --- |
-| Land | 14 to 22 | 28 to 33 | 38 to 47 | 156 to 180 |
-| Sea | 34 to 40 | 46 to 62 | 72 to 92 | 210 to 226 |
+| Land | 11 to 22 | 25 to 33 | 35 to 46 | 136 to 180 |
+| Sea | 33 to 40 | 42 to 62 | 69 to 92 | 210 to 226 |
 | Air | 20 | 30 to 32 | 40 to 62 | 210 |
 
 Transports are as big as what they carry, and the Command Rig is a commander, so neither follows it. Structures keep one footprint a job, whatever their tier. Groups stand apart by the drawn size (the *room*), while shots, blasts and paths go by the radius.
@@ -2189,6 +2189,7 @@ How to read them:
 - **Turning** is in degrees a second, and after a stroke the smallest circle it can turn in, as a radius. Without one it can turn on the spot. An aircraft's is at its top speed.
 - **Hits** says what a weapon can be aimed at. "Surface" is anything on the ground or the water.
 - **Damage** is for each shot. For a volley, multiply by its shots. **Turret** is degrees a second, and blank for a weapon that needs no turning.
+- **Radius** is the body that shots, blasts and paths meet. **Room** is half the length a unit is drawn, and what a formation leaves for it.
 - **Cells a side** is the width of the square a structure stands on, in cells of 20 units.
 - A weapon with a faction in brackets is what that faction's copy carries in place of the unit's own.
 
@@ -2198,84 +2199,84 @@ How to read them:
 
 **Builders**
 
-| Unit | Tier | Factions | Materiel | Energy | Work | Health | Speed | Turning | Radius | Moves | Sight | Other sensors |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Command Rig | 1 | all | 2,000 | 10,000 | 1 | 18,000 | 36 | 90 | 16 | land and seabed | 485 | deep scan 480 |
-| Engineer | 1 | all | 52 | 260 | 260 | 135 | 36 | 45 / 30 | 9 | hover | 385 |  |
-| Engineer (T2) | 2 | all | 125 | 624 | 624 | 360 | 36 | 52 / 37 | 11 | hover | 480 |  |
-| Combat Engineer | 2 | all | 202 | 895 | 895 | 1,080 | 62 | 90 / 37 | 11 | land | 480 | radar 880 |
-| Engineer (T3) | 3 | all | 312 | 1,560 | 1,560 | 813 | 36 | 71 / 43 | 13 | hover | 580 |  |
-| Field Rig | 3 | all | 1,427 | 17,125 | 9,786 | 16,013 | 30.5 | 120 | 14 | land and seabed | 485 | deep scan 320 |
+| Unit | Tier | Factions | Materiel | Energy | Work | Health | Speed | Turning | Radius | Room | Moves | Sight | Other sensors |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Command Rig | 1 | all | 2,000 | 10,000 | 1 | 18,000 | 36 | 90 | 16 | 16 | land and seabed | 485 | deep scan 480 |
+| Engineer | 1 | all | 52 | 260 | 260 | 135 | 36 | 45 / 30 | 9 | 9 | hover | 385 |  |
+| Engineer (T2) | 2 | all | 125 | 624 | 624 | 360 | 36 | 52 / 37 | 11 | 14 | hover | 480 |  |
+| Combat Engineer | 2 | all | 202 | 895 | 895 | 1,080 | 62 | 90 / 37 | 11 | 14.5 | land | 480 | radar 880 |
+| Engineer (T3) | 3 | all | 312 | 1,560 | 1,560 | 813 | 36 | 71 / 43 | 13 | 18 | hover | 580 |  |
+| Field Rig | 3 | all | 1,427 | 17,125 | 9,786 | 16,013 | 30.5 | 120 | 14 | 20 | land and seabed | 485 | deep scan 320 |
 
 **Land units**
 
-| Unit | Tier | Factions | Materiel | Energy | Work | Health | Speed | Turning | Radius | Moves | Sight | Other sensors |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Light Walker | 1 | all | 24 | 120 | 144 | 151 | 130 | 163 | 7 | land | 335 |  |
-| Light Artillery | 1 | all | 48 | 240 | 288 | 601 | 58 | 73 / 30 | 9 | land | 385 |  |
-| Mobile Anti-Air | 1 | all | 59 | 295 | 236 | 615 | 72 | 90 / 30 | 9 | land | 385 |  |
-| Land Scout | 1 | all | 12 | 60 | 72 | 40 | 144 | 180 / 20 | 6 | land | 695 | radar 880 |
-| Medium Tank | 1 | all | 40 | 200 | 240 | 420 | 72 | 90 / 30 | 9 | land | 385 |  |
-| Heavy Tank | 2 | all | 120 | 600 | 720 | 1,381 | 62 | 90 / 37 | 11 | land | 480 |  |
-| Mobile Flak | 2 | all | 141 | 708 | 708 | 978 | 62 | 90 / 37 | 11 | land | 480 |  |
-| Assault Hovercraft | 2 | all | 240 | 1,200 | 1,440 | 2,666 | 72 | 105 / 43 | 13 | hover | 415 |  |
-| Mobile Missile Launcher | 2 | all | 180 | 900 | 1,080 | 1,218 | 58 | 84 / 37 | 11 | land | 650 |  |
-| Grenadier Walker | 2 | all | 144 | 720 | 864 | 1,181 | 62 | 90 | 10 | land | 555 |  |
-| Mobile Shield Generator | 2 | all | 214 | 873 | 640 | 138 | 62 | 90 / 37 | 11 | land | 480 |  |
-| Mallet | 2 | Garrison | 180 | 900 | 1,080 | 2,615 | 58 | 84 / 37 | 11 | land | 480 |  |
-| Mobile Heavy Artillery | 3 | all | 480 | 2,400 | 2,880 | 1,300 | 58 | 114 / 43 | 13 | land | 580 |  |
-| Azimuth | 3 | Directorate | 480 | 2,400 | 2,880 | 1,632.8 | 58 | 114 / 43 | 13 | land | 580 |  |
-| Bulwark | 3 | Garrison | 536 | 2,680 | 3,216 | 106 | 61 | 120 / 43 | 13 | land | 580 |  |
-| Heavy Walker | 3 | Garrison, Directorate | 360 | 1,800 | 2,160 | 4,292 | 61 | 120 | 13 | land | 580 |  |
-| Siege Walker | 3 | all | 720 | 3,600 | 4,320 | 11,191 | 43 | 85 | 15 | land | 520 |  |
-| Shear | 3 | Breakers | 216 | 1,080 | 1,296 | 1,634 | 110 | 216 | 10 | land | 505 |  |
-| Maul | 3 | Breakers | 360 | 1,800 | 2,160 | 4,403 | 61 | 120 | 13 | land | 580 |  |
-| Sextant | 3 | Directorate | 423 | 2,124 | 2,124 | 2,934 | 61 | 120 | 13 | land | 580 |  |
-| Rampart | 4 | Garrison | 8,000 | 40,000 | 48,000 | 36,912 | 46 | 90 / 267 | 80 | land | 580 |  |
-| Courser | 4 | Breakers | 7,200 | 36,000 | 43,200 | 38,716 | 92 | 181 / 300 | 90 | hover | 580 |  |
-| Isobath | 4 | Directorate | 7,200 | 36,000 | 43,200 | 83,867 | 61 | 120 / 260 | 78 | land and seabed | 580 |  |
-| Cleaver | 4 | Breakers | 8,000 | 40,000 | 48,000 | 104,172 | 61 | 120 / 300 | 90 | land | 580 |  |
-| Drophammer | 4 | Garrison | 8,000 | 40,000 | 48,000 | 80,346 | 46 | 90 / 300 | 90 | land | 580 |  |
+| Unit | Tier | Factions | Materiel | Energy | Work | Health | Speed | Turning | Radius | Room | Moves | Sight | Other sensors |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Light Walker | 1 | all | 24 | 120 | 144 | 151 | 130 | 163 | 7 | 7 | land | 335 |  |
+| Light Artillery | 1 | all | 48 | 240 | 288 | 601 | 58 | 73 / 30 | 9 | 9 | land | 385 |  |
+| Mobile Anti-Air | 1 | all | 59 | 295 | 236 | 615 | 72 | 90 / 30 | 9 | 9 | land | 385 |  |
+| Land Scout | 1 | all | 12 | 60 | 72 | 40 | 144 | 180 / 20 | 6 | 6 | land | 695 | radar 880 |
+| Medium Tank | 1 | all | 40 | 200 | 240 | 420 | 72 | 90 / 30 | 9 | 9 | land | 385 |  |
+| Heavy Tank | 2 | all | 120 | 600 | 720 | 1,381 | 62 | 90 / 37 | 11 | 16.5 | land | 480 |  |
+| Mobile Flak | 2 | all | 141 | 708 | 708 | 978 | 62 | 90 / 37 | 11 | 15 | land | 480 |  |
+| Assault Hovercraft | 2 | all | 240 | 1,200 | 1,440 | 2,666 | 72 | 105 / 43 | 13 | 16 | hover | 415 |  |
+| Mobile Missile Launcher | 2 | all | 180 | 900 | 1,080 | 1,218 | 58 | 84 / 37 | 11 | 16.5 | land | 650 |  |
+| Grenadier Walker | 2 | all | 144 | 720 | 864 | 1,181 | 62 | 90 | 10 | 17 | land | 555 |  |
+| Mobile Shield Generator | 2 | all | 214 | 873 | 640 | 138 | 62 | 90 / 37 | 11 | 13 | land | 480 |  |
+| Mallet | 2 | Garrison | 180 | 900 | 1,080 | 2,615 | 58 | 84 / 37 | 11 | 16 | land | 480 |  |
+| Mobile Heavy Artillery | 3 | all | 480 | 2,400 | 2,880 | 1,300 | 58 | 114 / 43 | 13 | 23 | land | 580 |  |
+| Azimuth | 3 | Directorate | 480 | 2,400 | 2,880 | 1,632.8 | 58 | 114 / 43 | 13 | 22.5 | land | 580 |  |
+| Bulwark | 3 | Garrison | 536 | 2,680 | 3,216 | 106 | 61 | 120 / 43 | 13 | 23 | land | 580 |  |
+| Heavy Walker | 3 | Garrison, Directorate | 360 | 1,800 | 2,160 | 4,292 | 61 | 120 | 13 | 20 | land | 580 |  |
+| Siege Walker | 3 | all | 720 | 3,600 | 4,320 | 11,191 | 43 | 85 | 15 | 23 | land | 520 |  |
+| Shear | 3 | Breakers | 216 | 1,080 | 1,296 | 1,634 | 110 | 216 | 10 | 19 | land | 505 |  |
+| Maul | 3 | Breakers | 360 | 1,800 | 2,160 | 4,403 | 61 | 120 | 13 | 23 | land | 580 |  |
+| Sextant | 3 | Directorate | 423 | 2,124 | 2,124 | 2,934 | 61 | 120 | 13 | 23.5 | land | 580 |  |
+| Rampart | 4 | Garrison | 8,000 | 40,000 | 48,000 | 36,912 | 46 | 90 / 267 | 80 | 80 | land | 580 |  |
+| Courser | 4 | Breakers | 7,200 | 36,000 | 43,200 | 38,716 | 92 | 181 / 300 | 90 | 90 | hover | 580 |  |
+| Isobath | 4 | Directorate | 7,200 | 36,000 | 43,200 | 83,867 | 61 | 120 / 260 | 78 | 78 | land and seabed | 580 |  |
+| Cleaver | 4 | Breakers | 8,000 | 40,000 | 48,000 | 104,172 | 61 | 120 / 300 | 90 | 90 | land | 580 |  |
+| Drophammer | 4 | Garrison | 8,000 | 40,000 | 48,000 | 80,346 | 46 | 90 / 300 | 90 | 90 | land | 580 |  |
 
 **Ships and submarines**
 
-| Unit | Tier | Factions | Materiel | Energy | Work | Health | Speed | Turning | Radius | Moves | Sight | Other sensors |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Frigate | 1 | all | 283 | 2,820 | 1,578 | 3,027 | 121 | 60 / 47 | 14 | ship | 640 | radar 1,600, sonar 320 |
-| Attack Submarine | 1 | all | 315 | 2,523 | 1,410 | 1,286 | 121 | 60 / 40 | 12 | submarine | 640 | sonar 1,200 |
-| Destroyer | 2 | all | 1,598 | 10,657 | 7,947 | 10,600 | 104 | 55 / 67 | 20 | ship | 640 | radar 800, sonar 720 |
-| Cruiser | 2 | all | 1,660 | 14,939 | 7,426 | 4,610 | 96 | 51 / 67 | 20 | ship | 640 | radar 3,040, sonar 2,400 |
-| Escort Corvette | 2 | Garrison | 1,334 | 13,343 | 5,721 | 1,488 | 104 | 55 / 67 | 20 | ship | 640 | sonar 720 |
-| Torpedo Boat | 2 | Garrison, Breakers | 787 | 6,308 | 3,535 | 3,040 | 121 | 64 / 67 | 20 | ship | 640 | sonar 1,440 |
-| Cutter | 2 | Breakers | 959 | 6,394 | 4,768 | 3,893 | 144 | 76 / 67 | 20 | ship | 640 | radar 800 |
-| Fathom | 2 | Directorate | 620 | 4,974 | 2,787 | 2,635.38 | 146.3 | 77 / 67 | 20 | submarine | 640 | sonar 1,309 |
-| Battleship | 3 | all | 6,530 | 40,489 | 23,310 | 90,314 | 72 | 27 / 153 | 46 | ship | 1,000 | radar 960, sonar 400 |
-| Battlecruiser | 3 | all | 5,303 | 45,449 | 21,380 | 33,000 | 108 | 41 / 153 | 46 | ship | 1,000 | radar 960, sonar 400 |
-| Strategic Missile Submarine | 3 | all | 12,503 | 200,054 | 26,322 | 4,085 | 96 | 36 / 50 | 15 | submarine | 1,000 | sonar 1,200 |
-| Zenith | 3 | Directorate | 2,973 | 25,478 | 11,986 | 18,077 | 96 | 36 / 153 | 46 | ship | 1,000 | radar 3,671, sonar 400 |
-| Dreadnought | 4 | Garrison | 9,000 | 45,000 | 54,000 | 110,012 | 50 | 19 / 377 | 113 | ship | 1,000 |  |
-| Meridian | 4 | Directorate | 9,000 | 45,000 | 54,000 | 110,012 | 58 | 22 / 350 | 105 | submarine | 1,000 |  |
+| Unit | Tier | Factions | Materiel | Energy | Work | Health | Speed | Turning | Radius | Room | Moves | Sight | Other sensors |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Frigate | 1 | all | 283 | 2,820 | 1,578 | 3,027 | 121 | 60 / 47 | 14 | 20 | ship | 640 | radar 1,600, sonar 320 |
+| Attack Submarine | 1 | all | 315 | 2,523 | 1,410 | 1,286 | 121 | 60 / 40 | 12 | 17 | submarine | 640 | sonar 1,200 |
+| Destroyer | 2 | all | 1,598 | 10,657 | 7,947 | 10,600 | 104 | 55 / 67 | 20 | 31 | ship | 640 | radar 800, sonar 720 |
+| Cruiser | 2 | all | 1,660 | 14,939 | 7,426 | 4,610 | 96 | 51 / 67 | 20 | 29 | ship | 640 | radar 3,040, sonar 2,400 |
+| Escort Corvette | 2 | Garrison | 1,334 | 13,343 | 5,721 | 1,488 | 104 | 55 / 67 | 20 | 25 | ship | 640 | sonar 720 |
+| Torpedo Boat | 2 | Garrison, Breakers | 787 | 6,308 | 3,535 | 3,040 | 121 | 64 / 67 | 20 | 24 | ship | 640 | sonar 1,440 |
+| Cutter | 2 | Breakers | 959 | 6,394 | 4,768 | 3,893 | 144 | 76 / 67 | 20 | 27 | ship | 640 | radar 800 |
+| Fathom | 2 | Directorate | 620 | 4,974 | 2,787 | 2,635.38 | 146.3 | 77 / 67 | 20 | 23 | submarine | 640 | sonar 1,309 |
+| Battleship | 3 | all | 6,530 | 40,489 | 23,310 | 90,314 | 72 | 27 / 153 | 46 | 46 | ship | 1,000 | radar 960, sonar 400 |
+| Battlecruiser | 3 | all | 5,303 | 45,449 | 21,380 | 33,000 | 108 | 41 / 153 | 46 | 46 | ship | 1,000 | radar 960, sonar 400 |
+| Strategic Missile Submarine | 3 | all | 12,503 | 200,054 | 26,322 | 4,085 | 96 | 36 / 50 | 15 | 36 | submarine | 1,000 | sonar 1,200 |
+| Zenith | 3 | Directorate | 2,973 | 25,478 | 11,986 | 18,077 | 96 | 36 / 153 | 46 | 46 | ship | 1,000 | radar 3,671, sonar 400 |
+| Dreadnought | 4 | Garrison | 9,000 | 45,000 | 54,000 | 110,012 | 50 | 19 / 377 | 113 | 113 | ship | 1,000 |  |
+| Meridian | 4 | Directorate | 9,000 | 45,000 | 54,000 | 110,012 | 58 | 22 / 350 | 105 | 105 | submarine | 1,000 |  |
 
 **Aircraft**
 
-| Unit | Tier | Factions | Materiel | Energy | Work | Health | Speed | Turning | Radius | Moves | Sight | Other sensors |
-| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| Air Scout | 1 | all | 37 | 532 | 183 | 31 | 338 | 80 | 10 | air | 840 | radar 1,280, sonar 560 |
-| Interceptor | 1 | all | 34 | 1,489 | 373 | 445 | 260 | 270 | 10 | air | 550 |  |
-| Attack Bomber | 1 | all | 104 | 2,399 | 587 | 489 | 200 | 180 | 10 | air | 640 | radar 880 |
-| Light Air Transport | 1 | all | 120 | 4,800 | 800 | 500 | 200 | 90 | 22 | air | 640 |  |
-| Gunship | 2 | all | 114 | 2,272 | 846 | 1,590 | 258 | 90 | 12 | air | 495 |  |
-| Fighter-Bomber | 2 | Garrison, Breakers | 403 | 14,127 | 3,087 | 1,687 | 300 | 270 | 12 | air | 640 | radar 1,280 |
-| Torpedo Bomber | 2 | all | 118 | 3,242 | 725 | 1,248 | 300 | 90 | 12 | air | 640 | sonar 880 |
-| Air Transport | 2 | all | 415 | 16,580 | 3,316 | 1,810 | 300 | 90 | 34 | air | 495 |  |
-| Plumb | 2 | Directorate | 301 | 9,660 | 1,968 | 1,687 | 300 | 270 | 12 | air | 640 | radar 1,280 |
-| Spy Plane | 3 | all | 195 | 7,500 | 900 | 2,125 | 676 | 80 | 12 | air | 1,280 | radar 1,920, deep scan 560 |
-| Air Superiority Fighter | 3 | all | 546 | 62,163 | 5,214 | 3,520 | 520 | 340 | 12 | air | 660 |  |
-| Strategic Bomber | 3 | all | 936 | 96,150 | 6,410 | 6,400 | 400 | 70 | 12 | air | 640 | radar 1,280 |
-| Heavy Gunship | 3 | Garrison, Directorate | 699 | 30,260 | 3,371 | 9,600 | 200 | 60 | 12 | air | 660 |  |
-| Heavy Air Transport | 3 | all | 1,625 | 60,916 | 6,092 | 9,800 | 400 | 80 | 48 | air | 660 |  |
-| Adze | 3 | Breakers | 699 | 30,260 | 3,371 | 2,400 | 300 | 120 | 12 | air | 660 |  |
-| Ecliptic | 4 | Directorate | 4,662 | 478,850 | 31,923 | 52,826 | 320 | 70 | 27 | air | 640 | radar 1,280 |
+| Unit | Tier | Factions | Materiel | Energy | Work | Health | Speed | Turning | Radius | Room | Moves | Sight | Other sensors |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| Air Scout | 1 | all | 37 | 532 | 183 | 31 | 338 | 80 | 10 | 10 | air | 840 | radar 1,280, sonar 560 |
+| Interceptor | 1 | all | 34 | 1,489 | 373 | 445 | 260 | 270 | 10 | 10 | air | 550 |  |
+| Attack Bomber | 1 | all | 104 | 2,399 | 587 | 489 | 200 | 180 | 10 | 10 | air | 640 | radar 880 |
+| Light Air Transport | 1 | all | 120 | 4,800 | 800 | 500 | 200 | 90 | 22 | 24 | air | 640 |  |
+| Gunship | 2 | all | 114 | 2,272 | 846 | 1,590 | 258 | 90 | 12 | 15 | air | 495 |  |
+| Fighter-Bomber | 2 | Garrison, Breakers | 403 | 14,127 | 3,087 | 1,687 | 300 | 270 | 12 | 15 | air | 640 | radar 1,280 |
+| Torpedo Bomber | 2 | all | 118 | 3,242 | 725 | 1,248 | 300 | 90 | 12 | 16 | air | 640 | sonar 880 |
+| Air Transport | 2 | all | 415 | 16,580 | 3,316 | 1,810 | 300 | 90 | 34 | 42 | air | 495 |  |
+| Plumb | 2 | Directorate | 301 | 9,660 | 1,968 | 1,687 | 300 | 270 | 12 | 15 | air | 640 | radar 1,280 |
+| Spy Plane | 3 | all | 195 | 7,500 | 900 | 2,125 | 676 | 80 | 12 | 20 | air | 1,280 | radar 1,920, deep scan 560 |
+| Air Superiority Fighter | 3 | all | 546 | 62,163 | 5,214 | 3,520 | 520 | 340 | 12 | 22 | air | 660 |  |
+| Strategic Bomber | 3 | all | 936 | 96,150 | 6,410 | 6,400 | 400 | 70 | 12 | 31 | air | 640 | radar 1,280 |
+| Heavy Gunship | 3 | Garrison, Directorate | 699 | 30,260 | 3,371 | 9,600 | 200 | 60 | 12 | 23 | air | 660 |  |
+| Heavy Air Transport | 3 | all | 1,625 | 60,916 | 6,092 | 9,800 | 400 | 80 | 48 | 58.5 | air | 660 |  |
+| Adze | 3 | Breakers | 699 | 30,260 | 3,371 | 2,400 | 300 | 120 | 12 | 25 | air | 660 |  |
+| Ecliptic | 4 | Directorate | 4,662 | 478,850 | 31,923 | 52,826 | 320 | 70 | 27 | 27 | air | 640 | radar 1,280 |
 
 **Ammunition**
 
@@ -2386,7 +2387,7 @@ How to read them:
 | Cruiser | gun | surface | 1,255 | 4 | 213.7 |  | 600 | 10 | 529 |  |
 | Cruiser | missile | aircraft | 1,400 | 2 | 200 | 80 | 900 |  | 180 | 8 shots over 1 s, homes in |
 | Cruiser (Breakers) | gun | surface | 1,255 | 4 | 213.7 |  | 600 | 10 | 529 |  |
-| Cruiser (Breakers) | flak | aircraft | 1,200 | 0.5 | 334 | 100 | 1,200 | 60 | 180 |  |
+| Cruiser (Breakers) | flak | aircraft | 1,200 | 0.5 | 351 | 100 | 1,200 | 60 | 180 |  |
 | Torpedo Bomber | torpedo | ships and submarines | 840 | 10 | 233 |  | 300 |  |  | 5 shots over 0.5 s, fixed to the nose, within 10 degrees |
 | Torpedo Launcher (T2) | torpedo | ships and submarines | 1,443 | 1 | 218.6 |  | 300 |  |  |  |
 | Assault Hovercraft | gun | surface | 438 | 1.6 | 152.3 |  | 800 | 4 | 652 |  |
@@ -2614,8 +2615,8 @@ Numbers in the rules themselves, read from the simulation's source by the same s
 | A chase looks for a new route every | 10 ticks, 1 s | `REROUTE_INTERVAL_TICKS` |
 | Radius from which a unit needs wide routes | 46 units | `WIDE_UNIT_RADIUS` |
 | How far ahead a unit looks to steer round friends | 20 ticks, 2 s | `LOOK_AHEAD_TICKS` |
-| Spacing in a land formation | 5 halves of its biggest unit's room | `FORMATION_SPACING_RADII` |
-| Spacing in an air formation | 3 times its biggest unit's room | `AIR_FORMATION_SPACING_RADII` |
+| Spacing in a land formation | 5 halves of its widest unit's room | `FORMATION_SPACING_RADII` |
+| Spacing in an air formation | 3 times its widest unit's room | `AIR_FORMATION_SPACING_RADII` |
 | Rally stops a factory holds | 16 | `MAX_RALLY_STOPS` |
 
 **Fighting**

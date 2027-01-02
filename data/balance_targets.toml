@@ -191,8 +191,8 @@ rig = { t1 = "command_rig", t3 = "field_rig" }
 # or a blast hits, and stay: at half the new lengths, twenty of the balance's targets broke. Each
 # unit's `room` (data/units.toml) is half the length it is drawn, and its groups stand clear by it.
 # Lengths by tier, every unit of a tier drawn longer than any of the tier below in its domain
-# (a_units_size_shows_its_tech_level, src/render/instances.rs): on land 14 to 22, 28 to 33, 38 to 47
-# and 156 to 180; at sea 34 to 40, 46 to 62, 72 to 92 and 210 to 226; in the air 20, 30 to 32, 40
+# (a_units_size_shows_its_tech_level, src/render/instances.rs): on land 11 to 22, 25 to 33, 35 to 46
+# and 136 to 180; at sea 33 to 40, 42 to 62, 69 to 92 and 210 to 226; in the air 20, 30 to 32, 40
 # to 62 and 210. Transports are as big as their loads and the Command Rig is a commander, so
 # neither counts.
 

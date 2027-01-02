@@ -21,7 +21,7 @@ END = "<!-- design tables: end -->"
 TICKS = 10
 
 UNIT_KEYS = set(
-    "id name class tier mass energy build_time health speed turn_rate turn_radius radius footprint vision movement "
+    "id name class tier mass energy build_time health speed turn_rate turn_radius radius room footprint vision movement "
     "build_power build_range builds weapon extra_weapons own factions radar sonar deep_scan upkeep flight upgrades_to "
     "factory_kind support adjacency adjacency_size on_water field_built mass_income energy_income mass_storage "
     "energy_storage death_explosion shield missile_defense torpedo_defense transport max_stock requires_deposit "
@@ -81,8 +81,8 @@ def mobile(units):
         if "turn_radius" in unit:
             turn += f" / {number(unit['turn_radius'])}"
         moves = "air" if flight else MOVEMENT[unit.get("movement", "land")]
-        rows.append([unit["name"], str(unit["tier"]), whose(unit), *cost(unit), number(unit["health"]), number(float(unit["speed"]) * TICKS), turn, number(unit["radius"]), moves, number(unit["vision"]), senses(unit)])
-    return table(["Unit", "Tier", "Factions", "Materiel", "Energy", "Work", "Health", "Speed", "Turning", "Radius", "Moves", "Sight", "Other sensors"], rows)
+        rows.append([unit["name"], str(unit["tier"]), whose(unit), *cost(unit), number(unit["health"]), number(float(unit["speed"]) * TICKS), turn, number(unit["radius"]), number(unit.get("room", unit["radius"])), moves, number(unit["vision"]), senses(unit)])
+    return table(["Unit", "Tier", "Factions", "Materiel", "Energy", "Work", "Health", "Speed", "Turning", "Radius", "Room", "Moves", "Sight", "Other sensors"], rows)
 
 
 def structures(units, names):
@@ -269,8 +269,8 @@ CONSTANTS = [
         ("A chase looks for a new route every", "sim/config.rs", "REROUTE_INTERVAL_TICKS", "ticks"),
         ("Radius from which a unit needs wide routes", "sim/config.rs", "WIDE_UNIT_RADIUS", "{} units"),
         ("How far ahead a unit looks to steer round friends", "sim/world/movement.rs", "LOOK_AHEAD_TICKS", "ticks"),
-        ("Spacing in a land formation", "sim/formation.rs", "FORMATION_SPACING_RADII", "{} halves of its widest unit's radius"),
-        ("Spacing in an air formation", "sim/formation.rs", "AIR_FORMATION_SPACING_RADII", "{} times its widest unit's radius"),
+        ("Spacing in a land formation", "sim/formation.rs", "FORMATION_SPACING_RADII", "{} halves of its widest unit's room"),
+        ("Spacing in an air formation", "sim/formation.rs", "AIR_FORMATION_SPACING_RADII", "{} times its widest unit's room"),
         ("Rally stops a factory holds", "sim/components.rs", "MAX_RALLY_STOPS", "{}"),
     ]),
     ("Fighting", [

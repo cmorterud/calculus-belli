@@ -328,8 +328,9 @@ fn point(x: i32, y: i32) -> Vec2Fp {
 /// Where each unit of a block stands. Blue's rows go back west, Red's east.
 pub fn block_points(db: &BlueprintDb, group: &Group, team: Team) -> Vec<(i32, i32)> {
     let [x, y] = group.at;
-    let radius = db.get(db.id(&group.unit)).radius.to_num::<i32>().max(4);
-    let spacing = radius * SPACING_RADII;
+    let unit = db.get(db.id(&group.unit));
+    // As far apart as a formation stands, where they are drawn bigger than their bodies.
+    let spacing = (unit.radius.to_num::<i32>().max(4) * SPACING_RADII).max((unit.room * 5 / 2).to_num::<i32>());
     let columns = group.columns.unwrap_or(COLUMNS).clamp(1, group.count.max(1)) as i32;
     let back = if team == Team::Blue { -1 } else { 1 };
     (0..group.count as i32)

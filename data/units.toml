@@ -432,7 +432,7 @@ movement = "hover"
 turn_rate = 71
 turn_radius = 43
 radius = 13
-room = 19
+room = 18
 vision = 580
 build_power = 30
 build_range = 53
@@ -1662,7 +1662,7 @@ missile_defense = { kind = "tactical", range = 620, reload_ticks = 18, mounts = 
 [unit.own.breakers]
 extra_weapons = [
     { range = 1255, reload_ticks = 40, projectile_speed = 60, damage = "213.7", turn_rate = 529, spread = 10 },
-    { kind = "flak", range = 1200, reload_ticks = 5, projectile_speed = 120, damage = 334, splash_radius = 100, targets = "air", turn_rate = 180, spread = 60 },
+    { kind = "flak", range = 1200, reload_ticks = 5, projectile_speed = 120, damage = 351, splash_radius = 100, targets = "air", turn_rate = 180, spread = 60 },
 ]
 
 # Three gauss turrets, four twin anti-air guns as one (each fires both muzzles at once, 12 a
@@ -2360,7 +2360,7 @@ health = 1181
 speed = "6.2"
 turn_rate = 90
 radius = 10
-room = 14
+room = 17
 vision = 555
 # A skirmisher: one grenade launcher lobbing a grenade every 2 seconds a fifth farther than the
 # Heavy Tank's gun, bursting over about one formation spacing. Derived from the balance targets
@@ -2381,7 +2381,7 @@ speed = "6.2"
 turn_rate = 90
 turn_radius = 37
 radius = 11
-room = 14
+room = 13
 vision = 480
 # Back 20 seconds after it falls, as the other domes (the design owner's rule, 2026-11-25; 24 until then).
 shield = { radius = 170, health = 2984, regen = 55, recharge_seconds = 20, upkeep = 80 }
@@ -2431,7 +2431,7 @@ speed = "6.2"
 turn_rate = 90
 turn_radius = 37
 radius = 11
-room = 14
+room = "14.5"
 # Sight: a little past its longest gun, as the land line sees (balance::gun_sight).
 vision = 480
 radar = 880
@@ -2681,6 +2681,7 @@ speed = 20
 # As much ground as its largest full load, each rider the biggest of its size
 # ([radii] transports, 2026-12-19, the design owner's): 10 until then.
 radius = 22
+room = 24
 vision = 640
 flight = { elevation = 198, turn_rate = 90, fuel = 600, hovers = true }
 transport = { small = 6, medium = 2, large = 1 }
@@ -2706,6 +2707,7 @@ speed = 30
 # As much ground as its largest full load, each rider the biggest of its size
 # ([radii] transports, 2026-12-19, the design owner's): 12 until then.
 radius = 34
+room = 42
 # Sight: a little past its longest gun, as the land line sees (balance::gun_sight).
 vision = 495
 flight = { elevation = 198, turn_rate = 90, fuel = 600, hovers = true }
@@ -2737,6 +2739,7 @@ speed = 40
 # As much ground as its largest full load, each rider the biggest of its size
 # ([radii] transports, 2026-12-19, the design owner's): 12 until then.
 radius = 48
+room = "58.5"
 # Sight: a little past its longest gun, as the land line sees (balance::gun_sight).
 vision = 660
 # A unit higher than its share of the Spy Plane's (2026-12-19): with its hull as big as its load,

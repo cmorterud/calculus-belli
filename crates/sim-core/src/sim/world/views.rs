@@ -448,6 +448,8 @@ pub struct ShieldView {
     pub team: Team,
     /// The middle of the dome, on the ground, or for a ship's on the water.
     pub center: [i32; 3],
+    /// As drawn: a shield close about one unit is as much bigger than what stops shots as the unit
+    /// is drawn than its body.
     pub radius: i32,
     /// How high it rises at its middle: its radius, unless flattened.
     pub height: i32,
