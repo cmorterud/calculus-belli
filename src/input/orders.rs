@@ -171,14 +171,14 @@ fn able_to_attack(ids: &mut Vec<SimId>, click: &RightClick<'_>, point: [f64; 2],
             return true;
         };
         let raw = |value: i32| f64::from(value) / 4096.0;
-        let Some(region) = map.region_of(def.movement, [raw(unit.x), raw(unit.y)]) else {
+        let Some(region) = map.region_of(def.move_class(), [raw(unit.x), raw(unit.y)]) else {
             return true;
         };
         let key = (unit.blueprint, region);
         if let Some(&(_, reaches)) = known.iter().find(|(seen, _)| *seen == key) {
             return reaches;
         }
-        let reaches = map.region_reaches(def.movement, region, point, range + radius);
+        let reaches = map.region_reaches(def.move_class(), region, point, range + radius);
         known.push((key, reaches));
         reaches
     });
@@ -1105,7 +1105,7 @@ pub fn launch_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
     let sails_into_reach = |unit: &UnitView| {
         let def = click.blueprints.get(BlueprintId(unit.blueprint));
         let range = def.weapon.map_or(0.0, |weapon| weapon.range.to_num::<f64>());
-        def.is_structure() || click.reach.is_none_or(|map| map.can_reach(def.movement, [raw(unit.x), raw(unit.y)], point, range + radius))
+        def.is_structure() || click.reach.is_none_or(|map| map.can_reach(def.move_class(), [raw(unit.x), raw(unit.y)], point, range + radius))
     };
     let able: Vec<SimId> = launchers.iter().filter(|unit| reaches_from_where_it_stands(unit, click.blueprints, point, radius) && sails_into_reach(unit)).map(|unit| unit.id).collect();
     if able.is_empty() {
@@ -2432,6 +2432,28 @@ mod tests {
         assert!(map.can_reach(crate::sim::components::MoveClass::Land, [2_100.0, 2_000.0], [2_000.0, 2_000.0], 10.0));
         assert!(!map.can_reach(crate::sim::components::MoveClass::Naval, [9_000.0, 9_000.0], [2_000.0, 2_000.0], 10.0), "the middle of the island is far from any sea");
         assert!(map.can_reach(crate::sim::components::MoveClass::Hover, [9_000.0, 9_000.0], [2_000.0, 2_000.0], 10.0), "a hovercraft goes ashore");
+    }
+
+    /// Aircraft go anywhere, whatever is under them: over land they were taken for land vehicles,
+    /// and a gunship told to attack an extractor on another island was refused as out of reach
+    /// (the design owner, 2027-01-02). A structure last seen and out of sight now is attacked as one in sight is.
+    #[test]
+    fn aircraft_over_land_attack_what_stands_across_the_water() {
+        let db = db();
+        let map = island(1_000.0);
+        let across = [2_000.0, 9_000.0];
+        let extractor = UnitView { remembered: true, ..view(1, Team::Red, db.id("mass_extractor"), &db, across[0], across[1]) };
+        let mut flew = 0;
+        for def in db.iter().filter(|def| def.is_air() && weapons_reach(def, TargetKind::Ground)) {
+            let units = [extractor, view(2, Team::Blue, def.id, &db, 2_000.0, 2_000.0)];
+            let (orders, pointer) = island_click(&[SimId(2)], &units, &db, &map, across);
+            assert_eq!(orders, [SimCommand::Attack { units: vec![SimId(2)], target: SimId(1) }], "{}", def.key);
+            assert_eq!(pointer, Some(PointerTarget::Attack), "{}", def.key);
+            flew += 1;
+        }
+        assert!(flew >= 5, "gunships and bombers: {flew}");
+        let units = [extractor, view(2, Team::Blue, db.id("t1_medium_tank"), &db, 2_000.0, 2_000.0)];
+        assert_eq!(island_click(&[SimId(2)], &units, &db, &map, across), (Vec::new(), Some(PointerTarget::OutOfReach)), "a tank still cannot");
     }
 
     /// A ship told to move onto land is not told at all (the design owner, 2026-12-23: a Meridian sent inland
