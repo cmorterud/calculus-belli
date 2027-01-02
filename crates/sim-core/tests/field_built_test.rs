@@ -5,7 +5,7 @@
 use sim_core::math::fp::{fp_int, Fp, Vec2Fp};
 use sim_core::sim::blueprints::Res;
 use sim_core::sim::commands::SimCommand;
-use sim_core::sim::components::{Construction, Footprint, SimId, Team, UnitStats};
+use sim_core::sim::components::{Construction, Flight, Footprint, Health, SimId, Team, UnitStats};
 use sim_core::sim::config::{SimConfig, TerrainStyle};
 use sim_core::sim::terrain::{Terrain, HEIGHT_FRAC_BITS};
 use sim_core::sim::world::SimWorld;
@@ -46,6 +46,71 @@ fn t3_engineers_raise_a_t4_bomber_and_it_flies_off_finished() {
     let directorate = world.blueprints.find_faction("directorate").expect("the Directorate");
     world.set_faction(sim_core::sim::components::PlayerId(0), directorate);
     raise_and_move_off(world, "ecliptic", |world, x, y| world.terrain.cell_is_open(x, y));
+}
+
+/// A T4 bomber's site stands on the ground (the design owner, 2027-01-02: it was raised at the height
+/// it flies at), where guns that hit ground units hit it and anti-air leaves it alone.
+#[test]
+fn a_t4_bomber_is_raised_on_the_ground_and_hit_as_ground_units_are() {
+    let lost_to = |attacker: &str| {
+        let mut world = world_of(false);
+        let blueprint = world.blueprints.id("ecliptic");
+        let directorate = world.blueprints.find_faction("directorate").expect("the Directorate");
+        world.set_faction(sim_core::sim::components::PlayerId(0), directorate);
+        let engineer = world.blueprints.id("t3_engineer");
+        let engineers: Vec<SimId> = (0..3).map(|index| world.spawn_mobile(engineer, Team::Blue, Vec2Fp::new(fp_int(3_900 + 40 * index), fp_int(3_960)))).collect();
+        world.advance_tick(&[SimCommand::Build { units: engineers.clone(), blueprint, cell_x: 200, cell_y: 200, queued: false }]);
+        for _ in 0..200 {
+            world.advance_tick(&[]);
+        }
+        world.advance_tick(&[SimCommand::Stop { units: engineers }]);
+        let (id, entity) = world.units.iter().find(|(_, entity)| world.ecs.get::<&Flight>(*entity).is_ok()).copied().expect("a site was started");
+        assert!(world.ecs.get::<&Construction>(entity).is_ok(), "still going up");
+        let at = world.unit_position(id).expect("standing");
+        assert_rests(&world, id, entity);
+        // It keeps the ground under its wings clear.
+        assert!(world.is_built_on(200, 200) && world.is_built_on(210, 210), "its site is as wide as it is drawn");
+        assert!(!world.can_place(world.blueprints.id("power_generator"), 210, 205), "nothing is built under its wings");
+        let health = |world: &SimWorld| world.ecs.get::<&Health>(entity).map_or(Fp::ZERO, |health| health.current);
+        let before = health(&world);
+        let attacker = world.blueprints.id(attacker);
+        for index in 0..4 {
+            world.spawn_mobile(attacker, Team::Red, at.xy() + Vec2Fp::new(fp_int(160), fp_int(30 * index)));
+        }
+        for _ in 0..60 {
+            world.advance_tick(&[]);
+        }
+        before - health(&world)
+    };
+    assert!(lost_to("t1_medium_tank") > Fp::ZERO, "tanks hit it");
+    assert_eq!(lost_to("t1_mobile_aa"), Fp::ZERO, "anti-air leaves it alone");
+}
+
+/// Finished, it stays down where it was raised until it is sent off, and then climbs to its height.
+#[test]
+fn a_finished_t4_bomber_rests_where_it_was_raised_and_takes_off_once_sent() {
+    let mut world = world_of(false);
+    let id = world.spawn_finished_structure(world.blueprints.id("ecliptic"), Team::Blue, 200, 200).expect("it fits");
+    let entity = world.unit_entity(id).expect("just made");
+    let at = world.unit_position(id).expect("standing");
+    for _ in 0..60 {
+        world.advance_tick(&[]);
+        assert_rests(&world, id, entity);
+    }
+    assert_eq!(world.unit_position(id), Some(at), "it stays where it was raised");
+    world.advance_tick(&[SimCommand::Move { units: vec![id], goal: at.xy() + Vec2Fp::new(fp_int(3_000), Fp::ZERO) }]);
+    for _ in 0..60 {
+        world.advance_tick(&[]);
+    }
+    let flight = *world.ecs.get::<&Flight>(entity).expect("it flies");
+    assert_eq!(flight.altitude, flight.elevation, "sent off, it climbs to its height");
+}
+
+fn assert_rests(world: &SimWorld, id: SimId, entity: hecs::Entity) {
+    let at = world.unit_position(id).expect("standing");
+    let radius = world.ecs.get::<&UnitStats>(entity).expect("stats").radius;
+    assert_eq!(at.z, world.terrain.height_at(at.xy()) + radius, "it rests on the ground");
+    assert!(!world.ecs.get::<&Flight>(entity).expect("it flies").airborne(), "it is landed");
 }
 
 /// A T4 ship is raised on the water it will sail, by hovering T3 engineers.
@@ -90,6 +155,10 @@ fn raise_and_move_off(mut world: SimWorld, key: &str, open: impl Fn(&SimWorld, u
     assert!(world.ecs.get::<&Construction>(entity).is_err(), "it was finished");
     assert!(world.ecs.get::<&Footprint>(entity).is_err(), "its footprint is gone");
     assert!(open(&world, cell_x + 1, cell_y + 1), "its ground is open again");
+
+    if world.ecs.get::<&Flight>(entity).is_ok() {
+        assert_rests(&world, id, entity);
+    }
 
     // Finished, it walks off.
     let from = world.unit_position(id).expect("standing").xy();

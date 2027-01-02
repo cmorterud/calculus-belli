@@ -23,7 +23,7 @@ TICKS = 10
 UNIT_KEYS = set(
     "id name class tier mass energy build_time health speed turn_rate turn_radius radius footprint vision movement "
     "build_power build_range builds weapon extra_weapons own factions radar sonar deep_scan upkeep flight upgrades_to "
-    "factory_kind support adjacency adjacency_size on_water field_built mass_income energy_income mass_storage "
+    "factory_kind support adjacency adjacency_size on_water field_built site_width mass_income energy_income mass_storage "
     "energy_storage death_explosion shield missile_defense torpedo_defense transport max_stock requires_deposit "
     "requires_vent discharge stealth_field jammer airfield".split()
 )

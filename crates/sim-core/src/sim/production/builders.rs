@@ -169,7 +169,7 @@ impl SimWorld {
                 // of a match (2026-12-29).
                 if let Some((_, post)) = held.filter(|&(held, _)| idle && Some(held) == target) {
                     let stats = *self.ecs.get::<&UnitStats>(entity).expect("units have stats");
-                    let target_radius = target.and_then(|target| self.find_unit(target)).map_or(Fp::ZERO, |(_, target)| self.ecs.get::<&UnitStats>(target).expect("units have stats").radius);
+                    let target_radius = target.and_then(|target| self.find_unit(target)).map_or(Fp::ZERO, |(_, target)| self.ground_radius(target));
                     if self.within(here, goal, range + target_radius) || self.within(here, post, stats.radius * 6) {
                         self.ecs.get::<&mut Builder>(entity).expect("builder list only holds builders").post = target.map(|target| (target, here));
                     } else {
@@ -202,6 +202,16 @@ impl SimWorld {
                 }
             }
             TaskStep::Wait => self.halt(id, entity),
+        }
+    }
+
+    /// How far from its middle the ground a unit takes up reaches: its radius, or, while it is being
+    /// raised in the field, its site's (`Blueprint::site_radius`).
+    fn ground_radius(&self, entity: hecs::Entity) -> Fp {
+        let radius = self.ecs.get::<&UnitStats>(entity).expect("units have stats").radius;
+        match self.ecs.get::<&Blueprinted>(entity) {
+            Ok(blueprint) if self.ecs.get::<&Construction>(entity).is_ok() => radius.max(self.blueprints.get(blueprint.0).site_radius()),
+            _ => radius,
         }
     }
 
@@ -349,7 +359,7 @@ impl SimWorld {
             BuildTask::Build { blueprint, cell_x, cell_y, site } => {
                 let size = u32::from(self.blueprints.get(blueprint).footprint);
                 let center = cell_center(cell_x, cell_y, size);
-                let reach = range + self.blueprints.get(blueprint).radius;
+                let reach = range + self.blueprints.get(blueprint).site_radius();
                 if !self.within(here, center, reach) {
                     return TaskStep::MoveTo(center);
                 }
@@ -409,7 +419,7 @@ impl SimWorld {
                     return TaskStep::Done;
                 }
                 let target_position = self.ecs.get::<&Position>(target_entity).expect("units have positions").0.xy();
-                let target_radius = self.ecs.get::<&UnitStats>(target_entity).expect("units have stats").radius;
+                let target_radius = self.ground_radius(target_entity);
                 if !self.reaches(entity, target, here, target_position, range + target_radius) {
                     return TaskStep::MoveTo(target_position);
                 }
@@ -441,7 +451,7 @@ impl SimWorld {
                     // Or clearing the ground for, once it is there.
                     if let Some(&BuildTask::Build { blueprint, cell_x, cell_y, site: None }) = other.tasks.first() {
                         let center = cell_center(cell_x, cell_y, u32::from(self.blueprints.get(blueprint).footprint));
-                        if self.within(target_position, center, other.range + self.blueprints.get(blueprint).radius) {
+                        if self.within(target_position, center, other.range + self.blueprints.get(blueprint).site_radius()) {
                             if let Some((target, wreck)) = self.wreck_in_the_way(blueprint, cell_x, cell_y, target_position) {
                                 return TaskStep::Reclaim { target, entity: wreck };
                             }
@@ -456,7 +466,7 @@ impl SimWorld {
                     return TaskStep::Done;
                 };
                 let target_position = self.ecs.get::<&Position>(target_entity).expect("units have positions").0.xy();
-                let target_radius = self.ecs.get::<&UnitStats>(target_entity).expect("units have stats").radius;
+                let target_radius = self.ground_radius(target_entity);
                 if !self.reaches(entity, target, here, target_position, range + target_radius) {
                     return TaskStep::MoveTo(target_position);
                 }
@@ -477,7 +487,7 @@ impl SimWorld {
                     return TaskStep::Done;
                 }
                 let target_position = self.ecs.get::<&Position>(target_entity).expect("units have positions").0.xy();
-                let target_radius = self.ecs.get::<&UnitStats>(target_entity).expect("units have stats").radius;
+                let target_radius = self.ground_radius(target_entity);
                 if !self.reaches(entity, target, here, target_position, range + target_radius) {
                     return TaskStep::MoveTo(target_position);
                 }
@@ -539,7 +549,7 @@ impl SimWorld {
                     return TaskStep::Done;
                 }
                 let target_position = self.ecs.get::<&Position>(target_entity).expect("units have positions").0.xy();
-                let target_radius = self.ecs.get::<&UnitStats>(target_entity).expect("units have stats").radius;
+                let target_radius = self.ground_radius(target_entity);
                 if !self.reaches(entity, target, here, target_position, range + target_radius) {
                     return TaskStep::MoveTo(target_position);
                 }

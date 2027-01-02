@@ -33,7 +33,8 @@
 #     the ship named in `shell_of` (its flight, blast and spread, and its broadside's damage a
 #     volley).
 # factions = ["garrison"]      # who fields it (data/factions.toml); everyone if left out
-# length = 168                 # land and sea: its model's length; its radius is half that
+# length = 168                 # land and sea: its model's length; its radius is half that. In the
+#                              # air, only how wide the ground it is raised on is
 # setup_seconds = 5            # artillery only: stands still this long before its guns fire
 # strength_over_rule = 1.5     # its strength over the one its target solves, in health and damage
 #
@@ -120,6 +121,7 @@ domain = "air"
 role = "bomber"
 cost = 9000
 speed_over_line = 0.8
+length = 210
 answer = "t3_air_superiority"
 weapons = [
     { job = "surface", kind = "bomb", share = 1.0 },

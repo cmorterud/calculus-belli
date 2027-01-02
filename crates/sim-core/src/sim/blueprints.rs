@@ -614,6 +614,9 @@ pub struct Blueprint {
     /// The tightest arc it can turn in while moving, in units. Zero turns on the spot.
     pub turn_radius: u32,
     pub radius: Fp,
+    /// How wide the ground it is raised on is, where it is drawn wider than its radius, as an
+    /// aircraft's wings are. Zero for a unit whose site is as wide as its radius.
+    pub site_width: Fp,
     /// Structure width in terrain cells. Zero for mobile units, except one raised in the field.
     pub footprint: u8,
     /// A mobile unit too big for a factory, raised in the field by builders as a structure is
@@ -727,6 +730,12 @@ impl Blueprint {
     /// Whether builders place it on the ground, as a structure or as a site raised in the field.
     pub const fn is_placed(&self) -> bool {
         self.footprint > 0
+    }
+
+    /// How far from its middle the ground it is raised on reaches: builders work on it from that
+    /// much further off. Its own radius, for all but a unit with a `site_width`.
+    pub fn site_radius(&self) -> Fp {
+        self.radius.max(self.site_width / 2)
     }
 
     pub const fn is_air(&self) -> bool {
@@ -1037,6 +1046,8 @@ struct RawUnit {
     /// The tightest arc, in units. Without one, a unit turns on the spot.
     turn_radius: Option<u32>,
     radius: Option<Number>,
+    /// How wide its site in the field is (`Blueprint::site_width`).
+    site_width: Option<Number>,
     footprint: Option<u8>,
     /// Raised in the field by builders, not in a factory (`Blueprint::field_built`).
     #[serde(default)]
@@ -1367,12 +1378,17 @@ impl BlueprintDb {
             } else {
                 whole(&unit.radius)?
             };
-            // A unit raised in the field stands on a site of as many cells as cover its width.
+            let site_width = whole(&unit.site_width)?;
+            if site_width > Fp::ZERO && !unit.field_built {
+                return Err(context("only a field_built unit has a site_width".into()));
+            }
+            // A unit raised in the field stands on a site of as many cells as cover its width, or
+            // the width it is drawn.
             let footprint = if unit.field_built {
                 if footprint > 0 || whole(&unit.speed)? <= Fp::ZERO {
                     return Err(context("a field_built unit is a mobile unit: a radius and a speed, no footprint".into()));
                 }
-                u8::try_from((radius.to_num::<i32>() * 2 + TERRAIN_CELL_UNITS - 1) / TERRAIN_CELL_UNITS).map_err(|_| context("too wide a field_built unit".into()))?
+                u8::try_from((site_width.to_num::<i32>().max(radius.to_num::<i32>() * 2) + TERRAIN_CELL_UNITS - 1) / TERRAIN_CELL_UNITS).map_err(|_| context("too wide a field_built unit".into()))?
             } else {
                 footprint
             };
@@ -1619,6 +1635,7 @@ impl BlueprintDb {
                 turn_rate: unit.turn_rate,
                 turn_radius: unit.turn_radius.unwrap_or(0),
                 radius,
+                site_width,
                 footprint,
                 field_built: unit.field_built,
                 vision: unit.vision.fp().map_err(context)?,
