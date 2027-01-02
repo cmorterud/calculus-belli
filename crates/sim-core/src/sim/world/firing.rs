@@ -81,7 +81,8 @@ impl Field<'_> {
 }
 
 /// What a weapon can hit. Only anti-air weapons hit aircraft, and most of them hit nothing else. A
-/// torpedo hits ships and submarines, and a submarine hunter's only submarines.
+/// torpedo hits what is on the water (ships, and structures built there) and submarines, and a
+/// submarine hunter's only submarines.
 #[derive(Copy, Clone)]
 struct Hits {
     air: bool,
@@ -211,7 +212,7 @@ impl Shooter<'_> {
         if hits.ground || hits.torpedo {
             grid.for_each_candidate(enemy, Layer::Mobile, x, y, reach + max_mobile, &mut consider);
         }
-        if hits.ground && max_structure > 0 {
+        if (hits.ground || hits.torpedo) && max_structure > 0 {
             grid.for_each_candidate(enemy, Layer::Structure, x, y, reach + max_structure, &mut consider);
         }
         if hits.torpedo {

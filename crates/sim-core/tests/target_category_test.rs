@@ -1,6 +1,6 @@
 //! Every weapon picks, and lands its shots on, only the kinds of unit it is for
-//! (GAME_SPECIFICATION.md §7): anti-air only aircraft in flight, torpedoes only ships and
-//! submarines, and ground weapons what is on the land or the water, never an aircraft in flight
+//! (GAME_SPECIFICATION.md §7): anti-air only aircraft in flight, torpedoes only ships,
+//! structures on the water and submarines, and ground weapons what is on the land or the water, never an aircraft in flight
 //! nor a submarine or seabed walker under the water. A tractor beam lifts only what moves on land.
 //!
 //! Each weapon of each unit is checked on its own, the unit's other weapons taken off or made
@@ -177,7 +177,7 @@ fn may_hit(weapon: &WeaponDef, kind: Kind) -> bool {
         Targets::Ground => ground,
         Targets::Air => kind == Air,
         Targets::Both => ground || kind == Air,
-        Targets::Naval => matches!(kind, Ship | SurfacedSub | Sub | Seabed),
+        Targets::Naval => matches!(kind, Ship | WaterStructure | SurfacedSub | Sub | Seabed),
         Targets::Submarines => matches!(kind, Sub | SurfacedSub),
     }
 }
@@ -584,11 +584,11 @@ fn no_weapon_hits_what_it_is_not_for() {
     );
 }
 
-/// A torpedo given a blast, as none has yet, bursts on the ship or submarine it reaches and hurts
-/// only ships and submarines round it: not an aircraft over it, as a steering shot's burst at an
+/// A torpedo given a blast, as none has yet, bursts on what it reaches and hurts only ships,
+/// submarines and structures on the water round it: not an aircraft over it, as a steering shot's burst at an
 /// aircraft hurts only aircraft, nor a hovercraft beside it.
 #[test]
-fn a_torpedo_with_a_blast_hurts_only_ships_and_submarines() {
+fn a_torpedo_with_a_blast_hurts_only_what_is_on_or_under_the_water() {
     let mut failures = Vec::new();
     let mut checked = 0;
     for mut case in cases()

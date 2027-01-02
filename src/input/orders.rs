@@ -90,10 +90,10 @@ pub struct RightClick<'a> {
 /// What a target is, which decides what weapons reach it.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum TargetKind {
-    /// On land, or a structure.
+    /// On land, a structure there, or a hovercraft.
     Ground,
     Air,
-    /// A ship, or a submarine on the surface: guns and torpedoes.
+    /// A ship, a submarine on the surface, or a structure on the water: guns and torpedoes.
     Surface,
     /// A submarine under the water: torpedoes.
     Submerged,
@@ -107,6 +107,7 @@ pub fn unit_target_kind(unit: &UnitView, blueprints: &BlueprintDb, surfaced: &[S
     let def = blueprints.get(BlueprintId(unit.blueprint));
     match def.movement {
         _ if def.is_air() => TargetKind::Air,
+        _ if def.is_structure() && def.on_water => TargetKind::Surface,
         crate::sim::components::MoveClass::Submarine if surfaced.binary_search(&unit.id).is_err() => TargetKind::Submerged,
         crate::sim::components::MoveClass::Submarine | crate::sim::components::MoveClass::Naval if !def.is_structure() => TargetKind::Surface,
         _ => TargetKind::Ground,
@@ -2485,6 +2486,29 @@ mod tests {
         assert!(map.can_reach(crate::sim::components::MoveClass::Land, [2_100.0, 2_000.0], [2_000.0, 2_000.0], 10.0));
         assert!(!map.can_reach(crate::sim::components::MoveClass::Naval, [9_000.0, 9_000.0], [2_000.0, 2_000.0], 10.0), "the middle of the island is far from any sea");
         assert!(map.can_reach(crate::sim::components::MoveClass::Hover, [9_000.0, 9_000.0], [2_000.0, 2_000.0], 10.0), "a hovercraft goes ashore");
+    }
+
+    /// Torpedo bombers are sent at a naval factory, in sight or on radar, and not at a factory on
+    /// land (the design owner, 2027-01-02).
+    #[test]
+    fn torpedo_bombers_are_sent_at_structures_on_the_water() {
+        let db = db();
+        let units = [
+            view(1, Team::Blue, db.id("t2_torpedo_bomber"), &db, 9_000.0, 9_000.0),
+            view(2, Team::Red, db.id("naval_factory"), &db, 2_000.0, 2_000.0),
+            view(3, Team::Red, db.id("land_factory_t1"), &db, 3_000.0, 2_000.0),
+        ];
+        let map = island(200.0);
+        let (orders, pointer) = island_click(&[SimId(1)], &units, &db, &map, [2_000.0, 2_000.0]);
+        assert_eq!(orders, [SimCommand::Attack { units: vec![SimId(1)], target: SimId(2) }]);
+        assert_eq!(pointer, Some(PointerTarget::Attack));
+        let (orders, pointer) = island_click(&[SimId(1)], &units, &db, &map, [3_000.0, 2_000.0]);
+        assert!(orders.is_empty(), "{orders:?}");
+        assert_eq!(pointer, Some(PointerTarget::OutOfReach));
+        for structure in db.iter().filter(|unit| unit.is_structure()) {
+            let kind = unit_target_kind(&view(4, Team::Red, db.id(&structure.key), &db, 2_000.0, 2_000.0), &db, &[]);
+            assert_eq!(kind, if structure.on_water { TargetKind::Surface } else { TargetKind::Ground }, "{}", structure.key);
+        }
     }
 
     /// Aircraft go anywhere, whatever is under them: over land they were taken for land vehicles,

@@ -1764,7 +1764,7 @@ extra_weapons = [
 missile_defense = { kind = "tactical", range = 620, reload_ticks = 18 }
 
 # Under the sea (GAME_SPECIFICATION.md §10). A submarine sails submerged, where only torpedoes
-# reach it and only sonar finds it. Torpedoes steer to ships and submarines, and hit nothing
+# reach it and only sonar finds it. Torpedoes steer to ships, submarines and structures on the water, and hit nothing
 # else. They top out at 30, two and a half times the fastest ship's speed, as the inspiration's top
 # out at two and a half to three times their ships'; they leave at a third of that, about a ship's,
 # as its leave at about their launcher's, and gather speed over two seconds, as its do

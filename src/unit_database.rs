@@ -316,7 +316,7 @@ fn weapon_stats(weapon: &WeaponDef) -> Vec<(&'static str, String)> {
             Targets::Ground => "ground and naval targets",
             Targets::Air => "aircraft only",
             Targets::Both => "aircraft and ground targets",
-            Targets::Naval => "ships and submarines only",
+            Targets::Naval => "ships, submarines and structures on the water",
             Targets::Submarines => "submarines only",
         }
         .to_string(),

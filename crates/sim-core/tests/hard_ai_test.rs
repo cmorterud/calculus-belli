@@ -237,15 +237,20 @@ fn hard_puts_most_of_its_engineers_on_a_t4_unit_it_has_begun() {
     assert_eq!(helping(Difficulty::Normal), 0);
 }
 
-/// Hard finishes T4 units in time to use them: over twelve matches on Stillwater, seven of the 24
-/// sides or more have had one by the 27th minute. With the AIs started 0 to 45 ticks late, 8 to 13
-/// do; without the extra engineers and most of them put to it, 0 to 5 do (2026-12-31). Fewer matches
-/// or an earlier minute do not tell the two apart: by the 25th it is 1 to 9 against 0 to 4.
+/// Hard finishes T4 units in time to use them: over 24 matches on Stillwater, twelve seeds with the
+/// AIs started at once and 45 ticks late, 14 of the 48 sides or more have had one by the 27th
+/// minute. Twelve matches alone swing too far: a change to what torpedoes hit took the first twelve
+/// from 8 sides to 5, and 72 matches, at six starts, from 62 to 58 (2027-01-02). Of twelve matches
+/// started 0 to 45 ticks late, 8 to 13 sides did; without the extra engineers and most of them put
+/// to it, 0 to 5 did (2026-12-31). Fewer matches or an earlier minute do not tell the two apart: by
+/// the 25th it is 1 to 9 against 0 to 4.
 #[test]
 #[cfg_attr(debug_assertions, ignore = "release only")]
 fn hard_finishes_t4_units() {
-    let playing: Vec<_> = (1..=12)
-        .map(|seed| {
+    let playing: Vec<_> = [0, 45]
+        .into_iter()
+        .flat_map(|late| (1..=12).map(move |seed| (late, seed)))
+        .map(|(late, seed)| {
             std::thread::spawn(move || {
                 let source = MapSource::Map(Arc::new(bundled("stillwater").expect("a bundled map")));
                 let mut world = source.scenario(seed).world;
@@ -253,6 +258,9 @@ fn hard_finishes_t4_units() {
                 world = source.scenario(seed).with_team_factions(factions).world;
                 let mut brains = [0, 1].map(|player| brain(&world, PlayerId(player), seed, Difficulty::Hard));
                 let mut finished = [false; 2];
+                for _ in 0..late {
+                    world.advance_tick(&[]);
+                }
                 while world.current_tick < 16_200 && finished != [true; 2] && world.match_result.is_none() {
                     advance_ai_vs_ai(&mut world, &mut brains);
                     for &(_, entity) in &world.units {
@@ -268,5 +276,5 @@ fn hard_finishes_t4_units() {
         .collect();
     let finished: Vec<[bool; 2]> = playing.into_iter().map(|playing| playing.join().expect("a match failed")).collect();
     let sides = finished.iter().flatten().filter(|&&side| side).count();
-    assert!(sides >= 7, "only {sides} sides had a T4 unit by minute 27: {finished:?}");
+    assert!(sides >= 14, "only {sides} sides had a T4 unit by minute 27: {finished:?}");
 }

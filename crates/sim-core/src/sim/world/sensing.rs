@@ -277,7 +277,9 @@ impl SimWorld {
                 continue;
             }
             let unit = (!record.gone).then_some(record.id);
-            contacts.push(ContactView { unit, x: record.x, y: record.y, z: record.z, is_air: false, is_naval: false, is_sub: false, is_structure: true });
+            // Only what is built on the water stands where the ground is under it.
+            let is_naval = self.terrain.under_water(Vec2Fp::new(Fp::from_bits(record.x), Fp::from_bits(record.y)));
+            contacts.push(ContactView { unit, x: record.x, y: record.y, z: record.z, is_air: false, is_naval, is_sub: false, is_structure: true });
         }
         // Decoys from the enemy's working jammers.
         let enemy = viewer.enemy();

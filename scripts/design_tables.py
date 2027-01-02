@@ -39,7 +39,7 @@ ENHANCEMENT_KEYS = set(
 FACTIONS = {"garrison": "Garrison", "breakers": "Breakers", "directorate": "Directorate"}
 MOVEMENT = {"land": "land", "naval": "ship", "submarine": "submarine", "hover": "hover", "seabed": "land and seabed"}
 KINDS = {None: "gun", "laser": "laser", "flak": "flak", "bomb": "bomb", "tactical_missile": "tactical missile", "strategic_missile": "strategic missile"}
-TARGETS = {None: "surface", "air": "aircraft", "naval": "ships and submarines", "submarines": "submarines"}
+TARGETS = {None: "surface", "air": "aircraft", "naval": "ships, submarines and structures on the water", "submarines": "submarines"}
 
 
 def number(value):
