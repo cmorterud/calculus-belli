@@ -17,6 +17,10 @@ use crate::sim::world::{point_blank, DetonationKind, ProjectileKind, ProjectileV
 
 /// The most puffs kept at once. The oldest go first, so that a huge battle cannot slow the frame.
 const MAX_PUFFS: usize = 6_000;
+/// The most puffs of strategic strikes and commanders' explosions, kept apart from the rest: a
+/// commander's army blows up with it, thousands of puffs at once, which would push out the
+/// explosion that everyone is to see. Enough for a dozen at once.
+const MAX_GREAT_PUFFS: usize = 1_000;
 /// How far apart a missile's trail puffs are, as a share of the puff's size.
 const TRAIL_SPACING: f64 = 0.6;
 /// How opaque smoke is when fresh. It thins away as it ages.
@@ -307,6 +311,9 @@ pub struct WreckOrigin {
 pub struct Effects {
     // Queues, so that dropping the oldest when full costs nothing however many there are.
     puffs: VecDeque<Puff>,
+    /// Those of strategic strikes and commanders' explosions, and whether one is being set off now.
+    great_puffs: VecDeque<Puff>,
+    great: bool,
     scars: VecDeque<Scar>,
     tracks: VecDeque<Track>,
     wake_stretches: VecDeque<WakeStretch>,
@@ -1029,11 +1036,11 @@ impl Effects {
     }
 
     pub fn len(&self) -> usize {
-        self.puffs.len()
+        self.puffs.len() + self.great_puffs.len()
     }
 
     pub fn is_empty(&self) -> bool {
-        self.puffs.is_empty()
+        self.puffs.is_empty() && self.great_puffs.is_empty()
     }
 
     /// Leaves a mark on the ground at `at`. One that lands mostly on a recent mark of the same
@@ -1061,10 +1068,11 @@ impl Effects {
     }
 
     fn add(&mut self, puff: Puff) {
-        if self.puffs.len() >= MAX_PUFFS {
-            self.puffs.pop_front();
+        let (puffs, most) = if self.great { (&mut self.great_puffs, MAX_GREAT_PUFFS) } else { (&mut self.puffs, MAX_PUFFS) };
+        if puffs.len() >= most {
+            puffs.pop_front();
         }
-        self.puffs.push_back(puff);
+        puffs.push_back(puff);
     }
 
     /// A blast of `size` across at `at`: a fireball that swells to that width, and smoke that
@@ -1740,7 +1748,11 @@ impl Effects {
             match projectile.kind {
                 ProjectileKind::Shell => self.burst(at, style, size, on_water, time, seed),
                 ProjectileKind::TacticalMissile | ProjectileKind::Interceptor => self.missile_burst(at, size, style.gunnery, time, seed),
-                ProjectileKind::StrategicMissile => self.mushroom(at, size, style.gunnery, time, seed),
+                ProjectileKind::StrategicMissile => {
+                    self.great = true;
+                    self.mushroom(at, size, style.gunnery, time, seed);
+                    self.great = false;
+                }
                 ProjectileKind::Discharge | ProjectileKind::Beam => self.explode(at, size, style.gunnery, time, seed),
             }
             // Shells that land leave a crater, and a strategic missile scorches a wide circle. Flak
@@ -1822,7 +1834,9 @@ impl Effects {
             let away = |unit: &&UnitView| f64::from(unit.x - blast.x).hypot(f64::from(unit.y - blast.y));
             let nearest = || gone.iter().filter(|unit| unit.team == blast.team).min_by(|a, b| away(a).total_cmp(&away(b))).map(|unit| unit.faction);
             let gunnery = told.map(|detonation| detonation.faction).or_else(nearest).map_or_else(Gunnery::default, Gunnery::of);
+            self.great = told.is_some();
             self.explode(at, size, gunnery, time, seed);
+            self.great = false;
             if let Some(spot) = marks(at, SCAR_REACH) {
                 self.ground_flash_of(gunnery, spot, size, time);
                 self.scar(spot, size * 0.55, false, time, seed);
@@ -2573,8 +2587,9 @@ impl Effects {
     /// Forgets puffs and scars that have gone, and draws the rest.
     pub fn build(&mut self, time: f64, eye: [f64; 3], out: &mut InstanceBatches) {
         // A clock that went backwards is a new game: start clean.
-        self.puffs
-            .retain(|puff| time - puff.born < puff.life && puff.born - time < 10.0);
+        for puffs in [&mut self.puffs, &mut self.great_puffs] {
+            puffs.retain(|puff| time - puff.born < puff.life && puff.born - time < 10.0);
+        }
         self.scars
             .retain(|scar| time - scar.born < SCAR_LIFE && scar.born - time < 10.0);
         self.tracks
@@ -2752,7 +2767,7 @@ impl Effects {
             let width = scar.radius * 2.0;
             out.push(Shape::Scar, painted(scar.at, [width, width, 1.0], [angle.cos(), angle.sin()], look, look, look, 0.0, eye));
         }
-        for puff in &self.puffs {
+        for puff in self.great_puffs.iter().chain(&self.puffs) {
             let Some((at, size, color)) = puff.at_time(time) else { continue };
             if size <= 0.0 {
                 continue;
@@ -3484,6 +3499,27 @@ mod tests {
         assert!(!told.is_empty());
         assert_eq!(plain.rings.len(), 0, "nobody says whose it was");
         assert!(!told.rings.is_empty(), "the Directorate's ring of light");
+    }
+
+    /// However much else goes up with them, as when a commander takes its whole army with it, the two
+    /// explosions everyone is to see are not pushed out by the limit on puffs.
+    #[test]
+    fn a_nuke_and_a_commander_are_not_lost_in_a_great_battle() {
+        use crate::sim::world::{BlastView, Detonation};
+        let mut after = snapshot(2);
+        after.landed = vec![shell(5, ProjectileKind::StrategicMissile)];
+        after.blasts = vec![BlastView { team: Team::Red, x: 4096 * 900, y: 0, radius: 4096 * 300 }];
+        after.detonations = vec![Detonation { kind: DetonationKind::Commander, x: 4096 * 900, y: 0, faction: FactionId::GARRISON }];
+        let mut effects = Effects::new();
+        effects.note_events(&snapshot(1), &after, 0.0, &|_, _| 0.0, None, &[]);
+        let great = effects.great_puffs.len();
+        assert!(great > 40, "both are kept apart: {great} puffs");
+        for index in 0..2 * MAX_PUFFS as u64 {
+            effects.smoke([0.0; 3], 2.0, 4.0, 1, 0.0, index);
+        }
+        assert_eq!(effects.puffs.len(), MAX_PUFFS, "the rest keep to their limit");
+        assert_eq!(effects.great_puffs.len(), great);
+        assert!(count(&mut effects, 8.0, Shape::Smoke) >= 8, "the cloud still stands");
     }
 
     /// A missile's tail burns as it flies, and an artillery round leaves a wisp of smoke.
