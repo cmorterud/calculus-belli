@@ -235,7 +235,7 @@ impl Connecting {
                     for rest in incoming {
                         match rest {
                             News::Message(message) => lockstep.receive(message),
-                            News::Gone(why) => lockstep.status.ended = Some(why),
+                            News::Gone(why) => lockstep.status.ended = lockstep.status.ended.take().or(Some(why)),
                         }
                     }
                     self.link.keep_trying = RECONNECT_FOR;
@@ -370,7 +370,7 @@ impl OnlineMatch {
                     }
                     self.lockstep.receive(message);
                 }
-                News::Gone(why) => self.lockstep.status.ended = Some(why),
+                News::Gone(why) => self.lockstep.status.ended = self.lockstep.status.ended.take().or(Some(why)),
             }
         }
         while self.unheard.front().is_some_and(|(_, given, _)| given.elapsed() > ORDER_LIFE) {
@@ -399,10 +399,12 @@ impl OnlineMatch {
 
     fn show_status(&mut self, world: &SimWorld) {
         let backlog = self.lockstep.backlog(world.current_tick);
+        let over = self.is_over();
         let status = &mut self.lockstep.status;
         status.backlog = backlog;
         status.watch = self.lockstep.watching.as_ref().map(|watching| watching.status(world.current_tick, backlog));
-        status.reconnecting = self.link.lost_since();
+        // Once it is over the relay may hang up, and nothing is opened again.
+        status.reconnecting = self.link.lost_since().filter(|_| !over);
         status.round_trip = self.link.round_trip();
         if let Ok(mut shown) = self.status.lock() {
             if *shown != *status {

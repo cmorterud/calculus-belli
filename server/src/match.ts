@@ -298,7 +298,7 @@ export class Match extends DurableObject<Env> {
 
   summary() {
     const meta = this.meta!;
-    return { id: meta.id, name: meta.name, settings: meta.settings, phase: meta.phase, players: this.players(), capacity: this.capacity(), turn: meta.nextTurn, behind: this.behind(), watchers: this.watchers.count() };
+    return { id: meta.id, name: meta.name, settings: meta.settings, phase: meta.phase, players: this.players(), capacity: this.capacity(), turn: meta.nextTurn, behind: this.behind(), over: this.over() !== null, watchers: this.watchers.count() };
   }
 
   private capacity(): number {

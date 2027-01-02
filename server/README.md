@@ -197,7 +197,8 @@ every two minutes, only while it is looked at.
 Watching costs nearly nothing ([docs/online-play.md](../docs/online-play.md), "Watching a match"): the match's object is awake for its players anyway,
 what it sends out is free, and Cloudflare answers watchers' pings without it (`setWebSocketAutoResponse`).
 Opening a match to watch is one request and its `hello` a twentieth of one. Once a match is over its
-watchers are sent the rest and let go.
+watchers are sent the rest and let go. With `--watchers 20`, the crowd below put 400 watchers on 20 of its 40 matches: no
+more rows, one message more each, and turns as punctual as without them.
 
 `node test/crowd.mjs --matches 150 --visitors 600 --seconds 50` plays that many matches at once, half of
 them through Quick Match, on a relay on this machine, and says whether every turn and order came on time and

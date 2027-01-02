@@ -154,6 +154,9 @@ test("once the match is over a watcher is sent the rest and let go", async () =>
   await sleep(200);
   assert.equal(closed, 1000);
   assert.ok(a.inbox.some((m) => m.t === "watchers" && m.count === 0));
+  // Its page says so too, though the players could still come back to it.
+  assert.equal((await info(id)).phase, "running");
+  assert.match(await (await fetch(`${relay.base}/w/${id}`)).text(), /The match is over/);
 
   // It can still be watched from the start: by its replay as well.
   const later = relay.watcher(id);

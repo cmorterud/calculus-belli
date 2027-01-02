@@ -247,6 +247,19 @@ mod tests {
         }
     }
 
+    /// The relay sends a watcher all of a match that is over at once and hangs up, which may be before
+    /// the worker has it.
+    #[test]
+    fn a_match_that_is_over_does_not_wait_for_its_connection() {
+        let mut given = started();
+        given.lockstep.receive(serde_json::from_str(r#"{"t":"ended","reason":"it was decided"}"#).unwrap());
+        let mut there = OnlineMatch::take_over(given.hand_over().0, None).unwrap();
+        there.poll(&there.scenario().unwrap().world);
+        let status = there.status();
+        let status = status.lock().unwrap();
+        assert_eq!((status.reconnecting, status.ended.as_deref()), (None, Some("it was decided")));
+    }
+
     #[test]
     fn the_status_reads_as_it_was_written() {
         let mut status = started().lockstep.status;

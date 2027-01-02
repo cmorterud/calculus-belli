@@ -16,6 +16,8 @@ interface Summary {
   players: PlayerInfo[];
   turn: number;
   behind: number;
+  /** All of it has been played, though it may be a while yet until it counts as ended. */
+  over: boolean;
 }
 
 /** GET /w/:id. */
@@ -56,7 +58,8 @@ function mapOf(map: unknown) {
 }
 
 function page(match: Summary, origin: string, siteName: string, stale: boolean): string {
-  const { id, phase, settings, players } = match;
+  const { id, settings, players } = match;
+  const phase = match.over ? "ended" : match.phase;
   const map = mapOf(settings.map);
   const size = `${settings.per_team}v${settings.per_team}`;
   const never = phase === "ended" && match.turn === 0;
