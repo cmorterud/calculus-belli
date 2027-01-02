@@ -263,6 +263,7 @@ impl Plan {
                     Difficulty::Easy => "Easy",
                     Difficulty::Normal => "Normal",
                     Difficulty::Hard => "Hard",
+                    Difficulty::Expert => "Expert",
                 };
                 format!("Against the {level} AI")
             }

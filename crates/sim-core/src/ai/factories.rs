@@ -4,7 +4,6 @@ use super::*;
 
 /// Mass income, a second, at which the AI takes each step up the tech tree.
 const T2_INCOME: i64 = 8;
-const T3_INCOME: i64 = 50;
 /// The most energy income a factory upgrade waits for, a second.
 const UPGRADE_ENERGY_INCOME: i64 = 1_500;
 /// The most mobile shields the AI keeps, since each costs as much energy to run as four T1
@@ -12,8 +11,7 @@ const UPGRADE_ENERGY_INCOME: i64 = 1_500;
 const MAX_MOBILE_SHIELDS: usize = 2;
 /// Mass income at which it upgrades its other T1 factories to T2.
 const SECOND_T2_INCOME: i64 = 20;
-/// Mass income at which it starts upgrading extractors to T2, and to T3.
-const EXTRACTOR_T2_INCOME: i64 = 10;
+/// Mass income at which it starts upgrading extractors to T3.
 const EXTRACTOR_T3_INCOME: i64 = 40;
 const AIR_T2_INCOME: i64 = 25;
 const AIR_T3_INCOME: i64 = 60;
@@ -108,13 +106,13 @@ impl AiBrain {
             // costs, an upgrade to T3 takes minutes, and the only factory upgrading left the AI no
             // army.
             let others_producing = self.skill.upgrade_alone || forces.factories.iter().any(|other| other.id != factory.id && other.finished && !other.upgrading);
-            let upgrade_wanted = others_producing && world.current_tick >= self.skill.first_upgrade_tick && upgrade.is_some_and(|into| {
+            let upgrade_wanted = others_producing && !self.outgunned && world.current_tick >= self.skill.first_upgrade_tick && upgrade.is_some_and(|into| {
                 let into = world.blueprints.get(into);
                 let allowed = world.support_allowed(self.team, into.id) && (!into.support || headquarters >= into.tier);
                 let income = match (into.tier, factory.tier < headquarters || factory.support) {
                     (2, false) => self.tech(T2_INCOME),
                     (2, true) => self.tech(SECOND_T2_INCOME),
-                    _ => self.tech(T3_INCOME),
+                    _ => self.tech(self.skill.t3_income),
                 };
                 // An upgrade draws a great deal of energy, so it waits for an economy that can feed it.
                 // Started into a stall, a factory upgrade drags out everything else for minutes.
@@ -315,7 +313,8 @@ impl AiBrain {
                     };
                     // A third fighters, or two thirds against enemy aircraft.
                     let fighter_turn = if air_threat { !self.air_counter.is_multiple_of(3) } else { self.air_counter.is_multiple_of(3) };
-                    if fighter_turn && !(guard_short && tier >= 3) { fighter } else { strike }
+                    let usual = if fighter_turn && !(guard_short && tier >= 3) { fighter } else { strike };
+                    self.expert_aircraft(world, tier).unwrap_or(usual)
                 }
             };
             commands.push(SimCommand::QueueUnit { factory: factory.id, blueprint: item, count: 1 });
@@ -328,7 +327,7 @@ impl AiBrain {
         let mass_income = self.planned_income((economy.mass_income * 10).to_num::<i64>());
         // Upgrades pay for themselves, so they go ahead while factories spend all the mass, but
         // not into a stall, which would slow everything.
-        if mass_income < self.tech(EXTRACTOR_T2_INCOME) || economy.satisfaction < Res::ONE * 9 / 10 {
+        if self.outgunned || mass_income < self.tech(self.skill.extractor_t2_income) || economy.satisfaction < Res::ONE * 9 / 10 {
             return;
         }
         let energy_is_low = economy.energy < economy.energy_capacity * 2 / 5 && economy.energy_demand > economy.energy_income;
@@ -343,7 +342,7 @@ impl AiBrain {
             }
         }
         let under_way = forces.extractor_sites.iter().filter(|extractor| extractor.upgrading).count();
-        if under_way > mass_income as usize / 25 {
+        if under_way > mass_income as usize / self.skill.income_an_upgrade {
             return;
         }
         let top = if mass_income >= self.tech(EXTRACTOR_T3_INCOME) { 2 } else { 1 };

@@ -390,7 +390,7 @@ mod tests {
             serde_json::from_str(rest.split_once(';').unwrap().0).unwrap()
         };
         let levels = list("AI_LEVELS");
-        assert!(levels.len() == 4 && levels.iter().all(|level| crate::ai::Difficulty::from_name(level).is_some_and(|read| read.name() == level)), "{levels:?}");
+        assert!(levels.len() == 5 && levels.iter().all(|level| crate::ai::Difficulty::from_name(level).is_some_and(|read| read.name() == level)), "{levels:?}");
         let strategies: Vec<String> = crate::ai_strategy::Strategy::all().iter().map(|strategy| strategy.id.clone()).chain(["random".to_string()]).collect();
         assert_eq!(list("AI_STRATEGIES"), strategies);
     }

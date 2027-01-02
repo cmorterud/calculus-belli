@@ -96,7 +96,7 @@ export interface Computer {
 }
 
 /** The AI's levels and strategies, by their ids (a test in src/site.rs holds them to the game's). */
-export const AI_LEVELS = ["beginner", "easy", "normal", "hard"];
+export const AI_LEVELS = ["beginner", "easy", "normal", "hard", "expert"];
 export const AI_STRATEGIES = ["balanced", "rush", "tech", "air", "naval", "turtle", "random"];
 
 export function computerOf(asked: unknown): Computer | undefined {

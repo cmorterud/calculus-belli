@@ -22,6 +22,24 @@ const FIRST_AIR_WAVE: usize = 6;
 const LARGEST_AIR_WAVE: usize = 16;
 const HARD_LARGEST_AIR_WAVE: usize = 10;
 const T3_ENGINEERS: usize = 2;
+/// Mass income at which it starts upgrading extractors to T2, and how much of it pays for one more
+/// upgrade at once.
+const EXTRACTOR_T2_INCOME: i64 = 10;
+const INCOME_AN_UPGRADE: usize = 25;
+/// Mass income at which it builds its first air factory, without a T2 land headquarters.
+const AIR_FACTORY_INCOME: i64 = 15;
+/// Mass income at which its land factory upgrades to T3.
+const T3_INCOME: i64 = 50;
+/// Mass income from which it keeps a guard against enemy T4 units, by when an enemy could be near
+/// one, seen or not.
+const GUARD_INCOME: i64 = 150;
+/// Expert's own, each from matches with it set higher and lower (2027-01-02): it starts on upgrades
+/// later and does fewer at once, which leaves more for its army, and has T3 aircraft far sooner.
+const EXPERT_EXTRACTOR_T2_INCOME: i64 = 25;
+const EXPERT_INCOME_AN_UPGRADE: usize = 50;
+const EXPERT_AIR_FACTORY_INCOME: i64 = 8;
+const EXPERT_T3_INCOME: i64 = 65;
+const EXPERT_GUARD_INCOME: i64 = 50;
 const MAX_POINT_DEFENSES: usize = 4;
 
 /// How hard the AI plays. The player's opponent is easy unless asked otherwise. AI-vs-AI
@@ -41,6 +59,9 @@ pub enum Difficulty {
     Normal,
     /// Normal, by the same rules and with nothing extra, playing a finer game (`ai/tactics.rs`).
     Hard,
+    /// Hard, by the same rules and with nothing extra: it scouts, raids, and goes for
+    /// the enemy commander with bombers (`ai/expert.rs`).
+    Expert,
 }
 
 /// Easy's army grows by one unit every 45 seconds from ten minutes in, so that an opponent left
@@ -61,6 +82,7 @@ impl Difficulty {
             "easy" => Some(Self::Easy),
             "normal" => Some(Self::Normal),
             "hard" => Some(Self::Hard),
+            "expert" => Some(Self::Expert),
             _ => None,
         }
     }
@@ -72,6 +94,7 @@ impl Difficulty {
             Self::Easy => "easy",
             Self::Normal => "normal",
             Self::Hard => "hard",
+            Self::Expert => "expert",
         }
     }
 
@@ -127,9 +150,16 @@ impl Difficulty {
                 upgrade_alone: false,
                 first_upgrade_tick: 0,
                 finer: false,
+                expert: false,
                 backs_allies: false,
                 spares_generators: true,
                 own_units_tick: None,
+                extractor_t2_income: EXTRACTOR_T2_INCOME,
+                income_an_upgrade: INCOME_AN_UPGRADE,
+                air_factory_income: AIR_FACTORY_INCOME,
+                t3_income: T3_INCOME,
+                guard_income: GUARD_INCOME,
+                tactical_launcher: true,
             },
             Self::Normal => Skill {
                 think_interval: THINK_INTERVAL,
@@ -162,13 +192,30 @@ impl Difficulty {
                 upgrade_alone: false,
                 first_upgrade_tick: 0,
                 finer: false,
+                expert: false,
                 backs_allies: false,
                 spares_generators: false,
                 own_units_tick: Some(NORMAL_OWN_UNITS_TICKS),
+                extractor_t2_income: EXTRACTOR_T2_INCOME,
+                income_an_upgrade: INCOME_AN_UPGRADE,
+                air_factory_income: AIR_FACTORY_INCOME,
+                t3_income: T3_INCOME,
+                guard_income: GUARD_INCOME,
+                tactical_launcher: true,
             },
             // Normal's numbers, but for strike aircraft in smaller groups, sooner; the rest of the
             // difference is how it plays (`tactics`).
             Self::Hard => Skill { largest_air_wave: HARD_LARGEST_AIR_WAVE, finer: true, own_units_tick: Some(0), ..Self::Normal.skill() },
+            Self::Expert => Skill {
+                expert: true,
+                extractor_t2_income: EXPERT_EXTRACTOR_T2_INCOME,
+                income_an_upgrade: EXPERT_INCOME_AN_UPGRADE,
+                air_factory_income: EXPERT_AIR_FACTORY_INCOME,
+                t3_income: EXPERT_T3_INCOME,
+                guard_income: EXPERT_GUARD_INCOME,
+                tactical_launcher: false,
+                ..Self::Hard.skill()
+            },
         }
     }
 }
@@ -226,12 +273,22 @@ pub(super) struct Skill {
     /// Whether it does what only Hard does (`tactics`): balances energy against materiel, keeps its
     /// commander safe, and joins its allies' attacks.
     pub(super) finer: bool,
+    /// Whether it does what only Expert does (`expert`).
+    pub(super) expert: bool,
     /// Whether it sets out with an attack a person on its team makes (`Skill::beside_a_person`).
     pub(super) backs_allies: bool,
     /// Whether it leaves off generators while its energy is full and well ahead of what it spends.
     pub(super) spares_generators: bool,
     /// From when it builds its faction's own units and T4 ones, if it ever does.
     pub(super) own_units_tick: Option<u32>,
+    pub(super) extractor_t2_income: i64,
+    /// One more extractor upgrades at once for each this much mass income.
+    pub(super) income_an_upgrade: usize,
+    pub(super) air_factory_income: i64,
+    pub(super) t3_income: i64,
+    pub(super) guard_income: i64,
+    /// Whether it builds a tactical missile launcher, which Expert's materiel does better without.
+    pub(super) tactical_launcher: bool,
 }
 
 impl Skill {
