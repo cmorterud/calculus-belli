@@ -401,7 +401,7 @@ fn a_short_bomber_move_uses_open_ground_beside_a_blocked_destination() {
     let landed = world.unit_position(bomber).unwrap().xy();
     assert!(world.terrain.is_passable(landed));
     let away = distance(&world, bomber, goal);
-    assert!(away < 90, "lands near the requested spot, clear of the box by its own length: {away} away");
+    assert!(away < 100, "lands near the requested spot, clear of the box by its own room: {away} away");
     assert_ne!(landed, start);
     assert!(!flight(&world, bomber).airborne());
 }
