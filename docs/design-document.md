@@ -2214,7 +2214,7 @@ How to read them:
 | Mobile Shield Generator | 2 | all | 214 | 873 | 640 | 138 | 62 | 90 / 37 | 11 | land | 480 |  |
 | Mallet | 2 | Garrison | 180 | 900 | 1,080 | 2,615 | 58 | 84 / 37 | 11 | land | 480 |  |
 | Mobile Heavy Artillery | 3 | all | 480 | 2,400 | 2,880 | 1,300 | 58 | 114 / 43 | 13 | land | 580 |  |
-| Azimuth | 3 | Directorate | 480 | 2,400 | 2,880 | 1,088.5 | 58 | 114 / 43 | 13 | land | 580 |  |
+| Azimuth | 3 | Directorate | 480 | 2,400 | 2,880 | 1,632.8 | 58 | 114 / 43 | 13 | land | 580 |  |
 | Bulwark | 3 | Garrison | 536 | 2,680 | 3,216 | 106 | 61 | 120 / 43 | 13 | land | 580 |  |
 | Heavy Walker | 3 | Garrison, Directorate | 360 | 1,800 | 2,160 | 4,292 | 61 | 120 | 13 | land | 580 |  |
 | Siege Walker | 3 | all | 720 | 3,600 | 4,320 | 11,191 | 43 | 85 | 15 | land | 520 |  |
@@ -2222,10 +2222,10 @@ How to read them:
 | Maul | 3 | Breakers | 360 | 1,800 | 2,160 | 4,403 | 61 | 120 | 13 | land | 580 |  |
 | Sextant | 3 | Directorate | 423 | 2,124 | 2,124 | 2,934 | 61 | 120 | 13 | land | 580 |  |
 | Rampart | 4 | Garrison | 8,000 | 40,000 | 48,000 | 36,912 | 46 | 90 / 267 | 80 | land | 580 |  |
-| Courser | 4 | Breakers | 7,200 | 36,000 | 43,200 | 45,548 | 92 | 181 / 300 | 90 | hover | 580 |  |
-| Isobath | 4 | Directorate | 7,200 | 36,000 | 43,200 | 93,185 | 61 | 120 / 260 | 78 | land and seabed | 580 |  |
+| Courser | 4 | Breakers | 7,200 | 36,000 | 43,200 | 38,716 | 92 | 181 / 300 | 90 | hover | 580 |  |
+| Isobath | 4 | Directorate | 7,200 | 36,000 | 43,200 | 83,867 | 61 | 120 / 260 | 78 | land and seabed | 580 |  |
 | Cleaver | 4 | Breakers | 8,000 | 40,000 | 48,000 | 104,172 | 61 | 120 / 300 | 90 | land | 580 |  |
-| Drophammer | 4 | Garrison | 8,000 | 40,000 | 48,000 | 68,868 | 46 | 90 / 300 | 90 | land | 580 |  |
+| Drophammer | 4 | Garrison | 8,000 | 40,000 | 48,000 | 80,346 | 46 | 90 / 300 | 90 | land | 580 |  |
 
 **Ships and submarines**
 
@@ -2398,7 +2398,7 @@ How to read them:
 | SAM Launcher | missile | aircraft | 1,200 | 1.4 | 850 |  | 900 |  | 180 | homes in |
 | Heavy Artillery Installation | gun | surface | 3,000 to 16,500 | 13.3 | 11,191 | 44 | 1,180 | 175 | 3 | 16,000 energy a shot, artillery, arc as high as 0.62 of the distance |
 | Mobile Heavy Artillery | gun | surface | 417 to 1,666 | 14.2 | 882.2 | 40 | 469 | 60 | 28 | stands still 1 s first, artillery |
-| Azimuth | tactical missile | surface | 379 to 1,515 | 14.2 | 184.7 | 11 | 320 |  |  | 4 shots over 2 s, stands still 1 s first, flies 40 high, artillery, fires by itself |
+| Azimuth | tactical missile | surface | 379 to 1,515 | 14.2 | 277 | 11 | 320 |  |  | 4 shots over 2 s, stands still 1 s first, flies 40 high, artillery, fires by itself |
 | Battleship | gun | surface | 2,990 | 13.5 | 4,400 | 15 | 1,500 | 6 | 238 | lobbed, sits 28 ahead of the middle |
 | Battleship | gun | surface | 2,990 | 13.5 | 4,400 | 15 | 1,500 | 6 | 238 | lobbed, fires with the main weapon, sits 10 ahead of the middle |
 | Battleship | gun | surface | 2,990 | 13.5 | 4,400 | 15 | 1,500 | 6 | 238 | lobbed, fires with the main weapon, faces astern, sits 31 behind the middle |
@@ -2434,14 +2434,14 @@ How to read them:
 | Meridian | 2 × laser | surface | 3,406 | 0.3 | 216.8 |  | at once |  | 105 |  |
 | Meridian | gun | aircraft | 1,640 | 0.3 | 108.4 |  | 900 |  | 180 |  |
 | Ecliptic | bomb | surface | 1,800 | 8 | 4,163.6 | 40 | 400 |  |  | 5 shots over 0.5 s |
-| Courser | 4 × gun | surface | 717 | 1 | 476.8 | 30 | 1,310 |  | 141 |  |
-| Courser | gun | aircraft | 1,088 | 0.3 | 101 |  | 900 |  | 180 |  |
-| Isobath | 3 × laser | surface | 594 | 0.3 | 390.2 |  | at once |  | 140 |  |
-| Isobath | gun | aircraft | 1,088 | 0.3 | 206.6 |  | 900 |  | 180 |  |
+| Courser | 4 × gun | surface | 717 | 1 | 405.3 | 30 | 1,310 |  | 141 |  |
+| Courser | gun | aircraft | 1,088 | 0.3 | 85.8 |  | 900 |  | 180 |  |
+| Isobath | 3 × laser | surface | 594 | 0.3 | 351.2 |  | at once |  | 140 |  |
+| Isobath | gun | aircraft | 1,088 | 0.3 | 185.9 |  | 900 |  | 180 |  |
 | Cleaver | 2 × gun | surface | 773 | 3 | 6,542.8 |  | 1,410 |  | 123 |  |
 | Cleaver | gun | aircraft | 1,088 | 0.3 | 230.9 |  | 900 |  | 180 |  |
-| Drophammer | gun | surface | 759 | 3 | 5,111.9 | 60 | 1,390 |  | 114 |  |
-| Drophammer | flak | aircraft | 1,088 | 0.3 | 90.2 | 80 | 400 | 60 | 180 |  |
+| Drophammer | gun | surface | 759 | 3 | 5,963.9 | 60 | 1,390 |  | 114 |  |
+| Drophammer | flak | aircraft | 1,088 | 0.3 | 105.2 | 80 | 400 | 60 | 180 |  |
 
 ### A.4 Flight, shields, defenses and the rest
 
