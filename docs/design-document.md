@@ -476,7 +476,7 @@ So a full ring of generators gives about the same total whatever it surrounds. B
 
 A factory builds a queue of units, one at a time. On **repeat**, each finished unit goes back on the end. Builders can assist it. Pausing it stops its spending but keeps its progress.
 
-A factory can be told to **assist another factory**. When it has nothing of its own to build, it takes the next item from the other's queue that has not been started and that it can build. If that factory repeats, a copy goes to the back of its queue, so the cycle goes on. It uses the other's rally point if it has none of its own. If factory B helps A and C helps B, C also finds work in A's queue.
+A factory can be told to **assist another factory**. When it has nothing of its own to build, it takes the next item from the other's queue that has not been started and that it can build. If that factory repeats, a copy goes to the back of its queue, so the cycle goes on. If factory B helps A and C helps B, C also finds work in A's queue. While it helps, everything it makes goes to the rally point of the factory at the head of that line (A), not its own. If A has none, the next one back along the line that has one is used. Factories that help each other in a ring each keep their own.
 
 ### 10.2 Tiers, headquarters and support
 

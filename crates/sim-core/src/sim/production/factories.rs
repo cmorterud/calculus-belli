@@ -66,14 +66,20 @@ impl SimWorld {
         bay_heading(on_water, flies, center, self.bay_target(rally))
     }
 
-    /// The factory whose rally point `factory` sends what it makes to: itself, or else, while it
-    /// helps another, the nearest it helps that has one (`helped_factories`).
-    pub(super) fn rally_source(&self, factory: hecs::Entity) -> hecs::Entity {
-        let has_rally = |&entity: &hecs::Entity| self.ecs.get::<&Factory>(entity).is_ok_and(|factory| factory.rally.is_some());
-        if has_rally(&factory) {
-            return factory;
-        }
-        self.helped_factories(factory).into_iter().find(has_rally).unwrap_or(factory)
+    /// The factory whose rally point `factory` sends what it makes to: while it helps another,
+    /// the one at the head of the line it is in (`helped_factories`), so that all that line makes
+    /// gathers in one place; else itself. Where that one has no rally point, the next back along
+    /// the line that has, which may be `factory`. Factories that help each other in a ring have
+    /// no head: each keeps its own, or takes the next round the ring, and a helper from outside
+    /// goes by the one it reaches the ring at.
+    pub(in crate::sim) fn rally_source(&self, factory: hecs::Entity) -> hecs::Entity {
+        let mut line = vec![factory];
+        line.extend(self.helped_factories(factory));
+        let last = line.len() - 1;
+        let after_last = self.ecs.get::<&Factory>(line[last]).ok().and_then(|factory| factory.assisting).and_then(|helped| self.factory_entity(helped));
+        let head = line.iter().position(|&entity| Some(entity) == after_last).unwrap_or(last);
+        let has_rally = |entity: &hecs::Entity| self.ecs.get::<&Factory>(*entity).is_ok_and(|factory| factory.rally.is_some());
+        line[head..].iter().chain(line[..head].iter().rev()).copied().find(has_rally).unwrap_or(factory)
     }
 
     /// Where a factory sends what it makes (`rally_source`).
