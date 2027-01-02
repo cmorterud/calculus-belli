@@ -419,6 +419,7 @@ impl SimWorld {
                         rally: factory.rally.map(place),
                         rally_route: factory.rally_route.iter().map(|stop| (stop.kind, place(stop.point))).collect(),
                         assisting: factory.assisting,
+                        rally_from: Some(self.rally_source(entity)).filter(|&source| source != entity).and_then(|source| self.ecs.get::<&SimId>(source).ok().map(|id| *id)),
                     })
                 })
                 .collect()

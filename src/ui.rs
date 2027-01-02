@@ -1790,7 +1790,8 @@ pub fn order_handles(snapshot: &SimSnapshot) -> Vec<OrderHandle> {
         .collect();
     // Factories given a rally together keep sharing it.
     let mut rallies: Vec<(Vec<RallyStopView>, Vec<SimId>)> = Vec::new();
-    for factory in snapshot.factories.iter().filter(|factory| own(factory.id)) {
+    // One whose units go to another's rally shows that one's, and not its own.
+    for factory in snapshot.factories.iter().filter(|factory| own(factory.id) && factory.rally_from.is_none()) {
         let rally = factory.rally_stops();
         match rallies.iter_mut().find(|(stops, _)| *stops == rally) {
             Some((_, factories)) => factories.push(factory.id),
@@ -4391,8 +4392,10 @@ fn trails_for(previous: &SimSnapshot, current: &SimSnapshot, alpha: f64, selecte
         let start: [f64; 3] = std::array::from_fn(|axis| before[axis] + (now[axis] - before[axis]) * alpha);
 
         if let Some(factory) = current.factories.iter().find(|factory| factory.id == id) {
-            let stops = factory.rally_stops();
-            let opacity = if factory.rally_route.is_empty() { RALLY_OPACITY } else { RALLY_ROUTE_OPACITY };
+            // While it helps another, its units go to that one's rally, so its line does too.
+            let rally = factory.rally_from.and_then(|source| current.factories.iter().find(|other| other.id == source)).unwrap_or(factory);
+            let stops = rally.rally_stops();
+            let opacity = if rally.rally_route.is_empty() { RALLY_OPACITY } else { RALLY_ROUTE_OPACITY };
             let leg = |from, to, kind, number, arrows| TrailLeg { from, to, kind: rally_marker(kind), opacity, number, unit: id, eta: None, arrows };
             let mut from = start;
             for (index, &(kind, point)) in stops.iter().enumerate() {
@@ -5631,7 +5634,7 @@ pub fn world_overlay(ctx: &egui::Context, camera: &Camera, snapshot: &SimSnapsho
         let icon_top = icon_half * icons::frame_reach(icon.frame()).0;
         let icon_bottom = icons::reach_below(icon, icon_half, blueprint.tier);
         if show_icons {
-            // A structure remembered out of sight shows hollow, as it may be gone.
+            // A structure remembered out of sight shows hollow and grey, as it may be gone.
             let look = if is_selected {
                 icons::MapLook::Selected
             } else if unit.remembered {
@@ -5829,7 +5832,7 @@ mod tests {
     }
 
     fn factory_view(id: u32, queue: Vec<u16>, repeat: bool, progress_permille: u16) -> FactoryView {
-        FactoryView { id: SimId(id), queue, repeat, progress_permille, rally: None, rally_route: vec![], assisting: None }
+        FactoryView { id: SimId(id), queue, repeat, progress_permille, rally: None, rally_route: vec![], assisting: None, rally_from: None }
     }
 
     /// One T1 factory, one T2 factory, and a T1 factory still under construction.
@@ -6110,7 +6113,7 @@ mod tests {
             maker.blueprint = def.id.0;
             let made = def.builds[0];
             let mut current = snapshot(vec![maker], vec![]);
-            current.factories = vec![FactoryView { id: SimId(20), queue: vec![made.0], repeat: false, progress_permille: 350, rally: None, rally_route: vec![], assisting: None }];
+            current.factories = vec![FactoryView { id: SimId(20), queue: vec![made.0], repeat: false, progress_permille: 350, rally: None, rally_route: vec![], assisting: None, rally_from: None }];
             assert_eq!(production_progress(&current, SimId(20), &db), Some(0.35), "{} making {}", def.key, db.get(made).key);
             current.factories[0].queue.clear();
             assert_eq!(production_progress(&current, SimId(20), &db), None, "{} making nothing", def.key);
@@ -7386,7 +7389,7 @@ mod tests {
     #[test]
     fn factories_sharing_a_rally_point_share_a_handle() {
         let mut current = snapshot(vec![], vec![]);
-        let rally = |id: u32, x: i32| FactoryView { id: SimId(id), queue: vec![], repeat: false, progress_permille: 0, rally: Some([x, 0, 0]), rally_route: vec![], assisting: None };
+        let rally = |id: u32, x: i32| FactoryView { id: SimId(id), queue: vec![], repeat: false, progress_permille: 0, rally: Some([x, 0, 0]), rally_route: vec![], assisting: None, rally_from: None };
         current.factories = vec![rally(1, 4096), rally(2, 4096), rally(3, 8192), factory_view(4, vec![], false, 0)];
         let handles = order_handles(&current);
         assert_eq!(handles.len(), 2, "the one with no rally point has no handle");
@@ -7402,7 +7405,7 @@ mod tests {
         ally.ally = true;
         let mut current = snapshot(vec![own, ally], vec![]);
         current.order_stops = vec![stop(1, walk(7), 100.0), stop(2, walk(8), 200.0)];
-        let rally = |id: u32, x: i32| FactoryView { id: SimId(id), queue: vec![], repeat: false, progress_permille: 0, rally: Some([x, 0, 0]), rally_route: vec![], assisting: None };
+        let rally = |id: u32, x: i32| FactoryView { id: SimId(id), queue: vec![], repeat: false, progress_permille: 0, rally: Some([x, 0, 0]), rally_route: vec![], assisting: None, rally_from: None };
         current.factories = vec![rally(1, 4096), rally(2, 4096)];
         let orders: Vec<DraggableOrder> = order_handles(&current).into_iter().map(|handle| handle.order).collect();
         assert_eq!(orders, vec![DraggableOrder::Walk { units: vec![SimId(1)], task: walk(7) }, DraggableOrder::Rally { factories: vec![SimId(1)], index: 0 }]);
@@ -7773,6 +7776,21 @@ mod tests {
         assert!(build_trails(&current, &current, 1.0, &[SimId(3)]).is_empty());
     }
 
+    /// A helper's line went to its own rally point, where its units no longer go.
+    #[test]
+    fn a_helping_factorys_rally_line_goes_to_the_rally_its_units_go_to() {
+        let mut current = snapshot(vec![unit(1, 0.0), unit(2, 100.0)], vec![]);
+        current.factories = (1..=2).map(|id| factory_view(id, vec![], false, 0)).collect();
+        current.factories[0].rally = Some([500 * 4096, 0, 0]);
+        current.factories[1].rally = Some([900 * 4096, 0, 0]);
+        let lines = |current: &SimSnapshot| build_trails(current, current, 1.0, &[SimId(2)]).iter().filter(|leg| leg.kind == MarkerKind::Rally).map(|leg| (leg.from[0], leg.to[0])).collect::<Vec<_>>();
+        assert_eq!(lines(&current), [(100.0, 900.0)]);
+        (current.factories[1].assisting, current.factories[1].rally_from) = (Some(SimId(1)), Some(SimId(1)));
+        assert_eq!(lines(&current), [(100.0, 500.0)]);
+        let orders: Vec<DraggableOrder> = order_handles(&current).into_iter().map(|handle| handle.order).collect();
+        assert_eq!(orders, [DraggableOrder::Rally { factories: vec![SimId(1)], index: 0 }], "its own, out of use, has no handle");
+    }
+
     #[test]
     fn a_patrol_under_way_closes_its_loop_where_the_unit_is_headed() {
         // On its way to 300, the plan lists the loop from the next point, ending at 300 again.
@@ -7799,7 +7817,7 @@ mod tests {
     #[test]
     fn shift_view_covers_every_other_unit_and_fades() {
         let plan = |id: u32| UnitPlanView { id: SimId(id), steps: vec![step(PlanStepKind::Move, 100.0, 0.0)] };
-        let factory = FactoryView { id: SimId(3), queue: vec![], repeat: false, progress_permille: 0, rally: Some([raw(500.0), 0, 0]), rally_route: vec![], assisting: None };
+        let factory = FactoryView { id: SimId(3), queue: vec![], repeat: false, progress_permille: 0, rally: Some([raw(500.0), 0, 0]), rally_route: vec![], assisting: None, rally_from: None };
         let mut current = snapshot(vec![unit(1, 0.0), unit(2, 0.0), unit(3, 0.0), unit(4, 0.0)], vec![plan(1), plan(2)]);
         current.factories = vec![factory];
         let legs = other_units_trails(&current, &current, 1.0, &[SimId(1)], 0.5);
@@ -7826,7 +7844,7 @@ mod tests {
 
     #[test]
     fn a_factorys_rally_line_is_dimmer_than_an_order() {
-        let factory = FactoryView { id: SimId(2), queue: vec![], repeat: false, progress_permille: 0, rally: Some([raw(500.0), 0, 0]), rally_route: vec![], assisting: None };
+        let factory = FactoryView { id: SimId(2), queue: vec![], repeat: false, progress_permille: 0, rally: Some([raw(500.0), 0, 0]), rally_route: vec![], assisting: None, rally_from: None };
         let plan = UnitPlanView { id: SimId(1), steps: vec![step(PlanStepKind::Move, 100.0, 0.0)] };
         let mut current = snapshot(vec![unit(1, 0.0), unit(2, 50.0)], vec![plan]);
         current.factories = vec![factory];
@@ -7927,7 +7945,7 @@ mod tests {
     fn every_stop_of_a_rally_is_drawn_and_can_be_dragged() {
         let mut current = snapshot(vec![unit(1, 0.0)], vec![]);
         let stops = vec![(RallyKind::Move, [4096, 0, 0]), (RallyKind::Patrol, [8192, 0, 0]), (RallyKind::Patrol, [8192, 4096, 0])];
-        current.factories = vec![FactoryView { id: SimId(1), queue: vec![], repeat: false, progress_permille: 0, rally: Some([4096, 0, 0]), rally_route: stops, assisting: None }];
+        current.factories = vec![FactoryView { id: SimId(1), queue: vec![], repeat: false, progress_permille: 0, rally: Some([4096, 0, 0]), rally_route: stops, assisting: None, rally_from: None }];
         let handles = order_handles(&current);
         assert_eq!(handles.iter().map(|handle| handle.kind).collect::<Vec<_>>(), [MarkerKind::Rally, MarkerKind::Patrol, MarkerKind::Patrol]);
         assert_eq!(handles[2].order, DraggableOrder::Rally { factories: vec![SimId(1)], index: 2 });
