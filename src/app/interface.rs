@@ -174,7 +174,7 @@ impl Game {
         let ground = self.map.heights.height_at(x, y);
         let floats = unit.on_water || unit.move_class() == MoveClass::Hover;
         let height = if floats { ground.max(f64::from(self.map.water_level)) } else { ground };
-        PlacementSite { blueprint, center: [x, y, height], width, valid }
+        PlacementSite { blueprint, center: [x, y, height], width, valid, hidden: unit.field_built }
     }
 
     /// Runs the interface, and hands back what to draw of it. What the player asks for goes in
@@ -345,8 +345,8 @@ impl Game {
         if (self.hands.armed.is_some() || self.hands.placing.is_some() || self.hands.template.is_some()) && self.hands.order_drag.is_none() {
             ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
         }
-        if self.hands.armed == Some(ArmedOrder::Repair) && self.hands.order_drag.is_none() && !ctx.is_pointer_over_egui() {
-            ui::draw_armed_pointer(ctx, ArmedOrder::Repair);
+        if let Some(order @ (ArmedOrder::Repair | ArmedOrder::Reclaim)) = self.hands.armed.filter(|_| self.hands.order_drag.is_none() && !ctx.is_pointer_over_egui()) {
+            ui::draw_armed_pointer(ctx, order);
         }
         // A red target for the pointer, wherever a click fires: armed to launch or
         // attack the ground, or a right-click that attacks or launches, below.
