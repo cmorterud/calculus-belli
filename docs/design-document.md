@@ -1842,7 +1842,7 @@ A builder's structures come in ten families, each on one key. Pressing the key s
 
 A factory's units take Q, E, G, T, C, Z, V, B and N by their slot, and the same kind of unit keeps its slot at every tech level. The key above Tab changes which level the bar shows. Holding Shift queues five of a unit.
 
-While a structure is being placed, its ghost is green where it fits and red where it does not. The grid of cells and the reach of its weapons and sensors are drawn round it. Shift and a drag places a row. A **template** is a saved group of structures that is placed with one click. The game starts with one: an extractor with four stores round it.
+While a structure is being placed, its ghost is green where it fits and red where it does not. The grid of cells and the reach of its weapons and sensors are drawn round it. Dragging before letting go places a row, and with Shift the row is queued after the builders' other orders. A **template** is a saved group of structures that is placed with one click. The game starts with one: an extractor with four stores round it.
 
 ### 33.5 Feedback
 

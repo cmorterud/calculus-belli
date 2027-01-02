@@ -5481,7 +5481,7 @@ pub fn template_hint(ctx: &egui::Context) {
 
 /// A small floating reminder of the placement in progress.
 pub fn placement_hint(ctx: &egui::Context, db: &BlueprintDb, blueprint: BlueprintId) {
-    click_hint(ctx, format!("Placing {}: left-click to build, Shift-click to queue more, Shift-drag for a row, right-click to cancel", db.get(blueprint).name));
+    click_hint(ctx, format!("Placing {}: left-click to build, drag for a row, hold Shift to queue more, right-click to cancel", db.get(blueprint).name));
 }
 
 fn team_color(team: Team) -> Color32 {

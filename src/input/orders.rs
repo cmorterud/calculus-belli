@@ -1395,7 +1395,7 @@ pub fn placement_target(
     ground.map(|ground| placement_cell(ground, unit.footprint))
 }
 
-/// The longest row a single Shift-drag can lay out.
+/// The longest row a single drag can lay out.
 const MAX_LINE_BUILDS: i64 = 64;
 
 /// The corner cells for a row of structures between two cells, side by side with no gaps,

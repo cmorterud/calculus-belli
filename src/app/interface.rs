@@ -7,7 +7,7 @@ use sim_engine::{audio, ui};
 use sim_engine::campaign_panel::CampaignAction;
 use sim_engine::driver::SimDriver;
 use sim_engine::game_menu::{MenuAction, MenuOptions};
-use sim_engine::input::orders::{PendingBuild, RightClick, free_deposits, line_cells, pending_builds, placement_is_valid, placement_target, site_position};
+use sim_engine::input::orders::{PendingBuild, RightClick, free_deposits, pending_builds, placement_is_valid, placement_target, site_position};
 use sim_engine::render::{links, planetfall};
 use sim_engine::render::pipeline::UiFrame;
 use sim_engine::sim::blueprints::BlueprintId;
@@ -142,16 +142,12 @@ impl Game {
         Shown { snapshot, alpha, selected, trails, beams, beam_time, pending, handles, hovered_handle, placement_spot, placement_sites, grid_lines, open_deposits, snapped_deposit, group_rows, game_paused, nuclear_missiles, palette, pixels_per_point }
     }
 
-    /// Every structure a click would place now. While Shift-dragging, that is the whole row;
+    /// Every structure a click would place now. While dragging, that is the whole row;
     /// extractors stay where they snapped. What a template has standing already is left out.
     fn placement_sites(&self, snapshot: &SimSnapshot, selected: &[SimId], spot: Option<(u32, u32)>, cursor_ground: Option<[f64; 2]>) -> Vec<PlacementSite> {
         if let (Some(blueprint), Some(spot)) = (self.hands.placing, spot) {
             let unit = self.map.blueprints.get(blueprint);
-            let cells = match self.hands.line_start {
-                Some(start) if unit.requires_deposit || unit.requires_vent => vec![start],
-                Some(start) => line_cells(start, spot, unit.footprint),
-                None => vec![spot],
-            };
+            let cells = self.hands.row.map_or_else(|| vec![spot], |row| row.cells(unit, self.hands.selection.cursor(), spot));
             let queued = pending_builds(snapshot);
             return cells
                 .into_iter()

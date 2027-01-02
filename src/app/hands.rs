@@ -13,7 +13,7 @@ use sim_engine::input::orders::{
 use sim_engine::input::selection::{ControlGroups, Selection, group_center};
 use sim_engine::math::fp::{Fp, Vec2Fp};
 use sim_engine::render::camera::Camera;
-use sim_engine::sim::blueprints::BlueprintId;
+use sim_engine::sim::blueprints::{Blueprint, BlueprintId};
 use sim_engine::sim::commands::SimCommand;
 use sim_engine::sim::components::{BuildTask, SimId, Team};
 use sim_engine::driver::SimDriver;
@@ -35,8 +35,9 @@ const ORBIT_RADIANS_PER_PIXEL: f64 = 0.004;
 const ORBIT_DEGREES_PER_PIXEL: f64 = 0.08;
 /// A press of Space shorter than this, with no orbit, is a tap.
 const SPACE_TAP: Duration = Duration::from_millis(300);
-/// A Shift-press on an order's icon that moves less than this is only a click.
-const MIN_ORDER_DRAG_PIXELS: f64 = 6.0;
+/// A press that moves less than this is only a click: on an order's icon with Shift held, or
+/// placing a structure without it, where far out a pixel can be a whole cell.
+const MIN_DRAG_PIXELS: f64 = 6.0;
 
 /// The match as the hands reach it.
 pub struct Field<'a> {
@@ -53,6 +54,28 @@ pub struct Field<'a> {
     pub is_replay: bool,
 }
 
+/// A structure being placed while the button is held, which a drag makes a row.
+#[derive(Copy, Clone)]
+pub struct RowDrag {
+    /// The first structure's corner cell.
+    pub start: (u32, u32),
+    /// Where the cursor was when the button went down.
+    pub pressed_at: [f64; 2],
+    /// Whether Shift was held then, which queues the row after what the builders are doing.
+    pub queued: bool,
+}
+
+impl RowDrag {
+    /// The corner cells of every structure letting go would place, with the cursor at `cursor`
+    /// and over the cell `end`.
+    pub fn cells(&self, unit: &Blueprint, cursor: [f64; 2], end: (u32, u32)) -> Vec<(u32, u32)> {
+        // Deposits are never in a row, so an extractor stays where it snapped.
+        let single = unit.requires_deposit || unit.requires_vent;
+        let only_clicked = !self.queued && (cursor[0] - self.pressed_at[0]).hypot(cursor[1] - self.pressed_at[1]) < MIN_DRAG_PIXELS;
+        if single || only_clicked { vec![self.start] } else { line_cells(self.start, end, unit.footprint) }
+    }
+}
+
 /// A key going down or up, by the letter the player gave its work to.
 #[derive(Copy, Clone)]
 pub struct Key {
@@ -67,8 +90,8 @@ pub struct Hands {
     /// A build template taken up, to place with the next click.
     pub template: Option<Held>,
     pub armed: Option<ArmedOrder>,
-    /// Where a Shift-drag row of structures began, while the button is held.
-    pub line_start: Option<(u32, u32)>,
+    /// The structure or row of them being placed, while the button is held.
+    pub row: Option<RowDrag>,
     pub feedback: OrderFeedback,
     pub clock: Instant,
     /// One entry for each patrol point right-clicked while P is held: once there is one, the
@@ -116,7 +139,7 @@ impl Hands {
             placing: None,
             template: None,
             armed: None,
-            line_start: None,
+            row: None,
             feedback: OrderFeedback::default(),
             clock: Instant::now(),
             patrol_points: Vec::new(),
@@ -147,7 +170,7 @@ impl Hands {
         self.armed = None;
         self.placing = None;
         self.template = None;
-        self.line_start = None;
+        self.row = None;
         self.patrol_points.clear();
     }
 
@@ -183,6 +206,7 @@ impl Hands {
     /// it an arrow key held on leaving moved the view on until it was pressed again.
     pub fn lose_focus(&mut self, camera: &mut Camera) {
         self.held_move = None;
+        self.row = None;
         self.dragging_map = false;
         self.release_keys(camera);
     }
@@ -219,7 +243,7 @@ impl Hands {
         if let Some((handle, start)) = self.order_drag.take() {
             self.placing = None;
             let cursor = self.selection.cursor();
-            if (cursor[0] - start[0]).hypot(cursor[1] - start[1]) < MIN_ORDER_DRAG_PIXELS {
+            if (cursor[0] - start[0]).hypot(cursor[1] - start[1]) < MIN_DRAG_PIXELS {
                 // Barely moved, so this was a Shift-click on whatever is there.
                 self.selection.begin_drag();
                 self.finish_selecting(field);
@@ -228,13 +252,12 @@ impl Hands {
             }
             return;
         }
-        if let (Some(start), Some(blueprint)) = (self.line_start.take(), self.placing) {
+        if let (Some(row), Some(blueprint)) = (self.row.take(), self.placing) {
             let unit = field.map.blueprints.get(blueprint);
-            let footprint = unit.footprint;
-            let end = field.camera.screen_to_ground(self.selection.cursor(), &field.map.heights).map_or(start, |ground| placement_cell(ground, footprint));
-            // Deposits are never in a row, so an extractor stays where it snapped.
-            let cells = if unit.requires_deposit || unit.requires_vent { vec![start] } else { line_cells(start, end, footprint) };
-            let placed = place_structures(field.session, &self.selection, field.map, &mut self.feedback, blueprint, &cells, true);
+            let cursor = self.selection.cursor();
+            let end = field.camera.screen_to_ground(cursor, &field.map.heights).map_or(row.start, |ground| placement_cell(ground, unit.footprint));
+            let cells = row.cells(unit, cursor, end);
+            let placed = place_structures(field.session, &self.selection, field.map, &mut self.feedback, blueprint, &cells, row.queued);
             if placed && !self.shift_held {
                 self.placing = None;
             }
@@ -248,8 +271,8 @@ impl Hands {
         self.selection.finish_drag(&field.session.current.units, field.camera, player_team(), self.shift_held);
     }
 
-    /// The left button gone down: gives what is armed, places what is being placed, or starts
-    /// selecting.
+    /// The left button gone down: gives what is armed, takes hold of what is being placed, or
+    /// starts selecting.
     pub fn press_left(&mut self, field: &mut Field<'_>) {
         if let Some(order) = self.armed {
             self.give_armed(field, order);
@@ -272,12 +295,8 @@ impl Hands {
                 field.scale,
             );
             if let Some(cell) = target {
-                if self.shift_held {
-                    // Placed on release, as one building or a row if the mouse moved.
-                    self.line_start = Some(cell);
-                } else if place_structures(field.session, &self.selection, field.map, &mut self.feedback, blueprint, &[cell], false) {
-                    self.placing = None;
-                }
+                // Placed on release, as one building or a row if the mouse moved.
+                self.row = Some(RowDrag { start: cell, pressed_at: self.selection.cursor(), queued: self.shift_held });
             }
         } else {
             // With Shift held, an order's icon can be picked up.
@@ -298,7 +317,7 @@ impl Hands {
 
     /// The right button gone down: cancels what is under way, or orders what is selected.
     pub fn press_right(&mut self, field: &mut Field<'_>) {
-        self.line_start = None;
+        self.row = None;
         if self.held_move.as_ref().is_some_and(|held| held.button == MouseButton::Left) {
             // Right-click lets a held move go without giving it.
             self.held_move = None;
@@ -591,7 +610,7 @@ impl Hands {
             // Esc lets go of what is armed or being placed, then of the selection,
             // and with nothing left to let go of, opens the menu.
             KeyCode::Escape if key.pressed => {
-                self.line_start = None;
+                self.row = None;
                 let was_armed = self.armed.take().is_some() | self.template.take().is_some();
                 self.patrol_points.clear();
                 if self.placing.take().is_none() && !was_armed {
@@ -915,6 +934,60 @@ mod tests {
         assert_eq!(table.hands.armed, Some(ArmedOrder::Patrol));
         table.with(Hands::press_right);
         assert!(table.hands.armed.is_none() && table.hands.held_move.is_none());
+    }
+
+    /// Presses the left button at one spot beside the commander and lets go at another, with a
+    /// power generator to place. Returns how many were ordered, and whether they were queued.
+    fn place_generators(table: &mut Table, from: [f64; 2], to: [f64; 2]) -> (usize, bool) {
+        let generator = table.map.blueprints.id("power_generator");
+        table.hands.begin_placing(generator);
+        table.hands.feedback = OrderFeedback::default();
+        table.hands.move_cursor(from, &mut table.camera);
+        table.with(Hands::press_left);
+        let queued = table.hands.row.expect("the press takes hold of it").queued;
+        assert!(table.hands.feedback.markers().is_empty(), "nothing is ordered until the button comes up");
+        table.hands.move_cursor(to, &mut table.camera);
+        table.with(|hands, field| hands.release(field, MouseButton::Left));
+        let markers = table.hands.feedback.markers();
+        assert!(markers.iter().all(|marker| marker.kind == MarkerKind::Build));
+        (markers.len(), queued)
+    }
+
+    /// Cody, 2027-01-02: a row took Shift, and a plain click built one where it was pressed.
+    #[test]
+    fn a_plain_drag_builds_a_row_and_a_plain_click_builds_one() {
+        let mut table = Table::new();
+        table.pick_commander();
+        let (from, to) = ([800.0, 300.0], [1000.0, 300.0]);
+        let (row, queued) = place_generators(&mut table, from, to);
+        assert!(row > 2 && !queued, "{row} placed, queued {queued}");
+        assert!(table.hands.placing.is_none() && table.hands.row.is_none());
+        table.hands.shift_held = true;
+        assert_eq!(place_generators(&mut table, from, to), (row, true), "the same row with Shift, after what the builders are doing");
+        assert!(table.hands.placing.is_some(), "Shift keeps placing");
+        // Far out, a hand that shakes crosses cells without meaning a row.
+        table.camera.zoom(-20.0, None);
+        table.camera.update(10.0, &table.map.heights);
+        let (from, to) = ([760.0, 400.0], [764.0, 400.0]);
+        assert!(place_generators(&mut table, from, to).0 > 1, "the shake crosses cells");
+        table.hands.shift_held = false;
+        assert_eq!(place_generators(&mut table, from, to), (1, false));
+        assert!(table.hands.placing.is_none());
+    }
+
+    #[test]
+    fn a_row_under_way_is_dropped_by_a_right_click_escape_or_leaving() {
+        let drops: [fn(&mut Table); 3] = [|table| table.with(Hands::press_right), |table| { table.tap(KeyCode::Escape); }, |table| table.hands.lose_focus(&mut table.camera)];
+        for drop_it in drops {
+            let mut table = Table::new();
+            table.pick_commander();
+            table.hands.begin_placing(table.map.blueprints.id("power_generator"));
+            table.hands.move_cursor([800.0, 300.0], &mut table.camera);
+            table.with(Hands::press_left);
+            drop_it(&mut table);
+            table.with(|hands, field| hands.release(field, MouseButton::Left));
+            assert!(table.hands.row.is_none() && table.hands.feedback.markers().is_empty());
+        }
     }
 
     #[test]
