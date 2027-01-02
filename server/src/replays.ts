@@ -17,12 +17,12 @@ import { MOST_PLAYERS } from "./protocol";
 
 /** Visitor counts (GoatCounter: no cookies, no personal data), the same as data/site.toml's
  *  `counter`, which the rest of the site's pages carry. */
-const COUNTER_TAG = `<script data-goatcounter="https://calculusbelli.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>`;
+export const COUNTER_TAG = `<script data-goatcounter="https://calculusbelli.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>`;
 
 /** The player counts, which come first (assets/web/player-counts.js). */
-const COUNTS_TAG = `<script src="/player-counts.js" data-counts="on"></script>`;
+export const COUNTS_TAG = `<script src="/player-counts.js" data-counts="on"></script>`;
 /** The line at the foot, the same as src/site.rs's `footer`. */
-const FOOTER = `<footer class="sitefoot"><a href="/privacy/">Privacy</a><a href="mailto:contact@calculusbelli.com">Contact</a></footer>`;
+export const FOOTER = `<footer class="sitefoot"><a href="/privacy/">Privacy</a><a href="mailto:contact@calculusbelli.com">Contact</a></footer>`;
 
 /** The replay file's largest size, gzip'd. A 30-minute 4v4 is about 52 KB. */
 export const MAX_REPLAY_BYTES = 2 * 1024 * 1024;
@@ -50,7 +50,7 @@ const MAPS = new Map([
   ["saltreach", 20480],
 ]);
 /** The factions' names, by their number in a replay (data/factions.toml; the same test). */
-const FACTIONS = ["Garrison Corps", "Breakers' Union", "Survey Directorate"];
+export const FACTIONS = ["Garrison Corps", "Breakers' Union", "Survey Directorate"];
 
 export interface ReplayEnv {
   REPLAYS?: R2Bucket;
@@ -176,12 +176,10 @@ export async function readReplay(bytes: Uint8Array): Promise<{ header: Record<st
   return { ...replay, units: units ? BigInt(units).toString(16).padStart(16, "0") : "" };
 }
 
-const titleCase = (name: string) => name.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
+export const titleCase = (name: string) => name.split("_").map((word) => word.charAt(0).toUpperCase() + word.slice(1)).join(" ");
 
-/** What the page shows, from the replay. */
-export function factsOf(replay: { header: Record<string, unknown>; end: Record<string, unknown>; units: string }): ReplayFacts {
-  const header = replay.header;
-  const map = header.map as MapRef;
+/** A map's name, its picture and its width, if the site has one. */
+export function mapFacts(map: MapRef): { name: string; picture: string; size: number | null } {
   let name = "Custom map";
   let picture = "social-preview.png";
   let size: number | null = null;
@@ -195,6 +193,13 @@ export function factsOf(replay: { header: Record<string, unknown>; end: Record<s
   } else if ("Generated" in map) [name, picture] = [`Generated ${titleCase(String(map.Generated.choices?.kind ?? "map"))}`, "maps/generate.png"];
   else if ("Campaign" in map) name = titleCase(String(map.Campaign.id));
   else if ("Scenario" in map) name = titleCase(String(map.Scenario.id));
+  return { name: name.slice(0, 48), picture, size };
+}
+
+/** What the page shows, from the replay. */
+export function factsOf(replay: { header: Record<string, unknown>; end: Record<string, unknown>; units: string }): ReplayFacts {
+  const header = replay.header;
+  const { name, picture, size } = mapFacts(header.map as MapRef);
   const players = (Array.isArray(header.players) ? header.players : []).slice(0, MOST_PLAYERS).map((player: { name?: unknown; team?: unknown; faction?: unknown }) => ({
     name: String(player.name ?? "").slice(0, 32),
     team: (player.team === "Red" ? "Red" : "Blue") as Team,
@@ -203,7 +208,7 @@ export function factsOf(replay: { header: Record<string, unknown>; end: Record<s
   const result = replay.end.result as { Winner?: Team } | "Draw" | null | undefined;
   const winner = result === "Draw" ? "Draw" : result?.Winner === "Blue" || result?.Winner === "Red" ? result.Winner : null;
   return {
-    map: name.slice(0, 48),
+    map: name,
     picture,
     size,
     drawn: false,
@@ -243,15 +248,20 @@ export async function replayPage(parts: string[], env: ReplayEnv, origin: string
   } catch {
     return notFound(siteName);
   }
-  // The unit data the site's game plays now (examples/site.rs writes it): with other data a
-  // replay would play out another way, so the game refuses it, and the page says so first.
-  const now = await env.ASSETS?.fetch(`${origin}/units-hash.txt`).then((response) => (response.ok ? response.text() : ""), () => "");
-  const units = /^[0-9a-f]{16}$/.exec(now?.trim() ?? "")?.[0];
+  // With other unit data a replay would play out another way, so the game refuses it, and the page
+  // says so first.
+  const units = await unitsNow(env.ASSETS, origin);
   const stale = Boolean(units && facts.units && units !== facts.units);
   return new Response(page(id, facts, origin, siteName, stale), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", ...SECURITY_HEADERS } });
 }
 
-const escape = (text: string) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
+/** The unit data the site's game plays now (examples/site.rs writes it), if it says. */
+export async function unitsNow(assets: Fetcher | undefined, origin: string): Promise<string | undefined> {
+  const now = await assets?.fetch(`${origin}/units-hash.txt`).then((response) => (response.ok ? response.text() : ""), () => "");
+  return /^[0-9a-f]{16}$/.exec(now?.trim() ?? "")?.[0];
+}
+
+export const escape = (text: string) => text.replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c] as string);
 
 /** How long the match took, as m:ss or h:mm:ss. */
 export function matchLength(ticks: number): string {
@@ -310,33 +320,7 @@ ${wide ? `<meta property="og:image:width" content="1200">\n<meta property="og:im
 <link rel="icon" href="/thumbnail.png">
 ${SHARED_STYLE}
 ${COUNTS_TAG}
-<style>
-  body { margin: 0; background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.5; }
-  a { color: var(--brass-strong); }
-  :focus-visible { outline: 2px solid var(--brass-strong); outline-offset: 2px; }
-  main { max-width: 760px; margin: 0 auto; padding: 48px 24px 72px; }
-  .card { display: grid; grid-template-columns: 200px 1fr; gap: 24px; padding: 22px; background: var(--panel); border-radius: var(--radius); }
-  .card.drawn { display: block; padding: 0; overflow: hidden; }
-  .card.drawn > div { padding: 22px 26px 26px; }
-  .card img { width: 200px; height: 200px; object-fit: cover; image-rendering: pixelated; border-radius: 8px; background: #1b2418; }
-  .card.drawn img { display: block; width: 100%; height: auto; image-rendering: auto; border-radius: 0; }
-  .stale { margin: 0 0 16px; padding: 10px 14px; border-left: 3px solid var(--brass); background: var(--panel-raised); color: var(--text-strong); }
-  h1 { margin: 0 0 6px; font-size: 32px; line-height: 1.15; font-weight: 600; color: var(--text-strong); }
-  .facts { color: var(--muted); font-size: 14.5px; margin: 0 0 14px; }
-  .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 18px; }
-  .sides h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
-  .sides ul { margin: 0; padding: 0; list-style: none; color: var(--text-strong); }
-  .sides small { color: var(--muted); }
-  .blue h2 { color: var(--blue); } .red h2 { color: var(--red); }
-  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
-  .button { display: inline-block; padding: 12px 26px; border-radius: 9px; font-weight: 600; text-decoration: none; }
-  .primary { background: var(--brass); color: var(--brass-ink); }
-  .primary:hover { background: var(--brass-strong); }
-  .ghost { border: 1px solid var(--line); color: var(--text-strong); }
-  .hint { color: var(--muted); font-size: 13px; margin-top: 16px; }
-  kbd { font: 12px ui-monospace, monospace; color: var(--text-strong); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; }
-  @media (max-width: 560px) { .card { grid-template-columns: 1fr; } .card:not(.drawn) img { width: 100%; height: auto; aspect-ratio: 1; } }
-</style>
+${CARD_STYLE}
 </head>
 <body>
 ${header(siteName)}
@@ -365,11 +349,40 @@ ${COUNTER_TAG}
 </html>`;
 }
 
+/** How a match's page looks: its picture, its facts, and its buttons, on a card. */
+export const CARD_STYLE = `<style>
+  body { margin: 0; background: var(--bg); color: var(--text); font-size: 16px; line-height: 1.5; }
+  a { color: var(--brass-strong); }
+  :focus-visible { outline: 2px solid var(--brass-strong); outline-offset: 2px; }
+  main { max-width: 760px; margin: 0 auto; padding: 48px 24px 72px; }
+  .card { display: grid; grid-template-columns: 200px 1fr; gap: 24px; padding: 22px; background: var(--panel); border-radius: var(--radius); }
+  .card.drawn { display: block; padding: 0; overflow: hidden; }
+  .card.drawn > div { padding: 22px 26px 26px; }
+  .card img { width: 200px; height: 200px; object-fit: cover; image-rendering: pixelated; border-radius: 8px; background: #1b2418; }
+  .card.drawn img { display: block; width: 100%; height: auto; image-rendering: auto; border-radius: 0; }
+  .stale { margin: 0 0 16px; padding: 10px 14px; border-left: 3px solid var(--brass); background: var(--panel-raised); color: var(--text-strong); }
+  h1 { margin: 0 0 6px; font-size: 32px; line-height: 1.15; font-weight: 600; color: var(--text-strong); }
+  .facts { color: var(--muted); font-size: 14.5px; margin: 0 0 14px; }
+  .sides { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 0 0 18px; }
+  .sides h2 { margin: 0 0 4px; font-size: 14px; font-weight: 600; }
+  .sides ul { margin: 0; padding: 0; list-style: none; color: var(--text-strong); }
+  .sides small { color: var(--muted); }
+  .blue h2 { color: var(--blue); } .red h2 { color: var(--red); }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+  .button { display: inline-block; padding: 12px 26px; border-radius: 9px; font-weight: 600; text-decoration: none; }
+  .primary { background: var(--brass); color: var(--brass-ink); }
+  .primary:hover { background: var(--brass-strong); }
+  .ghost { border: 1px solid var(--line); color: var(--text-strong); }
+  .hint { color: var(--muted); font-size: 13px; margin-top: 16px; }
+  kbd { font: 12px ui-monospace, monospace; color: var(--text-strong); border: 1px solid var(--line); border-bottom-width: 2px; border-radius: 4px; padding: 1px 5px; }
+  @media (max-width: 560px) { .card { grid-template-columns: 1fr; } .card:not(.drawn) img { width: 100%; height: auto; aspect-ratio: 1; } }
+</style>`;
+
 /** The colors, lettering and header every page of the site shares (assets/web/site.css). */
-const SHARED_STYLE = `<link rel="stylesheet" href="/site.css">`;
+export const SHARED_STYLE = `<link rel="stylesheet" href="/site.css">`;
 
 /** The bar along the top, the same as the landing page's (index.html). */
-function header(siteName: string): string {
+export function header(siteName: string): string {
   return `<header class="sitebar"><div>
 <a class="brand" href="/"><img src="/thumbnail.png" alt="" width="30" height="30">${escape(siteName)}</a>
 <nav id="site-nav" aria-label="Main" popover><a href="/?tutorial">Tutorial</a><a href="/?campaign">Campaign</a><a href="/#watch">Watch</a><a href="/scenarios/">Scenarios</a><a href="/units/">Units</a></nav>
@@ -378,14 +391,14 @@ function header(siteName: string): string {
 </div></header>`;
 }
 
-function notFound(siteName: string): Response {
+export function notFound(siteName: string, title = "No such replay", text = "This link does not lead to a shared replay. It may have been cut short when it was copied."): Response {
   return new Response(
     `<!DOCTYPE html>
 <html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>No such replay · ${escape(siteName)}</title>
+<title>${title} · ${escape(siteName)}</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="/thumbnail.png">
 ${SHARED_STYLE}
@@ -398,7 +411,7 @@ ${SHARED_STYLE}
 </head>
 <body>
 ${header(siteName)}
-<main><h1>No such replay</h1><p>This link does not lead to a shared replay. It may have been cut short when it was copied. <a href="/#watch">Watch another match</a>, or <a href="/">go to ${escape(siteName)}</a>.</p></main>
+<main><h1>${title}</h1><p>${text} <a href="/#watch">Watch another match</a>, or <a href="/">go to ${escape(siteName)}</a>.</p></main>
 ${FOOTER}
 </body>
 </html>`,

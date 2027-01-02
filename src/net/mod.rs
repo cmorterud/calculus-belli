@@ -15,6 +15,7 @@ pub mod socket;
 pub mod talk;
 #[cfg(target_arch = "wasm32")]
 pub mod ticker;
+pub mod watch;
 
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,6 +27,7 @@ use web_time::Instant;
 
 use link::{Link, News, Playing};
 use lockstep::{Lockstep, OnlineStatus};
+use watch::Watching;
 use protocol::{build_version, ClientMessage, MatchSettings, PlayerInfo, RawTurn, ServerMessage};
 
 use crate::sim::commands::SimCommand;
@@ -40,6 +42,9 @@ pub enum Join {
     Host(MatchSettings),
     /// Join the match with this id.
     Match(String),
+    /// Watch it, a few minutes behind its players (`watch`): from the latest that may be seen, or
+    /// from its start.
+    Watch { id: String, from_start: bool },
 }
 
 /// What it takes to sit in this player's seat again: from a new connection after a drop, or
@@ -115,6 +120,7 @@ fn socket_url(server: &str, join: &Join) -> String {
             format!("{base}/api/host?settings={}", percent_encode(&settings))
         }
         Join::Match(id) => format!("{base}/api/matches/{}/ws", id.trim().to_lowercase()),
+        Join::Watch { id, .. } => format!("{base}/api/matches/{}/watch", id.trim().to_lowercase()),
     }
 }
 
@@ -220,6 +226,7 @@ impl Connecting {
                 ServerMessage::Start { settings, players, hash_every, .. } => {
                     let (Some(match_id), Some(slot)) = (self.link.match_id.clone(), self.slot) else { return Err("the match started before it said who this player is".into()) };
                     let mut lockstep = Lockstep::new(hash_every, settings.seed);
+                    lockstep.watching = self.link.watch.map(Watching::new);
                     lockstep.receive(ServerMessage::Players { players });
                     for message in self.early.drain(..) {
                         lockstep.receive(message);
@@ -228,7 +235,7 @@ impl Connecting {
                     for rest in incoming {
                         match rest {
                             News::Message(message) => lockstep.receive(message),
-                            News::Gone(why) => lockstep.status.ended = Some(why),
+                            News::Gone(why) => lockstep.status.ended = lockstep.status.ended.take().or(Some(why)),
                         }
                     }
                     self.link.keep_trying = RECONNECT_FOR;
@@ -283,7 +290,28 @@ impl OnlineMatch {
 
     /// What the interface shows of `world`: this player's own view, or everything for no viewer.
     pub fn view(&self, world: &SimWorld, viewer: Option<Team>) -> crate::sim::world::SimSnapshot {
-        if viewer == Some(self.team(world)) { world.snapshot_for_player(self.player) } else { world.snapshot_for(viewer) }
+        if !self.is_watched() && viewer == Some(self.team(world)) { world.snapshot_for_player(self.player) } else { world.snapshot_for(viewer) }
+    }
+
+    /// Whether this is someone watching the match, who has no seat in it.
+    pub const fn is_watched(&self) -> bool {
+        self.lockstep.watching.is_some()
+    }
+
+    /// How many ticks to run now, for someone watching: when they run is theirs to say. Nothing for
+    /// a player, whose game keeps up with the relay.
+    pub fn watched_ticks(&mut self, world: &SimWorld, paused: bool, speed: u32) -> Option<u32> {
+        // What is there once somebody has won stays on the screen.
+        let backlog = if world.match_result.is_some() { 0 } else { self.lockstep.backlog(world.current_tick) };
+        let over = self.is_over() || world.match_result.is_some();
+        self.lockstep.watching.as_mut().map(|watching| watching.due(Instant::now(), backlog, over, paused, speed))
+    }
+
+    /// Goes to the latest there is of a match being watched.
+    pub fn catch_up(&mut self) {
+        if let Some(watching) = &mut self.lockstep.watching {
+            watching.catch_up();
+        }
     }
 
     /// This player's team in `world`.
@@ -294,6 +322,11 @@ impl OnlineMatch {
     /// A handle on the connection's state, for showing it.
     pub fn status(&self) -> Arc<Mutex<OnlineStatus>> {
         Arc::clone(&self.status)
+    }
+
+    /// What its players are called, in the order of their seats.
+    pub fn player_names(&self, seats: usize) -> Vec<String> {
+        (0..seats).map(|slot| self.lockstep.status.players.iter().find(|player| usize::from(player.slot) == slot).map_or_else(|| format!("Player {}", slot + 1), |player| player.name.clone())).collect()
     }
 
     /// The name this player plays under.
@@ -337,7 +370,7 @@ impl OnlineMatch {
                     }
                     self.lockstep.receive(message);
                 }
-                News::Gone(why) => self.lockstep.status.ended = Some(why),
+                News::Gone(why) => self.lockstep.status.ended = self.lockstep.status.ended.take().or(Some(why)),
             }
         }
         while self.unheard.front().is_some_and(|(_, given, _)| given.elapsed() > ORDER_LIFE) {
@@ -366,9 +399,12 @@ impl OnlineMatch {
 
     fn show_status(&mut self, world: &SimWorld) {
         let backlog = self.lockstep.backlog(world.current_tick);
+        let over = self.is_over();
         let status = &mut self.lockstep.status;
         status.backlog = backlog;
-        status.reconnecting = self.link.lost_since();
+        status.watch = self.lockstep.watching.as_ref().map(|watching| watching.status(world.current_tick, backlog));
+        // Once it is over the relay may hang up, and nothing is opened again.
+        status.reconnecting = self.link.lost_since().filter(|_| !over);
         status.round_trip = self.link.round_trip();
         if let Ok(mut shown) = self.status.lock() {
             if *shown != *status {

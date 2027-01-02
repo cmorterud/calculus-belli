@@ -18,6 +18,7 @@ use super::lockstep::{Awaited, Desync, Lockstep, LockstepState, OnlineStatus};
 use super::protocol::{PlayerInfo, SlowPlayer, WaitReason};
 use super::socket::Socket;
 use super::talk::{Heard, Said};
+use super::watch::WatchStatus;
 use super::OnlineMatch;
 use crate::sim::components::PlayerId;
 
@@ -48,13 +49,16 @@ pub struct SentStatus {
     round_trip: Option<Duration>,
     reconnecting: Option<Duration>,
     rematch: Option<(String, Vec<u8>)>,
+    watchers: u32,
+    watchers_came: Option<Duration>,
+    watch: Option<WatchStatus>,
 }
 
 impl SentStatus {
     pub fn of(status: &OnlineStatus) -> Self {
         let now = Instant::now();
         let ago = |at: Instant| now.saturating_duration_since(at);
-        let OnlineStatus { players, players_changed, desync, backlog, ended, error, paused_for, slowed_for, round_trip, reconnecting, rematch } = status.clone();
+        let OnlineStatus { players, players_changed, desync, backlog, ended, error, paused_for, slowed_for, round_trip, reconnecting, rematch, watchers, watchers_came, watch } = status.clone();
         Self {
             players,
             players_changed: players_changed.map(ago),
@@ -67,13 +71,16 @@ impl SentStatus {
             round_trip,
             reconnecting: reconnecting.map(ago),
             rematch,
+            watchers,
+            watchers_came: watchers_came.map(ago),
+            watch,
         }
     }
 
     pub fn read(self) -> OnlineStatus {
         let now = Instant::now();
         let at = |ago: Duration| now.checked_sub(ago).unwrap_or(now);
-        let Self { players, players_changed, desync, backlog, ended, error, paused_for, slowed_for, round_trip, reconnecting, rematch } = self;
+        let Self { players, players_changed, desync, backlog, ended, error, paused_for, slowed_for, round_trip, reconnecting, rematch, watchers, watchers_came, watch } = self;
         OnlineStatus {
             players,
             players_changed: players_changed.map(at),
@@ -86,6 +93,9 @@ impl SentStatus {
             round_trip,
             reconnecting: reconnecting.map(at),
             rematch,
+            watchers,
+            watchers_came: watchers_came.map(at),
+            watch,
         }
     }
 }
@@ -93,6 +103,8 @@ impl SentStatus {
 /// From the page to the worker, once it has the match.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub enum PageSays {
+    /// Someone watching wants the latest there is (`OnlineMatch::catch_up`).
+    CatchUp,
     /// Came in on the page's socket.
     Heard(String),
     /// The page's socket closed, and why.
@@ -193,7 +205,7 @@ mod tests {
         ] {
             lockstep.receive(serde_json::from_str(&message).unwrap());
         }
-        let link = LinkState { server: "http://localhost".into(), name: "Ann".into(), faction: None, version: "1".into(), match_id: Some("abc".into()), token: Some("secret".into()), keep_trying: Duration::from_secs(600) };
+        let link = LinkState { server: "http://localhost".into(), name: "Ann".into(), faction: None, version: "1".into(), match_id: Some("abc".into()), watch: None, token: Some("secret".into()), keep_trying: Duration::from_secs(600) };
         // None of what these settings leave out of their JSON may shift what comes after them.
         let settings = serde_json::from_str(r#"{"seed":7,"map":{"Bundled":{"name":"saltreach"}},"per_team":1,"fog":true,"version":"1"}"#);
         OnlineMatch {
@@ -233,6 +245,19 @@ mod tests {
             assert_eq!(there.lockstep.next_tick(&world, &[]), commands);
             world.advance_tick(&commands.unwrap_or_default());
         }
+    }
+
+    /// The relay sends a watcher all of a match that is over at once and hangs up, which may be before
+    /// the worker has it.
+    #[test]
+    fn a_match_that_is_over_does_not_wait_for_its_connection() {
+        let mut given = started();
+        given.lockstep.receive(serde_json::from_str(r#"{"t":"ended","reason":"it was decided"}"#).unwrap());
+        let mut there = OnlineMatch::take_over(given.hand_over().0, None).unwrap();
+        there.poll(&there.scenario().unwrap().world);
+        let status = there.status();
+        let status = status.lock().unwrap();
+        assert_eq!((status.reconnecting, status.ended.as_deref()), (None, Some("it was decided")));
     }
 
     #[test]

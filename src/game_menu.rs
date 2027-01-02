@@ -99,6 +99,10 @@ pub struct MenuOptions {
     pub has_sound: bool,
     /// The game is in a browser, where leaving goes back to the front page.
     pub in_browser: bool,
+    /// The link others can watch this online match by, where it has one to share.
+    pub watch_link: Option<String>,
+    /// How many people watch the match now.
+    pub watchers: u32,
     /// The replay vault can be browsed here (the desktop: the browser lists it on the front page).
     pub has_vault: bool,
 }
@@ -124,6 +128,11 @@ pub struct GameMenu {
     /// A line at the top of the first page, until the menu closes: how a save went, or what match
     /// this is.
     pub note: Option<String>,
+}
+
+/// "1 person is", "3 people are".
+pub fn people(count: u32) -> String {
+    if count == 1 { "1 person is".to_string() } else { format!("{count} people are") }
 }
 
 impl GameMenu {
@@ -297,6 +306,15 @@ impl GameMenu {
         if options.has_vault && wide(ui, "Replays").on_hover_text("Every match you play, kept to watch again: search, star and prune them.").clicked() {
             self.page = Page::Replays;
             actions.push(MenuAction::OpenReplays);
+        }
+        if let Some(link) = &options.watch_link {
+            if wide(ui, "Copy watch link").on_hover_text("Whoever opens it watches this match, about 3 minutes behind the players, so that nobody can use it to cheat.").clicked() {
+                ui.ctx().copy_text(link.clone());
+                self.note = Some("Watch link copied. Whoever opens it watches this match, about 3 minutes behind.".to_string());
+            }
+        }
+        if options.watchers > 0 {
+            ui.label(RichText::new(format!("{} watching this match, about 3 minutes behind.", people(options.watchers))).color(hud::DIM_TEXT));
         }
         if options.can_restart && wide(ui, "Play again").on_hover_text("Start this match again from the beginning.").clicked() {
             actions.push(MenuAction::Restart);
@@ -676,7 +694,7 @@ mod tests {
         let ctx = egui::Context::default();
         let mut menu = GameMenu::default();
         let mut settings = Settings::default();
-        let options = MenuOptions { can_save_replay: true, can_save_match: true, has_saves: true, leaving: false, can_restart: true, confirm_leave: true, bloom_supported: false, has_sound: false, in_browser: true, has_vault: true };
+        let options = MenuOptions { can_save_replay: true, can_save_match: true, has_saves: true, leaving: false, can_restart: true, confirm_leave: true, bloom_supported: false, has_sound: false, in_browser: true, has_vault: true, watch_link: Some("https://example.com/w/abc".into()), watchers: 2 };
         menu.open(false);
         for page in [Page::Main, Page::Settings(Tab::Sound), Page::Settings(Tab::Graphics), Page::Settings(Tab::Camera), Page::Settings(Tab::Controls), Page::Settings(Tab::Sharing), Page::Replays, Page::Saves, Page::ConfirmLeave] {
             menu.page = page;
@@ -685,5 +703,27 @@ mod tests {
             }).drop_without_applying_deltas();
         }
         assert_eq!(settings, Settings::default(), "drawing changes nothing");
+    }
+
+    #[test]
+    fn the_menu_has_the_watch_link_only_where_there_is_one() {
+        let texts = |options: &MenuOptions| {
+            let ctx = egui::Context::default();
+            let mut menu = GameMenu::default();
+            menu.open(false);
+            let mut shapes = String::new();
+            // The window settles into place over a couple of frames.
+            for _ in 0..3 {
+                let mut output = ctx.run_pass(egui::RawInput::default(), |ctx| {
+                    menu.show(ctx, &mut Settings::default(), options);
+                });
+                shapes = format!("{:?}", std::mem::take(&mut output.shapes));
+                output.drop_without_applying_deltas();
+            }
+            shapes
+        };
+        assert!(!texts(&MenuOptions::default()).contains("Copy watch link"));
+        let shown = texts(&MenuOptions { watch_link: Some("https://example.com/w/abc".into()), watchers: 1, ..MenuOptions::default() });
+        assert!(shown.contains("Copy watch link") && shown.contains("1 person is watching this match"));
     }
 }
