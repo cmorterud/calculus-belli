@@ -194,6 +194,11 @@ the screen uses no time (`Match.sockets`); a decided match stops its clock after
 tally and the player counts write many players' reports together; and the home page asks for the tally
 every two minutes, only while it is looked at.
 
+Watching costs nearly nothing ([docs/online-play.md](../docs/online-play.md), "Watching a match"): the match's object is awake for its players anyway,
+what it sends out is free, and Cloudflare answers watchers' pings without it (`setWebSocketAutoResponse`).
+Opening a match to watch is one request and its `hello` a twentieth of one. Once a match is over its
+watchers are sent the rest and let go.
+
 `node test/crowd.mjs --matches 150 --visitors 600 --seconds 50` plays that many matches at once, half of
 them through Quick Match, on a relay on this machine, and says whether every turn and order came on time and
 what it all used. On four cores 300 at once kept time. That is one processor for all of them; on
@@ -242,7 +247,8 @@ RELAY_URL=http://127.0.0.1:8787 cargo test --release --test online_test
 ```
 
 `npx wrangler dev --var COUNTDOWN_MS:300 --var OPENED_PER_MINUTE:100 --var OPENED_PER_HOUR:100`
-shortens the start countdown for it, and lets it open as many matches as it needs.
+shortens the start countdown for it, and lets it open as many matches as it needs. Add
+`--var WATCH_BEHIND:30` to keep watchers 3 seconds behind instead of 3 minutes, which its test of watching needs.
 
 ## Routes
 
@@ -254,7 +260,8 @@ shortens the start countdown for it, and lets it open as many matches as it need
 | `POST /api/matches/tidy` | Wake stored matches, with the crash list's key (`scripts/tidy_matches.sh`) |
 | `GET /api/matches/:id` | One match's state |
 | `GET /api/matches/:id/ws` | The WebSocket a player plays through |
-| `GET /api/matches/:id/replay` | The turn log so far, as a replay |
+| `GET /api/matches/:id/watch` | The WebSocket someone watches it through, 3 minutes behind the players (`src/watch.ts`) |
+| `GET /api/matches/:id/replay` | The turn log as far as watchers may see it, as a replay |
 | `GET /api/host?settings=&name=` | Make a match and join it in one WebSocket |
 | `GET /api/world` | The world tally's totals and its last 24 hours, cached at the edge for 10 s |
 | `POST /api/world/report` | A match's running totals: `{ match, tick, totals }` |
@@ -263,6 +270,7 @@ shortens the start countdown for it, and lets it open as many matches as it need
 | `GET /api/counts?days=` | The sums, with the private page's key |
 | `POST /api/replays` | Share a replay: the file's bytes, at most 2 MB, in; `{ id, url }` out. The same replay always gets the same link; 30 new shares an hour per address |
 | `GET /api/replays/upload` | The same, as one binary message on a WebSocket (the desktop game) |
+| `GET /w/:id` | A match's page for those who want to watch it: link preview, the sides, and Watch (`/?spectate=:id`) |
 | `GET /r/:id/preview.png` | Its picture, 1200 x 630, for the link preview |
 | `GET /r/:id` | A shared replay's page: link preview (title, picture), the sides and result, Watch and Download |
 | `GET /r/:id/replay.simreplay` | A shared replay's file, which Watch plays (`/?replay=/r/:id/replay.simreplay`) |

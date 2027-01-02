@@ -451,6 +451,7 @@
 
     at('room-name-field').hidden = at('room-invite').hidden = online;
     at('room-link-field').hidden = !net;
+    at('room-copy-watch').hidden = !offersWatching();
     setText(at('room-friends-heading'), online ? 'Invite friends' : 'Play with friends');
     setText(at('room-friends-about'), !online ? (room.per === 1 ? 'Play against a friend online. For a friend on your own side against the AI, choose 2v2 or larger first.' : 'Open a seat, send your friend the link, and play together against the AIs, or against each other.')
       : open > 0 || !net ? 'Whoever opens this link takes an open seat.' : `Every seat is taken.${host ? ' Open one to invite someone else.' : ''}`);
@@ -501,6 +502,11 @@
     } else {
       at('room-link').select();
     }
+  });
+  at('room-copy-watch').addEventListener('click', async () => {
+    const button = at('room-copy-watch');
+    setText(button, await copyLink(`${location.origin}/w/${net.match_id}`) ? 'Copied' : 'Could not copy it');
+    setTimeout(() => setText(button, 'Copy watch link'), 2000);
   });
   at('room-leave').addEventListener('click', () => {
     // What was set up here waits on the lobby's page, with AIs in the seats left open.

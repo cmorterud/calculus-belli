@@ -16,7 +16,7 @@ use winit::event_loop::ActiveEventLoop;
 
 use super::game::{Game, STARTING_ALTITUDE};
 use super::interface::Asked;
-use super::online::{open_campaign_level, open_match_against};
+use super::online::{open_campaign_level, open_match_against, watch_from_start};
 use super::orders::{issue_minimap_order, start_load, stop_selection};
 use super::replays::{VaultSave, keep_in_vault, report_vault, vault_action};
 use super::saves::{self, After};
@@ -339,6 +339,17 @@ impl Game {
                 self.range_toggles.reclaim = !self.range_toggles.reclaim;
                 self.hands.feedback.set_label(MarkerKind::Move, if self.range_toggles.reclaim { "Reclaim values shown" } else { "Reclaim values hidden" }.to_string());
             }
+            UiAction::SetSpeed(speed) if speed > 1 && self.session.watch_status().is_some_and(|watch| watch.at_edge) => {
+                self.hands.feedback.set_label(MarkerKind::Move, "This is the latest there is to watch".to_string());
+            }
+            UiAction::CatchUp => {
+                if let Some(driver) = &self.session.driver {
+                    driver.set_speed(1);
+                    driver.set_paused(false);
+                    driver.catch_up();
+                }
+            }
+            UiAction::Restart if self.plan.spectates() => watch_from_start(),
             UiAction::SetSpeed(speed) => {
                 if let Some(driver) = &self.session.driver {
                     driver.set_speed(speed);

@@ -192,6 +192,8 @@ struct Controls {
     seeking: AtomicBool,
     /// Whether a save is asked for.
     save_wanted: AtomicBool,
+    /// Whether the latest of an online match being watched is asked for.
+    catch_up_wanted: AtomicBool,
 }
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -220,7 +222,7 @@ impl SimDriver {
         let thread_stop = Arc::clone(&stop);
         let paused = Arc::new(AtomicBool::new(options.start_paused));
         let thread_paused = Arc::clone(&paused);
-        let controls = Arc::new(Controls { viewer: std::sync::atomic::AtomicU8::new(viewer_code(options.viewer)), speed: AtomicU32::new(1), seek_target: AtomicU32::new(NO_SEEK), seeking: AtomicBool::new(false), save_wanted: AtomicBool::new(false) });
+        let controls = Arc::new(Controls { viewer: std::sync::atomic::AtomicU8::new(viewer_code(options.viewer)), speed: AtomicU32::new(1), seek_target: AtomicU32::new(NO_SEEK), seeking: AtomicBool::new(false), save_wanted: AtomicBool::new(false), catch_up_wanted: AtomicBool::new(false) });
         let thread_controls = Arc::clone(&controls);
         let thread = thread::Builder::new()
             .name("simulation".into())
@@ -244,25 +246,27 @@ impl SimDriver {
 
     /// Starts an online match: ticks run as their turns arrive from the relay, not on a clock,
     /// and commands sent go to the relay, coming back as part of a turn. Pausing, speed and
-    /// seeking do nothing online.
+    /// seeking do nothing online, but for someone who only watches, who can pause and set the speed.
     pub fn start_online(scenario: Scenario, online: OnlineMatch, viewer: Option<Team>) -> Self {
         let (command_sender, command_receiver) = mpsc::channel();
         let (snapshot_sender, snapshot_receiver) = mpsc::channel();
         let tick_micros = Arc::new(AtomicU32::new(0));
         let stop = Arc::new(AtomicBool::new(false));
         let (thread_micros, thread_stop) = (Arc::clone(&tick_micros), Arc::clone(&stop));
-        let controls = Arc::new(Controls { viewer: std::sync::atomic::AtomicU8::new(viewer_code(viewer)), speed: AtomicU32::new(1), seek_target: AtomicU32::new(NO_SEEK), seeking: AtomicBool::new(false), save_wanted: AtomicBool::new(false) });
+        let controls = Arc::new(Controls { viewer: std::sync::atomic::AtomicU8::new(viewer_code(viewer)), speed: AtomicU32::new(1), seek_target: AtomicU32::new(NO_SEEK), seeking: AtomicBool::new(false), save_wanted: AtomicBool::new(false), catch_up_wanted: AtomicBool::new(false) });
         let thread_controls = Arc::clone(&controls);
+        let paused = Arc::new(AtomicBool::new(false));
+        let thread_paused = Arc::clone(&paused);
         let thread = thread::Builder::new()
             .name("simulation".into())
-            .spawn(move || run_online(scenario, online, &command_receiver, &snapshot_sender, &thread_micros, &thread_stop, &thread_controls))
+            .spawn(move || run_online(scenario, online, &command_receiver, &snapshot_sender, &thread_micros, &thread_stop, &thread_paused, &thread_controls))
             .expect("simulation thread starts");
         Self {
             commands: command_sender,
             snapshots: snapshot_receiver,
             tick_micros,
             stop,
-            paused: Arc::new(AtomicBool::new(false)),
+            paused,
             controls,
             recording: Arc::new(Mutex::new(None)),
             // Nothing sends one: an online match is not this machine's to save.
@@ -331,6 +335,11 @@ impl SimDriver {
     pub fn seek(&self, tick: u32) {
         self.controls.seeking.store(true, Ordering::Relaxed);
         self.controls.seek_target.store(tick.min(NO_SEEK - 1), Ordering::Relaxed);
+    }
+
+    /// Goes to the latest there is of an online match being watched, as fast as it can.
+    pub fn catch_up(&self) {
+        self.controls.catch_up_wanted.store(true, Ordering::Relaxed);
     }
 
     /// Whether a seek is under way.
@@ -525,6 +534,7 @@ fn ticks_to_run(backlog: u32) -> u32 {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
+#[allow(clippy::too_many_arguments)]
 fn run_online(
     scenario: Scenario,
     mut online: OnlineMatch,
@@ -532,6 +542,7 @@ fn run_online(
     snapshots: &Sender<Arc<SimSnapshot>>,
     tick_micros: &AtomicU32,
     stop: &AtomicBool,
+    paused: &AtomicBool,
     controls: &Controls,
 ) -> DriverResult {
     let Scenario { mut world, opening_commands } = scenario;
@@ -546,7 +557,11 @@ fn run_online(
             ran = true;
         }
         let wanted = viewer_from_code(controls.viewer.load(Ordering::Relaxed));
-        let ticks = ticks_to_run(online.backlog(world.current_tick));
+        if controls.catch_up_wanted.swap(false, Ordering::Relaxed) {
+            online.catch_up();
+        }
+        let watched = online.watched_ticks(&world, paused.load(Ordering::Relaxed), controls.speed.load(Ordering::Relaxed));
+        let ticks = watched.unwrap_or_else(|| ticks_to_run(online.backlog(world.current_tick)));
         for left in (0..ticks).rev() {
             let Some(tick_commands) = online.next_tick(&world, &opening_commands) else { break };
             let started = Instant::now();
@@ -985,6 +1000,18 @@ impl SimDriver {
         }
     }
 
+    /// Goes to the latest there is of an online match being watched, as fast as it can.
+    pub fn catch_up(&self) {
+        match &mut *self.mode.borrow_mut() {
+            Mode::Inline(state) => {
+                if let Some(online) = &mut state.online {
+                    online.catch_up();
+                }
+            }
+            Mode::Worker(remote) => remote.worker.catch_up(),
+        }
+    }
+
     /// Whether a seek is under way.
     pub fn seeking(&self) -> bool {
         match &*self.mode.borrow() {
@@ -1104,7 +1131,10 @@ impl Inline {
 
     /// Queues a snapshot of the world, with what the tick behind it applied, if it ran one.
     fn push_snapshot(&mut self, tick: Option<crate::sim_worker::Tick>) {
-        self.snapshots.push_back(snapshot_of(&self.world, self.source, self.viewer, self.director.as_ref(), self.timeline.as_ref()));
+        self.snapshots.push_back(match &self.online {
+            Some(online) => Arc::new(online.view(&self.world, self.viewer)),
+            None => snapshot_of(&self.world, self.source, self.viewer, self.director.as_ref(), self.timeline.as_ref()),
+        });
         if let Some(ticks) = &mut self.ticks {
             ticks.push_back(tick);
         }
@@ -1128,7 +1158,7 @@ impl Inline {
         // Turns run as they arrive, and this looks after the rest: those left over, the player's
         // orders, and the connection.
         if let Some(online) = &self.online {
-            return if online.backlog(self.world.current_tick) > 0 { 0 } else { 10 };
+            return if online.is_watched() { 2 } else if online.backlog(self.world.current_tick) > 0 { 0 } else { 10 };
         }
         if self.paused || self.finished || source_done(&self.world, self.source) {
             return 20;
@@ -1164,7 +1194,8 @@ impl Inline {
             // each frame catching up, still drawing now and then to show the progress.
             // In a worker, nothing waits for a frame.
             let budget = if hidden { HIDDEN_BUDGET } else if self.ticks.is_some() { WORKER_BUDGET } else if online.backlog(self.world.current_tick) > 100 { FRAME_TICK_BUDGET * 4 } else { FRAME_TICK_BUDGET };
-            let ticks = ticks_to_run(online.backlog(self.world.current_tick));
+            let watched = online.watched_ticks(&self.world, self.paused, self.speed);
+            let ticks = watched.unwrap_or_else(|| ticks_to_run(online.backlog(self.world.current_tick)));
             for left in (0..ticks).rev() {
                 let Some(commands) = online.next_tick(&self.world, &self.opening) else { break };
                 let tick_started = Instant::now();
