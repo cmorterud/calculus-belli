@@ -805,6 +805,8 @@ out close and why: evidence about the process, not a target.
   fall it rises 1.96 times as high (`[shells] flight_over_rule`, 1.4). The other artillery goes by its
   speed without that, and flies as before. At the same health and damage it still keeps 0.51 against
   Medium Tanks attack-moving into it, so neither changed, nor did the missile launcher priced from it.
+  A lobbed shell that hits bare ground now bursts where it meets it; it burst up to a cell, 20 units,
+  past there, and this slower one always most of that, outside its own blast.
 
 ## Order of work
 

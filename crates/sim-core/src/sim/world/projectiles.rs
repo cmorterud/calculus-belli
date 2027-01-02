@@ -502,7 +502,13 @@ impl SimWorld {
             projectile.allied_safe_ticks = projectile.allied_safe_ticks.saturating_sub(1);
 
             // A bomb bursts on the water's surface; a shell still goes in, to the sea floor.
-            let probe = if falling.is_some() { probe_surface(terrain, start, step) } else { probe_terrain(terrain, start, step) };
+            let probe = if falling.is_some() {
+                probe_surface(terrain, start, step)
+            } else if lobbed.is_some() {
+                probe_landing(terrain, start, step)
+            } else {
+                probe_terrain(terrain, start, step)
+            };
 
             // Shells far above the ground cannot touch a unit, which spares most grid queries.
             // Over the sea, the ground that counts is the surface ships ride on, not the seabed.
