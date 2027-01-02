@@ -121,7 +121,7 @@ Usage: sim-engine [options]
                          --terrain <flat|hilly|rugged>
                          --water <some|lots>          not for passes, which has none
                          --map-seed <number>          (default 1)
-  --ai <beginner|easy|normal|hard>
+  --ai <beginner|easy|normal|hard|expert>
                        How well the AI opponent plays (default easy; normal in the
                        playtest). --ai turtle is normal with --strategy turtle
   --guide              Show a new player what to do, step by step, through a match against
@@ -606,7 +606,7 @@ fn parse_arguments(mut args: impl Iterator<Item = String>) -> Result<Options, St
             "--terrain" => options.generate.get_or_insert_default().terrain = Some(value("--terrain")?),
             "--water" => options.generate.get_or_insert_default().water = Some(value("--water")?),
             "--ai" => {
-                let (difficulty, strategy) = parse_opponent(&value("--ai")?).ok_or("--ai needs beginner, easy, normal or hard, or turtle")?;
+                let (difficulty, strategy) = parse_opponent(&value("--ai")?).ok_or("--ai needs beginner, easy, normal, hard or expert, or turtle")?;
                 options.difficulty = Some(difficulty);
                 options.strategy = strategy.or(options.strategy.take());
             }
@@ -619,7 +619,7 @@ fn parse_arguments(mut args: impl Iterator<Item = String>) -> Result<Options, St
                 let pair: Vec<Option<Difficulty>> = names.split(',').map(Difficulty::from_name).collect();
                 match pair.as_slice() {
                     [Some(blue), Some(red)] => options.soak_difficulties = Some([*blue, *red]),
-                    _ => return Err("--difficulties needs two of beginner, easy, normal and hard, with a comma between".to_string()),
+                    _ => return Err("--difficulties needs two of beginner, easy, normal, hard and expert, with a comma between".to_string()),
                 }
             }
             "--strategies" => {

@@ -15,6 +15,7 @@ use crate::sim::world::{MatchResult, SimWorld};
 
 mod attack;
 mod building;
+mod expert;
 mod factories;
 mod matches;
 mod navy;
@@ -482,6 +483,19 @@ pub struct AiBrain {
     /// The transport drop under way, and when a transport was last ordered.
     drop: Option<Drop>,
     transport_ordered: Option<u32>,
+    /// Expert's raiding party, and the enemy commander it last saw and where.
+    #[serde(default)]
+    raiders: Vec<SimId>,
+    /// Whether the army it has seen is stronger than its own, so that arming comes before upgrades.
+    #[serde(default)]
+    outgunned: bool,
+    #[serde(default)]
+    commander_seen: Option<(SimId, Vec2Fp)>,
+    /// The enemy commander its bombers are on a strike at, and how many strikes have failed.
+    #[serde(default)]
+    striking: Option<SimId>,
+    #[serde(default)]
+    strikes_failed: usize,
     /// The enemies that can fight its army, as last seen, for Hard to weigh a fight by.
     foes: std::collections::BTreeMap<SimId, tactics::Foe>,
 }
@@ -563,6 +577,11 @@ impl AiBrain {
             enemy_nuke_seen: false,
             drop: None,
             transport_ordered: None,
+            raiders: Vec::new(),
+            outgunned: false,
+            commander_seen: None,
+            striking: None,
+            strikes_failed: 0,
             foes: std::collections::BTreeMap::new(),
         }
     }
@@ -671,6 +690,7 @@ impl AiBrain {
         if self.skill.finer {
             self.remember(world, &sightings);
         }
+        self.outgunned = self.skill.expert && self.is_outgunned(world, &forces);
         let mut commands = Vec::new();
         self.command_energy(world, &forces, &mut commands);
         self.command_builders(world, &forces, &mut commands);
@@ -683,6 +703,11 @@ impl AiBrain {
         }
         if self.skill.transports {
             self.command_drops(world, &mut forces, &sightings, &mut commands);
+        }
+        if self.skill.expert {
+            self.command_scouts(world, &mut forces, &mut commands);
+            self.command_raids(world, &mut forces, &sightings, &mut commands);
+            self.command_strike(world, &mut forces, &sightings, &mut commands);
         }
         self.command_army(world, &forces, &sightings, &mut commands);
         self.command_air(world, &forces, &sightings, &mut commands);

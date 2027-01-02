@@ -71,6 +71,12 @@ fn a_skirmish_goes_on_as_it_would_have() {
     check("skirmish", || ai_match(&MapRef::Skirmish, 1, 3, Difficulty::Hard), &[1, 1_503, 7_777], 1_200);
 }
 
+/// Saved with a scout on its round, and with raiders out.
+#[test]
+fn an_expert_ais_match_goes_on_as_it_would_have() {
+    check("saddleback, Expert", || ai_match(&MapRef::Bundled { name: "saddleback".into() }, 1, 2, Difficulty::Expert), &[4_003, 9_001], 1_200);
+}
+
 #[test]
 fn a_team_match_with_fleets_goes_on_as_it_would_have() {
     check("stillwater 2v2", || ai_match(&MapRef::Bundled { name: "stillwater".into() }, 2, 5, Difficulty::Normal), &[4_001, 12_000], 1_500);

@@ -120,6 +120,7 @@ const fn name_of(difficulty: Difficulty) -> &'static str {
         Difficulty::Easy => "easy",
         Difficulty::Normal => "normal",
         Difficulty::Hard => "hard",
+        Difficulty::Expert => "expert",
     }
 }
 
@@ -223,7 +224,7 @@ mod tests {
         }
         let minutes = MINUTES.map(|minute| minute.to_string()).join("|");
         assert!(server.contains(&format!("minute: /^({minutes})$/")) && server.contains(&format!("left: /^(0|{minutes})$/")));
-        let difficulties = [Difficulty::Beginner, Difficulty::Easy, Difficulty::Normal, Difficulty::Hard].map(name_of).join("|");
+        let difficulties = [Difficulty::Beginner, Difficulty::Easy, Difficulty::Normal, Difficulty::Hard, Difficulty::Expert].map(name_of).join("|");
         assert!(server.contains(&format!("(:({difficulties}))?$/")));
     }
 }
