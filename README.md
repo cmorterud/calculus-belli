@@ -127,6 +127,7 @@ Destroy the enemy commander to win. Yours explodes if it dies, and your whole te
 | Shift + right-click | Queue the order after what the selection is already doing, including moves for groups |
 | Hold right-click, then drag | On a move: after a quarter second, each unit's end spot shows, lightly shaded. Drag the way the group should face; it lines up across that way and turns to face it on arrival. Let go to give the move, Esc to drop it. Also for M, F and J clicks |
 | Shift + left-click | Queue a structure, and keep placing. With M, F, J, or Y armed, queue that order and stay armed |
+| Left-drag while placing a structure | Build a row of them |
 | Shift + left-drag | Queue a row of structures, and keep placing |
 | X | Stop: drop all orders |
 | L, then left-click an enemy | Discharge with the commander: it needs 7,500 energy in store (build energy storage), and spends what it takes to destroy what it hits, 6 energy a point of damage, up to 90% of the store. 400 to commanders and 800 to structures |
