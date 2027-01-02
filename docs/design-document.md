@@ -1060,7 +1060,7 @@ Deep scan sees through the first two. None of them hides a unit that is in plain
 
 ### 22.4 Remembered structures
 
-A structure the team has seen stays on its map as it last looked, and can be fired at from memory. One found only by radar stays as an unknown blip. When the team next sees the place and nothing stands there, it is forgotten, and attacks on it end.
+A structure the team has seen stays on its map as it last looked, greyed out, and can be attacked as if it were in sight. The player is not told if it is destroyed out of sight, by an ally for example: units sent to attack it go and look. One found only by radar stays as an unknown blip. When the team next sees the place and nothing stands there, it is forgotten, and attacks on it end.
 
 ## 23. How a match ends
 

@@ -5634,7 +5634,7 @@ pub fn world_overlay(ctx: &egui::Context, camera: &Camera, snapshot: &SimSnapsho
         let icon_top = icon_half * icons::frame_reach(icon.frame()).0;
         let icon_bottom = icons::reach_below(icon, icon_half, blueprint.tier);
         if show_icons {
-            // A structure remembered out of sight shows hollow, as it may be gone.
+            // A structure remembered out of sight shows hollow and grey, as it may be gone.
             let look = if is_selected {
                 icons::MapLook::Selected
             } else if unit.remembered {

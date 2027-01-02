@@ -288,6 +288,12 @@ mod tests {
                 let best = contrast(color, shade).max(contrast(ink, shade));
                 assert!(best >= 3.0, "{color:?} on {ground}: {best:.2}");
             }
+            // A last-seen structure's grey outline and mark stand out from its dark frame, and it
+            // is greyed out next to the same icon in sight.
+            let grey = crate::icons::last_seen_color(color);
+            let dark = Color32::from_rgb(grey.r() / 6, grey.g() / 6, grey.b() / 6);
+            assert!(contrast(grey, dark) >= 4.5, "{color:?}'s last-seen mark reads on it");
+            assert!(apart(grey, color, 0) >= 25.0, "{color:?} and its last-seen grey: {:.1}", apart(grey, color, 0));
         }
     }
 
