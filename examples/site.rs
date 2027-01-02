@@ -10,8 +10,8 @@ use std::path::PathBuf;
 use sim_engine::sim::blueprints::BlueprintDb;
 use sim_engine::site::{into_folder, site};
 
-/// The site's pages, for the sitemap, relative to its address.
-const PAGES: [&str; 4] = ["", "units/", "scenarios/", "privacy/"];
+/// The site's pages, for the sitemap, relative to its address; the last only with accounts on.
+const PAGES: [&str; 5] = ["", "units/", "scenarios/", "privacy/", "ratings/"];
 
 fn main() {
     let mut args = std::env::args().skip(1);
@@ -43,6 +43,16 @@ fn main() {
         }
     }
 
+    // The same for accounts: the file tells the server that there are some.
+    if site.accounts.on {
+        std::fs::write(dist.join("accounts.json"), "{}").expect("accounts.json saves");
+        std::fs::create_dir_all(dist.join("ratings")).expect("page folder can be made");
+        std::fs::write(dist.join("ratings/index.html"), site.with_counter(&site.ratings_page(&db))).expect("page saves");
+    } else {
+        let _ = std::fs::remove_file(dist.join("accounts.json"));
+        let _ = std::fs::remove_dir_all(dist.join("ratings"));
+    }
+
     let pages = [
         ("units", sim_engine::unit_database::page(&db)),
         ("scenarios", sim_engine::scenario_page::page(&sim_engine::sim::playtest_scenarios::all(), &db)),
@@ -59,7 +69,7 @@ fn main() {
         std::fs::write(dist.join(folder).join("index.html"), page).expect("page saves");
     }
 
-    std::fs::write(dist.join("sitemap.xml"), site.sitemap(&PAGES, last_modified.as_deref())).expect("sitemap saves");
+    std::fs::write(dist.join("sitemap.xml"), site.sitemap(&PAGES[..PAGES.len() - usize::from(!site.accounts.on)], last_modified.as_deref())).expect("sitemap saves");
     std::fs::write(dist.join("robots.txt"), site.robots()).expect("robots.txt saves");
     println!("{} finished in {}: landing page filled, units/, scenarios/, privacy/, counts/, sitemap.xml, robots.txt", site.name, dist.display());
 }

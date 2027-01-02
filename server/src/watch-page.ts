@@ -21,9 +21,9 @@ interface Summary {
 }
 
 /** GET /w/:id. */
-export async function watchPage(parts: string[], env: Env, origin: string, siteName: string): Promise<Response> {
+export async function watchPage(parts: string[], env: Env, origin: string, siteName: string, ratings: boolean): Promise<Response> {
   const id = (parts[1] ?? "").toLowerCase();
-  const none = () => notFound(siteName, "No such match", "This link does not lead to an online match. It may have been cut short when it was copied, or the match may have been deleted: they are kept for 30 days.");
+  const none = () => notFound(siteName, ratings, "No such match", "This link does not lead to an online match. It may have been cut short when it was copied, or the match may have been deleted: they are kept for 30 days.");
   if (!/^[a-z0-9]{6,16}$/.test(id) || parts.length > 2) return none();
   const answer = await env.MATCH.get(env.MATCH.idFromName(id)).fetch(new Request("https://match/info"));
   if (!answer.ok) return none();
@@ -31,7 +31,7 @@ export async function watchPage(parts: string[], env: Env, origin: string, siteN
   const units = await unitsNow(env.ASSETS, origin);
   // A match is watched by playing it from its orders, which takes the same units.
   const stale = Boolean(units && !match.settings.version.endsWith(units));
-  return new Response(page(match, origin, siteName, stale), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=10", ...SECURITY_HEADERS } });
+  return new Response(page(match, origin, siteName, stale, ratings), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=10", ...SECURITY_HEADERS } });
 }
 
 /** How far behind the players a watcher is, in words. */
@@ -57,7 +57,7 @@ function mapOf(map: unknown) {
   }
 }
 
-function page(match: Summary, origin: string, siteName: string, stale: boolean): string {
+function page(match: Summary, origin: string, siteName: string, stale: boolean, ratings: boolean): string {
   const { id, settings, players } = match;
   const phase = match.over ? "ended" : match.phase;
   const map = mapOf(settings.map);
@@ -106,7 +106,7 @@ ${COUNTS_TAG}
 ${CARD_STYLE}
 </head>
 <body>
-${header(siteName)}
+${header(siteName, ratings)}
 <main>
   <div class="card">
     <img src="/${escape(map.picture)}" alt="${escape(`The map, ${map.name}`)}">

@@ -6,7 +6,9 @@
 // out, or whose game cannot keep up, does hold the clock up, for a while (`waitForPlayers`).
 
 import { DurableObject } from "cloudflare:workers";
+import { accountOf } from "./accounts";
 import { anyWords, nameOf } from "./names";
+import { mapOf, type Account, type Change } from "./players";
 import {
   CAUGHT_UP,
   DEAD_MS,
@@ -45,6 +47,7 @@ import {
   type TurnEntry,
   type WaitReason,
 } from "./protocol";
+import { settle, winnerOf, type Claim, type Gone, type Result } from "./results";
 import { WATCHER_TAG, Watchers, type Watched } from "./watch";
 
 export interface Env {
@@ -54,10 +57,22 @@ export interface Env {
   CRASHES: DurableObjectNamespace<import("./crashes").CrashLog>;
   COUNTS: DurableObjectNamespace<import("./counts").PlayerCounts>;
   QUICK: DurableObjectNamespace<import("./quick").QuickMatch>;
+  PLAYERS: DurableObjectNamespace<import("./players").Players>;
   /** The website's files. */
   ASSETS?: Fetcher;
   /** The secret that reads the crash list (src/crashes.ts). Without it nobody can. */
   CRASH_LIST_KEY?: string;
+  /** This site's ID and secret at Google and at Discord (src/accounts.ts), set by hand: server/README.md. */
+  GOOGLE_CLIENT_ID?: string;
+  GOOGLE_CLIENT_SECRET?: string;
+  DISCORD_CLIENT_ID?: string;
+  DISCORD_CLIENT_SECRET?: string;
+  /** "on" stands in for the site's accounts.json, which is what turns accounts on; for tests. */
+  ACCOUNTS?: string;
+  /** The site's address, where it is not the one a request names; for tests. */
+  SITE_ORIGIN?: string;
+  /** Stands in for Google and Discord; for tests. */
+  SIGN_IN_AT?: string;
   /** Overrides RECONNECT_WAIT_MS, in milliseconds; for tests (`wrangler dev --var`). */
   RECONNECT_WAIT_MS?: string;
   /** Overrides COUNTDOWN_MS, in milliseconds; for tests. */
@@ -100,6 +115,12 @@ interface Seat {
   waited?: number;
   /** Their part in the match is over: they are out of it, or it has been decided. */
   out?: boolean;
+  /** Their account, if they had signed in when the match started (src/players.ts). */
+  account?: string;
+  /** When they went, while they are gone. */
+  gone?: Gone;
+  /** How their game says the match came out. */
+  claim?: Claim;
 }
 
 /** What the relay knows of a player's game, from its pings. A game from before pings has none. */
@@ -138,6 +159,14 @@ interface Meta {
   resting?: boolean;
   /** Made by Quick Match (src/quick.ts), for two strangers: it ends if either fails to arrive. */
   quick?: boolean;
+  /** One game said the match was over where another played on: there is no telling which is right. */
+  contested?: boolean;
+  /** How it came out, once that is settled (src/results.ts). */
+  result?: Result;
+  /** What that did to the players' ratings. */
+  changes?: Change[];
+  /** The result has yet to reach the players' accounts. */
+  unrecorded?: boolean;
 }
 
 /** How many turns the clock may run back to back to catch up after a stall. */
@@ -158,13 +187,18 @@ const PAUSE_CHECK_MS = 250;
 /** A turn's number is stored at least every this many turns, and after a restart the match goes on
  *  this many later. */
 const TURNS_PER_SAVE = 20;
+/** A result that could not be put in the players' accounts is tried again this much later. */
+const RECORD_AGAIN_MS = 10 * 60 * 1000;
 /** Once a match is decided its clock runs on this long, for the end to be watched. */
 const RESULT_MS = 3 * 60 * 1000;
 
 /** What a player's WebSocket keeps for when this object has been put away and is woken (`sockets`). */
 interface Kept {
-  slot: number;
+  /** Null until it has said hello. */
+  slot: number | null;
   pings: boolean;
+  /** Who was signed in on the page that opened it. */
+  account?: Account;
 }
 
 export class Match extends DurableObject<Env> {
@@ -249,7 +283,7 @@ export class Match extends DurableObject<Env> {
       }
       const kept = socket.deserializeAttachment() as Kept | null;
       this.sockets.set(socket, kept?.slot ?? null);
-      if (kept?.pings) this.links.set(kept.slot, { heard: Date.now(), tick: 0, settling: true, excused: false });
+      if (kept?.pings && kept.slot !== null) this.links.set(kept.slot, { heard: Date.now(), tick: 0, settling: true, excused: false });
     }
   }
 
@@ -268,7 +302,11 @@ export class Match extends DurableObject<Env> {
     this.watchers.restarted();
     const logged = this.ctx.storage.sql.exec<{ last: number | null }>("SELECT MAX(turn) AS last FROM turns").one().last ?? -1;
     meta.nextTurn = Math.max(meta.nextTurn, logged + 1) + TURNS_PER_SAVE;
-    for (const seat of meta.seats) if (!seat.left && !seat.computer) this.absent.set(seat.slot, Date.now());
+    for (const seat of meta.seats) {
+      if (seat.left || seat.computer) continue;
+      this.absent.set(seat.slot, Date.now());
+      this.went(seat);
+    }
     await this.save();
     await this.ctx.storage.setAlarm(Date.now() + ABANDON_MS);
   }
@@ -287,7 +325,7 @@ export class Match extends DurableObject<Env> {
   /** Sets the match up, once, for whoever created it; a rematch comes with its seats taken. */
   private async init(body: { id: string; name: string; settings: MatchSettings; seats?: Seat[]; quick?: boolean }): Promise<Response> {
     if (this.meta) return json({ error: "match exists" }, 409);
-    const seats = (body.seats ?? []).map((s) => ({ slot: s.slot, name: s.name, token: s.token, faction: factionOf(s.faction), left: false, ready: false, computer: s.computer, host: s.host })).sort((a, b) => a.slot - b.slot);
+    const seats = (body.seats ?? []).map((s) => ({ slot: s.slot, name: s.name, token: s.token, faction: factionOf(s.faction), left: false, ready: false, computer: s.computer, host: s.host, account: s.account })).sort((a, b) => a.slot - b.slot);
     this.ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS turns (turn INTEGER PRIMARY KEY, commands TEXT NOT NULL)");
     this.meta = { id: body.id, name: body.name, settings: body.settings, phase: "waiting", seats, nextTurn: 0, createdAt: Date.now(), ...(body.quick ? { quick: true } : {}) };
     await this.save();
@@ -298,7 +336,7 @@ export class Match extends DurableObject<Env> {
 
   summary() {
     const meta = this.meta!;
-    return { id: meta.id, name: meta.name, settings: meta.settings, phase: meta.phase, players: this.players(), capacity: this.capacity(), turn: meta.nextTurn, behind: this.behind(), over: this.over() !== null, watchers: this.watchers.count() };
+    return { id: meta.id, name: meta.name, settings: meta.settings, phase: meta.phase, players: this.players(), capacity: this.capacity(), turn: meta.nextTurn, behind: this.behind(), over: this.over() !== null, watchers: this.watchers.count(), ...(meta.result ? { result: meta.result } : {}) };
   }
 
   private capacity(): number {
@@ -314,6 +352,7 @@ export class Match extends DurableObject<Env> {
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
     this.ctx.acceptWebSocket(server);
+    server.serializeAttachment({ slot: null, pings: false, account: accountOf(request) } satisfies Kept);
     this.sockets.set(server, null);
     return new Response(null, { status: 101, webSocket: client });
   }
@@ -409,8 +448,16 @@ export class Match extends DurableObject<Env> {
       }
     }
     this.sockets.set(socket, seat.slot);
-    socket.serializeAttachment({ slot: seat.slot, pings: Number.isInteger(hello.from) } satisfies Kept);
+    const account = (socket.deserializeAttachment() as Kept | null)?.account;
+    socket.serializeAttachment({ slot: seat.slot, pings: Number.isInteger(hello.from), account } satisfies Kept);
+    // Whoever they are as the match starts is who it counts for: nobody signs in once they are
+    // winning, or out once they are losing.
+    if (meta.phase === "waiting" && seat.account !== account?.id) {
+      seat.account = account?.id;
+      await this.save();
+    }
     this.absent.delete(seat.slot);
+    delete seat.gone;
     const from = Number.isInteger(hello.from) ? Math.max(0, hello.from!) : null;
     if (from === null) this.links.delete(seat.slot);
     else this.links.set(seat.slot, { heard: Date.now(), tick: Math.min(from, meta.nextTurn), settling: true, excused: false });
@@ -425,6 +472,7 @@ export class Match extends DurableObject<Env> {
       if (from === null) this.handOver(seat, false);
       this.broadcast({ t: "players", players: this.players() });
       if (meta.rematch) this.send(socket, { t: "rematch", match_id: meta.rematch.id, asked: meta.rematch.asked });
+      if (meta.changes?.length) this.send(socket, { t: "rated", changes: meta.changes });
       if (this.watchers.count() > 0) this.send(socket, { t: "watchers", count: this.watchers.count() });
       this.runClock();
     } else {
@@ -637,7 +685,7 @@ export class Match extends DurableObject<Env> {
     const id = matchIdFor();
     const per = Math.max(1, meta.settings.per_team);
     const other = (s: number) => (s < per ? s + per : s - per);
-    const seats = meta.seats.map((s) => ({ slot: other(s.slot), name: s.name, token: s.token, faction: s.faction, left: false, computer: s.computer, host: s.host }));
+    const seats = meta.seats.map((s) => ({ slot: other(s.slot), name: s.name, token: s.token, faction: s.faction, left: false, computer: s.computer, host: s.host, account: s.account }));
     const settings = { ...meta.settings, seed: (meta.settings.seed + 1) % 2 ** 53 };
     const made = this.env.MATCH.get(this.env.MATCH.idFromName(id));
     const response = await made.fetch(new Request("https://match/init", { method: "POST", body: JSON.stringify({ id, name: `${meta.name} (rematch)`, settings, seats }) }));
@@ -703,6 +751,7 @@ export class Match extends DurableObject<Env> {
       void this.save();
     }
     if (Number.isInteger(ping.tick)) link.tick = Math.min(ping.tick!, this.meta!.nextTurn);
+    this.hearResult(seat, ping);
     if (wasSilent && this.meta!.phase === "waiting") this.checkCountdown();
     if (this.meta!.phase === "running" && this.meta!.nextTurn - link.tick <= CAUGHT_UP) {
       link.settling = false;
@@ -734,10 +783,13 @@ export class Match extends DurableObject<Env> {
   private handOver(seat: Seat, ai: boolean) {
     if (!!seat.ai === ai) return;
     seat.ai = ai;
+    if (ai) this.went(seat);
+    else delete seat.gone;
     this.handovers.push({ player: seat.slot, control: ai ? "ai" : "player" });
     this.pending.delete(seat.slot);
     void this.save();
     this.broadcast({ t: "players", players: this.players() });
+    void this.checkResult();
   }
 
   private orders(slot: number, commands: unknown[], seq?: number) {
@@ -774,6 +826,9 @@ export class Match extends DurableObject<Env> {
       this.round += 1;
       this.desyncAt = Math.max(this.desyncAt, tick);
       this.hashes.clear();
+      // What a game said of the end may have been of a world that is now put right.
+      for (const seat of this.meta!.seats) delete seat.claim;
+      this.meta!.contested = false;
       this.broadcast({ t: "desync", tick, checksums: [...seen].map(([slot, checksum]) => ({ slot, checksum })), round: this.round, lasting });
       return;
     }
@@ -808,7 +863,10 @@ export class Match extends DurableObject<Env> {
       this.disconnect(socket);
       return;
     }
-    if (seat) seat.left = true;
+    if (seat) {
+      seat.left = true;
+      if (meta.phase === "running") this.went(seat, true);
+    }
     await this.save();
     socket.close(1000, "left");
     this.disconnect(socket);
@@ -824,6 +882,7 @@ export class Match extends DurableObject<Env> {
     const stillHere = [...this.sockets.values()].includes(slot ?? null);
     if (seat && !seat.left && !stillHere && this.meta?.phase === "running") {
       this.absent.set(seat.slot, this.silentSince(seat.slot) ?? Date.now());
+      this.went(seat);
     }
     if (this.meta && this.meta.phase !== "ended") {
       this.broadcast({ t: "players", players: this.players() });
@@ -866,7 +925,8 @@ export class Match extends DurableObject<Env> {
       else if (this.sockets.size === 0) await this.end("abandoned");
       else await this.ctx.storage.setAlarm(Date.now() + this.kept());
     } else if (Date.now() < this.deleteAt(meta)) {
-      await this.ctx.storage.setAlarm(this.deleteAt(meta));
+      await this.record();
+      await this.ctx.storage.setAlarm(this.nextAlarm(meta));
     } else {
       await this.erase();
     }
@@ -879,6 +939,11 @@ export class Match extends DurableObject<Env> {
   /** When a match is to be deleted, if nothing more happens in it. */
   private deleteAt(meta: Meta): number {
     return (meta.endedAt ?? meta.createdAt) + this.kept();
+  }
+
+  /** When an ended match is next to be woken. */
+  private nextAlarm(meta: Meta): number {
+    return meta.unrecorded ? Math.min(Date.now() + RECORD_AGAIN_MS, this.deleteAt(meta)) : this.deleteAt(meta);
   }
 
   /** Deletes everything stored of this match. */
@@ -904,14 +969,74 @@ export class Match extends DurableObject<Env> {
 
   private async end(reason: string) {
     this.stopClock();
+    const played = this.meta!.phase === "running";
     this.meta!.phase = "ended";
     this.meta!.endedAt ??= Date.now();
     this.meta!.reason ??= reason;
     await this.save();
-    await this.ctx.storage.setAlarm(this.deleteAt(this.meta!));
+    if (played) await this.checkResult(true);
+    await this.ctx.storage.setAlarm(this.nextAlarm(this.meta!));
     this.broadcast({ t: "ended", reason });
     this.watchers.feed();
     await this.tellLobby();
+  }
+
+  // The result. Each game works it out for itself and says so with its pings; src/results.ts has the rules.
+
+  /** Notes that a player has gone, unless they already had. */
+  private went(seat: Seat, said = false) {
+    if (said || !seat.gone) seat.gone = { at: seat.gone?.at ?? Date.now(), turn: seat.gone?.turn ?? this.meta!.nextTurn, ...(said ? { said } : {}) };
+  }
+
+  /** What a player's game says of the result, or that it plays on. */
+  private hearResult(seat: Seat, ping: Extract<ClientMessage, { t: "ping" }>) {
+    const meta = this.meta!;
+    if (meta.result || meta.phase !== "running" || !Number.isInteger(ping.tick)) return;
+    const winner = winnerOf(ping.result);
+    if (winner !== undefined) {
+      if (seat.claim?.winner === winner) return;
+      seat.claim = { winner, tick: seat.claim?.tick ?? ping.tick! };
+    } else {
+      // Every game reaches the end on the same tick, so one that is past it and sees none shows
+      // that one of the two is wrong, or lying.
+      if (meta.contested || !meta.seats.some((each) => each !== seat && each.claim && each.claim.tick < ping.tick!)) return;
+      meta.contested = true;
+    }
+    void this.save();
+    void this.checkResult();
+  }
+
+  /** Settles the result once there is enough to go by, tells the players' accounts, and then the players. */
+  private async checkResult(over = false) {
+    const meta = this.meta;
+    if (!meta || meta.result || (meta.phase !== "running" && !over)) return;
+    // Games that part may yet be put right (`hash`), so that waits until everyone has gone.
+    const doubtful = this.parted || meta.contested;
+    const result: Result | null = doubtful ? (over ? { winner: null, how: "disputed" } : null) : settle(meta.seats, meta.settings.per_team, over);
+    if (!result) return;
+    meta.result = result;
+    meta.unrecorded = meta.seats.some((seat) => seat.account);
+    await this.save();
+    await this.record();
+  }
+
+  private async record() {
+    const meta = this.meta!;
+    if (!meta.unrecorded || !meta.result) return;
+    const { settings, result } = meta;
+    const ended = Date.now();
+    const seats = meta.seats.map((seat) => ({ slot: seat.slot, account: seat.account, faction: seat.faction ?? FACTION_IDS[0], computer: seat.computer?.level, ...(settings.strangers ? { name: seat.name } : {}) }));
+    try {
+      const players = this.env.PLAYERS.get(this.env.PLAYERS.idFromName("players"));
+      const { changes } = await players.record({ id: meta.id, ended: meta.endedAt ?? ended, map: mapOf(settings.map), per_team: Math.max(1, settings.per_team), kind: settings.strangers ? "quick" : "friends", turns: meta.nextTurn, ...result, rateable: !!settings.strangers && settings.per_team === 1, seats });
+      meta.unrecorded = false;
+      meta.changes = changes;
+      await this.save();
+      if (changes.length > 0) this.broadcast({ t: "rated", changes });
+    } catch (error) {
+      // The match's alarm tries again.
+      console.error("a result could not be recorded", error);
+    }
   }
 
   // The turn clock. It runs only while someone is connected, and keeps to wall-clock time,

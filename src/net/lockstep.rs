@@ -9,7 +9,7 @@ use std::time::Duration;
 
 use web_time::Instant;
 
-use super::protocol::{ClientMessage, PlayerInfo, RawTurn, ServerMessage, SlowPlayer, WaitReason};
+use super::protocol::{ClientMessage, PlayerInfo, RatingChange, RawTurn, ServerMessage, SlowPlayer, WaitReason};
 use super::talk::{Heard, Said};
 use super::watch::{WatchStatus, Watching};
 use crate::ai::{ai_commands, AiBrain, Difficulty};
@@ -44,6 +44,8 @@ pub struct OnlineStatus {
     pub reconnecting: Option<Instant>,
     /// Once someone has asked for a rematch: its match id, and the players who want it.
     pub rematch: Option<(String, Vec<u8>)>,
+    /// What the match did to its players' ratings, once it has counted for them.
+    pub rated: Vec<RatingChange>,
     /// How many people are watching the match.
     pub watchers: u32,
     /// When there last came to be more of them.
@@ -191,6 +193,7 @@ impl Lockstep {
             ServerMessage::Pace { slowed_for } => self.status.slowed_for = slowed_for,
             ServerMessage::Resumed => self.status.paused_for.clear(),
             ServerMessage::Rematch { match_id, asked } => self.status.rematch = Some((match_id, asked)),
+            ServerMessage::Rated { changes } => self.status.rated = changes,
             ServerMessage::Chat { slot, team, text } => self.heard.push(Heard { slot, team, said: Said::Text(text) }),
             ServerMessage::Mark { slot, team, kind, at } => self.heard.push(Heard { slot, team, said: Said::Mark { kind, at: at.map(f64::from) } }),
             ServerMessage::Watchers { count } => {

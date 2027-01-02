@@ -396,7 +396,7 @@ mod web {
             if end.spare.borrow().is_some() && end.pinged.get().elapsed() >= Duration::from_secs(1) {
                 end.pinged.set(Instant::now());
                 // The worker's own pings count from 1.
-                let ping = ClientMessage::Ping { id: 0, tick: Some(0), out: false };
+                let ping = ClientMessage::Ping { id: 0, tick: Some(0), out: false, result: None };
                 end.hear(WorkerSays::Send(serde_json::to_string(&ping).expect("messages serialize")));
             }
             for (team, said) in end.shown.talk.take_to_send() {

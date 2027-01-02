@@ -451,6 +451,36 @@ fn games_that_part_go_back_to_where_they_matched() {
 
 /// A match's last report reaches the world tally over the desktop's WebSocket, and the answer
 /// carries the world's totals for the summary.
+/// A commander blows itself up, and both games tell the relay that the other side has won.
+#[test]
+fn the_relay_hears_who_won() {
+    let Some(server) = relay() else { return };
+    let (host, guest) = start_pair(&server, 29);
+    let mut players = vec![player(host), player(guest)];
+    play_until(&mut players, 20, |p| p.iter().all(|player| player.world.current_tick >= 10));
+    let doomed = commander(&players[0]);
+    players[0].online.send(vec![SimCommand::SelfDestruct { units: vec![doomed] }]);
+    let id = players[0].online.match_id.clone();
+    play_until(&mut players, 40, |p| p.iter().all(|player| player.world.match_result.is_some()));
+    let decided = Instant::now();
+    play_until(&mut players, 20, |_| state_of(&server, &id).contains("\"result\":") || decided.elapsed() > Duration::from_secs(10));
+    let state = state_of(&server, &id);
+    assert!(state.contains(r#""result":{"winner":1,"how":"played"}"#), "the relay does not say that Red won: {state}");
+    assert!(state.contains(r#""phase":"running""#), "a decided match stays open for a while: {state}");
+    leave(players);
+}
+
+/// What the relay says of a match (`/api/matches/:id`), as it sends it.
+fn state_of(server: &str, id: &str) -> String {
+    use std::io::{Read, Write};
+    let address = server.strip_prefix("http://").expect("a relay on this machine");
+    let mut stream = std::net::TcpStream::connect(address).expect("the relay is up");
+    write!(stream, "GET /api/matches/{id} HTTP/1.0\r\nHost: {address}\r\nConnection: close\r\n\r\n").unwrap();
+    let mut answer = String::new();
+    stream.read_to_string(&mut answer).unwrap();
+    answer
+}
+
 #[test]
 fn a_match_reports_to_the_world_tally() {
     use sim_engine::sim::world::{MatchResult, PlayerStatsView, PlayerTally, SimSnapshot};

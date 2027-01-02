@@ -8,7 +8,7 @@ use std::time::Duration;
 
 use web_time::Instant;
 
-use super::protocol::{ClientMessage, ServerMessage, PROTOCOL};
+use super::protocol::{ClientMessage, SaidResult, ServerMessage, PROTOCOL};
 use super::socket::{Incoming, Socket};
 use super::watch::{WATCH_PING, WATCH_PING_EVERY};
 use super::{socket_url, Join, Seat};
@@ -33,6 +33,8 @@ pub struct Playing {
     pub tick: Option<u32>,
     /// This player's part in the match is over.
     pub out: bool,
+    /// How the match came out, once it has.
+    pub result: Option<SaidResult>,
 }
 
 // Most are messages, and few wait at a time.
@@ -72,6 +74,8 @@ pub struct Link {
     polled: Instant,
     /// The last ping sent: its number and when, and whether it has been answered.
     ping: (u32, Instant, bool),
+    /// The result has been sent.
+    told_result: bool,
     round_trip: Option<Duration>,
 }
 
@@ -116,6 +120,7 @@ impl Link {
             heard: now,
             polled: now,
             ping: (0, now, true),
+            told_result: false,
             round_trip: None,
         };
         link.connect(join, 0)?;
@@ -146,7 +151,7 @@ impl Link {
         let now = Instant::now();
         let LinkState { server, name, faction, version, match_id, watch, token, keep_trying } = state;
         let reconnect = socket.is_none().then_some(Reconnect { since: now, attempts: 0, next_try: now });
-        Self { server, name, faction, version, match_id, watch, token, socket, reconnect, keep_trying, leaving: false, heard: now, polled: now, ping: (0, now, true), round_trip: None }
+        Self { server, name, faction, version, match_id, watch, token, socket, reconnect, keep_trying, leaving: false, heard: now, polled: now, ping: (0, now, true), told_result: false, round_trip: None }
     }
 
     /// This player's seat, once the relay has given them one.
@@ -234,14 +239,16 @@ impl Link {
             let (silent_for, ping_every) = if watched { (WATCHER_SILENT_FOR, WATCH_PING_EVERY) } else { (SILENT_FOR, PING_EVERY) };
             if now.saturating_duration_since(self.heard) > silent_for {
                 self.lost("the relay stopped answering".into(), &mut news);
-            } else if self.reconnect.is_none() && now.duration_since(self.ping.1) >= ping_every {
+            } else if self.reconnect.is_none() && (now.duration_since(self.ping.1) >= ping_every || !watched && playing.result.is_some() && !self.told_result) {
                 if watched {
                     self.ping = (u32::MAX, now, false);
                     self.send_text(WATCH_PING.into());
                     return news;
                 }
+                // The result goes at once: whoever has won may close the game the moment after.
+                self.told_result = playing.result.is_some();
                 self.ping = (self.ping.0.wrapping_add(1), now, false);
-                self.send(&ClientMessage::Ping { id: self.ping.0, tick: playing.tick, out: playing.out });
+                self.send(&ClientMessage::Ping { id: self.ping.0, tick: playing.tick, out: playing.out, result: playing.result });
             }
         }
         news

@@ -15,7 +15,9 @@
 
 import { DurableObject } from "cloudflare:workers";
 import { matchIdFor, type Env } from "./match";
+import { accountOf } from "./accounts";
 import { addressOf } from "./lobby";
+import type { Account } from "./players";
 import { anyWords, nameOf, wordsOf, type Words } from "./names";
 import { factionOf, type MatchSettings } from "./protocol";
 
@@ -45,6 +47,8 @@ interface Waiting {
   since: number;
   /** Their name (src/names.ts). None until they say they are searching. */
   words?: Words;
+  /** Who they are, if they have signed in: then they go by their account's name. */
+  account?: Account;
   /** The faction they will play. Their opponent is not told until both have accepted. */
   faction?: string;
   offer?: { with: string; map: unknown; until: number; accepted: boolean };
@@ -59,12 +63,13 @@ export type QuickClientMessage =
   | { t: "decline" };
 
 export type QuickServerMessage =
-  /** This player's name, when it is given and when it changes, and its words, for the page to keep. */
-  | { t: "name"; name: string; words: Words }
+  /** This player's name, when it is given and when it changes, and its words, for the page to keep. None
+   *  for an account's name, which is changed on the account's own page. */
+  | { t: "name"; name: string; words?: Words }
   /** In the queue: at first, and again when an offer came to nothing through the other player. */
   | { t: "searching"; again: boolean }
-  /** Someone to play. Both have to accept within `seconds`. */
-  | { t: "offer"; seconds: number; map: unknown }
+  /** Someone to play. Both have to accept within `seconds`. `rated`, where both have an account: it counts for their ratings. */
+  | { t: "offer"; seconds: number; map: unknown; rated?: boolean }
   /** The match, and this player's seat in it. */
   | { t: "found"; match_id: string; token: string }
   /** The search is over, and why. */
@@ -107,7 +112,7 @@ export class QuickMatch extends DurableObject<Env> {
     if (this.ctx.getWebSockets().length >= MOST_WAITING || this.ctx.getWebSockets(address).length >= MOST_FROM_ADDRESS) return Response.json({ error: "too many searches at once" }, { status: 429 });
     const [client, server] = Object.values(new WebSocketPair());
     this.ctx.acceptWebSocket(server, [address]);
-    this.keep(server, { id: crypto.randomUUID(), address, place: placeOf(request.cf as Parameters<typeof placeOf>[0]), since: Date.now() });
+    this.keep(server, { id: crypto.randomUUID(), address, place: placeOf(request.cf as Parameters<typeof placeOf>[0]), since: Date.now(), account: accountOf(request) });
     return new Response(null, { status: 101, webSocket: client });
   }
 
@@ -137,14 +142,14 @@ export class QuickMatch extends DurableObject<Env> {
         const words = player.words ?? wordsOf(message.words) ?? anyWords();
         this.keep(socket, { ...player, words, faction: factionOf(message.faction) });
         if (first) {
-          this.send(socket, { t: "name", name: nameOf(words), words });
+          this.send(socket, player.account ? { t: "name", name: player.account.name } : { t: "name", name: nameOf(words), words });
           this.send(socket, { t: "searching", again: false });
           await this.pair();
         }
         return;
       }
       case "rename": {
-        if (!player.words || player.offer?.accepted) return;
+        if (!player.words || player.account || player.offer?.accepted) return;
         const words = anyWords(player.words);
         this.keep(socket, { ...player, words });
         this.send(socket, { t: "name", name: nameOf(words), words });
@@ -208,7 +213,8 @@ export class QuickMatch extends DurableObject<Env> {
       const offer = { map: maps[random(maps.length)], until: now + this.offerMs(), accepted: false };
       this.keep(first, { ...one, offer: { ...offer, with: two.id } });
       this.keep(second, { ...two, offer: { ...offer, with: one.id } });
-      for (const socket of [first, second]) this.send(socket, { t: "offer", seconds: this.offerMs() / 1000, map: offer.map });
+      const rated = !!one.account && !!two.account && one.account.id !== two.account.id;
+      for (const socket of [first, second]) this.send(socket, { t: "offer", seconds: this.offerMs() / 1000, map: offer.map, ...(rated ? { rated } : {}) });
     }
     await this.wake();
   }
@@ -248,10 +254,13 @@ export class QuickMatch extends DurableObject<Env> {
     if (random(2)) players.reverse();
     const id = matchIdFor();
     const settings: MatchSettings = { seed: random(2 ** 31), map: players[0][1].offer!.map, per_team: 1, fog: true, version: pool.version, strangers: true };
-    const words = players.map(([, player]) => player.words!);
-    // Two of the same name could not tell each other apart.
-    if (nameOf(words[0]) === nameOf(words[1])) words[1] = anyWords(words[0]);
-    const seats = players.map(([, player], slot) => ({ slot, name: nameOf(words[slot]), token: crypto.randomUUID(), faction: player.faction, left: false }));
+    const names = players.map(([, player]) => player.account?.name ?? nameOf(player.words!));
+    // Two of the same name could not tell each other apart. An account keeps its own.
+    if (names[0] === names[1]) {
+      const which = players[1][1].account ? 0 : 1;
+      names[which] = nameOf(anyWords(players[which][1].words));
+    }
+    const seats = players.map(([, player], slot) => ({ slot, name: names[slot], token: crypto.randomUUID(), faction: player.faction, left: false, account: player.account?.id }));
     const match = this.env.MATCH.get(this.env.MATCH.idFromName(id), { locationHint: players[random(2)][1].place });
     const made = await match.fetch(new Request("https://match/init", { method: "POST", body: JSON.stringify({ id, name: "Quick Match", settings, seats, quick: true }) })).then((response) => response.ok, () => false);
     for (const [slot, [socket]] of players.entries()) {

@@ -109,12 +109,28 @@
   const offerPanel = make('section', { className: 'quick-offer', hidden: true }, make('h2', { id: 'quick-offer-title', textContent: 'Opponent found' }), offerMap, make('p', { className: 'faction' }, make('label', { htmlFor: offerFaction.id, textContent: 'You play' }), offerFaction), offerLeft, make('div', { className: 'actions' }, acceptButton, declineButton));
   offerPanel.setAttribute('role', 'alertdialog');
   offerPanel.setAttribute('aria-labelledby', 'quick-offer-title');
+  const offerRated = make('p', { className: 'left', textContent: 'This match is rated.' });
+  offerMap.after(offerRated);
   const cornerText = make('span');
   const cornerAgain = make('button', { type: 'button', className: 'button ghost small', textContent: 'Search again' });
   const cornerStop = make('button', { type: 'button', className: 'button ghost small' });
   const corner = make('section', { className: 'quick-corner', hidden: true }, cornerText, cornerAgain, cornerStop);
   corner.setAttribute('aria-label', 'Quick Match');
   document.body.append(corner, offerPanel);
+
+  // Who is signed in, where the site has accounts: then they go by their account's name.
+  let account = false;
+  const knowAccount = async () => {
+    const about = at('quick-account');
+    if (playing || !about) return;
+    const me = await fetch('/api/account').then((r) => r.json()).catch(() => null);
+    if (!me?.signed_in) return;
+    account = true;
+    named = { ...named, name: me.name };
+    about.textContent = 'You are signed in, so this match goes in your history. It is rated if your opponent is signed in too. ';
+    about.append(make('a', { href: 'ratings/', textContent: 'Your matches and name' }));
+    draw();
+  };
 
   const draw = () => {
     const busy = state === 'searching';
@@ -130,7 +146,7 @@
       at('quick-ai').hidden = !busy;
       const settled = state === 'accepted' || state === 'found';
       at('quick-name').textContent = named.name ?? 'You get one when you search';
-      at('quick-rename').hidden = !named.name;
+      at('quick-rename').hidden = !named.name || account;
       at('quick-rename').disabled = !busy && state !== 'offered';
       if (at('quick-faction').disabled !== settled) {
         at('quick-faction').disabled = settled;
@@ -203,8 +219,10 @@
   const heard = (message) => {
     switch (message.t) {
       case 'name':
-        named = { name: message.name, words: message.words };
-        storage.set(NAME, JSON.stringify(named));
+        account = !message.words;
+        // An account's name is not this browser's to keep for when they have signed out.
+        named = { name: message.name, words: message.words ?? named.words };
+        if (!account) storage.set(NAME, JSON.stringify(named));
         return draw();
       case 'searching':
         note = message.again ? 'The other player did not accept. Still looking.' : tries > 0 ? '' : note;
@@ -214,6 +232,7 @@
         if (state !== 'offered') title = document.title;
         offer = { until: Date.now() + message.seconds * 1000 };
         offerMap.textContent = `1v1 on ${mapLabel(message.map)}`;
+        offerRated.hidden = !message.rated;
         become('offered');
         chime();
         window.simCount?.('quick', 'offer');
@@ -303,5 +322,6 @@
     location.assign(countCarry(`${typeof last === 'string' && last.startsWith('?') ? last : `?map=skirmish&teams=1v1&ai=beginner&guide=on${faction === 'garrison' ? '' : `&factions=${faction},garrison`}`}&quick=1`));
   });
   addEventListener('hashchange', arrive);
+  knowAccount();
   arrive();
 })();

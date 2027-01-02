@@ -223,36 +223,36 @@ export function factsOf(replay: { header: Record<string, unknown>; end: Record<s
 }
 
 /** GET /r/:id, /r/:id/preview.png and /r/:id/replay.simreplay. */
-export async function replayPage(parts: string[], env: ReplayEnv, origin: string, siteName: string): Promise<Response> {
+export async function replayPage(parts: string[], env: ReplayEnv, origin: string, siteName: string, ratings: boolean): Promise<Response> {
   const id = parts[1] ?? "";
-  if (!/^[a-z2-9]{10}$/.test(id) || parts.length > 3 || (parts.length === 3 && parts[2] !== "replay.simreplay" && parts[2] !== "preview.png")) return notFound(siteName);
-  if (!env.REPLAYS) return notFound(siteName);
+  if (!/^[a-z2-9]{10}$/.test(id) || parts.length > 3 || (parts.length === 3 && parts[2] !== "replay.simreplay" && parts[2] !== "preview.png")) return notFound(siteName, ratings);
+  if (!env.REPLAYS) return notFound(siteName, ratings);
   const key = `r/${id}.simreplay`;
   if (parts[2] === "preview.png") {
     const object = await env.REPLAYS.get(`r/${id}.png`);
-    if (!object) return notFound(siteName);
+    if (!object) return notFound(siteName, ratings);
     return new Response(object.body, { headers: { "content-type": "image/png", "x-content-type-options": "nosniff", "cache-control": "public, max-age=31536000, immutable" } });
   }
   if (parts.length === 3) {
     const object = await env.REPLAYS.get(key);
-    if (!object) return notFound(siteName);
+    if (!object) return notFound(siteName, ratings);
     return new Response(object.body, {
       headers: { "content-type": "application/octet-stream", "content-disposition": `attachment; filename="${id}.simreplay"`, "x-content-type-options": "nosniff", "cache-control": "public, max-age=31536000, immutable", ...CORS },
     });
   }
   const object = await env.REPLAYS.head(key);
-  if (!object) return notFound(siteName);
+  if (!object) return notFound(siteName, ratings);
   let facts: ReplayFacts;
   try {
     facts = JSON.parse(object.customMetadata?.facts ?? "");
   } catch {
-    return notFound(siteName);
+    return notFound(siteName, ratings);
   }
   // With other unit data a replay would play out another way, so the game refuses it, and the page
   // says so first.
   const units = await unitsNow(env.ASSETS, origin);
   const stale = Boolean(units && facts.units && units !== facts.units);
-  return new Response(page(id, facts, origin, siteName, stale), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", ...SECURITY_HEADERS } });
+  return new Response(page(id, facts, origin, siteName, stale, ratings), { headers: { "content-type": "text/html; charset=utf-8", "cache-control": "public, max-age=300", ...SECURITY_HEADERS } });
 }
 
 /** The unit data the site's game plays now (examples/site.rs writes it), if it says. */
@@ -278,7 +278,7 @@ export function titleOf(facts: ReplayFacts): string {
   return `${facts.map} ${facts.per_team}v${facts.per_team}: ${sides}, ${outcome} (${matchLength(facts.ticks)})`;
 }
 
-function page(id: string, facts: ReplayFacts, origin: string, siteName: string, stale: boolean): string {
+function page(id: string, facts: ReplayFacts, origin: string, siteName: string, stale: boolean, ratings: boolean): string {
   const title = titleOf(facts);
   const description = stale
     ? `A ${matchLength(facts.ticks)} match on ${facts.map}, from before the units last changed.`
@@ -323,7 +323,7 @@ ${COUNTS_TAG}
 ${CARD_STYLE}
 </head>
 <body>
-${header(siteName)}
+${header(siteName, ratings)}
 <main>
   <div class="card${facts.drawn ? " drawn" : ""}">
     ${facts.drawn ? `<img src="/r/${id}/preview.png" width="1200" height="630" alt="${escape(described)}">` : `<img src="/${escape(facts.picture)}" alt="${escape(described)}">`}
@@ -382,16 +382,16 @@ export const CARD_STYLE = `<style>
 export const SHARED_STYLE = `<link rel="stylesheet" href="/site.css">`;
 
 /** The bar along the top, the same as the landing page's (index.html). */
-export function header(siteName: string): string {
+export function header(siteName: string, ratings: boolean): string {
   return `<header class="sitebar"><div>
 <a class="brand" href="/"><img src="/thumbnail.png" alt="" width="30" height="30">${escape(siteName)}</a>
-<nav id="site-nav" aria-label="Main" popover><a href="/?tutorial">Tutorial</a><a href="/?campaign">Campaign</a><a href="/#watch">Watch</a><a href="/scenarios/">Scenarios</a><a href="/units/">Units</a></nav>
+<nav id="site-nav" aria-label="Main" popover><a href="/?tutorial">Tutorial</a><a href="/?campaign">Campaign</a><a href="/#watch">Watch</a><a href="/scenarios/">Scenarios</a><a href="/units/">Units</a>${ratings ? '<a href="/ratings/">Ratings</a>' : ""}</nav>
 <a class="cta" href="/#play">Play</a>
 <button class="menu" type="button" popovertarget="site-nav" aria-label="Menu"><svg width="22" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M1 2h20M1 8h20M1 14h20"/></svg></button>
 </div></header>`;
 }
 
-export function notFound(siteName: string, title = "No such replay", text = "This link does not lead to a shared replay. It may have been cut short when it was copied."): Response {
+export function notFound(siteName: string, ratings: boolean, title = "No such replay", text = "This link does not lead to a shared replay. It may have been cut short when it was copied."): Response {
   return new Response(
     `<!DOCTYPE html>
 <html lang="en">
@@ -410,7 +410,7 @@ ${SHARED_STYLE}
 </style>
 </head>
 <body>
-${header(siteName)}
+${header(siteName, ratings)}
 <main><h1>${title}</h1><p>${text} <a href="/#watch">Watch another match</a>, or <a href="/">go to ${escape(siteName)}</a>.</p></main>
 ${FOOTER}
 </body>

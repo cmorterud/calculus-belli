@@ -8,7 +8,7 @@
     "dev": "wrangler dev",
     "deploy": "wrangler deploy",
     "check": "tsc --noEmit",
-    "test": "node --test --test-concurrency=1 test/relay.test.mjs test/bad-connections.test.mjs test/replays.test.mjs test/crashes.test.mjs test/counts.test.mjs test/player-counts.test.mjs test/limits.test.mjs test/kept.test.mjs test/quick.test.mjs test/full.test.mjs test/idle.test.mjs test/lobby.test.mjs test/watch.test.mjs"
+    "test": "node --test --test-concurrency=1 test/relay.test.mjs test/bad-connections.test.mjs test/replays.test.mjs test/crashes.test.mjs test/counts.test.mjs test/player-counts.test.mjs test/limits.test.mjs test/kept.test.mjs test/quick.test.mjs test/full.test.mjs test/idle.test.mjs test/lobby.test.mjs test/watch.test.mjs test/results.test.mjs test/accounts.test.mjs"
   },
   "devDependencies": {
     "@cloudflare/workers-types": "^5.20261201.1",

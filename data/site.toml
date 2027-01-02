@@ -40,6 +40,14 @@ on = true
 # stranger gets going, and needs no fleet.
 maps = ["skirmish", "highland", "saddleback", "stillwater", "caldera", "whetstone", "dovetail"]
 
+# Accounts: signing in with Google or Discord, for players who want a match history and a rating
+# (server/src/accounts.ts, assets/web/ratings.html). Nobody needs one to play. `on` is the only switch on
+# the site: while it is false there is no trace of them on any page, and the server answers that there are
+# none. Each way to sign in also needs its two secrets on the Worker (server/README.md, "Accounts"). Turning it
+# on changes what the privacy page says, so give that a new "Last changed on" date with it.
+[accounts]
+on = false
+
 # The lobby: one screen to set up any match, against AIs or with friends online (assets/web/lobby.js).
 # True makes every Play link open it. While `on` is false they open the older setup form, and only the
 # lobby's own address (#lobby) opens it.

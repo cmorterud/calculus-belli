@@ -109,6 +109,7 @@ class Player:
         self.heard = []
         self.sent = []
         self.checked = 0
+        self.match = ""
         self.moved = (0, time.monotonic())
         self.page.on("pageerror", lambda error: self.wrong.append(f"page error: {error}"))
         self.page.on("crash", lambda _: self.wrong.append("the page crashed"))
@@ -126,6 +127,7 @@ class Player:
     def listen(self, socket):
         if "/api/matches/" not in socket.url:
             return
+        self.match = socket.url.split("/api/matches/")[1].split("/")[0]
         socket.on("framesent", lambda data: self.note(self.sent, data, ("orders",)))
         socket.on("framereceived", lambda data: self.note(self.heard, data, ("welcome", "start", "desync", "error", "paused", "ended")))
 
@@ -261,6 +263,17 @@ def play_out(players, before_each=lambda: None):
             player.page.wait_for_timeout(500)
 
 
+def settled(player):
+    """How the relay says the match came out, which it does once both games have told it."""
+    about = player.page.evaluate("location.origin") + "/api/matches/" + player.match
+    for _ in range(20):
+        with urllib.request.urlopen(about, timeout=10) as answer:
+            if result := json.load(answer).get("result"):
+                return result
+        player.page.wait_for_timeout(500)
+    return None
+
+
 def quick(playwright, base, pictures):
     starts = start_and_goal()
     picks = {"chromium": "directorate", "firefox": "breakers"}
@@ -301,6 +314,9 @@ def quick(playwright, base, pictures):
 
         results = play_out(players)
         assert results[0] == results[1], f"the two games disagree about who won: {results}"
+        result = settled(players[0])
+        side = {"blue": 0, "red": 1}.get(results[0], results[0])
+        assert result == {"winner": side, "how": "played"}, f"the games say {results[0]}, and the relay {result}"
         ticks = [player.tick() for player in players]
         # Every 100 ticks (HASH_EVERY in server/src/protocol.ts), and the last may not have come yet.
         for player in players:

@@ -15,7 +15,7 @@ use web_time::Instant;
 
 use super::link::{Link, LinkState};
 use super::lockstep::{Awaited, Desync, Lockstep, LockstepState, OnlineStatus};
-use super::protocol::{PlayerInfo, SlowPlayer, WaitReason};
+use super::protocol::{PlayerInfo, RatingChange, SlowPlayer, WaitReason};
 use super::socket::Socket;
 use super::talk::{Heard, Said};
 use super::watch::WatchStatus;
@@ -49,6 +49,7 @@ pub struct SentStatus {
     round_trip: Option<Duration>,
     reconnecting: Option<Duration>,
     rematch: Option<(String, Vec<u8>)>,
+    rated: Vec<RatingChange>,
     watchers: u32,
     watchers_came: Option<Duration>,
     watch: Option<WatchStatus>,
@@ -58,7 +59,7 @@ impl SentStatus {
     pub fn of(status: &OnlineStatus) -> Self {
         let now = Instant::now();
         let ago = |at: Instant| now.saturating_duration_since(at);
-        let OnlineStatus { players, players_changed, desync, backlog, ended, error, paused_for, slowed_for, round_trip, reconnecting, rematch, watchers, watchers_came, watch } = status.clone();
+        let OnlineStatus { players, players_changed, desync, backlog, ended, error, paused_for, slowed_for, round_trip, reconnecting, rematch, rated, watchers, watchers_came, watch } = status.clone();
         Self {
             players,
             players_changed: players_changed.map(ago),
@@ -71,6 +72,7 @@ impl SentStatus {
             round_trip,
             reconnecting: reconnecting.map(ago),
             rematch,
+            rated,
             watchers,
             watchers_came: watchers_came.map(ago),
             watch,
@@ -80,7 +82,7 @@ impl SentStatus {
     pub fn read(self) -> OnlineStatus {
         let now = Instant::now();
         let at = |ago: Duration| now.checked_sub(ago).unwrap_or(now);
-        let Self { players, players_changed, desync, backlog, ended, error, paused_for, slowed_for, round_trip, reconnecting, rematch, watchers, watchers_came, watch } = self;
+        let Self { players, players_changed, desync, backlog, ended, error, paused_for, slowed_for, round_trip, reconnecting, rematch, rated, watchers, watchers_came, watch } = self;
         OnlineStatus {
             players,
             players_changed: players_changed.map(at),
@@ -93,6 +95,7 @@ impl SentStatus {
             round_trip,
             reconnecting: reconnecting.map(at),
             rematch,
+            rated,
             watchers,
             watchers_came: watchers_came.map(at),
             watch,
@@ -268,6 +271,7 @@ mod tests {
         status.reconnecting = now.checked_sub(Duration::from_secs(3));
         status.round_trip = Some(Duration::from_millis(80));
         status.rematch = Some(("def".into(), vec![1]));
+        status.rated = vec![RatingChange { slot: 1, before: 1500, after: 1488 }];
         let bytes = encode(&FromWorker::Online(WorkerSays::Status(Box::new(SentStatus::of(&status)))));
         let Ok(FromWorker::Online(WorkerSays::Status(sent))) = decode(&bytes) else { panic!("reads as it was written") };
         let read = sent.read();

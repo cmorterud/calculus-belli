@@ -359,7 +359,7 @@ impl OnlineMatch {
         }
         let out = world.match_result.is_some() || world.eliminated.get(self.player.index()).copied().unwrap_or(false);
         let was_lost = self.link.lost_since().is_some();
-        let playing = Playing { known: self.lockstep.known_until(), tick: Some(world.current_tick), out };
+        let playing = Playing { known: self.lockstep.known_until(), tick: Some(world.current_tick), out, result: world.match_result.map(Into::into) };
         for news in self.link.poll(playing) {
             match news {
                 News::Message(message) => {

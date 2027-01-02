@@ -213,8 +213,11 @@ export type ClientMessage =
   /** A ping on the map, in whole world units, to the sender's team or to everyone. */
   | { t: "mark"; team: boolean; kind: MarkKind; at: [number, number] }
   | { t: "leave" }
-  /** Sent every second. `tick` is how far this game has played; `out`, that this player's part in the match is over. */
-  | { t: "ping"; id: number; tick?: number; out?: boolean };
+  /**
+   * Sent every second. `tick` is how far this game has played; `out`, that this player's part in the match is over;
+   * `result`, once the match is decided: the side that won, or "draw".
+   */
+  | { t: "ping"; id: number; tick?: number; out?: boolean; result?: "blue" | "red" | "draw" };
 
 export type ServerMessage =
   | { t: "welcome"; match_id: string; slot: number; token: string; settings: MatchSettings; players: PlayerInfo[] }
@@ -247,6 +250,8 @@ export type ServerMessage =
   | { t: "countdown"; seconds: number | null }
   /** A rematch exists, with the same seats (and tokens) as this match; `asked` are the players who asked. */
   | { t: "rematch"; match_id: string; asked: number[] }
+  /** The result counted for both players' ratings (src/players.ts), and what it did to them. */
+  | { t: "rated"; changes: { slot: number; before: number; after: number }[] }
   /** Chat and pings, sent to the sender too, so that everyone sees them in the same order. */
   | { t: "chat"; slot: number; team: boolean; text: string }
   | { t: "mark"; slot: number; team: boolean; kind: MarkKind; at: [number, number] }

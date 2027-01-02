@@ -174,7 +174,7 @@ The search goes on during a match against the AI opened from it (`&quick=1` in t
 has to sit and wait. The match's version is the published site's own (`quick-match.json`), not the
 page's: both players load the game afresh, so both get that one. It is for the website only; the
 desktop game has no Quick Match. A match counts towards the 2 a minute and 10 an hour that one address
-may open. Nobody's rating is kept, so a beginner can meet a veteran.
+may open. Ratings (below) do not choose who meets whom, so a beginner can meet a veteran.
 
 To try it locally: set `on = true`, `trunk build --release --public-url /`, `cargo run --release --example
 site -- dist`, then `npx wrangler dev` in `server/`, and open http://127.0.0.1:8787 in two windows.
@@ -198,6 +198,51 @@ that team's players, takes out control characters, cuts a line at 200 characters
 player sends past 8 in 10 s; the game stops at 6 and says so. Whose chat and pings show (everyone,
 my team, nobody) is in the menu under Settings, Sharing. A player who reloads the page loses the
 lines from before.
+
+## Results
+
+The relay plays nothing, so it asks the games. From the tick a match is decided, each game says who
+won in its pings (`result`: `"blue"`, `"red"` or `"draw"`), and the relay settles it
+(`server/src/results.ts`) once every player still there has said the same, or those who are there
+have and the others stay away. A match also ends with everyone gone. What is kept is the
+winning side (`winner`: 0 for Blue, 1 for Red or `"draw"`) and `how`:
+
+| How | When |
+| --- | --- |
+| `played` | The games say so, and agree. |
+| `left` | A side left for good while the match was on, so the other won. If both did, the first to go lost. |
+| `unfinished` | Nobody won: someone left in the first two minutes, or both dropped within 10 s of each other. |
+| `disputed` | The games said different things, or one played on past the end another claimed. |
+
+The result goes in the match's record (`result` in `/api/matches/:id`) whether or not anyone is signed in.
+
+## Accounts, match history and ratings
+
+Signing in is for players who want a history of their matches and a rating; nobody else needs to.
+**It is off until `on = true` under `[accounts]` in `data/site.toml`**, the only switch on the site:
+`examples/site.rs` then publishes `accounts.json`, which tells the server, and `ratings/`, and keeps what the pages
+have between `<!--accounts-->` and `<!--/accounts-->` instead of `<!--no-accounts-->`. Setting it up is in
+server/README.md, "Accounts".
+
+- **Signing in** is with Google or Discord (`server/src/accounts.ts`), on the page `/ratings/`
+  (`assets/web/ratings.html`). The site asks for nothing but an ID, and keeps that only as a keyed hash.
+  The account's name comes from the same word lists as Quick Match's.
+- **Who is who.** The browser sends the sign-in's cookie as it opens the match's WebSocket, and the
+  Worker tells the match whose it is. The game itself knows nothing of it, and desktop players are
+  always guests. Whoever holds a seat as the match starts has it to the end: signing in or out later
+  changes nothing.
+- **What is kept** is in one Durable Object (`server/src/players.ts`): every online match that a
+  signed-in player played in, whoever with. Guests are "a guest" there, with their name only if the site gave it.
+- **What is rated**: Quick Match between two signed-in players, and its rematches, when it was
+  `played` or `left`; at most five a day between the same two. A friend could lose on purpose,
+  so matches by invite go in the history only.
+- **The rating** is Glicko-2 (`server/src/glicko.ts`), worked out after each match: 1500 to start, and how sure it is of
+  that. One that it is not sure of yet shows with a "?". The public list shows players with five rated
+  matches or more who have not turned it off.
+- At the end of a rated match the relay sends each player's change (`rated`), which the end window shows.
+
+To try it without Google or Discord: build the site as for Quick Match, with both switches on, then `node
+test/pretend-sign-in.mjs` in `server/` in place of `npx wrangler dev`. It signs you in as whoever you type.
 
 ## Watching a match
 

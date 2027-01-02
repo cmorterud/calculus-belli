@@ -2,7 +2,7 @@
 // again, and a fake client.
 
 import { spawn } from "node:child_process";
-import { mkdirSync } from "node:fs";
+import { mkdirSync, rmSync } from "node:fs";
 import assert from "node:assert/strict";
 
 export const VERSION = "test-build";
@@ -27,6 +27,8 @@ export class Relay {
     this.own = !port;
     this.port = port || anyPort();
     this.base = `http://127.0.0.1:${this.port}`;
+    // What an earlier run stored, if it happened on the same port.
+    if (this.own) rmSync(`.wrangler/test-${this.port}`, { recursive: true, force: true });
   }
 
   async start() {
@@ -69,9 +71,10 @@ export class Relay {
     return this.client(id, undefined, `ws://127.0.0.1:${this.port}/api/matches/${id}/watch`);
   }
 
-  /** A client that queues every message it receives and can wait for the next of a kind. */
-  client(id, token, url = `ws://127.0.0.1:${this.port}/api/matches/${id}/ws`) {
-    const socket = new WebSocket(url);
+  /** A client that queues every message it receives and can wait for the next of a kind. `headers` are for one
+   *  whose page is signed in. */
+  client(id, token, url = `ws://127.0.0.1:${this.port}/api/matches/${id}/ws`, headers = undefined) {
+    const socket = new WebSocket(url, { headers });
     const inbox = [];
     const waiters = [];
     socket.addEventListener("message", (event) => {

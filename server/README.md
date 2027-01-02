@@ -220,6 +220,35 @@ test). `trunk serve` sends none of it, but `scripts/browser_smoke.py` and `npx w
 - Scripts written in the pages are allowed (`'unsafe-inline'`), so it does not stop
   markup put into a page. Text from players must still go in as text, never as HTML.
 
+## Accounts
+
+Players can sign in with Google or Discord for a match history and a rating (`src/accounts.ts`,
+`src/players.ts`; how it works is in docs/online-play.md, "Accounts, match history and ratings"). It is
+off until these steps are done. Neither Google nor Discord charges for this.
+
+1. **Google.** In the [Google Cloud console](https://console.cloud.google.com/), make a project, open
+   **Google Auth Platform** and give the app's name, a support email and the audience **External**. Under
+   **Branding**, give the home page `https://calculusbelli.com`, the privacy policy
+   `https://calculusbelli.com/privacy/` and the authorized domain `calculusbelli.com`. Under **Clients**,
+   create a client of type **Web application** with the redirect URI
+   `https://calculusbelli.com/api/account/back/google`. Under **Audience**, press **Publish app**: until
+   then only test users can sign in. The only scope asked for is `openid`.
+2. **Discord.** In the [developer portal](https://discord.com/developers/applications), make an
+   application, and under **OAuth2** add the redirect `https://calculusbelli.com/api/account/back/discord`. The
+   client ID and secret are on the same page. The only scope asked for is `identify`.
+3. **The Worker.** In the Cloudflare dashboard, open the Worker, **Settings**, **Variables and Secrets**, and
+   add four of type **Secret**: `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, `DISCORD_CLIENT_ID` and
+   `DISCORD_CLIENT_SECRET`. Publishing leaves them as they are. With one pair missing, only the other
+   way to sign in is offered.
+4. **The switch.** Set `on = true` under `[accounts]` in `data/site.toml`, give the privacy page a new
+   "Last changed on" date, and merge.
+
+`GET /api/account` then answers `"with":["google","discord"]`. To turn it off again, set `on = false`:
+what is stored stays, and accounts unused for two years still go.
+
+Everything is in one Durable Object, `Players`. Deleting its storage deletes every account. IDs are kept as hashes made
+with a key that is in there too, so they cannot be moved without it.
+
 ## How long matches are kept
 
 A match deletes itself, names and orders and all, 30 days after it ended (`KEPT_MS` in
@@ -264,6 +293,11 @@ shortens the start countdown for it, and lets it open as many matches as it need
 | `GET /api/matches/:id/watch` | The WebSocket someone watches it through, 3 minutes behind the players (`src/watch.ts`) |
 | `GET /api/matches/:id/replay` | The turn log as far as watchers may see it, as a replay |
 | `GET /api/host?settings=&name=` | Make a match and join it in one WebSocket |
+| `GET /api/account?before=` | Who is signed in, with their rating and a page of their matches, or the ways to sign in |
+| `GET /api/account/sign-in/google`, `/discord` | To Google or Discord, and back by `/api/account/back/google` or `/discord`; 20 a minute per address |
+| `GET /api/account/data` | Everything the account holds, as JSON |
+| `POST /api/account/rename`, `/listed`, `/sign-out`, `/delete` | Another name, `{ listed }` for the public list, `{ everywhere? }`, and the whole account gone; from the site's own pages only |
+| `GET /api/ratings` | The public list, cached at the edge |
 | `GET /api/world` | The world tally's totals and its last 24 hours, cached at the edge for 10 s |
 | `POST /api/world/report` | A match's running totals: `{ match, tick, totals }` |
 | `GET /api/world/report` | The same, as the one message of a WebSocket (the desktop game) |
