@@ -723,7 +723,9 @@ artillery_anchor = "t1_light_artillery"
 # Shells that fly longer than that rule, the design owner's (2026-12-06, "arc higher, flight time
 # longer"): this many times as long across the ground, under the same fall, so they rise the
 # square of it as high (WeaponDef::arc_permille over combat::ARC_PERMILLE; balance::artillery_arc).
-flight_over_rule = { t3_artillery = 1.25, bombard = 1.25, isochrone = 1.25, riveter = 1.25 }
+# The Light Artillery's flies 3 seconds to its full reach, not 2.1 (the design owner, 2027-01-02), and
+# the rule goes by its speed without that, so the other artillery's shells fly as they did.
+flight_over_rule = { t1_light_artillery = 1.4, t3_artillery = 1.25, bombard = 1.25, isochrone = 1.25, riveter = 1.25 }
 
 [game_enders]
 # T4 artillery, one a faction (the design owner, 2026-12-30: "game ender" T4s that cost more than the
