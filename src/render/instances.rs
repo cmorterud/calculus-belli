@@ -61,7 +61,7 @@ pub(super) const NO_ICON: f32 = 0.0;
 pub(super) const BLUE: [f32; 3] = crate::player_colors::BLUE_SIDE[0].trim;
 /// How dark a remembered structure, out of sight, is drawn, and how much of its color goes grey.
 const REMEMBERED_SHADE: f32 = 0.6;
-const REMEMBERED_GREY: f32 = 0.5;
+const REMEMBERED_GREY: f32 = 0.85;
 
 /// A color as a remembered structure shows it (`UnitView::remembered`): darker and greyer.
 fn remembered_color(color: [f32; 3]) -> [f32; 3] {
@@ -2721,7 +2721,7 @@ pub fn build_unit_instances(
                     color.map(|channel| channel * shade),
                     hull.map(|channel| channel * shade),
                 );
-                // One remembered out of sight is faded: darker, its team color half grey, and unlit.
+                // One remembered out of sight is faded: darker, its team color nearly all grey, and unlit.
                 let (trim, hull) = if unit.remembered {
                     (remembered_color(trim), remembered_color(hull))
                 } else {

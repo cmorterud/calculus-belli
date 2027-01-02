@@ -66,14 +66,20 @@ impl SimWorld {
         bay_heading(on_water, flies, center, self.bay_target(rally))
     }
 
-    /// The factory whose rally point `factory` sends what it makes to: itself, or else, while it
-    /// helps another, the nearest it helps that has one (`helped_factories`).
-    pub(super) fn rally_source(&self, factory: hecs::Entity) -> hecs::Entity {
-        let has_rally = |&entity: &hecs::Entity| self.ecs.get::<&Factory>(entity).is_ok_and(|factory| factory.rally.is_some());
-        if has_rally(&factory) {
-            return factory;
-        }
-        self.helped_factories(factory).into_iter().find(has_rally).unwrap_or(factory)
+    /// The factory whose rally point `factory` sends what it makes to: while it helps another,
+    /// the one at the head of the line it is in (`helped_factories`), so that all that line makes
+    /// gathers in one place; else itself. Where that one has no rally point, the next back along
+    /// the line that has, which may be `factory`. Factories that help each other in a ring have
+    /// no head: each keeps its own, or takes the next round the ring, and a helper from outside
+    /// goes by the one it reaches the ring at.
+    pub(in crate::sim) fn rally_source(&self, factory: hecs::Entity) -> hecs::Entity {
+        let mut line = vec![factory];
+        line.extend(self.helped_factories(factory));
+        let last = line.len() - 1;
+        let after_last = self.ecs.get::<&Factory>(line[last]).ok().and_then(|factory| factory.assisting).and_then(|helped| self.factory_entity(helped));
+        let head = line.iter().position(|&entity| Some(entity) == after_last).unwrap_or(last);
+        let has_rally = |entity: &hecs::Entity| self.ecs.get::<&Factory>(*entity).is_ok_and(|factory| factory.rally.is_some());
+        line[head..].iter().chain(line[..head].iter().rev()).copied().find(has_rally).unwrap_or(factory)
     }
 
     /// Where a factory sends what it makes (`rally_source`).
@@ -93,6 +99,8 @@ impl SimWorld {
             let share = i64::from(health.current.to_bits()) * i64::from(max_health.to_bits()) / i64::from(health.max.to_bits());
             health.current = Fp::from_bits(share as i32);
             health.max = max_health;
+            drop(health);
+            self.note_discount(entity, self.mass_discount(entity));
             return;
         }
         let center = self.ecs.get::<&Position>(entity).expect("units have positions").0.xy();
@@ -137,6 +145,7 @@ impl SimWorld {
         // else drives out of the open end first (`LeavingFactory`), then heads for the rally.
         let id = self.spawn_mobile_inner(finished, self.owner_of(entity), center, true);
         self.tally_built(self.find_unit(id).expect("just spawned").1);
+        self.note_discount(self.find_unit(id).expect("just spawned").1, self.mass_discount(entity));
         // It faces the way it stood in the bay, which is the way it leaves.
         let (x, y) = way.unwrap_or(heading);
         if let Ok(mut turning) = self.ecs.get::<&mut Turning>(self.find_unit(id).expect("just spawned").1) {

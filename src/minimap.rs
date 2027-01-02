@@ -202,7 +202,7 @@ fn draw_grid_lines(painter: &egui::Painter, map: Rect) {
 }
 
 /// How bright a remembered enemy structure's square is, against one in sight.
-const REMEMBERED_DIM: f32 = 0.55;
+const REMEMBERED_DIM: f32 = 0.75;
 
 /// The minimap's pictures, made once for the land and again as the fog changes.
 #[derive(Default)]
@@ -271,8 +271,8 @@ impl Minimap {
                     let at = to_minimap(rect, map_size, [raw(unit.x), raw(unit.y)]);
                     // In its player's color, or with ally colors shared, its team's or the allies' shade.
                     let color = palette.unit(unit.team, unit.owner, unit.ally).ui;
-                    // A structure remembered out of sight is dimmer, as it may be gone.
-                    let color = if unit.remembered { color.gamma_multiply(REMEMBERED_DIM) } else { color };
+                    // A structure remembered out of sight is grey and dimmer, as it may be gone.
+                    let color = if unit.remembered { crate::icons::last_seen_color(color).gamma_multiply(REMEMBERED_DIM) } else { color };
                     if unit.is_structure {
                         // A dark rim, so that structures stand apart from units.
                         dots.add_colored_rect(Rect::from_center_size(at, Vec2::splat(4.6)), Color32::from_black_alpha(200));

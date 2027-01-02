@@ -19,7 +19,7 @@ use std::collections::BTreeMap;
 
 use crate::sim::blueprints::{BlueprintDb, BlueprintId};
 use crate::sim::components::{SimId, Team};
-use crate::sim::world::{EconomyView, SimSnapshot, UnitView};
+use crate::sim::world::{EconomyView, SimSnapshot, UnitView, WorkLinkView};
 
 /// How long a line stays in the feed, in seconds; the last second it fades.
 pub const FEED_SECONDS: f64 = 8.0;
@@ -400,7 +400,9 @@ impl Alerts {
                     finished.push((unit.id, at, def.name.as_str()));
                 }
             }
-            let hurt = unit.health_permille < before.health_permille && before.built_permille == 1000 && Some(unit.id) != commander;
+            // Its own builders taking it apart are no attack.
+            let reclaimed = |links: &[WorkLinkView], unit: &UnitView| links.iter().any(|link| link.reclaim && link.target[..2] == [unit.x, unit.y]);
+            let hurt = unit.health_permille < before.health_permille && before.built_permille == 1000 && Some(unit.id) != commander && !reclaimed(&current.work_links, unit) && !reclaimed(&previous.work_links, before);
             if hurt && unit.is_structure {
                 hit_base.get_or_insert(at);
             } else if hurt {

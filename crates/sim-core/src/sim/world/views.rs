@@ -82,6 +82,8 @@ pub struct FactoryView {
     pub rally_route: Vec<RallyStopView>,
     /// The factory this one helps with its queue.
     pub assisting: Option<SimId>,
+    /// The factory whose rally its units go to in place of its own, while it helps another.
+    pub rally_from: Option<SimId>,
 }
 
 impl FactoryView {

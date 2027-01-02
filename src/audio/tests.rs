@@ -411,7 +411,7 @@ fn working(ids: &[u32]) -> Vec<WorkLinkView> {
 }
 
 fn factory(id: u32, queue: Vec<u16>) -> FactoryView {
-    FactoryView { id: SimId(id), queue, repeat: false, progress_permille: 0, rally: None, rally_route: vec![], assisting: None }
+    FactoryView { id: SimId(id), queue, repeat: false, progress_permille: 0, rally: None, rally_route: vec![], assisting: None, rally_from: None }
 }
 
 /// Four units, the last still being built: engineers, standing still.

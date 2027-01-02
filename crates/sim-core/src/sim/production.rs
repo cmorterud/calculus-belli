@@ -23,6 +23,7 @@ mod factories;
 mod orders;
 mod placing;
 mod reports;
+mod salvage;
 mod work;
 
 /// How long an engineer's arms take to reach out from stowed into their build pose, in ticks:
@@ -222,6 +223,14 @@ impl SimWorld {
                 *power_by_target.entry((id, WorkKind::Missile)).or_insert(Fp::ZERO) += power;
                 self.work_sources.push((id, WorkKind::Missile, id, power));
             }
+        }
+
+        // What is being reclaimed is not worked on meanwhile, other than by an enemy capturing it: a
+        // site with helpers still on it would be built as fast as it was undone.
+        if self.work_links.iter().any(|link| link.reclaim) {
+            let reclaimed: Vec<SimId> = self.work_links.iter().filter(|link| link.reclaim).map(|link| link.target).collect();
+            power_by_target.retain(|&(target, kind), _| kind == WorkKind::Capture || !reclaimed.contains(&target));
+            self.work_links.retain(|link| link.reclaim || !reclaimed.contains(&link.target));
         }
 
         // Paused factories and sites take nothing, and nobody works on them meanwhile.

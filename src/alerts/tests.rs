@@ -95,6 +95,21 @@ fn the_commander_and_unfinished_units_raise_no_alert() {
     assert!(alerts.feed().is_empty(), "{:?}", alerts.feed());
 }
 
+/// A structure losing health to its own builders, who are reclaiming it, is not under attack.
+#[test]
+fn what_its_own_builders_reclaim_raises_no_alert() {
+    let db = db();
+    let generator = unit(2, Team::Blue, "power_generator", &db, [1_200.0, 1_000.0]);
+    let mut alerts = Alerts::default();
+    let before = snapshot(1, &[generator]);
+    let mut now = snapshot(2, &[hurt(generator, 800)]);
+    now.work_links = vec![WorkLinkView { builder: SimId(1), target: [generator.x, generator.y, 0], reclaim: true }];
+    assert!(!alerts.observe(&before, &now, Team::Blue, &db, None));
+    assert!(alerts.feed().is_empty(), "{:?}", alerts.feed());
+    now.work_links.clear();
+    assert!(alerts.observe(&before, &now, Team::Blue, &db, None), "without them, it is");
+}
+
 /// Structures finished together are one line with a count, and the factory among them is not
 /// also called idle. Small works, walls, generators and extractors, are left out, as they go
 /// up by the dozen.

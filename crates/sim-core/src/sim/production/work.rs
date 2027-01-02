@@ -176,6 +176,7 @@ impl SimWorld {
                 drop(upgrading);
                 if finished {
                     self.finish_upgrade(item.target, item.entity, into);
+                    self.note_discount(item.entity, self.mass_discount(item.entity));
                 }
             }
             WorkKind::Missile => {
@@ -208,13 +209,17 @@ impl SimWorld {
                 }
                 let ferry = factory.ferry;
                 drop(factory);
-                // A factory helping another sends what it makes to that one's rally point, if it
-                // has none of its own.
+                // A factory helping another sends what it makes to that one's rally point.
                 let source = self.rally_source(item.entity);
                 let (rally, route) = self.ecs.get::<&Factory>(source).map(|factory| (factory.rally, factory.rally_route.clone())).expect("a rally's source is a factory");
                 self.finish_factory_item(item.entity, finished, rally, route, ferry);
             }
         }
+    }
+
+    /// What its neighbors take off the materiel cost of what a structure makes or upgrades to.
+    pub(super) fn mass_discount(&self, entity: hecs::Entity) -> i32 {
+        self.ecs.get::<&Adjacency>(entity).map_or(0, |adjacency| adjacency.mass_cost_discount)
     }
 
     fn heal(&mut self, entity: hecs::Entity, share: Res) {
