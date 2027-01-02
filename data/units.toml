@@ -3,6 +3,8 @@
 # Values are whole numbers or quoted decimals, such as "2.5". TOML floats are rejected
 # when loading, so that no float rounding can enter the simulation.
 # Rates are per second, except speeds, which are units per tick. Turn rates are degrees per second, and turn radii are units: without one, a unit turns on the spot.
+# A radius is how wide of its middle a unit's body is hit; its `room`, where it is drawn longer than
+# that, is half its drawn length, which groups of it stand clear by (data/balance_targets.toml [radii]).
 # One terrain cell is 20 units. These are starting values for tuning, not final balance.
 version = 1
 
@@ -114,8 +116,9 @@ build_time = 720
 health = 1381
 speed = "6.2"
 turn_rate = 90
-turn_radius = 47
-radius = 14
+turn_radius = 37
+radius = 11
+room = "16.5"
 vision = 480
 weapon = { range = 438, reload_ticks = 12, projectile_speed = 80, damage = "102.9", turn_rate = 695 }
 # The Survey Directorate's fires a laser, which never misses, for a little less damage
@@ -405,11 +408,12 @@ speed = "3.6"
 # Engineers float over water, so they can build out on it.
 movement = "hover"
 turn_rate = 52
-turn_radius = 47
-radius = 14
+turn_radius = 37
+radius = 11
+room = 14
 vision = 480
 build_power = 12
-build_range = 54
+build_range = 51
 builds = ["land_factory_t1", "mass_extractor", "power_generator", "mass_storage", "energy_storage", "t1_point_defense", "shield_generator", "tactical_missile_launcher", "tactical_missile_defense", "radar", "stealth_field_generator", "geothermal_plant", "mass_fabricator", "air_factory", "naval_factory", "t1_aa_turret", "airfield", "t2_flak", "mass_extractor_t2", "power_generator_t2", "radar_t2", "t2_point_defense", "land_factory_t2_support", "air_factory_t2_support", "t2_artillery", "naval_factory_t2_support", "t1_sonar", "t1_torpedo_launcher", "t2_sonar", "t2_torpedo_launcher", "wall"]
 
 [[unit]]
@@ -426,11 +430,12 @@ speed = "3.6"
 # Engineers float over water, so they can build out on it.
 movement = "hover"
 turn_rate = 71
-turn_radius = 67
-radius = 20
+turn_radius = 43
+radius = 13
+room = 19
 vision = 580
 build_power = 30
-build_range = 60
+build_range = 53
 builds = ["land_factory_t1", "mass_extractor", "power_generator", "mass_storage", "energy_storage", "t1_point_defense", "shield_generator", "tactical_missile_launcher", "tactical_missile_defense", "strategic_missile_launcher", "strategic_missile_defense", "radar", "stealth_field_generator", "rig_yard", "geothermal_plant", "mass_fabricator", "mass_fabricator_t3", "air_factory", "naval_factory", "t1_aa_turret", "airfield", "t2_flak", "t3_sam", "mass_extractor_t2", "power_generator_t2", "radar_t2", "t2_point_defense", "land_factory_t2_support", "air_factory_t2_support", "mass_extractor_t3", "power_generator_t3", "deep_scan_array", "land_factory_t3_support", "air_factory_t3_support", "t2_artillery", "t3_artillery", "naval_factory_t2_support", "naval_factory_t3_support", "t1_sonar", "t1_torpedo_launcher", "t2_sonar", "t3_sonar", "t2_torpedo_launcher", "wall", "t3_heavy_point_defense", "t3_heavy_shield", "rampart", "drophammer", "courser", "cleaver", "isobath", "dreadnought", "meridian", "ecliptic", "bombard", "isochrone", "riveter"]
 
 # Intel (GAME_SPECIFICATION.md §9). Ranges are in units, and upkeep is energy per second
@@ -522,7 +527,8 @@ build_time = 9786
 health = 16013
 speed = "3.05"
 turn_rate = 120
-radius = 20
+radius = 14
+room = 20
 # Sight: a little past its longest gun, as the land line sees (balance::gun_sight).
 vision = 485
 movement = "seabed"
@@ -837,7 +843,8 @@ build_time = 846
 # One volley of the cruiser's anti-air, and two SAM missiles ([volleys], [kills], 2026-11-25).
 health = 1590
 speed = "25.8"
-radius = 15
+radius = 12
+room = 15
 # Sight: a little past its longest gun, as the land line sees (balance::gun_sight).
 vision = 495
 flight = { elevation = 198, turn_rate = 90, fuel = 400, hovers = true }
@@ -857,7 +864,8 @@ energy = 7500
 build_time = 900
 health = 2125
 speed = "67.6"
-radius = 20
+radius = 12
+room = 20
 vision = 1280
 radar = 1920
 deep_scan = 560
@@ -884,7 +892,8 @@ build_time = 5214
 # misses them; it takes T3 anti-air, cruisers, or massed flak.
 health = 3520
 speed = 52
-radius = 20
+radius = 12
+room = 22
 # Sight: a little past its longest gun, as the land line sees (balance::gun_sight).
 vision = 660
 # Eases off slower than the interceptor (15), to turn tighter (the design owner, 2026-11-26):
@@ -917,7 +926,8 @@ build_time = 6410
 # about 11 seconds of one SAM ([volleys], [kill_times], 2026-11-25).
 health = 6400
 speed = 40
-radius = 20
+radius = 12
+room = 31
 vision = 640
 radar = 1280
 # Eases off only slightly for a turn (the design owner, 2026-11-26): to nine tenths.
@@ -948,7 +958,8 @@ energy = 30260
 build_time = 3371
 health = 9600
 speed = 20
-radius = 20
+radius = 12
+room = 23
 # Sight: a little past its longest gun, as the land line sees (balance::gun_sight).
 vision = 660
 flight = { elevation = 198, turn_rate = 60, fuel = 800, hovers = true }
@@ -1018,8 +1029,9 @@ build_time = 708
 health = 978
 speed = "6.2"
 turn_rate = 90
-turn_radius = 47
-radius = 14
+turn_radius = 37
+radius = 11
+room = 15
 vision = 480
 weapon = { kind = "flak", range = 800, reload_ticks = 5, projectile_speed = 40, damage = 38, splash_radius = 80, targets = "air", turn_rate = 180, spread = 60 }
 
@@ -1324,8 +1336,9 @@ build_time = 2880
 health = 1300
 speed = "5.8"
 turn_rate = 114
-turn_radius = 67
-radius = 20
+turn_radius = 43
+radius = 13
+room = 23
 vision = 580
 # It fires every 13.8 seconds: its health over its damage a second is the [model] time to kill at
 # T3 with the gun artillery's factor (role_time_to_kill artillery, the Light Artillery's 1.15),
@@ -1362,8 +1375,9 @@ build_time = 2880
 health = "1632.8"
 speed = "5.8"
 turn_rate = 114
-turn_radius = 67
-radius = 20
+turn_radius = 43
+radius = 13
+room = "22.5"
 vision = 580
 weapon = { kind = "tactical_missile", automatic = true, artillery = true, min_range = 379, range = 1515, reload_ticks = 142, projectile_speed = 32, damage = 277, splash_radius = 11, cruise_height = 40, setup_ticks = 10, salvo = { shots = 4, ticks = 20 } }
 
@@ -1386,7 +1400,8 @@ energy = 14127
 build_time = 3087
 health = 1687
 speed = 30
-radius = 15
+radius = 12
+room = 15
 vision = 640
 radar = 1280
 flight = { elevation = 352, turn_rate = 270, break_off = 400, fuel = 500 }
@@ -1445,8 +1460,9 @@ build_time = 1578
 health = 3027
 speed = "12.1"
 turn_rate = 60
-turn_radius = 67
-radius = 20
+turn_radius = 47
+radius = 14
+room = 20
 vision = 640
 radar = 1600
 sonar = 320
@@ -1563,8 +1579,9 @@ build_time = 7947
 health = 10600
 speed = "10.4"
 turn_rate = 55
-turn_radius = 93
-radius = 28
+turn_radius = 67
+radius = 20
+room = 31
 vision = 640
 radar = 800
 sonar = 720
@@ -1610,8 +1627,9 @@ build_time = 7426
 health = 4610
 speed = "9.6"
 turn_rate = 51
-turn_radius = 93
-radius = 28
+turn_radius = 67
+radius = 20
+room = 29
 vision = 640
 radar = 3040
 sonar = 2400
@@ -1791,8 +1809,9 @@ build_time = 1410
 health = 1286
 speed = "12.1"
 turn_rate = 60
-turn_radius = 57
-radius = 17
+turn_radius = 40
+radius = 12
+room = 17
 vision = 640
 sonar = 1200
 movement = "submarine"
@@ -1836,7 +1855,8 @@ energy = 3242
 build_time = 725
 health = 1248
 speed = 30
-radius = 15
+radius = 12
+room = 16
 vision = 640
 sonar = 880
 flight = { elevation = 240, turn_rate = 90, break_off = 400, fuel = 600 }
@@ -1968,8 +1988,9 @@ build_time = 1440
 health = 2666
 speed = "7.2"
 turn_rate = 105
-turn_radius = 53
-radius = 16
+turn_radius = 43
+radius = 13
+room = 16
 vision = 415
 movement = "hover"
 weapon = { range = 438, reload_ticks = 16, projectile_speed = 80, damage = "152.3", turn_rate = 652, spread = 4 }
@@ -2001,8 +2022,9 @@ build_time = 5721
 health = 1488
 speed = "10.4"
 turn_rate = 55
-turn_radius = 93
-radius = 28
+turn_radius = 67
+radius = 20
+room = 25
 vision = 640
 sonar = 720
 movement = "naval"
@@ -2029,10 +2051,11 @@ build_time = 26322
 health = 4085
 speed = "9.6"
 turn_rate = 36
-turn_radius = 120
+turn_radius = 50
 # A little bigger than the Attack Submarine (12), the design owner's (2026-12-07): 20 to 15, its
 # tightest arc by the hull rule 67 to 50. It sets the submarines' T3 line ([radii] submarine).
-radius = 36
+radius = 15
+room = 36
 vision = 1000
 sonar = 1200
 movement = "submarine"
@@ -2057,8 +2080,9 @@ build_time = 1080
 health = 1218
 speed = "5.8"
 turn_rate = 84
-turn_radius = 47
-radius = 14
+turn_radius = 37
+radius = 11
+room = "16.5"
 vision = 650
 weapon = { kind = "tactical_missile", automatic = true, artillery = true, min_range = 263, range = 1314, reload_ticks = 50, projectile_speed = 32, damage = "378.1", splash_radius = 11, cruise_height = 40 }
 
@@ -2335,7 +2359,8 @@ build_time = 864
 health = 1181
 speed = "6.2"
 turn_rate = 90
-radius = 13
+radius = 10
+room = 14
 vision = 555
 # A skirmisher: one grenade launcher lobbing a grenade every 2 seconds a fifth farther than the
 # Heavy Tank's gun, bursting over about one formation spacing. Derived from the balance targets
@@ -2354,8 +2379,9 @@ build_time = 640
 health = 138
 speed = "6.2"
 turn_rate = 90
-turn_radius = 47
-radius = 14
+turn_radius = 37
+radius = 11
+room = 14
 vision = 480
 # Back 20 seconds after it falls, as the other domes (the design owner's rule, 2026-11-25; 24 until then).
 shield = { radius = 170, health = 2984, regen = 55, recharge_seconds = 20, upkeep = 80 }
@@ -2381,8 +2407,9 @@ build_time = 3216
 health = 106
 speed = "6.1"
 turn_rate = 120
-turn_radius = 67
-radius = 20
+turn_radius = 43
+radius = 13
+room = 23
 vision = 580
 shield = { radius = 201, health = 8201, regen = 151, recharge_seconds = 20, upkeep = 220 }
 
@@ -2402,14 +2429,15 @@ build_time = 895
 health = 1080
 speed = "6.2"
 turn_rate = 90
-turn_radius = 47
-radius = 14
+turn_radius = 37
+radius = 11
+room = 14
 # Sight: a little past its longest gun, as the land line sees (balance::gun_sight).
 vision = 480
 radar = 880
 upkeep = 15
 build_power = 12
-build_range = 54
+build_range = 51
 # Builds forward defenses, artillery, and intel, and the T1 factories, and defends itself.
 weapon = { range = 438, reload_ticks = 5, projectile_speed = 80, damage = "14.9", turn_rate = 695 }
 builds = ["land_factory_t1", "air_factory", "naval_factory", "t1_point_defense", "t2_point_defense", "t1_aa_turret", "t2_flak", "shield_generator", "tactical_missile_defense", "t1_torpedo_launcher", "t2_torpedo_launcher", "t2_artillery", "tactical_missile_launcher", "radar", "radar_t2", "t1_sonar", "t2_sonar", "stealth_field_generator", "wall"]
@@ -2430,7 +2458,8 @@ build_time = 2160
 health = 4292
 speed = "6.1"
 turn_rate = 120
-radius = 20
+radius = 13
+room = 20
 vision = 580
 # A personal shield that takes the first hits. Back 20 seconds after it falls, as every shield
 # (2026-11-27; 12 until then).
@@ -2450,7 +2479,8 @@ build_time = 4320
 health = 11191
 speed = "4.3"
 turn_rate = 85
-radius = 23
+radius = 15
+room = 23
 vision = 520
 weapon = { range = 578, reload_ticks = 40, projectile_speed = 96, damage = "1453.3", turn_rate = 511, splash_radius = 11 }
 
@@ -2471,7 +2501,8 @@ build_time = 1296
 health = 1634
 speed = 11
 turn_rate = 216
-radius = 16
+radius = 10
+room = 19
 vision = 505
 weapon = { range = 315, reload_ticks = 5, projectile_speed = 63, damage = "89.8", turn_rate = 900 }
 
@@ -2499,8 +2530,9 @@ build_time = 3535
 health = 3040
 speed = "12.1"
 turn_rate = 64
-turn_radius = 93
-radius = 28
+turn_radius = 67
+radius = 20
+room = 24
 vision = 640
 sonar = 1440
 movement = "naval"
@@ -2536,8 +2568,9 @@ build_time = 4768
 health = 3893
 speed = "14.4"
 turn_rate = 76
-turn_radius = 93
-radius = 28
+turn_radius = 67
+radius = 20
+room = 27
 vision = 640
 radar = 800
 movement = "naval"
@@ -2571,8 +2604,9 @@ build_time = 2787
 health = "2635.38"
 speed = "14.63"
 turn_rate = 77
-turn_radius = 93
-radius = 28
+turn_radius = 67
+radius = 20
+room = 23
 vision = 640
 sonar = 1309
 movement = "submarine"
@@ -2671,7 +2705,7 @@ health = 1810
 speed = 30
 # As much ground as its largest full load, each rider the biggest of its size
 # ([radii] transports, 2026-12-19, the design owner's): 12 until then.
-radius = 40
+radius = 34
 # Sight: a little past its longest gun, as the land line sees (balance::gun_sight).
 vision = 495
 flight = { elevation = 198, turn_rate = 90, fuel = 600, hovers = true }
@@ -2702,7 +2736,7 @@ health = 9800
 speed = 40
 # As much ground as its largest full load, each rider the biggest of its size
 # ([radii] transports, 2026-12-19, the design owner's): 12 until then.
-radius = 56
+radius = 48
 # Sight: a little past its longest gun, as the land line sees (balance::gun_sight).
 vision = 660
 # A unit higher than its share of the Spy Plane's (2026-12-19): with its hull as big as its load,
@@ -2812,7 +2846,7 @@ energy = 478850
 build_time = 31923
 health = 52826
 speed = 32
-radius = 45
+radius = 27
 field_built = true
 vision = 640
 radar = 1280
@@ -2891,7 +2925,8 @@ build_time = 2160
 health = 4403
 speed = "6.1"
 turn_rate = 120
-radius = 20
+radius = 13
+room = 23
 vision = 580
 weapon = { range = 525, reload_ticks = 14, projectile_speed = 95, damage = "338.7", turn_rate = 619 }
 
@@ -2939,8 +2974,9 @@ build_time = 1080
 health = 2615
 speed = "5.8"
 turn_rate = 84
-turn_radius = 47
-radius = 14
+turn_radius = 37
+radius = 11
+room = 16
 vision = 480
 weapon = { range = 438, reload_ticks = 60, projectile_speed = 80, damage = "974.6", turn_rate = 681 }
 
@@ -2959,7 +2995,8 @@ build_time = 2124
 health = 2934
 speed = "6.1"
 turn_rate = 120
-radius = 20
+radius = 13
+room = "23.5"
 vision = 580
 weapon = { range = 960, reload_ticks = 25, projectile_speed = 90, damage = 771, targets = "air", turn_rate = 180 }
 
@@ -2977,7 +3014,8 @@ energy = 30260
 build_time = 3371
 health = 2400
 speed = 30
-radius = 20
+radius = 12
+room = 25
 vision = 660
 flight = { elevation = 198, turn_rate = 120, break_off = 700, fuel = 800, min_speed = 20 }
 weapon = { range = 560, reload_ticks = 5, projectile_speed = 102, damage = 966, spread = 6, arc = 15 }
@@ -2998,7 +3036,8 @@ energy = 9660
 build_time = 1968
 health = 1687
 speed = 30
-radius = 15
+radius = 12
+room = 15
 vision = 640
 radar = 1280
 flight = { elevation = 352, turn_rate = 270, break_off = 400, fuel = 500, dive = 120 }

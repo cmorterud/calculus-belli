@@ -852,7 +852,7 @@ pub fn t2_land_roles() -> Vec<Role> {
         flight_seconds: 0.55,
         reload_seconds: 1.2,
         splash: 0.0,
-        radius: 14.0,
+        radius: 11.0,
         min_range: None,
         spread: 0.0,
         target: Target::Efficiency("t1_medium_tank", 1.07),
@@ -874,7 +874,7 @@ pub fn t2_land_roles() -> Vec<Role> {
             flight_seconds: 1.2,
             reload_seconds: 2.0,
             splash: splash_size("t2_grenadier_walker"),
-            radius: 13.0,
+            radius: 10.0,
             spread: 10.0,
             target: Target::Score("t2_heavy_tank", 0.45),
             ..line.clone()
@@ -905,7 +905,7 @@ pub fn t2_land_roles() -> Vec<Role> {
             sight_over_range: 0.95,
             reload_seconds: 1.6,
             splash: splash_size("t2_assault_hovercraft"),
-            radius: 16.0,
+            radius: 13.0,
             spread: 4.0,
             target: Target::Efficiency("t2_heavy_tank", 0.79),
             ..line.clone()
@@ -925,7 +925,7 @@ pub fn t2_land_roles() -> Vec<Role> {
             flight_seconds: 3.2,
             reload_seconds: 5.0,
             splash: tactical_missile_splash(),
-            radius: 14.0,
+            radius: 11.0,
             min_range: Some(0.2),
             spread: 0.0,
             target: Target::Relative("t1_light_artillery", target_number("missiles", "strength_over_artillery")),
@@ -977,7 +977,7 @@ pub fn t3_land_roles() -> Vec<Role> {
         // A gatling: many small shots, so that no one shot decides a kill.
         reload_seconds: 0.3,
         splash: 0.0,
-        radius: 20.0,
+        radius: 13.0,
         min_range: None,
         spread: 0.0,
         target: Target::Efficiency("t2_heavy_tank", 1.07),
@@ -998,7 +998,7 @@ pub fn t3_land_roles() -> Vec<Role> {
             flight_seconds: 0.6,
             reload_seconds: 4.0,
             splash: splash_size("t3_siege_walker"),
-            radius: 23.0,
+            radius: 15.0,
             target: Target::Score("t3_heavy_walker", 0.0),
             ..line.clone()
         },

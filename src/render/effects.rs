@@ -1725,7 +1725,7 @@ impl Effects {
             let direct = matches!(style.look, ShotLook::Tracer | ShotLook::Cannon | ShotLook::HeavyGun);
             if projectile.kind == ProjectileKind::Shell && direct && !on_water && struck.is_some() {
                 let struck_unit = current.units.iter().any(|unit| {
-                    let reach = f64::from(unit.radius) * RAW_TO_WORLD * SPARK_REACH;
+                    let reach = f64::from(unit.room.max(unit.radius)) * RAW_TO_WORLD * SPARK_REACH;
                     let center = raw_point(unit.x, unit.y, unit.z);
                     unit.team != projectile.team && (0..3).map(|axis| (center[axis] - at[axis]).powi(2)).sum::<f64>() < reach * reach
                 });
@@ -1842,7 +1842,7 @@ impl Effects {
             }
         });
         for unit in blasts {
-            let radius = f64::from(unit.radius) * RAW_TO_WORLD;
+            let radius = f64::from(unit.room.max(unit.radius)) * RAW_TO_WORLD;
             let size = (radius * UNIT_BLAST).min(UNIT_BLAST_MOST).max(radius * UNIT_BLAST_LEAST) as f32;
             let at = raw_point(unit.x, unit.y, unit.z);
             let gunnery = Gunnery::of(unit.faction);
@@ -2044,7 +2044,7 @@ impl Effects {
             let now = [unit.x, unit.y, unit.z];
             let then = before.map_or(now, |before| [before.x, before.y, before.z]);
             let at: [f64; 3] = std::array::from_fn(|axis| (f64::from(then[axis]) + (f64::from(now[axis]) - f64::from(then[axis])) * alpha) * RAW_TO_WORLD);
-            let radius = f64::from(unit.radius) * RAW_TO_WORLD;
+            let radius = f64::from(unit.room.max(unit.radius)) * RAW_TO_WORLD;
             // From a wisp now and then just hurt to a steady plume near death.
             let hurt = 1.0 - health / SMOKES_BELOW;
             let every = DAMAGE_SMOKE_EVERY[0] + (DAMAGE_SMOKE_EVERY[1] - DAMAGE_SMOKE_EVERY[0]) * hurt;
@@ -2097,7 +2097,7 @@ impl Effects {
             }
             // Where `instances` draws the structure: a share of its footprint wide, standing on
             // the ground under its middle, and facing north.
-            let footprint = f64::from(unit.radius) * RAW_TO_WORLD * 2.0;
+            let footprint = f64::from(unit.room.max(unit.radius)) * RAW_TO_WORLD * 2.0;
             let width = footprint * f64::from(STRUCTURE_SHARE);
             let height = width * f64::from(look.height_share);
             let center = [f64::from(unit.x) * RAW_TO_WORLD, f64::from(unit.y) * RAW_TO_WORLD, f64::from(unit.z) * RAW_TO_WORLD + (height - footprint) * 0.5];
@@ -2293,7 +2293,7 @@ impl Effects {
             }
             let speed = length * crate::sim::blueprints::TICKS_PER_SECOND as f64;
             let center = interpolate([before.x, before.y, before.z], [unit.x, unit.y, unit.z]);
-            let radius = f64::from(unit.radius) * RAW_TO_WORLD;
+            let radius = f64::from(unit.room.max(unit.radius)) * RAW_TO_WORLD;
             let (forward, right) = ([dx / length, dy / length], [dy / length, -dx / length]);
             let turned = {
                 let (a, b) = (before.facing.map(f64::from), unit.facing.map(f64::from));
@@ -2327,7 +2327,7 @@ impl Effects {
                 return;
             }
             let center = interpolate([before.x, before.y, before.z], [unit.x, unit.y, unit.z]);
-            let radius = f64::from(unit.radius) * RAW_TO_WORLD;
+            let radius = f64::from(unit.room.max(unit.radius)) * RAW_TO_WORLD;
             let (dx, dy) = (f64::from(unit.x - before.x), f64::from(unit.y - before.y));
             let length = dx.hypot(dy);
             let on_water = water.filter(|&water| center[2] - radius <= water + 2.0);
@@ -2349,7 +2349,7 @@ impl Effects {
                     return;
                 }
                 let center = interpolate(before.map_or([unit.x, unit.y, unit.z], |before| [before.x, before.y, before.z]), [unit.x, unit.y, unit.z]);
-                let radius = f64::from(unit.radius) * RAW_TO_WORLD;
+                let radius = f64::from(unit.room.max(unit.radius)) * RAW_TO_WORLD;
                 let under = center[2] + radius * 0.3 < water;
                 if self.submerged.get(&unit.id).is_some_and(|&was| was != under) {
                     for index in 0..8 {
@@ -2368,7 +2368,7 @@ impl Effects {
                 if before.x == unit.x && before.y == unit.y || !looks.get(usize::from(unit.blueprint)).is_some_and(|look| look.shape.leaves_wake()) {
                     return;
                 }
-                let radius = f64::from(unit.radius) * RAW_TO_WORLD;
+                let radius = f64::from(unit.room.max(unit.radius)) * RAW_TO_WORLD;
                 let center = interpolate([before.x, before.y, before.z], [unit.x, unit.y, unit.z]);
                 // Only on the surface: a submarine below leaves none.
                 if center[2] - radius > water + 1.0 || center[2] < water {
@@ -2434,7 +2434,7 @@ impl Effects {
             if !looks.get(usize::from(unit.blueprint)).is_some_and(|look| look.shape.leaves_wake()) {
                 return;
             }
-            let radius = f64::from(unit.radius) * RAW_TO_WORLD;
+            let radius = f64::from(unit.room.max(unit.radius)) * RAW_TO_WORLD;
             let at: [f64; 3] = std::array::from_fn(|axis| {
                 let (from, to) = ([before.x, before.y, before.z][axis], [unit.x, unit.y, unit.z][axis]);
                 (f64::from(from) + (f64::from(to) - f64::from(from)) * alpha) * RAW_TO_WORLD
@@ -2497,7 +2497,7 @@ impl Effects {
             if water.is_some_and(|water| at[2] < water) {
                 return;
             }
-            let width = f64::from(unit.radius) * RAW_TO_WORLD * 1.6;
+            let width = f64::from(unit.room.max(unit.radius)) * RAW_TO_WORLD * 1.6;
             let size = look.map_or(0.0, |look| f64::from(look.size));
             let (spacing, length) = match stomps {
                 Some(legs) => (size * f64::from(legs.stride_share()), size * 0.16),
@@ -2809,7 +2809,7 @@ mod tests {
             x: 4096 * 50,
             y: 4096 * 50,
             z: 4096 * 3,
-            radius: 4096 * 3,
+            radius: 4096 * 3, room: 4096 * 3,
             blueprint: u16::MAX, faction: Default::default(),
             health_permille: 100,
             built_permille: 1000,

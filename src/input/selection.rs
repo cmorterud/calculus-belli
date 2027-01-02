@@ -367,7 +367,7 @@ fn nearest_matching(units: &[UnitView], camera: &Camera, point: [f64; 2], reach_
         if let Some(p) = screen_position(unit, camera) {
             let distance = (p[0] - point[0]).powi(2) + (p[1] - point[1]).powi(2);
             // Large units can be clicked anywhere on them, as they appear on screen.
-            let radius = raw_to_world(unit.radius);
+            let radius = raw_to_world(unit.room.max(unit.radius));
             let edge = camera.world_to_screen([raw_to_world(unit.x) + radius, raw_to_world(unit.y), raw_to_world(unit.z)]);
             let apparent = edge.map_or(0.0, |edge| (edge[0] - p[0]).hypot(edge[1] - p[1]));
             let reach = reach_px.max(apparent);
@@ -436,7 +436,7 @@ mod tests {
             x: raw(x),
             y: raw(y),
             z: raw(1.0),
-            radius: raw(1.0),
+            radius: raw(1.0), room: raw(1.0),
             blueprint: u16::MAX, faction: Default::default(),
             health_permille: 1000,
             built_permille: 1000,
@@ -453,7 +453,7 @@ mod tests {
 
 
     fn plain_unit(id: u32) -> UnitView {
-        UnitView { id: SimId(id), team: Team::Blue, x: 0, y: 0, z: 0, radius: 4096, blueprint: u16::MAX, faction: Default::default(), health_permille: 1000, built_permille: 1000, is_structure: false, facing: [0, 0], aim: [0, 0], extra_aims: [[0; 2]; 3], pitches: [0; 4], working: false, assembling: None, upgrade: None, remembered: false, ally: false, owner: None }
+        UnitView { id: SimId(id), team: Team::Blue, x: 0, y: 0, z: 0, radius: 4096, room: 4096, blueprint: u16::MAX, faction: Default::default(), health_permille: 1000, built_permille: 1000, is_structure: false, facing: [0, 0], aim: [0, 0], extra_aims: [[0; 2]; 3], pitches: [0; 4], working: false, assembling: None, upgrade: None, remembered: false, ally: false, owner: None }
     }
 
     #[test]
@@ -669,7 +669,7 @@ mod tests {
         camera.look_at(40_000.0, 40_000.0, 0.0);
         camera.set_altitude(200.0);
         let raw = |value: f64| (value * 4096.0) as i32;
-        let factory = UnitView { radius: raw(40.0), z: raw(40.0), is_structure: true, ..unit(1, Team::Blue, 40_000.0, 40_000.0) };
+        let factory = UnitView { radius: raw(40.0), room: raw(40.0), z: raw(40.0), is_structure: true, ..unit(1, Team::Blue, 40_000.0, 40_000.0) };
         // Its corners, some of them past the circle the picking would otherwise use: its radius
         // as drawn around its middle, which stands a radius up.
         let middle = camera.world_to_screen([40_000.0, 40_000.0, 40.0]).expect("on screen");

@@ -21,6 +21,9 @@ pub struct UnitView {
     pub y: i32,
     pub z: i32,
     pub radius: i32,
+    /// How much room it stands in (`Blueprint::room`), for clicking and ringing it as it is drawn.
+    #[serde(default)]
+    pub room: i32,
     /// Raw blueprint id, or `u16::MAX` for a unit without one: for a faction's copy, the id of
     /// the data's unit it was made from (`BlueprintDb::base`).
     pub blueprint: u16,

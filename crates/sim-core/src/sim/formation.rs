@@ -93,6 +93,7 @@ pub const AIR_FORMATION_SPACING_RADII: i32 = 3;
 pub struct Mover {
     pub id: SimId,
     pub position: Vec2Fp,
+    /// Its room (`Blueprint::room`).
     pub radius: Fp,
     pub move_class: MoveClass,
     pub is_structure: bool,

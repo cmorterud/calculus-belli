@@ -174,24 +174,27 @@ extractor_build_power_tier_multiple = 1.5
 # Heavy Artillery 12 to 13, Mobile Shield and Combat Engineer 8 to 11; Air Scout 8 to 10, Spy
 # Plane 10 to 12, Strategic Bomber and Heavy Gunship 16 to 12, transports 12, 16, 20 to 10, 12,
 # 12; Battlecruiser 40 to 46, Escort Corvette 16 to 20, Torpedo Boat 15 to 20.
-# A unit's size shows its tech level (2027-01-02, the design owner's ask): each tier's line is about
-# half as big again as the one below, on land 9, 14 and 20 (from 9, 11 and 13), at sea 20, 28 and 46
-# (from 14, 20 and 46), in the air 10, 15 and 20 (from 10, 12 and 12), and submarines 17, 28 and 36
-# (from 12, 20 and 15); the Field Rig is the T3 land line's 20 (from 14). Drawn, every T2 unit is
-# longer than any T1 unit of its domain, every T3 than any T2, and every T4 than any T3, transports
-# and the Command Rig aside (`a_units_size_shows_its_tech_level` in src/render/instances.rs).
 land = { t1 = "t1_medium_tank", t2 = "t2_heavy_tank", t3 = "t3_heavy_walker" }
 navy = { t1 = "t1_frigate", t2 = "t2_destroyer", t3 = "t3_battleship" }
 air = { t1 = "t1_interceptor", t2 = "t2_gunship", t3 = "t3_air_superiority" }
 # Transports are the exception (2026-12-19, the design owner's: they must be as big as what they
 # carry, in the simulation as well as drawn): each covers as much ground as its largest full load,
 # counting each rider as a circle the size of the biggest unit of its size (T1, T2, T3), so its
-# radius is the square root of the largest of slots times that radius squared: 22, 40, 56.
+# radius is the square root of the largest of slots times that radius squared: 22, 34, 48.
 transports = "full_load"
 # No submarine was T2 before the Fathom (2026-12-12): it takes the radius of the sub hunter it
 # stands in for, the Torpedo Boat's.
 submarine = { t1 = "t1_attack_sub", t2 = "t2_torpedo_boat", t3 = "t3_missile_sub" }
 rig = { t1 = "command_rig", t3 = "field_rig" }
+
+# A unit's size shows its tech level (2027-01-02, the design owner's ask). These radii are what a shot
+# or a blast hits, and stay: at half the new lengths, twenty of the balance's targets broke. Each
+# unit's `room` (data/units.toml) is half the length it is drawn, and its groups stand clear by it.
+# Lengths by tier, every unit of a tier drawn longer than any of the tier below in its domain
+# (a_units_size_shows_its_tech_level, src/render/instances.rs): on land 14 to 22, 28 to 33, 38 to 47
+# and 156 to 180; at sea 34 to 40, 46 to 62, 72 to 92 and 210 to 226; in the air 20, 30 to 32, 40
+# to 62 and 210. Transports are as big as their loads and the Command Rig is a commander, so
+# neither counts.
 
 [sensors]
 # Sensors (2026-12-04, the plan for the last stats; the design owner's anchor of D1 and pick of
@@ -209,7 +212,7 @@ tier_multiples = { radar_t2 = { of = "radar", times = 1.7241 }, deep_scan_array 
 [builders]
 # The rigs and builders (2026-12-04, the plan for the last stats, PR 3). An engineer's build
 # range reaches the middle of a T1 Land Factory from its edge: half the factory's side, in
-# [footprints] cells of 20, plus its own radius (49, 54, 60). The Combat
+# [footprints] cells of 20, plus its own radius (100, 120, 140 to 49, 51, 53). The Combat
 # Engineer is a T2 builder: the T2 Engineer's build range and build power. The Field Rig is the
 # T3 rig: it moves at the builder share of its tier's line unit's speed and turns at the
 # Command Rig's rate scaled as the line's turn rates are, reaches as far as the Command Rig,

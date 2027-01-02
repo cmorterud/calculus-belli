@@ -101,6 +101,7 @@ impl SimWorld {
                     y,
                     z,
                     radius: stats.radius.to_bits(),
+                    room: blueprint.map_or(stats.radius, |blueprint| self.blueprints.get(blueprint.0).room).to_bits(),
                     // A faction's copy shows as the unit it was made from: the screen draws and
                     // describes units by the data's own (`BlueprintDb::iter`).
                     blueprint: blueprint.map_or(u16::MAX, |blueprint| self.blueprints.base(blueprint.0).0),
@@ -170,6 +171,7 @@ impl SimWorld {
                     y: record.y,
                     z: record.z,
                     radius: record.radius,
+                    room: record.radius,
                     blueprint,
                     faction: FactionId::GARRISON,
                     health_permille: record.health_permille,

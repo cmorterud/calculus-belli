@@ -104,7 +104,7 @@ fn main() {
             x: raw(x - 400.0),
             y: raw(y),
             z: raw(LAND),
-            radius: raw(8.0),
+            radius: raw(8.0), room: raw(8.0),
             blueprint: blueprint.id.0,
             faction,
             health_permille: 1000,

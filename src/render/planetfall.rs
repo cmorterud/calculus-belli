@@ -631,7 +631,7 @@ mod tests {
             x: x << 12,
             y: 1_000 << 12,
             z: 16 << 12,
-            radius: 16 << 12,
+            radius: 16 << 12, room: 16 << 12,
             blueprint: 0,
             faction: Default::default(),
             health_permille: 1000,

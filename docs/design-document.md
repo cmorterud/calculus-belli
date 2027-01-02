@@ -700,11 +700,11 @@ plan_formation(units, goal):
     columns = ceil(sqrt(2 × count))          # about twice as wide as it is deep
     sort units front to back; cut into rows of `columns`
     sort each row from left to right
-    spacing = 2.5 × the largest unit's radius
+    spacing = 2.5 × the largest unit's room
     give the units in order the grid's spots, centered on the goal
 ```
 
-Sorting by where units already stand means paths rarely cross. Spots on closed ground move to the nearest open cell. Land, amphibious and sea units get separate routes, as does each clearance, and each such part has its own grid, unless the player dragged a facing, in which case all ground units share one. Aircraft have a grid of their own with a spacing of 3 radii.
+Sorting by where units already stand means paths rarely cross. Spots on closed ground move to the nearest open cell. Land, amphibious and sea units get separate routes, as does each clearance, and each such part has its own grid, unless the player dragged a facing, in which case all ground units share one. Aircraft have a grid of their own with a spacing of 3 rooms. A unit's *room* is half the length it is drawn, where that is more than its radius.
 
 A **formation move** keeps the grid all the way. An invisible leader walks the route at 90% of the slowest member's speed, and the grid turns with it, slowly enough (6 degrees a tick at most) that its outer spots do not outrun anyone. Members walk to their moving spots. The leader waits:
 
@@ -1075,6 +1075,16 @@ The simulation keeps a **tally** for each player for the summary screen: units b
 ## 24. The roster
 
 There are 119 blueprints. Three of them are ammunition (the tactical missile, the strategic missile and the strategic interceptor are built like units but live in a silo's stock), about half are structures, and the rest move. Every number of every one is in `data/units.toml`, and the main ones are in [Appendix A](#appendix-a-unit-tables). This chapter says what each is *for*, which is what you would need to invent equivalent numbers.
+
+**Size shows tier.** On land, at sea and in the air, every unit of a tier is drawn longer than any unit of the tier below:
+
+| Drawn length | T1 | T2 | T3 | T4 |
+| --- | --- | --- | --- | --- |
+| Land | 14 to 22 | 28 to 33 | 38 to 47 | 156 to 180 |
+| Sea | 34 to 40 | 46 to 62 | 72 to 92 | 210 to 226 |
+| Air | 20 | 30 to 32 | 40 to 62 | 210 |
+
+Transports are as big as what they carry, and the Command Rig is a commander, so neither follows it. Structures keep one footprint a job, whatever their tier. Groups stand apart by the drawn size (the *room*), while shots, blasts and paths go by the radius.
 
 ### 24.1 The shape of the roster
 
@@ -2604,8 +2614,8 @@ Numbers in the rules themselves, read from the simulation's source by the same s
 | A chase looks for a new route every | 10 ticks, 1 s | `REROUTE_INTERVAL_TICKS` |
 | Radius from which a unit needs wide routes | 46 units | `WIDE_UNIT_RADIUS` |
 | How far ahead a unit looks to steer round friends | 20 ticks, 2 s | `LOOK_AHEAD_TICKS` |
-| Spacing in a land formation | 5 halves of its widest unit's radius | `FORMATION_SPACING_RADII` |
-| Spacing in an air formation | 3 times its widest unit's radius | `AIR_FORMATION_SPACING_RADII` |
+| Spacing in a land formation | 5 halves of its biggest unit's room | `FORMATION_SPACING_RADII` |
+| Spacing in an air formation | 3 times its biggest unit's room | `AIR_FORMATION_SPACING_RADII` |
 | Rally stops a factory holds | 16 | `MAX_RALLY_STOPS` |
 
 **Fighting**
