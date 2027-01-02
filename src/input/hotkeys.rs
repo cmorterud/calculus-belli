@@ -50,7 +50,7 @@ pub const SLOT_KEYS: [char; 9] = ['Q', 'E', 'G', 'T', 'C', 'Z', 'V', 'B', 'N'];
 
 /// A builder's structures, in families that share a key, in the order the bar shows them. Each
 /// family lists its members in the order its key steps through them; only those of the level
-/// shown are in the bar, so a key steps through the level's land, air, and naval factories, or
+/// shown are in the bar (a family with none there is taken from the nearest level), so a key steps through the level's land, air, and naval factories, or
 /// its radar and sonar. Storage is a family of its own, on Q beside the factories' W, apart from
 /// the extractors' E and the generators' S (Cody, 2026-12-07).
 pub const BUILDER_FAMILIES: [(char, &[&str]); 10] = [
@@ -361,7 +361,7 @@ pub const OTHER_CONTROLS: [(&str, &str); 31] = [
     ("Alt + right-click", "Attack-move"),
     ("Ctrl + right-click", "Formation move (with Alt: attack-move)"),
     ("Hold right-click, drag", "Choose which way a move ends up facing"),
-    ("Shift + left-drag", "Place a row of structures"),
+    ("Left-drag, placing", "Place a row of structures (Shift: queue it)"),
     ("Ctrl + [F]", "Spread attack"),
     ("Ctrl + [C]", "Capture"),
     ("Ctrl + [L], Ctrl + [U]", "Load and unload transports"),

@@ -74,6 +74,7 @@ job tells the owner.
 
 | For | Read |
 | --- | --- |
+| How every mechanic works today, in plain English | `docs/design-document.md`. A change to a rule changes its section there; after changing units, run `python3 scripts/design_tables.py` |
 | How the game should play | `GAME_SPECIFICATION.md`. It is long: search it for the section |
 | How the engine is built | `SPECIFICATION.md` |
 | Numbers | `docs/how-balance-works.md`, `BALANCE.md` |
