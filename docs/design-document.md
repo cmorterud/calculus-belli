@@ -1170,7 +1170,9 @@ There are 119 blueprints. Three of them are ammunition (the tactical missile, th
 
 ### 24.6 T4 units and T4 artillery
 
-T4 units are too large for a factory. An engineer raises each where it will stand, and while it is being raised it is a building site that blocks the ground and can be shot. Each costs 7,200 to 9,000 materiel, except the Ecliptic, which costs 4,662 and, like all aircraft, a great deal more energy (478,850 against about 40,000). They are strong enough to beat an equal cost of T3 line units with 40% to spare, and each has a stated *answer*: something that beats it at equal cost.
+T4 units are too large for a factory. An engineer raises each where it will stand, and while it is being raised it is a building site that blocks the ground and can be shot. Each costs 7,200 to 9,000 materiel, except the Ecliptic, which costs 4,662 and, like all aircraft, a great deal more energy (478,850 against about 40,000).
+
+Each starts from a strength solved in a test fight: a fighting one beats an equal cost of T3 line units with 40% of itself to spare, and artillery or a bomber breaks a T3 position in the time a siege may take. Where AI matches then showed a unit destroying far more or less for its cost than the others, its health and damage were both scaled: the Rampart by 2, the Drophammer by 1.75, the Isobath by 0.9 and the Courser by 0.85. Each also has a stated *answer*: something that beats it at equal cost.
 
 | T4 unit | Faction | What it is | Its intended answer |
 | --- | --- | --- | --- |
@@ -1380,7 +1382,7 @@ Each player has a commander, an economy, a faction and a start of their own, eve
 
 The AI is a set of hand-written rules that runs once a second. It does not learn or search. It plays by the player's rules in three ways:
 
-- **It acts only by giving orders.** It produces the same commands a mouse does ([§5](#5-the-world)), so a replay needs only the commands, not the AI.
+- **It acts only by giving orders.** It produces the same commands a mouse does ([§6.1](#61-commands-and-orders)), so a replay needs only the commands, not the AI.
 - **It sees only what its team sees.** Its list of enemies is what is visible now, plus structures it has seen before. Hidden submarines and cloaked units are left out.
 - **It gets no extra income,** at any difficulty.
 
@@ -1402,8 +1404,9 @@ every 10 ticks (30 for Beginner and Easy):
     upgrade extractors and radar
     commander enhancements
     transport drops
+    scout, raids, the strike at the enemy commander (Expert)
     army        air        fleet
-    guard the commander (Hard)
+    guard the commander (Hard and Expert)
     missiles
     Discharge
 ```
@@ -1419,7 +1422,7 @@ For each idle builder, the first of these that applies:
 1. In an *energy crisis*, help the one generator under way, or start it. A crisis is a store below 5% with less coming in than running structures cost. Its factories, extractors, shields and radar are paused until the store is half full again.
 2. If it has no finished land factory, finish the one it began.
 3. Repair a badly damaged factory within 2,000 units (two builders at most each).
-4. (Hard) Put 80% of its engineers' build power on a T4 unit or T4 artillery it has begun.
+4. (Hard and Expert) Put 80% of its engineers' build power on a T4 unit or T4 artillery it has begun.
 5. Start the next structure from the list below.
 6. Help the nearest large unfinished site, then any unfinished one.
 7. Reclaim the nearest wreck on its own side.
@@ -1433,8 +1436,8 @@ For each idle builder, the first of these that applies:
 | 2 | Geothermal plant on a near vent, or a generator | Energy is low, or energy income is under 12 times materiel income (20 times once it has aircraft). T2 generators from 15 materiel, T3 from 45. |
 | 3 | The factory its strategy favors | See [§28](#28-strategies) |
 | 4 | Extractor on the nearest free deposit on its own half | There is one. The commander stays within 900 of home. |
-| 5 | Strategic missile defense, storage round T3 extractors | Hard only |
-| 6 | T4 unit, T4 artillery | From minute 25 on Normal, always on Hard, when income can pay for it in 40 and 400 seconds |
+| 5 | Strategic missile defense, storage round T3 extractors | Hard and Expert only |
+| 6 | T4 unit, T4 artillery | From minute 25 on Normal, always on Hard and Expert, when income can pay for it in 40 and 400 seconds |
 | 7 | More land factories | One, plus one for each 10 materiel, up to 6 |
 | 8 | Air factory, then naval factory on a map with water | At T2, or at 15 and 20 materiel; second ones at 50 and 60. If land units cannot reach the enemy, both come before step 7. |
 | 9 | Anti-air | Enemy aircraft seen in the last 5 minutes: 2, plus one for each 20 materiel, up to 6 |
@@ -1521,6 +1524,25 @@ An Easy AI on a person's own team is made more useful: 5 engineers, an army of 4
 - It builds a strategic missile defense from minute 28 whether or not it has seen a launcher.
 - It builds T4 units with most of its engineers, and sends slow ones and siege ones in formation with an escort of 15 or more, stopping at 85% of their reach.
 - It keeps enough T3 strike aircraft at home to answer an enemy T4 unit, and sends them all at enemy T4 artillery as soon as one is announced.
+
+**Expert** is Hard with more to do. It is for a player who beats Hard, and it gets no more income or sight than the others:
+
+- **It scouts.** An air scout flies round the deposits on the enemy's side and over its start, and is replaced when it is lost.
+- **It raids.** Six of its fastest land units go for the enemy's outlying extractors, nearest first. They keep off any with enemies near it worth more than 60% of them. When two are left, more join. When one is left, it goes back to the army.
+- **It strikes at the enemy commander.** Four Strategic Bombers wait at home until all are ready and a spy plane has found the commander, and then attack together. Each strike that fails adds two to the next, up to twelve. Four can destroy a commander in one pass, so a player needs anti-air and fighters near theirs from about minute 20.
+- **It arms before it upgrades when it is outgunned.** In the first half hour, where armies can walk to each other, its factories and extractors do not upgrade while the land army it has seen is worth more than 1.2 times its own (with 200 materiel allowed). This is its answer to a rush.
+- **It spends more on its army early and gets aircraft sooner,** with these thresholds in materiel a second:
+
+| | Hard | Expert |
+| --- | --- | --- |
+| First air factory | 15 | 8 |
+| Gunships kept at home against T4 units | 150 | 50 |
+| Extractors to T2 | 10 | 25 |
+| One more extractor upgrading at once for each | 25 | 50 |
+| Land factory to T3 | 50 | 65 |
+| Tactical missile launcher | 25 | never |
+
+It won 301 of 342 test matches against Hard. Its settings came from about 9,700 matches in which each was drawn at random, and anything that did not win more was left out.
 
 ## 28. Strategies
 
@@ -2052,6 +2074,30 @@ The AI takeover is itself an entry in a turn, so every game starts running the s
 
 Chat and map pings ("look here", "attack here", "help here") go through the relay beside the match. They are in no turn and no replay, so they cannot affect it. Matches are kept for 30 days and then deleted.
 
+### 37.5 Watching a match
+
+Anyone with a match's watch link can see it, before it starts, while it is played, or after. Players are not offered the link yet: a switch in `data/site.toml` turns that on.
+
+- **Watchers are 3 minutes behind.** They see both sides, so a player could use the link to cheat. The relay therefore never sends a watcher a turn until 1,800 more have been played, whatever they ask for. The delay is counted in turns, so a paused match does not catch up with it. When the match is over, the rest is sent at once.
+- **A watcher's game runs the match** as a player's does, from the same turns, as fast as it can until it has caught up. It sends nothing into the match, and nobody waits for it. It can pause and go faster, but not go back, other than to the start.
+- **It checks itself** against the checksums the players agreed on, and says so if it has parted from them.
+- The players see how many are watching, and at most 200 can. Watchers get no chat.
+
+### 37.6 Results, accounts and ratings
+
+The relay cannot tell who won, as it plays nothing. From the tick a match is decided, each game tells it the result, and the relay records it once those still there agree.
+
+| Result | When |
+| --- | --- |
+| Played | The games agree on who won, or on a draw |
+| Left | One side left for good, so the other won. If both did, the first to go lost |
+| Unfinished | Someone left in the first two minutes, or both sides dropped within 10 seconds of each other. Nobody won |
+| Disputed | The games said different things. Nobody won |
+
+**Accounts** are built but switched off, by another switch in `data/site.toml`. With them on, a player may sign in with Google or Discord to keep a history of their online matches and get a rating. Nothing else needs an account. The site keeps only a scrambled form of the ID those services give, and picks the account's name from its own word lists.
+
+**Ratings** use the Glicko-2 method, which keeps three numbers for each player: a rating (1,500 at first), how unsure it is (350 at first, never below 45), and how erratic the player's results are. Only Quick Match and its rematches count, between two signed-in players, and at most five times a day for the same two, because friends could lose to each other on purpose. Ratings do not decide who meets whom. The public list shows players with five rated matches or more who have not left it.
+
 [online-play.md](online-play.md) has the protocol in detail.
 
 ## 38. Replays and saved matches
@@ -2091,11 +2137,11 @@ What the settings can make again (the ground, the unit data, the campaign level)
 
 The game is compiled to WebAssembly and published at one address together with the relay. The site, the relay and shared replays are one small program on Cloudflare's network:
 
-- **The pages**: the front page, the lobby, the watch page, the unit database, the scenarios, the map editor and the privacy page. The unit database and the scenarios are written by the game from its own data, so that they cannot disagree with it.
+- **The pages**: the front page, the lobby, the watch page, the ratings page (off for now), a page for each online match to watch, the unit database, the scenarios, the map editor and the privacy page. The unit database and the scenarios are written by the game from its own data, so that they cannot disagree with it.
 - **One object for each match**: its connections, clock and log of turns. Each order-bearing turn is stored as it closes, so a match survives the server restarting, which happens each time the site is published.
-- **Single objects** for the list of open matches, Quick Match, the world tally (units built and destroyed across all matches), crash reports and daily counts of visitors.
+- **Single objects** for the list of open matches, Quick Match, accounts and ratings ([§37.6](#376-results-accounts-and-ratings)), the world tally (units built and destroyed across all matches), crash reports and daily counts of visitors.
 
-The site needs no account and stores nothing that identifies a player. Anything that changes what is sent or stored must change the privacy page too. Adding to the server means keeping the two copies of its messages, one in each language, in step.
+The site needs no account, and keeps what it stores about a player as small as it can. The privacy page lists all of it. Anything that changes what is sent or stored must change the privacy page too. Adding to the server means keeping the two copies of its messages, one in each language, in step.
 
 [server/README.md](../server/README.md) covers running and publishing it, and [website-seo.md](website-seo.md) covers the pages.
 
