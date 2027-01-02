@@ -187,6 +187,13 @@ impl SimWorld {
             }
             units.sort_by_key(|unit| unit.id);
         }
+        // Where its kind alone does not say what reaches a unit. Remembered structures are neither.
+        let sunk = units.iter().map(|unit| unit.id).filter(|&id| self.sunk(id)).collect();
+        let grounded = units
+            .iter()
+            .map(|unit| unit.id)
+            .filter(|&id| self.find_unit(id).is_some_and(|(_, entity)| self.ecs.get::<&Flight>(entity).is_ok_and(|flight| !flight.airborne())))
+            .collect();
         let mut projectile_query = self.ecs.query::<(&Position, &Projectile, Option<&Discharged>, Option<&Missile>, Option<&super::super::components::Beam>)>();
         let projectile_view = projectile_query.view();
         let mut strategic_launches = Vec::new();
@@ -509,6 +516,8 @@ impl SimWorld {
             sensor_ranges,
             cloaks,
             surfaced: self.surfaced.clone(),
+            sunk,
+            grounded,
             refits: viewer.map_or_else(Vec::new, |viewer| self.refits_for(viewer)),
             unpowered,
             upgrades,

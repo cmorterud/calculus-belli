@@ -3,7 +3,7 @@
 
 use sim_engine::audio;
 use sim_engine::input::feedback::{MarkerKind, OrderFeedback};
-use sim_engine::input::orders::{PendingBuild, RightClick, SENT_ASHORE, formation_commands, leave_out_ships_sent_ashore, mobile_units, move_orders, only_ships_sent_ashore, pending_builds, placement_is_valid, placement_target, queued_commands, right_click_orders, spread_aircraft, would_be_shut_in};
+use sim_engine::input::orders::{Footing, PendingBuild, RightClick, SENT_ASHORE, formation_commands, leave_out_ships_sent_ashore, mobile_units, move_orders, only_ships_sent_ashore, pending_builds, placement_is_valid, placement_target, queued_commands, right_click_orders, spread_aircraft, would_be_shut_in};
 use sim_engine::input::selection::Selection;
 use sim_engine::math::fp::{Fp, Vec2Fp};
 use sim_engine::render::camera::{Camera, HeightField};
@@ -156,7 +156,7 @@ fn click_at_cursor<'a>(session: &'a Session, selection: &'a Selection, camera: &
         ground: camera.screen_to_ground(selection.cursor(), &map.heights),
         attack_move,
         contacts: &session.current.contacts,
-        surfaced: &session.current.surfaced,
+        footing: Footing::of(&session.current),
         water: map.water(),
         reach: Some(&map.reach),
     }
@@ -184,13 +184,10 @@ fn plan_click_orders(
 }
 
 /// Why a right-click would give no orders: over an enemy that nothing selected can ever fire
-/// at, from anywhere it can go, it is out of reach.
+/// at, what stops them.
 pub fn right_click_refusal(session: &Session, selection: &Selection, camera: &Camera, map: &MapInfo) -> &'static str {
     let click = RightClick { ground: None, ..click_at_cursor(session, selection, camera, map, false) };
-    match sim_engine::input::orders::right_click_target(&click) {
-        Some(sim_engine::input::orders::PointerTarget::OutOfReach) => "Out of reach: the selected units cannot hit that from anywhere they can go",
-        _ => "The selected units cannot do that",
-    }
+    sim_engine::input::orders::attack_refusal(&click).unwrap_or("The selected units cannot do that")
 }
 
 /// The sound of an order, by what the click did.
@@ -312,7 +309,7 @@ pub fn issue_minimap_order(session: &Session, selection: &Selection, camera: &Ca
         ground,
         attack_move,
         contacts: &[],
-        surfaced: &session.current.surfaced,
+        footing: Footing::of(&session.current),
         water: map.water(),
         reach: Some(&map.reach),
     };

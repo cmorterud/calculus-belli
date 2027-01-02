@@ -441,10 +441,13 @@ impl SimWorld {
     /// torpedo for a submarine, and for anything else, a ground weapon, or a torpedo for a ship.
     fn armed_against(&self, units: &[SimId], target: SimId) -> Vec<SimId> {
         let (target_flies, target_dives, target_sails, target_is_submarine) = self.find_unit(target).map_or((false, false, false, false), |(_, entity)| {
+            // A seabed walker under the water takes torpedoes, as in the grid (`rebuild_grid`). Guns
+            // are sent after it too, unlike a submarine: it may walk ashore.
+            let sunk = self.sunk(target);
             let flies = self.ecs.get::<&Flight>(entity).is_ok_and(|flight| flight.airborne());
             let class = self.ecs.get::<&UnitStats>(entity).map_or(MoveClass::Land, |stats| stats.move_class);
             let up = self.surfaced.binary_search(&target).is_ok();
-            (flies, class == MoveClass::Submarine && !up, class == MoveClass::Naval || (class == MoveClass::Submarine && up), class == MoveClass::Submarine)
+            (flies, class == MoveClass::Submarine && !up, class == MoveClass::Naval || (class == MoveClass::Submarine && up) || sunk, class == MoveClass::Submarine)
         });
         units
             .iter()

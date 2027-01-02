@@ -5,7 +5,7 @@ use std::sync::Arc;
 
 use sim_engine::ai::Difficulty;
 use sim_engine::driver::{CommandSource, DriverOptions, SimDriver};
-use sim_engine::input::orders::{placement_cell, right_click_orders, RightClick};
+use sim_engine::input::orders::{placement_cell, right_click_orders, Footing, RightClick};
 use sim_engine::render::camera::Camera;
 use sim_engine::ai_strategy::Strategy;
 use sim_engine::seats::{AiSeat, Seats};
@@ -106,7 +106,7 @@ fn a_player_can_build_an_economy_and_army_through_commands() {
         ground: Some(target),
         attack_move: false,
         contacts: &snapshot.contacts,
-        surfaced: &snapshot.surfaced,
+        footing: Footing::of(&snapshot),
         water: None,
         reach: None,
     });

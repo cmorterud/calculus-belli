@@ -798,7 +798,7 @@ small/most_small + medium/most_medium + large/most_large ≤ 1
 
 **Submerged** units are a layer of their own. They are hidden from sight and radar, only sonar finds them, and only torpedoes reach them. In return they can fire only torpedoes and missiles. A submarine can be ordered to **surface**: it then counts as a ship in every way, can be seen and hit by guns, and can use its own deck gun. A submarine whose weapons cannot fire under water comes out of the factory surfaced.
 
-A walker on the sea floor is submerged when the top of it is under the water. In shallows it is not, and can be shot. A T4 walker is taller than any sea is deep, so it folds its legs as it wades in and counts as 45 units tall there. A commander under water is well hidden, but it cannot fire or be defended by most of its army.
+A walker on the sea floor is submerged when the top of it is under the water. In shallows it is not, and can be shot. A T4 walker is taller than any sea is deep, so it folds its legs as it wades in and counts as 45 units tall there. A commander under water is well hidden, but it cannot fire or be defended by most of its army. Torpedoes reach it: those of submarines, destroyers, torpedo boats, torpedo launchers and Torpedo Bombers, but not a Fathom's, which hit submarines only.
 
 # Part IV. Combat
 
@@ -1806,7 +1806,7 @@ One button covers most orders. What it does depends on what is selected and what
 
 With nothing selected, a right-click centers the view there.
 
-**Orders that could never be carried out are refused at the click.** When a map loads, the interface works out which parts of each movement grid join up. A destroyer told to attack something deep inland, a ship told to sail ashore, or a tank told to shoot at an aircraft is left out of the order and keeps doing what it was doing. If nobody is left, the order is refused with a line saying why, and the pointer shows it before the click. This is a check in the interface only. The simulation has its own rules for orders that turn out to be impossible.
+**Orders that could never be carried out are refused at the click.** When a map loads, the interface works out which parts of each movement grid join up. A destroyer told to attack something deep inland, a ship told to sail ashore, or a tank told to shoot at an aircraft is left out of the order and keeps doing what it was doing. If nobody is left, the order is refused with a line saying why, and the pointer shows it before the click. What a weapon can hit depends on where the target is now: a landed aircraft is hit by guns and not by anti-air, and a commander on the sea floor by torpedoes and not by guns. A test (`tests/attack_orders_test.rs`) has every armed unit told to attack every kind of target through this check, and each refusal needs a reason written there. This is a check in the interface only. The simulation has its own rules for orders that turn out to be impossible.
 
 ### 33.3 Modes and modifiers
 

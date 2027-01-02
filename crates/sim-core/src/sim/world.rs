@@ -832,6 +832,14 @@ impl SimWorld {
         self.current_tick += 1;
     }
 
+    /// Whether a unit is a seabed walker under the water, which only torpedoes reach.
+    pub fn sunk(&self, id: SimId) -> bool {
+        self.find_unit(id).is_some_and(|(_, entity)| {
+            let (Ok(stats), Ok(position)) = (self.ecs.get::<&UnitStats>(entity), self.ecs.get::<&Position>(entity)) else { return false };
+            stats.move_class == MoveClass::Seabed && under_the_sea(&stats, position.0.z, self.terrain.water_level())
+        })
+    }
+
     pub fn rebuild_grid(&mut self) {
         let terrain = &self.terrain;
         let surfaced = &self.surfaced;

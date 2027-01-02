@@ -367,7 +367,7 @@ impl Game {
                 ground: None,
                 attack_move: false,
                 contacts: &shown.snapshot.contacts,
-                surfaced: &shown.snapshot.surfaced,
+                footing: sim_engine::input::orders::Footing::of(&shown.snapshot),
                 water: self.map.water(),
                 reach: Some(&self.map.reach),
             };
