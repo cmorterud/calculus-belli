@@ -143,9 +143,9 @@ fn cannot(weapon: &WeaponDef, place: Place) -> Option<&'static str> {
     }
 }
 
-/// Orders that are taken but come to nothing, each with why it is left so.
+/// Units that refuse what their weapons are for, as they stand at the start of the test, each with why.
 const EXCEPTIONS: &[(&str, &[Place], &str)] = &[
-    ("t1_attack_sub", &[Place::Land, Place::Hovering, Place::WaterStructure], "its deck gun fires only on the surface, and it stays under until told to surface"),
+    ("t1_attack_sub", &[Place::Land, Place::Hovering, Place::WaterStructure], "its deck gun fires only on the surface, and surfacing is the player's to order (the design owner, 2026-12-31)"),
 ];
 
 fn shooter_spot(def: &Blueprint) -> (i32, i32) {
@@ -260,8 +260,9 @@ fn every_armed_unit_hurts_what_it_is_told_to_attack_or_refuses_for_a_written_rea
                     let taken = matches!(says, Some(PointerTarget::Attack | PointerTarget::Launch));
                     let excused = EXCEPTIONS.iter().any(|(key, places, _)| *key == def.key && places.contains(&place));
                     let wrong = match (reason, taken, hurt) {
-                        (None, true, true) if excused => "is excused in EXCEPTIONS, yet does damage: take it out",
-                        (None, true, true) | (None, true, false) if hurt || excused => continue,
+                        (None, false, _) if excused => continue,
+                        (None, true, _) if excused => "takes an order EXCEPTIONS says it refuses",
+                        (None, true, true) => continue,
                         (None, true, _) => "takes the order, and never hurts it",
                         (None, false, _) => "refuses, though its weapons are for that",
                         (Some(_), true, _) => "takes the order, though `cannot` says its weapons are not for that",

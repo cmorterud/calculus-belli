@@ -155,9 +155,18 @@ pub fn contact_target_kind(contact: &crate::sim::world::ContactView) -> TargetKi
     }
 }
 
-/// Whether any of a unit's weapons reaches this kind of target.
-pub fn weapons_reach(def: &crate::sim::blueprints::Blueprint, kind: TargetKind) -> bool {
-    def.weapon.iter().chain(&def.extra_weapons).any(|weapon| weapon_hits(weapon, kind))
+/// The longest reach of the weapons a selected unit can fire as it is at this kind of target, if
+/// any can. A submarine under the water fires only torpedoes and missiles: coming up, where guns
+/// reach it, is the player's to order (the design owner, 2026-12-31).
+fn reach_as_it_is(unit: &UnitView, click: &RightClick<'_>, kind: TargetKind) -> Option<f64> {
+    let def = click.blueprints.fielded(unit.blueprint, unit.faction);
+    let dived = def.movement == crate::sim::components::MoveClass::Submarine && click.footing.surfaced.binary_search(&unit.id).is_err();
+    longest_reach(def, |weapon| weapon_hits(weapon, kind) && (!dived || fires_dived(weapon)))
+}
+
+/// Whether a weapon can be fired from under the water.
+fn fires_dived(weapon: &crate::sim::blueprints::WeaponDef) -> bool {
+    weapon.targets.is_torpedo() || matches!(weapon.kind, WeaponKind::TacticalMissile | WeaponKind::StrategicMissile)
 }
 
 fn weapon_hits(weapon: &crate::sim::blueprints::WeaponDef, kind: TargetKind) -> bool {
@@ -174,7 +183,11 @@ fn weapon_hits(weapon: &crate::sim::blueprints::WeaponDef, kind: TargetKind) -> 
 
 /// The longest reach of a unit's weapons that can hit this kind of target, if any can.
 fn reach_against(def: &crate::sim::blueprints::Blueprint, kind: TargetKind) -> Option<f64> {
-    def.weapon.iter().chain(&def.extra_weapons).filter(|weapon| weapon_hits(weapon, kind)).map(|weapon| weapon.range.to_num::<f64>()).reduce(f64::max)
+    longest_reach(def, |weapon| weapon_hits(weapon, kind))
+}
+
+fn longest_reach(def: &crate::sim::blueprints::Blueprint, counts: impl Fn(&crate::sim::blueprints::WeaponDef) -> bool) -> Option<f64> {
+    def.weapon.iter().chain(&def.extra_weapons).filter(|weapon| counts(weapon)).map(|weapon| weapon.range.to_num::<f64>()).reduce(f64::max)
 }
 
 /// Leaves out of an attack the units that could never fire at the target: those with no weapon
@@ -195,7 +208,7 @@ fn able_to_attack(ids: &mut Vec<SimId>, click: &RightClick<'_>, point: [f64; 2],
             return true;
         }
         let def = click.blueprints.fielded(unit.blueprint, unit.faction);
-        let Some(range) = reach_against(def, kind) else {
+        let Some(range) = reach_as_it_is(unit, click, kind) else {
             return false;
         };
         let (Some(map), false, false) = (click.reach, def.is_structure(), kind == TargetKind::Air) else {
@@ -341,7 +354,7 @@ pub fn selection_reaches(click: &RightClick<'_>, kind: TargetKind) -> bool {
     click.selected.iter().any(|id| {
         click.units.binary_search_by_key(id, |unit| unit.id).ok().is_some_and(|index| {
             let unit = &click.units[index];
-            unit.blueprint != u16::MAX && weapons_reach(click.blueprints.fielded(unit.blueprint, unit.faction), kind)
+            unit.blueprint != u16::MAX && reach_as_it_is(unit, click, kind).is_some()
         })
     })
 }
@@ -365,9 +378,9 @@ fn defenses_reaching(click: &RightClick<'_>, point: [f64; 2], radius: f64, kind:
         .filter(|unit| {
             let def = click.blueprints.fielded(unit.blueprint, unit.faction);
             let guns = def.weapon.is_some_and(|weapon| matches!(weapon.kind, WeaponKind::Shell | WeaponKind::Flak));
-            let reach = reach_against(def, kind).unwrap_or(0.0) + radius;
+            let reach = reach_against(def, kind);
             let apart = (raw(unit.x) - point[0]).hypot(raw(unit.y) - point[1]);
-            def.is_structure() && !def.is_factory() && guns && weapons_reach(def, kind) && apart <= reach
+            def.is_structure() && !def.is_factory() && guns && reach.is_some_and(|reach| apart <= reach + radius)
         })
         .map(|unit| unit.id)
         .collect()
@@ -1120,7 +1133,7 @@ pub fn launch_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
         return Vec::new();
     }
     let raw = |value: i32| f64::from(value) / 4096.0;
-    let hittable = |kind: TargetKind| launchers.iter().any(|unit| weapons_reach(click.blueprints.fielded(unit.blueprint, unit.faction), kind));
+    let hittable = |kind: TargetKind| launchers.iter().any(|unit| reach_as_it_is(unit, click, kind).is_some());
     let aim = match hovered_enemy(click) {
         Some(Hovered::Unit(id, kind)) if hittable(kind) => {
             let unit = &click.units[click.units.binary_search_by_key(&id, |unit| unit.id).expect("found in this list")];
@@ -1148,6 +1161,16 @@ pub fn launch_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
     }
 }
 
+/// Whether a selected submarine has a gun for this kind of target that it cannot fire dived.
+fn once_surfaced(click: &RightClick<'_>, kind: TargetKind) -> bool {
+    click.selected.iter().filter_map(|id| click.units.binary_search_by_key(id, |unit| unit.id).ok().map(|index| &click.units[index])).any(|unit| {
+        unit.blueprint != u16::MAX && {
+            let def = click.blueprints.fielded(unit.blueprint, unit.faction);
+            def.movement == crate::sim::components::MoveClass::Submarine && reach_against(def, kind).is_some() && reach_as_it_is(unit, click, kind).is_none()
+        }
+    })
+}
+
 /// Why nothing selected attacks the enemy under the cursor: its weapons are for something else, or
 /// what could hit it can never come near enough.
 pub fn attack_refusal(click: &RightClick<'_>) -> Option<&'static str> {
@@ -1157,6 +1180,8 @@ pub fn attack_refusal(click: &RightClick<'_>) -> Option<&'static str> {
     let (Hovered::Unit(_, kind) | Hovered::Contact(_, _, kind)) = hovered_enemy(click)?;
     Some(match kind {
         _ if selection_reaches(click, kind) => "Out of reach: the selected units cannot hit that from anywhere they can go",
+        // A submarine with a gun for it, which fires only on the surface.
+        _ if once_surfaced(click, kind) => "Surface first: its deck gun fires only on the surface",
         TargetKind::Air => "Nothing selected can hit aircraft in flight",
         TargetKind::Submerged | TargetKind::Sunk => "Under the water: only torpedoes can hit that",
         TargetKind::Ground | TargetKind::Surface | TargetKind::SurfacedSub => "The selected units' weapons cannot hit that",
@@ -1189,7 +1214,7 @@ pub fn right_click_target(click: &RightClick<'_>) -> Option<PointerTarget> {
         let able: Vec<&UnitView> = units
             .iter()
             .filter_map(|id| click.units.binary_search_by_key(id, |unit| unit.id).ok().map(|index| &click.units[index]))
-            .filter(|unit| unit.blueprint == u16::MAX || weapons_reach(click.blueprints.fielded(unit.blueprint, unit.faction), kind))
+            .filter(|unit| unit.blueprint == u16::MAX || reach_as_it_is(unit, click, kind).is_some())
             .collect();
         (!able.is_empty()).then(|| able.iter().any(|unit| is_launcher(unit, click.blueprints)))
     };
