@@ -1,4 +1,4 @@
-//! What each T4 land unit did in a match, for `roster_trial --t4`: how long it stood idle, walked
+//! What each T4 unit did in a match, for `roster_trial --t4`: how long it stood idle, walked
 //! and fought, who was round it, what its hits took off what they struck, and what took its health.
 //!
 //! A unit's veterancy, which the `unit` lines give, flatters great shots: a hit counts there for up
@@ -136,7 +136,7 @@ impl Record {
         }
     }
 
-    /// Each finished T4 land unit, once.
+    /// Each finished T4 unit, once.
     fn find(&mut self, world: &SimWorld) {
         for &(id, entity) in &world.units {
             if self.giants.contains_key(&id.0) {
@@ -144,7 +144,7 @@ impl Record {
             }
             let Some((side, key)) = self.known.get(&id.0) else { continue };
             let Ok(unit) = world.ecs.get::<&Blueprinted>(entity).map(|unit| world.blueprints.get(unit.0)) else { continue };
-            if unit.tier != 4 || kind_of(unit) != 1 || world.ecs.get::<&Construction>(entity).is_ok() {
+            if unit.tier != 4 || world.ecs.get::<&Construction>(entity).is_ok() {
                 continue;
             }
             self.giants.insert(id.0, Giant { side: *side, key: key.clone(), born: world.current_tick, last: world.current_tick, ..Giant::default() });

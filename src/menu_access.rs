@@ -430,7 +430,7 @@ mod tests {
         ctx.enable_accesskit();
         let mut menu = GameMenu::default();
         let mut settings = Settings::default();
-        let options = MenuOptions { can_save_replay: true, can_save_match: true, has_saves: true, leaving: false, can_restart: true, confirm_leave: true, bloom_supported: true, has_sound: true, in_browser: true, has_vault: true };
+        let options = MenuOptions { can_save_replay: true, can_save_match: true, has_saves: true, leaving: false, can_restart: true, confirm_leave: true, bloom_supported: true, has_sound: true, in_browser: true, has_vault: true, ..MenuOptions::default() };
         menu.open(false);
         menu.page = page;
         let mut update = None;

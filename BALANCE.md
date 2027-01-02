@@ -790,6 +790,16 @@ out close and why: evidence about the process, not a target.
   does not move by more than the matches can tell. The Drophammer then keeps nearly all of itself
   against an equal cost of walkers in a block, above `winner_survivors`, and loses to them spread out.
 
+- T4 units and the Azimuth in longer trials (2027-01-02). In 1,869 Hard AI matches, 576 on the twelve
+  bundled maps and the rest on generated ones of nine kinds (another map for each seed, which says
+  more), the mass each one's hits took for each mass spent on it: Isobath 1.77, Ecliptic 1.34, Meridian
+  1.37, Courser 1.27, Dreadnought 1.23, Cleaver 1.05, Rampart 0.88, Drophammer 0.64, each by about 0.1
+  for the land units and 0.3 for the rest. The Directorate's Azimuth took 0.53, where the Mobile Heavy
+  Artillery takes 1.1. `strength_over_rule` is now 0.9 for the Isobath (at 0.8 it only ties an equal cost
+  of Heavy Walkers), 0.85 for the Courser and 1.75 for the Drophammer (at 2, Heavy Gunships no longer beat it),
+  and `[missiles] azimuth` has a `strength_over_siege` of 1.5. T4 artillery took 0.10 to 0.14: an AI
+  finishes it some two minutes before the match ends.
+
 ## Order of work
 
 1. Targets (this draft), cost model, and archetype templates; first-pass T1 land numbers.

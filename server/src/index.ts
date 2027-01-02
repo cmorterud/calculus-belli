@@ -10,7 +10,8 @@
 //                                     WebSocket, for clients with no HTTP client of their own
 //   GET  /api/quick                   is there a Quick Match; as a WebSocket, the search for an
 //                                     opponent (src/quick.ts)
-//   GET  /api/matches/:id/replay      the turn log so far, as a replay
+//   GET  /api/matches/:id/watch       the WebSocket someone watches it through, 3 minutes behind (src/watch.ts)
+//   GET  /api/matches/:id/replay      the turn log as far as watchers may see it, as a replay
 //   POST /api/matches/tidy            wakes stored matches by their objects' ids, with the crash list's
 //                                     key (scripts/tidy_matches.sh)
 //   GET  /api/world                   the world tally's totals and its last 24 hours, cached at
@@ -29,6 +30,8 @@
 //   GET  /r/:id                       a shared replay's page, with its link preview
 //   GET  /r/:id/preview.png           its picture, drawn when it is shared (src/plan.ts, src/press.ts)
 //   GET  /r/:id/replay.simreplay      a shared replay's file (src/replays.ts)
+//   GET  /w/:id                       a match's page for those who want to watch it, with its link
+//                                     preview (src/watch-page.ts)
 //
 // Each match is its own Durable Object (src/match.ts); the list is one more (src/lobby.ts), and
 // the world tally (src/world.ts), the crash reports (src/crashes.ts) and the player counts
@@ -43,6 +46,7 @@ import { MOST_SETTINGS, PROTOCOL, startsOf, TEAM_SIZES, type MatchSettings } fro
 import { ReplayPress } from "./press";
 import { QuickMatch } from "./quick";
 import { fullAnswer, fullMessage } from "./full";
+import { watchPage } from "./watch-page";
 import { replayPage, shareRoute, type ReplayEnv } from "./replays";
 
 export { Match, Lobby, WorldTally, ReplayPress, CrashLog, PlayerCounts, QuickMatch };
@@ -72,6 +76,7 @@ async function answer(request: Request, env: SiteEnv, ctx: ExecutionContext): Pr
   const url = new URL(request.url);
   const parts = url.pathname.split("/").filter(Boolean);
   if (parts[0] === "r" && request.method === "GET") return replayPage(parts, env, url.origin, env.SITE_NAME ?? "Calculus Belli");
+  if (parts[0] === "w" && request.method === "GET") return watchPage(parts, env, url.origin, env.SITE_NAME ?? "Calculus Belli");
   if (parts[0] !== "api") return json({ error: "not found" }, 404);
   if (parts[1] === "replays" && (parts.length === 2 || (parts.length === 3 && parts[2] === "upload"))) return shareRoute(request, env, ctx, url.origin, env.SITE_NAME ?? "Calculus Belli");
   if (parts[1] === "health") return json({ ok: true, protocol: PROTOCOL });
@@ -90,7 +95,7 @@ async function answer(request: Request, env: SiteEnv, ctx: ExecutionContext): Pr
   if (!/^[a-z0-9]{6,16}$/.test(id)) return json({ error: "bad match id" }, 400);
   const match = env.MATCH.get(env.MATCH.idFromName(id));
   const action = parts[3] ?? "info";
-  if (!["info", "ws", "replay"].includes(action) || parts.length > 4) return json({ error: "not found" }, 404);
+  if (!["info", "ws", "watch", "replay"].includes(action) || parts.length > 4) return json({ error: "not found" }, 404);
   const response = await match.fetch(new Request(`https://match/${action}`, request));
   // A WebSocket upgrade goes back untouched; everything else gets CORS headers.
   if (response.webSocket) return response;

@@ -34,6 +34,7 @@ import {
   TEAM_SIZES,
   WAITING_SEAT_MS,
   TURN_MS,
+  WATCH_BEHIND,
   computerOf,
   factionOf,
   type ClientMessage,
@@ -44,6 +45,7 @@ import {
   type TurnEntry,
   type WaitReason,
 } from "./protocol";
+import { WATCHER_TAG, Watchers, type Watched } from "./watch";
 
 export interface Env {
   MATCH: DurableObjectNamespace<import("./match").Match>;
@@ -64,6 +66,8 @@ export interface Env {
   RESULT_MS?: string;
   /** Overrides KEPT_MS, in milliseconds; for tests. */
   KEPT_MS?: string;
+  /** Overrides WATCH_BEHIND, in turns; for tests. */
+  WATCH_BEHIND?: string;
   /** Overrides how many matches an address may open in a minute (src/lobby.ts); for tests. */
   OPENED_PER_MINUTE?: string;
   /** The same for an hour. */
@@ -126,6 +130,8 @@ interface Meta {
   createdAt: number;
   /** When it ended. Matches that ended before 29 December 2026 may have none. */
   endedAt?: number;
+  /** Why it did. None for matches that ended before January 2027. */
+  reason?: string;
   /** The rematch's id, once someone has asked for one, and who has. */
   rematch?: { id: string; asked: number[] };
   /** Decided a while ago, its clock stopped, and only the result still on somebody's screen (`rest`). */
@@ -142,6 +148,8 @@ const ABANDON_MS = 5 * 60 * 1000;
 const ARRIVE_MS = 90 * 1000;
 /** Why a Quick Match ends before it starts. */
 const NO_SHOW = "the other player did not arrive";
+/** Why a watcher is sent no more of a match that somebody has won. */
+const DECIDED = "it was decided";
 /** A match is deleted, names and orders and all, this long after it ended. The privacy page
  *  (assets/web/privacy.html) says so. */
 const KEPT_MS = 30 * 24 * 60 * 60 * 1000;
@@ -207,9 +215,17 @@ export class Match extends DurableObject<Env> {
   private makingRematch: Promise<void> | null = null;
   /** The countdown to the start, while one runs. */
   private countdown: ReturnType<typeof setTimeout> | null = null;
+  /** Who watches the match, a few minutes behind. They are in none of the above. */
+  private watchers: Watchers;
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.watchers = new Watchers(ctx, {
+      now: () => this.watched(),
+      turns: (from, until, most) => this.rows(from, until, most),
+      sums: (from, until) => [...this.agreed].filter(([tick]) => tick > from && tick <= until).sort(([a], [b]) => a - b),
+      counted: (count) => this.broadcast({ t: "watchers", count }),
+    });
     ctx.blockConcurrencyWhile(async () => {
       // Only read here: an object that is asked for but holds no match must store nothing.
       this.meta = (await ctx.storage.get<Meta>("meta")) ?? null;
@@ -227,6 +243,10 @@ export class Match extends DurableObject<Env> {
   private wake() {
     for (const socket of this.ctx.getWebSockets()) {
       if (socket.readyState !== WebSocket.OPEN) continue;
+      if (this.ctx.getTags(socket).includes(WATCHER_TAG)) {
+        this.watchers.wake(socket);
+        continue;
+      }
       const kept = socket.deserializeAttachment() as Kept | null;
       this.sockets.set(socket, kept?.slot ?? null);
       if (kept?.pings) this.links.set(kept.slot, { heard: Date.now(), tick: 0, settling: true, excused: false });
@@ -245,6 +265,7 @@ export class Match extends DurableObject<Env> {
     for (const socket of this.sockets.keys()) socket.close(4006, "the relay restarted");
     this.sockets.clear();
     this.links.clear();
+    this.watchers.restarted();
     const logged = this.ctx.storage.sql.exec<{ last: number | null }>("SELECT MAX(turn) AS last FROM turns").one().last ?? -1;
     meta.nextTurn = Math.max(meta.nextTurn, logged + 1) + TURNS_PER_SAVE;
     for (const seat of meta.seats) if (!seat.left && !seat.computer) this.absent.set(seat.slot, Date.now());
@@ -258,6 +279,7 @@ export class Match extends DurableObject<Env> {
     if (path === "init" && request.method === "POST") return this.init(await request.json());
     if (!this.meta) return json({ error: "no such match" }, 404);
     if (path === "ws") return this.join(request);
+    if (path === "watch") return this.watchers.join(request);
     if (path === "replay") return json(this.replay());
     return json(this.summary());
   }
@@ -276,7 +298,7 @@ export class Match extends DurableObject<Env> {
 
   summary() {
     const meta = this.meta!;
-    return { id: meta.id, name: meta.name, settings: meta.settings, phase: meta.phase, players: this.players(), capacity: this.capacity(), turn: meta.nextTurn };
+    return { id: meta.id, name: meta.name, settings: meta.settings, phase: meta.phase, players: this.players(), capacity: this.capacity(), turn: meta.nextTurn, behind: this.behind(), over: this.over() !== null, watchers: this.watchers.count() };
   }
 
   private capacity(): number {
@@ -297,6 +319,7 @@ export class Match extends DurableObject<Env> {
   }
 
   async webSocketMessage(socket: WebSocket, data: string | ArrayBuffer) {
+    if (this.watchers.has(socket)) return this.watchers.receive(socket, data);
     // One that has been replaced or closed can still have messages on their way.
     if (!this.sockets.has(socket)) return;
     await this.receive(socket, data).catch((error) => this.send(socket, { t: "error", message: String(error) }));
@@ -306,10 +329,12 @@ export class Match extends DurableObject<Env> {
     try {
       socket.close();
     } catch {}
+    this.watchers.gone(socket);
     this.disconnect(socket);
   }
 
   webSocketError(socket: WebSocket) {
+    this.watchers.gone(socket);
     this.disconnect(socket);
   }
 
@@ -400,6 +425,7 @@ export class Match extends DurableObject<Env> {
       if (from === null) this.handOver(seat, false);
       this.broadcast({ t: "players", players: this.players() });
       if (meta.rematch) this.send(socket, { t: "rematch", match_id: meta.rematch.id, asked: meta.rematch.asked });
+      if (this.watchers.count() > 0) this.send(socket, { t: "watchers", count: this.watchers.count() });
       this.runClock();
     } else {
       this.broadcast({ t: "players", players: this.players() });
@@ -659,6 +685,7 @@ export class Match extends DurableObject<Env> {
     // Quick Match's, for whoever does not arrive, is no longer wanted.
     if (this.meta!.quick) await this.ctx.storage.setAlarm(Date.now() + this.kept());
     this.broadcast(this.startMessage());
+    this.watchers.started();
     await this.tellLobby();
     this.runClock();
   }
@@ -811,6 +838,8 @@ export class Match extends DurableObject<Env> {
     }
     if (this.sockets.size === 0) {
       this.stopClock();
+      // Nobody is left to play on a match that was decided, or to be given away in it.
+      this.watchers.feed();
       if (this.meta) void this.save();
       // A Quick Match yet to start has its alarm set already, for whoever does not arrive.
       if (this.meta && this.meta.phase !== "ended" && !(this.meta.quick && this.meta.phase === "waiting")) void this.ctx.storage.setAlarm(Date.now() + ABANDON_MS);
@@ -858,6 +887,7 @@ export class Match extends DurableObject<Env> {
     this.meta = null;
     for (const socket of [...this.sockets.keys()]) socket.close(1000, "the match was deleted");
     this.sockets.clear();
+    this.watchers.closeAll("the match was deleted");
     await this.ctx.storage.deleteAlarm();
     await this.ctx.storage.deleteAll();
   }
@@ -876,9 +906,11 @@ export class Match extends DurableObject<Env> {
     this.stopClock();
     this.meta!.phase = "ended";
     this.meta!.endedAt ??= Date.now();
+    this.meta!.reason ??= reason;
     await this.save();
     await this.ctx.storage.setAlarm(this.deleteAt(this.meta!));
     this.broadcast({ t: "ended", reason });
+    this.watchers.feed();
     await this.tellLobby();
   }
 
@@ -941,6 +973,7 @@ export class Match extends DurableObject<Env> {
   private rest() {
     this.meta!.resting = true;
     void this.save();
+    this.watchers.feed();
   }
 
   /** Closes connections nothing has come from for so long that nobody can be there. */
@@ -991,6 +1024,7 @@ export class Match extends DurableObject<Env> {
         this.due = now;
         this.broadcast({ t: "resumed" });
       }
+      this.watchers.feed();
     }
     return awaited.length > 0;
   }
@@ -1054,6 +1088,7 @@ export class Match extends DurableObject<Env> {
     }
     if (commands.length > 0) this.keepTurn(turn, JSON.stringify(commands));
     this.broadcast({ t: "turn", turn, commands });
+    this.watchers.turned(meta.nextTurn);
     if (turn + 1 - this.stored >= TURNS_PER_SAVE) void this.save();
   }
 
@@ -1073,25 +1108,55 @@ export class Match extends DurableObject<Env> {
     return { t: "catchup", turns: this.log(from), next_turn: this.meta!.nextTurn, round: this.round };
   }
 
-  /** Every turn that had commands, in order. */
-  private log(from = 0): { turn: number; commands: TurnEntry[] }[] {
-    const stored = this.ctx.storage.sql.exec<{ turn: number; commands: string }>("SELECT turn, commands FROM turns WHERE turn >= ? ORDER BY turn", from).toArray();
-    const unstored = [...this.unstored].filter(([turn]) => turn >= from).map(([turn, commands]) => ({ turn, commands }));
-    return [...stored, ...unstored]
-      .sort((a, b) => a.turn - b.turn)
-      .map((row) => ({ turn: row.turn, commands: JSON.parse(row.commands) }));
+  /** Every turn that had commands, in order, from `from` up to `until`. */
+  private log(from = 0, until = Number.MAX_SAFE_INTEGER): { turn: number; commands: TurnEntry[] }[] {
+    return this.rows(from, until, -1).map((row) => ({ turn: row.turn, commands: JSON.parse(row.commands) }));
+  }
+
+  /** The same as it was stored, and at most `most` of them (-1 for all). */
+  private rows(from: number, until: number, most: number): { turn: number; commands: string }[] {
+    const stored = this.ctx.storage.sql.exec<{ turn: number; commands: string }>("SELECT turn, commands FROM turns WHERE turn >= ? AND turn < ? ORDER BY turn LIMIT ?", from, until, most).toArray();
+    if (this.unstored.size === 0) return stored;
+    const unstored = [...this.unstored].filter(([turn]) => turn >= from && turn < until).map(([turn, commands]) => ({ turn, commands }));
+    const all = [...stored, ...unstored].sort((a, b) => a.turn - b.turn);
+    return most < 0 ? all : all.slice(0, most);
+  }
+
+  // Watching (src/watch.ts).
+
+  /** How many turns behind the players everyone else is kept. */
+  private behind(): number {
+    return Number(this.env.WATCH_BEHIND) || WATCH_BEHIND;
+  }
+
+  /** Why no more turns will come, once none will: then there is nothing left to give away. */
+  private over(): string | null {
+    const { phase, resting } = this.meta!;
+    if (phase === "ended") return this.meta!.reason ?? "the match is over";
+    return phase === "running" && (resting || (this.sockets.size === 0 && this.decided())) ? DECIDED : null;
+  }
+
+  /** The first turn that nobody but the players may have yet. */
+  private shownUntil(): number {
+    const { nextTurn } = this.meta!;
+    return this.over() === null ? Math.max(0, nextTurn - this.behind()) : nextTurn;
+  }
+
+  private watched(): Watched {
+    const { id, settings, phase, nextTurn } = this.meta!;
+    return { id, settings, players: this.players(), phase: phase === "new" ? "waiting" : phase, turn: nextTurn, until: this.shownUntil(), behind: this.behind(), paused: this.pausedFor !== "" || this.sockets.size === 0, over: this.over() };
   }
 
   /**
-   * The match so far as the replay file stores it (src/replay.rs), less the checksums, and less
+   * The match as far as others may see it (`shownUntil`), as the replay file stores it (src/replay.rs), less the checksums, and less
    * what the AI ordered for a player who was gone, which only the games know.
    */
   private replay() {
     const meta = this.meta!;
     return {
       header: { seed: meta.settings.seed, map: meta.settings.map, per_team: meta.settings.per_team, starts: meta.settings.starts, fog: meta.settings.fog, version: meta.settings.version, players: meta.seats.map((s) => ({ slot: s.slot, name: s.name, faction: FACTION_IDS.indexOf(s.faction ?? FACTION_IDS[0]) })) },
-      ticks: this.log().map((t) => ({ tick: t.turn, commands: t.commands.filter((entry) => "command" in entry) })).filter((t) => t.commands.length > 0),
-      end_tick: meta.nextTurn,
+      ticks: this.log(0, this.shownUntil()).map((t) => ({ tick: t.turn, commands: t.commands.filter((entry) => "command" in entry) })).filter((t) => t.commands.length > 0),
+      end_tick: this.shownUntil(),
     };
   }
 
@@ -1119,6 +1184,8 @@ export class Match extends DurableObject<Env> {
   }
 
   private broadcast(message: ServerMessage, to: (slot: number) => boolean = () => true) {
+    // Who has come and what they will play is no secret before the match starts.
+    if (this.meta?.phase === "waiting" && ["players", "setup", "countdown"].includes(message.t)) this.watchers.broadcast(message);
     const text = JSON.stringify(message);
     for (const [socket, slot] of this.sockets) {
       if (slot === null || !to(slot)) continue;

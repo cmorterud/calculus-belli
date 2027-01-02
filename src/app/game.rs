@@ -191,7 +191,9 @@ impl Game {
             // Online, everyone builds the match from the host's settings, and plays their own seat.
             Some(online) => {
                 let scenario = online.scenario()?;
-                set_player_team(online.team(&scenario.world));
+                if !plan.watching {
+                    set_player_team(online.team(&scenario.world));
+                }
                 scenario
             }
             None => {
@@ -206,10 +208,11 @@ impl Game {
         let watch_view = options.view;
         // A watcher seeing through one team's eyes starts at its base, as its player would.
         let start = match &online {
-            Some(online) => scenario.world.start_of(online.player),
-            None if plan.watching => scenario.world.starts[watch_view.unwrap_or(player_team()).index()],
-            None => scenario.world.start_of(plan.seat()),
+            Some(online) if !plan.watching => scenario.world.start_of(online.player),
+            _ if plan.watching => scenario.world.starts[watch_view.unwrap_or(player_team()).index()],
+            _ => scenario.world.start_of(plan.seat()),
         };
+        let called = online.as_ref().filter(|_| plan.watching).map(|online| online.player_names(scenario.world.players.len()));
         let map = read_map(&plan.map_source, &scenario);
         let climate = climate_of(&plan.map_source);
         let mut campaign = plan.level.map(CampaignPanel::new);
@@ -258,6 +261,7 @@ impl Game {
             history: History::default(),
             scrub: None,
             names: match plan.replay {
+                _ if called.is_some() => called.unwrap_or_default(),
                 Some(replay) => replay.header.players.iter().map(|player| player.name.clone()).collect(),
                 None => (0..players.len()).map(|slot| sim_engine::observer::default_name(&players, slot, (!plan.watching).then(|| plan.seat().index()))).collect(),
             },

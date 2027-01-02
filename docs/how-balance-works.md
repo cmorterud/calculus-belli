@@ -97,7 +97,7 @@ A few of a faction's copies also carry weapons of their own (`own` in [`data/uni
 
 The flak's and the bombs' damage are solved so that the unit is as good a buy on the whole as with the shared weapons, over the targets the section names (`--balance-derive own-weapons`).
 
-To see whether the factions are even in whole matches, `crates/sim-balance/examples/roster_trial.rs` plays the AI for one against the AI for another on every map, and `scripts/roster_trial.py` adds up who won and what each kind of unit paid for (`gh workflow run ci.yml -f run=roster-trial` on GitHub). Seeds change little on one map, so go by how many maps a faction leads on, not by the number of matches. With `--t4` it also writes down what every T4 land unit did, hit by hit, and `scripts/t4_record.py` adds that up.
+To see whether the factions are even in whole matches, `crates/sim-balance/examples/roster_trial.rs` plays the AI for one against the AI for another on every map, and `scripts/roster_trial.py` adds up who won and what each kind of unit paid for (`gh workflow run ci.yml -f run=roster-trial` on GitHub). Seeds change little on one map, so go by how many maps a faction leads on, not by the number of matches, or play generated maps (`--maps generated:islands:20:lots`), of which each seed is another. With `--t4` it also writes down what every T4 unit did, hit by hit, and `scripts/t4_record.py` adds that up.
 
 ## Where it stands
 

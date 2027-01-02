@@ -476,6 +476,11 @@ mod web {
             self.viewer.get()
         }
 
+        /// Goes to the latest there is of an online match being watched.
+        pub fn catch_up(&self) {
+            self.post(&ToWorker::Online(PageSays::CatchUp));
+        }
+
         pub fn set_speed(&self, speed: u32) {
             self.speed.set(speed.clamp(1, MAX_SPEED));
             self.post(&ToWorker::Speed(speed));
@@ -557,6 +562,7 @@ mod web {
                 PageSays::Heard(text) => run.inlet.put(Incoming::Text(text)),
                 PageSays::Closed(why) => run.inlet.put(Incoming::Closed(why)),
                 PageSays::Say { team, said } => run.shown.talk.say(team, said),
+                PageSays::CatchUp => online.catch_up(),
                 PageSays::Rematch => run.shown.rematch.store(true, Ordering::Relaxed),
                 PageSays::Leave { told: true } => online.left(),
                 PageSays::Leave { told: false } => online.leave(),
