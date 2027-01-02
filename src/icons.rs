@@ -929,10 +929,20 @@ pub enum MapLook {
     /// Solid, with a white keyline, wider: one of the person's selection. Until 2026-12-07 a
     /// selected icon turned pale green, losing its player's color.
     Selected,
-    /// Hollow: a dark frame outlined in its player's color, with its mark in that color. A
-    /// structure remembered out of sight, which may be gone. Until 2026-12-07 it was drawn
-    /// dimmer, which cost it its contrast.
+    /// Hollow and greyed out: a dark frame with a grey outline and mark, a hint of its side's
+    /// color left in them (`last_seen_color`). A structure remembered out of sight, which may be
+    /// gone. Until 2027-01-02 they were in its color in full, and it passed for one in sight.
     Remembered,
+}
+
+/// How much of a last-seen structure's color goes to grey, and the grey: light enough to keep its
+/// outline and mark clear on their dark frame.
+const LAST_SEEN_GREYED: f32 = 0.85;
+const LAST_SEEN_GREY: u8 = 165;
+
+/// A side's color as a structure remembered out of sight shows it, on the map and the minimap.
+pub fn last_seen_color(color: Color32) -> Color32 {
+    color.lerp_to_gamma(Color32::from_gray(LAST_SEEN_GREY), LAST_SEEN_GREYED)
 }
 
 /// How far the frame reaches above and below its center, as shares of `half`.
@@ -1125,7 +1135,7 @@ pub fn draw_map(painter: &Painter, center: Pos2, half: f32, icon: Icon, tier: u8
 }
 
 /// The shapes of a unit's icon on the map: its frame filled with `color`, its mark in near black,
-/// a keyline round the outside, and its tech tab beneath; or hollow, for `MapLook::Remembered`.
+/// a keyline round the outside, and its tech tab beneath; or hollow and grey, for `MapLook::Remembered`.
 /// One more shape a frame part than `shapes`, for the keyline.
 pub fn map_shapes(center: Pos2, half: f32, icon: Icon, tier: u8, color: Color32, look: MapLook) -> Vec<Shape> {
     map_shapes_in(center, half, icon, tier, color, look, Style::Garrison)
@@ -1134,6 +1144,7 @@ pub fn map_shapes(center: Pos2, half: f32, icon: Icon, tier: u8, color: Color32,
 /// `map_shapes`, in a faction's `style`.
 pub fn map_shapes_in(center: Pos2, half: f32, icon: Icon, tier: u8, color: Color32, look: MapLook, style: Style) -> Vec<Shape> {
     let width = (half / 4.5).clamp(1.2, 3.0);
+    let color = if look == MapLook::Remembered { last_seen_color(color) } else { color };
     let (key, key_color) = match look {
         MapLook::Selected => (SELECTED_KEYLINE_PT, Color32::WHITE),
         MapLook::Plain | MapLook::Remembered => (KEYLINE_PT, INK),

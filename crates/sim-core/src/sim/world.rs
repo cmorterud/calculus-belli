@@ -13,8 +13,8 @@ use super::components::{BuildTask, AntiAir, Artillery, BombBay, Falling, Flight,
     Settling, Wreck, WreckKind, rotate_toward, LeavingFactory, RallyKind, RallyStop, Transport,
 };
 use super::config::{
-    SimConfig, TARGET_SEARCH_INTERVAL, TERRAIN_CELL_UNITS, WRECK_AIR_KEEP_SIXTEENTHS, WRECK_HEALTH_PERMILLE, WRECK_MASS_PERMILLE, WRECK_SINK_PULL_RAW, WRECK_SINK_SPEED_RAW,
-    WRECK_SUNK_PERMILLE, WRECK_TECH_PERMILLE, WRECK_WATER_KEEP_SIXTEENTHS,
+    SimConfig, TARGET_SEARCH_INTERVAL, TERRAIN_CELL_UNITS, WRECK_AIR_KEEP_SIXTEENTHS, WRECK_HEALTH_PERMILLE, WRECK_SINK_PULL_RAW, WRECK_SINK_SPEED_RAW,
+    WRECK_SUNK_PERMILLE, WRECK_WATER_KEEP_SIXTEENTHS,
 };
 use super::flowfield::{nearest_passable_cell_for, FlowField, FlowSample};
 use super::formation::{plan_formation_facing, within, Travel, AIR_FORMATION_SPACING_RADII, FORMATION_SPACING_RADII};
@@ -365,6 +365,9 @@ pub struct SimWorld {
     /// Units charging a teleport, and those counting down to blowing up, sorted by `SimId`.
     pub teleporting: Vec<(SimId, hecs::Entity)>,
     pub self_destructing: Vec<(SimId, hecs::Entity)>,
+    /// Units their own builders reclaimed to nothing this tick, which its end takes off the map.
+    #[serde(default)]
+    pub taken_apart: Vec<SimId>,
     /// Units an enemy is capturing, sorted by `SimId`, and those worked on this tick.
     pub being_captured: Vec<(SimId, hecs::Entity)>,
     /// Aircraft, and airfields, sorted by `SimId`.
@@ -572,6 +575,7 @@ impl SimWorld {
             enhancing: Vec::new(),
             teleporting: Vec::new(),
             self_destructing: Vec::new(),
+            taken_apart: Vec::new(),
             being_captured: Vec::new(),
             aircraft: Vec::new(),
             submarines: Vec::new(),

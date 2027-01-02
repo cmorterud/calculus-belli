@@ -300,6 +300,20 @@ fn a_dive_bombers_height_changes_the_checksum() {
     assert_ne!(world.compute_checksum(), baseline, "the dive is not covered by the checksum");
 }
 
+/// What is left to reclaim of a unit is hashed only once some of it is gone.
+#[test]
+fn what_is_left_to_reclaim_of_a_unit_changes_the_checksum() {
+    use sim_core::sim::components::Salvaged;
+    let (_, mut world) = run(scenario::battle(SEED, 20, small_config()), 10, 10);
+    let entity = world.units[0].1;
+    let before = world.compute_checksum();
+    world.ecs.insert_one(entity, Salvaged { left: Res::ONE }).unwrap();
+    let with = world.compute_checksum();
+    assert_ne!(with, before);
+    world.ecs.get::<&mut Salvaged>(entity).unwrap().left -= Res::from_bits(1);
+    assert_ne!(world.compute_checksum(), with);
+}
+
 /// A capture under way is hashed only while there is one.
 #[test]
 fn capture_progress_changes_the_checksum() {

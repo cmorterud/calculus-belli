@@ -410,7 +410,7 @@ A builder works through a list of **tasks**:
 | Assist | Stays with a target and adds its build power to whatever that is doing: a site, a factory's current item, a silo's missile, an upgrade, an enhancement, or another builder's site |
 | Repair | Restores health until it is full |
 | Finish | Helps complete the one thing the target is doing now, then stops |
-| Reclaim | Takes the resources out of a wreck, tree or rock |
+| Reclaim | Takes the resources out of a wreck, tree or rock, or out of one of its player's own units or structures ([§12.2](#122-reclaiming)) |
 | Capture | Takes over an enemy unit |
 | Walk | Any move, kept in the same list so that orders queue in one line |
 
@@ -564,6 +564,14 @@ An unfinished unit leaves as much as had been built, and nothing if it was less 
 ### 12.2 Reclaiming
 
 A builder takes 2 materiel and 10 energy a second for each point of build power. Reclaim costs nothing and never slows down in a stall, so it is the way out of one.
+
+**A player's own units and structures** can be reclaimed too, mainly to undo a structure begun by mistake. The builder works as fast as on a wreck holding as much.
+
+- **A site** loses progress, and gives back all the materiel and energy that was spent on that progress. At zero it is gone and its ground is free. Stopped before then, it can still be finished.
+- **A finished unit** loses health, and gives back the materiel its wreck would hold (above), so a damaged one gives less. At zero it is gone, with no wreck and no blast, and does not count as a loss.
+- **Nothing is given twice.** What was taken stays taken, even if the unit is mended. A unit that adjacency made cheaper gives back less by the same share, or a factory among fabricators would turn a profit.
+- While something is being reclaimed, nobody else's work on it counts.
+- Commanders, loaded transports and allies' units cannot be reclaimed. An aircraft has to land first.
 
 ### 12.3 Capture
 
@@ -1060,7 +1068,7 @@ Deep scan sees through the first two. None of them hides a unit that is in plain
 
 ### 22.4 Remembered structures
 
-A structure the team has seen stays on its map as it last looked, and can be fired at from memory. One found only by radar stays as an unknown blip. When the team next sees the place and nothing stands there, it is forgotten, and attacks on it end.
+A structure the team has seen stays on its map as it last looked, greyed out, and can be attacked as if it were in sight. The player is not told if it is destroyed out of sight, by an ally for example: units sent to attack it go and look. One found only by radar stays as an unknown blip. When the team next sees the place and nothing stands there, it is forgotten, and attacks on it end.
 
 ## 23. How a match ends
 
@@ -1820,6 +1828,7 @@ Other orders have a key that *arms* the next left-click:
 | Y | Assist | R | Repair; repeat on a factory; refuel for aircraft |
 | J | Formation move | X | Stop |
 | I | Attack the ground | K | Clear a factory's queue |
+| G | Reclaim: a wreck, tree or rock, or one of your own units | | |
 
 Ctrl with C captures, with U unloads, with L loads, with T teleports, and with K self-destructs.
 
@@ -1830,7 +1839,7 @@ Ctrl with C captures, with U unloads, with L loads, with T teleports, and with K
 
 ### 33.4 Building
 
-A builder's structures come in ten families, each on one key. Pressing the key starts placing the first of the family, and pressing it again goes on to the next:
+A builder's structures come in ten families, each on one key. Pressing the key starts placing the first of the family, and pressing it again goes on to the next. A key whose family has nothing at the level the bar shows, such as Q at T2, takes it from the nearest level that has some, lower levels first:
 
 | Key | Family | Key | Family |
 | --- | --- | --- | --- |
@@ -1842,7 +1851,7 @@ A builder's structures come in ten families, each on one key. Pressing the key s
 
 A factory's units take Q, E, G, T, C, Z, V, B and N by their slot, and the same kind of unit keeps its slot at every tech level. The key above Tab changes which level the bar shows. Holding Shift queues five of a unit.
 
-While a structure is being placed, its ghost is green where it fits and red where it does not. The grid of cells and the reach of its weapons and sensors are drawn round it. Dragging before letting go places a row, and with Shift the row is queued after the builders' other orders. A **template** is a saved group of structures that is placed with one click. The game starts with one: an extractor with four stores round it.
+While a structure is being placed, its ghost is green where it fits and red where it does not. The grid of cells and the reach of its weapons and sensors are drawn round it. A T4 unit covers most of its own site, so the square of ground it takes is drawn over its ghost, with a mark in each corner. Dragging before letting go places a row, and with Shift the row is queued after the builders' other orders. A **template** is a saved group of structures that is placed with one click. The game starts with one: an extractor with four stores round it.
 
 ### 33.5 Feedback
 

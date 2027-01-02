@@ -33,6 +33,8 @@ impl SimWorld {
     /// chain reactions they cause, then removes everything that died.
     pub fn step_cleanup(&mut self) {
         self.dead_units.clear();
+        // Reclaimed to nothing this tick: gone, without the blast, debris or loss of a death.
+        self.dead_units.extend_from_slice(&self.taken_apart);
         self.blasts.clear();
         self.commander_blasts.clear();
         if let Some(log) = &mut self.hit_log {
@@ -200,6 +202,7 @@ impl SimWorld {
             self.disabled.retain(alive);
             self.tractors.retain(alive);
             self.dead_units.clear();
+            self.taken_apart.clear();
         }
         if !self.dead_projectiles.is_empty() {
             let dead = &self.dead_projectiles;
@@ -399,22 +402,18 @@ impl SimWorld {
         let ground = self.terrain.height_at(position.xy());
         let wet = ground < self.terrain.water_level() && start <= self.terrain.water_level() + half;
         let settling = (start > ground + half).then_some(Settling { z: start, velocity, wet });
-        // A unit that blew itself up leaves nothing to reclaim. The inspiration's rules for the
-        // rest: 90% of the mass, less by tech level, less again if it sank, for as much as was
-        // built; nothing from a unit under half built, or from a structure not finished. What
+        let reclaimed = !self.taken_apart.is_empty() && self.ecs.get::<&SimId>(entity).is_ok_and(|id| self.taken_apart.contains(&id));
+        // A unit that blew itself up leaves nothing to reclaim, nor does one that was reclaimed. The
+        // inspiration's rules for the rest: 90% of the mass, less by tech level, less again if it
+        // sank, for as much as was built; nothing from a unit under half built, or from a structure not finished. What
         // falls into the water loses the share for sinking when it does.
-        let wreck = self.ecs.get::<&Blueprinted>(entity).ok().filter(|_| !self.blew_itself_up(entity)).and_then(|blueprint| {
+        let wreck = self.ecs.get::<&Blueprinted>(entity).ok().filter(|_| !self.blew_itself_up(entity) && !reclaimed).and_then(|blueprint| {
             let built = self.ecs.get::<&Construction>(entity).map_or(Res::ONE, |construction| construction.progress);
             let unit = self.blueprints.get(blueprint.0);
             if built < Res::ONE / 2 || (unit.is_structure() && built < Res::ONE) {
                 return None;
             }
-            let tech = if unit.is_commander() || unit.class == super::super::blueprints::UnitClass::FieldRig {
-                WRECK_TECH_PERMILLE[0]
-            } else {
-                WRECK_TECH_PERMILLE[usize::from(unit.tier.clamp(1, 4)) - 1]
-            };
-            let mut mass = unit.mass * WRECK_MASS_PERMILLE / 1000 * tech / 1000;
+            let mut mass = unit.debris_mass();
             if wet {
                 mass = mass * WRECK_SUNK_PERMILLE / 1000;
             }

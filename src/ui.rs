@@ -85,6 +85,8 @@ pub enum ArmedOrder {
     Capture,
     /// R, shared with a factory's Repeat, for builders.
     Repair,
+    /// G, shared with a factory's bar, for builders.
+    Reclaim,
     /// Not on a letter: Ctrl+U, for transports.
     Unload,
     /// Not on a letter: Ctrl+L, for transports, and for land units while there is a transport
@@ -111,6 +113,7 @@ impl ArmedOrder {
             Self::Teleport => 'T',
             Self::Capture => 'C',
             Self::Repair => hotkeys::REPAIR,
+            Self::Reclaim => hotkeys::RECLAIM,
             Self::Unload => 'U',
             Self::Load => 'L',
             Self::Launch => hotkeys::LAUNCH,
@@ -130,6 +133,7 @@ impl ArmedOrder {
             Self::Teleport => "Teleport",
             Self::Capture => "Capture",
             Self::Repair => "Repair",
+            Self::Reclaim => "Reclaim",
             Self::Unload => "Unload",
             Self::Load => "Load",
             Self::Launch => "Launch",
@@ -148,6 +152,7 @@ impl ArmedOrder {
             Self::Discharge => "Needs 7,500 energy in store. Spends what destroys the toughest enemy where it lands, 6 energy a point of damage, up to 90% of the store and 15,000 damage. Does 400 to commanders and 800 to structures.",
             Self::Teleport => "Charge up, standing still, and jump to a spot you can see or have on radar. Costs a great deal of energy, more the farther it goes, and aborts if the energy runs out. Lands on enemy units destroy them.",
             Self::Repair => "Help finish the one thing a friendly unit or structure is building, upgrading or mending, then stop: a site, the unit its factory is making now, the structure a builder is on now, or its damage. Assist, unlike it, stays and helps with whatever comes next.",
+            Self::Reclaim => "Take the materiel and energy out of a wreck, tree or rock, or out of one of your own units or structures. Undoing a structure that is not finished gives back all you spent on it. A finished one gives back what its wreck would hold, less if it is damaged. Stop, and what is left stays. Commanders cannot be reclaimed.",
             Self::Capture => "Take over an enemy unit or structure, in half its build time at your builders' build power, for its energy cost. Stopping starts it over. Commanders cannot be captured.",
             Self::Unload => "Fly there and set down everything on board around the spot.",
             Self::Load => "Put land units aboard a transport. With land units selected, click a transport for them to board. With a transport selected, click a land unit for it to pick up. With both selected, they board at once. Also: right-click a transport with land units selected, or a land unit with a transport selected. Right-click a transport with a factory selected to ferry what it makes.",
@@ -168,6 +173,7 @@ impl ArmedOrder {
             Self::Discharge => "Discharge: left-click an enemy. Right-click or Esc to cancel.",
             Self::Teleport => "Teleport: left-click open ground you can see or have on radar. Right-click or Esc to cancel.",
             Self::Repair => "Repair: left-click a friendly unit or structure that is being built, damaged, or building something. Right-click or Esc to cancel.",
+            Self::Reclaim => "Reclaim: left-click a wreck, tree or rock, or one of your own units or structures. Shift-click to queue more. Right-click or Esc to cancel.",
             Self::Capture => "Capture: left-click an enemy unit or structure. Right-click or Esc to cancel.",
             Self::Unload => "Unload: left-click where to set the cargo down. Right-click or Esc to cancel.",
             Self::Load => "Load: left-click a transport for the selected land units to board, or a land unit for the selected transport to pick up. Right-click or Esc to cancel.",
@@ -905,6 +911,7 @@ const fn order_glyph(order: ArmedOrder) -> Glyph {
         ArmedOrder::Teleport => Glyph::Teleport,
         ArmedOrder::Capture => Glyph::Capture,
         ArmedOrder::Repair => Glyph::Repair,
+        ArmedOrder::Reclaim => Glyph::Reclaim,
         ArmedOrder::Unload => Glyph::Unload,
         ArmedOrder::Load => Glyph::Board,
         ArmedOrder::Launch => Glyph::Launch,
@@ -934,6 +941,7 @@ fn unit_order_buttons(ui: &mut egui::Ui, armed: Option<ArmedOrder>, offers: &Ord
     arm(ui, ArmedOrder::Spread, "^F");
     if capture {
         arm(ui, ArmedOrder::Repair, &hotkeys::key_name(hotkeys::REPAIR));
+        arm(ui, ArmedOrder::Reclaim, &hotkeys::key_name(hotkeys::RECLAIM));
         arm(ui, ArmedOrder::Capture, "^C");
     }
     if teleport {
@@ -1478,7 +1486,11 @@ pub fn hotkey_action(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintD
     if letter == hotkeys::REPAIR && has_mobile_builders(snapshot, selected, db) && factory_menu(snapshot, selected, db).is_none() {
         return Some(UiAction::Arm(ArmedOrder::Repair));
     }
-    // And sends aircraft to refuel, with neither a factory nor a builder selected.
+    // G reclaims with them, unless a factory is selected, whose bar has it.
+    if letter == hotkeys::RECLAIM && has_mobile_builders(snapshot, selected, db) && factory_menu(snapshot, selected, db).is_none() {
+        return Some(UiAction::Arm(ArmedOrder::Reclaim));
+    }
+    // And R sends aircraft to refuel, with neither a factory nor a builder selected.
     if letter == hotkeys::REFUEL && factory_menu(snapshot, selected, db).is_none() && !has_mobile_builders(snapshot, selected, db) {
         if let Some(action) = refuel_action(snapshot, selected, db) {
             return Some(action);
@@ -1492,8 +1504,17 @@ pub fn hotkey_action(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintD
             return (letter == hotkeys::UPGRADE && !units.is_empty()).then_some(UiAction::Upgrade { units });
         };
         // The family on this key, in the bar's order: the first, or the one after what is
-        // being placed, round to the first again.
-        let family: Vec<BlueprintId> = bar_items(&options, shown, db).into_iter().filter(|option| is_key(*option)).collect();
+        // being placed, round to the first again. A family with nothing at the level shown, as
+        // storage has only at T1, is taken from the nearest level that has some of it, lower
+        // levels first (Cody, 2027-01-02).
+        let lower = MENU_TIERS.into_iter().rev().filter(|tier| *tier < shown);
+        let higher = MENU_TIERS.into_iter().filter(|tier| *tier > shown);
+        let family: Vec<BlueprintId> = std::iter::once(shown)
+            .chain(lower)
+            .chain(higher)
+            .map(|tier| bar_items(&options, tier, db).into_iter().filter(|option| is_key(*option)).collect::<Vec<_>>())
+            .find(|family| !family.is_empty())
+            .unwrap_or_default();
         if !family.is_empty() {
             let next = placing.and_then(|current| family.iter().position(|option| *option == current)).map_or(0, |index| (index + 1) % family.len());
             return Some(UiAction::BeginPlacement(family[next]));
@@ -5362,6 +5383,47 @@ pub struct PlacementSite {
     pub width: f64,
     /// Whether it can go there.
     pub valid: bool,
+    /// Whether it is a T4 unit, whose body hides most of its site, or all of it.
+    pub hidden: bool,
+}
+
+/// How long each arm of a T4 unit's site corner marks is, as a share of the site's width.
+const SITE_CORNER_SHARE: f64 = 0.22;
+
+/// The marks in the corners of a site, like those on a structure's slab: each an arm, a corner
+/// and another arm.
+fn site_corners(center: [f64; 3], width: f64) -> [[[f64; 3]; 3]; 4] {
+    let half = width * 0.5;
+    let arm = width * SITE_CORNER_SHARE;
+    let [x, y, z] = center;
+    [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[east, north]| {
+        let corner = [x + half * east, y + half * north, z];
+        [[corner[0] - arm * east, corner[1], z], corner, [corner[0], corner[1] - arm * north, z]]
+    })
+}
+
+/// Draws the ground a T4 unit is raised on, over the unit's own preview: a structure shows a rim
+/// of its site all round, but a T4 unit covers its own, and in the preview's own color the
+/// square was lost on it. White where it can go and red where it cannot, edged in black, so that
+/// it shows on the unit and on the ground alike.
+fn draw_hidden_site(painter: &egui::Painter, camera: &Camera, site: &PlacementSite, pixels_per_point: f32) {
+    let corners = site_corners(site.center, site.width);
+    let to_points = |world: [f64; 3]| {
+        camera.world_to_screen(world).map(|pixels| Pos2::new(pixels[0] as f32 / pixels_per_point, pixels[1] as f32 / pixels_per_point))
+    };
+    let outline: Vec<Pos2> = corners.iter().filter_map(|[_, corner, _]| to_points(*corner)).collect();
+    if outline.len() < corners.len() {
+        return;
+    }
+    let (fill, line) = if site.valid { (hud::see_through(255, 255, 255, 30), Color32::WHITE) } else { (hud::see_through(90, 0, 0, 110), Color32::from_rgb(255, 190, 180)) };
+    let edge = hud::see_through(0, 0, 0, 170);
+    painter.add(egui::Shape::convex_polygon(outline.clone(), fill, Stroke::new(4.0_f32, edge)));
+    painter.add(egui::Shape::closed_line(outline, Stroke::new(1.5_f32, line)));
+    for mark in corners {
+        let points: Vec<Pos2> = mark.into_iter().filter_map(to_points).collect();
+        painter.add(egui::Shape::line(points.clone(), Stroke::new(7.0_f32, edge)));
+        painter.add(egui::Shape::line(points, Stroke::new(4.0_f32, line)));
+    }
 }
 
 /// The lines between the cells of a footprint, leaving out its edges.
@@ -5382,7 +5444,11 @@ pub fn placement_footprints(ctx: &egui::Context, camera: &Camera, sites: &[Place
     let painter = ctx.layer_painter(egui::LayerId::background());
     for site in sites {
         let color = marker_color(if site.valid { MarkerKind::Build } else { MarkerKind::Attack });
-        draw_footprint(&painter, camera, site.center, site.width, color, pixels_per_point);
+        if site.hidden {
+            draw_hidden_site(&painter, camera, site, pixels_per_point);
+        } else {
+            draw_footprint(&painter, camera, site.center, site.width, color, pixels_per_point);
+        }
         let lines = footprint_cell_lines(site.center, site.width, cell_units);
         draw_grid(&painter, camera, &lines, cell_units, Stroke::new(1.0_f32, color.gamma_multiply(0.6)), ctx.content_rect(), pixels_per_point);
     }
@@ -5634,7 +5700,7 @@ pub fn world_overlay(ctx: &egui::Context, camera: &Camera, snapshot: &SimSnapsho
         let icon_top = icon_half * icons::frame_reach(icon.frame()).0;
         let icon_bottom = icons::reach_below(icon, icon_half, blueprint.tier);
         if show_icons {
-            // A structure remembered out of sight shows hollow, as it may be gone.
+            // A structure remembered out of sight shows hollow and grey, as it may be gone.
             let look = if is_selected {
                 icons::MapLook::Selected
             } else if unit.remembered {
@@ -5900,6 +5966,28 @@ mod tests {
         assert_eq!(press('H', Some(1)), None, "H builds nothing");
         // A bot can build nothing, so N mutes instead.
         assert_eq!(hotkey_action(&current, &[SimId(12)], &db, 'N', BuildTiers::default(), None), None);
+    }
+
+    #[test]
+    fn a_build_key_with_nothing_at_the_level_shown_picks_from_the_nearest_that_has_some() {
+        let db = BlueprintDb::standard();
+        let mut engineer = unit(20, 0.0);
+        engineer.blueprint = db.id("t2_engineer").0;
+        let mut current = snapshot(vec![engineer], vec![]);
+        let press = |current: &SimSnapshot, letter: char, builder: Option<u8>, placing: Option<&str>| hotkey_action(current, &[SimId(20)], &db, letter, BuildTiers { builder, factory: None }, placing.map(|key| db.id(key)));
+        let place = |key: &str| Some(UiAction::BeginPlacement(db.id(key)));
+        // Storage is T1 only, and a T2 engineer's bar opens at T2.
+        for shown in [None, Some(2)] {
+            assert_eq!(press(&current, 'Q', shown, None), place("mass_storage"));
+            assert_eq!(press(&current, 'Q', shown, Some("mass_storage")), place("energy_storage"), "and again steps on");
+            assert_eq!(press(&current, 'Q', shown, Some("energy_storage")), place("mass_storage"), "and round");
+        }
+        assert_eq!(press(&current, 'E', Some(2), None), place("mass_extractor_t2"), "a key with something at the level shown stays there");
+        assert_eq!(press(&current, 'A', Some(1), None), place("t2_artillery"), "a higher level when no lower one has any");
+        assert_eq!(press(&current, 'T', Some(2), None), None, "nothing the engineer cannot build");
+        current.units[0].blueprint = db.id("t3_engineer").0;
+        assert_eq!(press(&current, 'V', Some(3), None), place("airfield"), "the nearest lower level, T2, before T1's wall");
+        assert_eq!(press(&current, 'Q', Some(3), None), place("mass_storage"), "two levels down");
     }
 
     #[test]
@@ -6234,6 +6322,10 @@ mod tests {
         assert_eq!(hotkey_action(&current, &[SimId(12)], &db, 'E', BuildTiers::default(), None), None, "a bot cannot build");
         assert_eq!(hotkey_action(&current, &[SimId(10)], &db, 'N', BuildTiers::default(), None), None, "nothing in that slot at T1");
         assert_eq!(hotkey_action(&current, &[SimId(10)], &db, 'R', BuildTiers::default(), None), Some(UiAction::Arm(ArmedOrder::Repair)), "a commander has no repeat, so R repairs");
+        for builder in [SimId(10), SimId(11)] {
+            assert_eq!(hotkey_action(&current, &[builder], &db, 'G', BuildTiers::default(), None), Some(UiAction::Arm(ArmedOrder::Reclaim)), "G reclaims with {builder:?}");
+        }
+        assert_eq!(hotkey_action(&current, &[SimId(12)], &db, 'G', BuildTiers::default(), None), None, "a bot cannot reclaim");
         assert_eq!(hotkey_action(&current, &[SimId(12)], &db, 'R', BuildTiers::default(), None), None, "a bot can neither repeat nor repair");
         let factories = mixed_factories(&db);
         let tank_level = BuildTiers { builder: None, factory: Some(2) };
@@ -7732,6 +7824,20 @@ mod tests {
             assert!(grid.iter().any(|line| line.0[across] == from[across] && line.1[across] == from[across]), "{from:?} is off the grid");
         }
         assert!(footprint_cell_lines([1_010.0, 1_010.0, 3.0], 20.0, 20.0).is_empty(), "one cell has no lines inside it");
+    }
+
+    /// The marks of a T4 unit's site stand in the corners of the cells it takes, each arm along
+    /// an edge.
+    #[test]
+    fn a_t4_units_site_is_marked_at_its_corners() {
+        let marks = site_corners([1_030.0, 2_030.0, 3.0], 60.0);
+        assert_eq!(marks.map(|[_, corner, _]| corner), [[1_000.0, 2_000.0, 3.0], [1_060.0, 2_000.0, 3.0], [1_060.0, 2_060.0, 3.0], [1_000.0, 2_060.0, 3.0]]);
+        for [one, corner, other] in marks {
+            assert_eq!((one[1], other[0]), (corner[1], corner[0]), "each arm runs along an edge");
+            for end in [one, other] {
+                assert!((1_000.0..=1_060.0).contains(&end[0]) && (2_000.0..=2_060.0).contains(&end[1]), "and toward the middle: {end:?}");
+            }
+        }
     }
 
     #[test]

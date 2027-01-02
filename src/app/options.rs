@@ -263,6 +263,9 @@ Controls:
                        or switch a cloak on and off
   R, then click        Repair: the selected builders help finish what a friendly unit or
                        structure is building, upgrading or mending now, then stop
+  G, then click        Reclaim a wreck, tree or rock, or one of your own units or structures
+                       with the selected builders. An unfinished structure gives back all
+                       that was spent on it. Shift queues more
   Ctrl + C, then click Capture an enemy unit or structure with the selected builders.
                        Right-clicking an enemy with engineers alone does it too
   Ctrl + T, then click Teleport a commander with a teleporter. Command works too
