@@ -45,8 +45,6 @@ const STRATEGIC_DEFENSE_TICKS: u32 = 17_000;
 /// It keeps T3 strike aircraft home worth this many hundredths of the costliest T4 unit an enemy
 /// can raise that they can hit: nothing else beats one for its cost.
 const GUARD_PERCENT: i64 = 60;
-/// From this mass income of its own, by when an enemy could be near one, seen or not.
-const GUARD_INCOME: i64 = 150;
 /// A T4 siege unit, or a slow T4 land unit, sets out with at least this many of its army round it.
 const SIEGE_ESCORT: usize = 15;
 /// It fires from this many hundredths of its reach off its target.
@@ -233,6 +231,8 @@ pub(super) struct Foe {
     worth: i64,
     seen: u32,
     structure: bool,
+    #[serde(default)]
+    afloat: bool,
     /// A T4 unit.
     giant: bool,
 }
@@ -242,7 +242,7 @@ pub(super) fn within(a: Vec2Fp, b: Vec2Fp, units: i32) -> bool {
 }
 
 /// What a unit is worth in a fight: its mass, by the share of its health it has left.
-fn worth(world: &SimWorld, id: SimId) -> i64 {
+pub(super) fn worth(world: &SimWorld, id: SimId) -> i64 {
     let Some(entity) = world.unit_entity(id) else { return 0 };
     let mass = world.ecs.get::<&Blueprinted>(entity).map_or(0, |unit| world.blueprints.get(unit.0).mass.to_num::<i64>());
     let health = world.ecs.get::<&crate::sim::components::Health>(entity).map_or(100, |health| (wide_mul(health.current, fp_int(100)) / wide_mul(health.max, fp_int(1)).max(FpWide::DELTA)).to_num::<i64>());
@@ -266,7 +266,7 @@ impl AiBrain {
                 continue;
             }
             let worth = worth(world, enemy.id) * if enemy.is_structure { DEFENSE_PERCENT } else { 100 } / 100;
-            self.foes.insert(enemy.id, Foe { at: enemy.position, worth, seen: tick, structure: enemy.is_structure, giant: unit.field_built });
+            self.foes.insert(enemy.id, Foe { at: enemy.position, worth, seen: tick, structure: enemy.is_structure, afloat: enemy.is_naval, giant: unit.field_built });
         }
     }
 
@@ -274,7 +274,7 @@ impl AiBrain {
     /// enemy could be near one, or with none that aircraft can hit.
     fn guard_wanted(&self, world: &SimWorld) -> i64 {
         let income = self.planned_income((world.economies[self.player.index()].mass_income * 10).to_num::<i64>());
-        if !self.skill.finer || income < GUARD_INCOME {
+        if !self.skill.finer || income < self.skill.guard_income {
             return 0;
         }
         let raises = |unit: &&crate::sim::blueprints::Blueprint| {
@@ -371,7 +371,12 @@ impl AiBrain {
         forces.idle_strike.iter().copied().filter(|id| !guard.contains(id)).collect()
     }
 
-    fn foes_near(&self, at: Vec2Fp, units: i32) -> i64 {
+    /// What all of the enemy's army on land it remembers is worth.
+    pub(super) fn army_seen(&self) -> i64 {
+        self.foes.values().filter(|foe| !foe.structure && !foe.afloat).map(|foe| foe.worth).sum()
+    }
+
+    pub(super) fn foes_near(&self, at: Vec2Fp, units: i32) -> i64 {
         self.foes.values().filter(|foe| within(foe.at, at, units)).map(|foe| foe.worth).sum()
     }
 

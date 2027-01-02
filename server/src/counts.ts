@@ -46,7 +46,7 @@ const EVENTS: Record<string, RegExp> = {
   minute: /^(1|2|3|5|10|15|20|30|45|60)$/,
   left: /^(0|1|2|3|5|10|15|20|30|45|60)$/,
   guide_left: /^\d{1,2}$/,
-  end: /^(won|lost|draw)(:(beginner|easy|normal|hard))?$/,
+  end: /^(won|lost|draw)(:(beginner|easy|normal|hard|expert))?$/,
   shared: /^$/,
   invite: /^$/,
   invite_filled: /^$/,

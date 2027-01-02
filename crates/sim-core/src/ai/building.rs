@@ -8,9 +8,7 @@ const GENERATOR_INCOME_STEP: i64 = 100;
 /// Mass income at which new generators are T2, and T3, when a builder can make them.
 const GENERATOR_T2_INCOME: i64 = 15;
 const GENERATOR_T3_INCOME: i64 = 45;
-/// Mass income at which the AI builds its first air factory, without a T2 land headquarters,
-/// and its second. Its air factory upgrades to T2 and T3 at these.
-const AIR_FACTORY_INCOME: i64 = 15;
+/// Mass income at which the AI builds its second air factory.
 const SECOND_AIR_FACTORY_INCOME: i64 = 50;
 /// Anti-air structures it keeps: this many, plus one for every 20 mass a second, up to the most.
 const BASE_ANTI_AIR: usize = 2;
@@ -262,7 +260,7 @@ impl AiBrain {
             let air_wanted = if mass_income >= self.air(SECOND_AIR_FACTORY_INCOME) {
                 self.skill.max_air_factories
             } else {
-                usize::from(!self.land_route || forces.headquarters_tier >= 2 || mass_income >= self.air(AIR_FACTORY_INCOME)).min(self.skill.max_air_factories)
+                usize::from(!self.land_route || forces.headquarters_tier >= 2 || mass_income >= self.air(self.skill.air_factory_income)).min(self.skill.max_air_factories)
             };
             // The first needs no mass in store: it is cheap, and the AI spends all it makes. Nor
             // do any for a strategy that favours air, which would otherwise never get a second.
@@ -420,7 +418,7 @@ impl AiBrain {
                     return Some((roster.tactical_defense, cell));
                 }
             }
-            let launchers_wanted = usize::from(mass_income >= TACTICAL_LAUNCHER_INCOME);
+            let launchers_wanted = usize::from(self.skill.tactical_launcher && mass_income >= TACTICAL_LAUNCHER_INCOME);
             if forces.tactical_launchers.len() + count_planned(roster.tactical_launcher) < launchers_wanted && world.can_build(builder, roster.tactical_launcher) {
                 if let Some(cell) = self.site_near_home(world, roster.tactical_launcher, 1, planned) {
                     return Some((roster.tactical_launcher, cell));

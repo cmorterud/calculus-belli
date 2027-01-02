@@ -99,7 +99,7 @@ pub fn fuzz_match_watched(settings: &FuzzSettings, seed: u64, mut invariants: In
         for (player, level) in levels.iter_mut().enumerate() {
             world.set_faction(PlayerId(player as u8), FactionId(rng.below(factions) as u8));
             // Easy hardly builds, so it is the rarest.
-            let difficulty = [Difficulty::Easy, Difficulty::Normal, Difficulty::Normal, Difficulty::Hard, Difficulty::Hard, Difficulty::Hard][rng.below(6) as usize];
+            let difficulty = [Difficulty::Easy, Difficulty::Normal, Difficulty::Normal, Difficulty::Hard, Difficulty::Hard, Difficulty::Expert, Difficulty::Expert][rng.below(7) as usize];
             *level = (difficulty, &Strategy::all()[rng.below(Strategy::all().len() as u32) as usize]);
         }
     }
