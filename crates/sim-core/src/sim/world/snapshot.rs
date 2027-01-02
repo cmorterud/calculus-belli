@@ -223,9 +223,11 @@ impl SimWorld {
             .map(|view| Detonation { kind: DetonationKind::StrategicMissile, x: view.x, y: view.y, faction: self.shot_faction(view.source, view.team) })
             .chain(self.commander_blasts.iter().map(|&([x, y], faction)| Detonation { kind: DetonationKind::Commander, x, y, faction }))
             .collect();
-        let landed = self.landed.iter().filter(|view| seen(view.team, view.x, view.y)).map(|view| ProjectileView { faction: self.shot_faction(view.source, view.team), ..*view }).collect();
+        // A strategic missile's strike and a commander blowing up are seen by everyone, fog or not.
+        let landed = self.landed.iter().filter(|view| view.kind == ProjectileKind::StrategicMissile || seen(view.team, view.x, view.y)).map(|view| ProjectileView { faction: self.shot_faction(view.source, view.team), ..*view }).collect();
         let shield_impacts = self.shield_impacts.iter().filter(|view| seen(view.team, view.point[0], view.point[1])).copied().collect();
-        let blasts = self.blasts.iter().filter(|view| seen(view.team, view.x, view.y)).copied().collect();
+        let commanders = |view: &BlastView| self.commander_blasts.iter().any(|&(at, _)| at == [view.x, view.y]);
+        let blasts = self.blasts.iter().filter(|view| commanders(view) || seen(view.team, view.x, view.y)).copied().collect();
         let wrecks = self
             .wrecks
             .iter()
