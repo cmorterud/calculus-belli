@@ -1814,12 +1814,10 @@ pub fn unit_look(key: &str) -> UnitLook {
         "geothermal_plant" => look(Shape::GeothermalPlant, Some([0.85, 0.60, 0.25]), 0.7),
         "mass_fabricator" => look(Shape::Fabricator, Some([0.40, 0.95, 0.85]), 1.0),
         "mass_fabricator_t3" => look(Shape::FabricatorT3, Some([0.70, 0.45, 1.00]), 0.8),
-        // About their bodies' size, as the T1 Engineer is drawn, which puts the T3 Engineer at
-        // about twice the T1's footprint (Cody, 2026-12-07: it was drawn 33 long, more than three
-        // times the T1's footprint, and looked huge). The T3's 25, a little under its body's 26,
-        // keeps it apart from the Heavy Tank from above.
+        // Bigger by tier, as every unit is, but each smaller than its tier's tank
+        // (`engineers_grow_by_tier_and_stay_smaller_than_their_tanks`).
         "t2_engineer" => UnitLook { base: Some(Shape::EngineerHull), ..look(Shape::EngineerT2, Some(ENGINEER_YELLOW), 1.0) },
-        "t3_engineer" => UnitLook { base: Some(Shape::EngineerHull), length: 25.0, ..look(Shape::EngineerT3, Some(ENGINEER_YELLOW), 1.0) },
+        "t3_engineer" => UnitLook { base: Some(Shape::EngineerHull), ..look(Shape::EngineerT3, Some(ENGINEER_YELLOW), 1.0) },
         "land_factory_t3" => look(Shape::FactoryT3, Some([0.10, 0.10, 0.20]), 0.85),
         "t1_engineer" => UnitLook {
             base: Some(Shape::EngineerHull),
@@ -1844,17 +1842,14 @@ pub fn unit_look(key: &str) -> UnitLook {
         },
         "t2_mobile_shield" => UnitLook {
             base: Some(Shape::ShieldCarrier),
-            length: 15.0,
             ..look(Shape::ShieldEmitter, Some([0.55, 0.85, 1.00]), 1.0)
         },
         "t3_bulwark" => UnitLook {
             base: Some(Shape::BulwarkHull),
-            length: 31.0,
             ..look(Shape::BulwarkEmitter, Some([0.45, 0.80, 1.00]), 1.0)
         },
         "t2_combat_engineer" => UnitLook {
             base: Some(Shape::CombatEngineerHull),
-            length: 19.0,
             turrets: mounts([mount(Shape::PintleGun, 0, [0.3, 0.12, -0.17], false, 0.5)]),
             ..look(Shape::Engineer, Some([0.95, 0.32, 0.22]), 1.0)
         },
@@ -1867,7 +1862,6 @@ pub fn unit_look(key: &str) -> UnitLook {
             ..look(Shape::SiegeWalker, Some([0.70, 0.70, 0.75]), 1.0)
         },
         "t2_torpedo_boat" => UnitLook {
-            length: 24.0,
             ..look(Shape::TorpedoBoat, Some([0.90, 0.78, 0.30]), 0.5)
         },
         "t3_heavy_point_defense" => UnitLook {
@@ -1882,14 +1876,12 @@ pub fn unit_look(key: &str) -> UnitLook {
         // "realistic" ask): from above, as much ground as the largest full load they take
         // (`transports_are_drawn_big_enough_to_hold_a_full_load`), as their radius in the
         // simulation does ([radii] transports).
-        "t1_light_transport" => UnitLook { length: 43.0, ..look(Shape::Transport, Some([0.85, 0.80, 0.60]), 1.0) },
+        "t1_light_transport" => look(Shape::Transport, Some([0.85, 0.80, 0.60]), 1.0),
         "t2_transport" => UnitLook {
-            length: 65.0,
             turrets: mounts([mount(Shape::ChinTurret, 0, [0.0, 0.34, -0.08], false, 0.3)]),
             ..look(Shape::TransportT2, Some([0.70, 0.75, 0.80]), 1.0)
         },
         "t3_heavy_transport" => UnitLook {
-            length: 91.0,
             turrets: mounts([
                 mount(Shape::ChinTurret, 0, [0.0, 0.36, -0.08], false, 0.35),
                 mount(Shape::DorsalTurret, 1, [0.0, 0.14, 0.13], false, 0.25),
@@ -1897,7 +1889,7 @@ pub fn unit_look(key: &str) -> UnitLook {
             ..look(Shape::TransportT3, Some([0.55, 0.60, 0.75]), 1.0)
         },
         "t1_light_artillery" => UnitLook { base: Some(Shape::ArtilleryHull), length: 22.0, ..look(Shape::Artillery, Some([0.74, 0.66, 0.52]), 1.0) },
-        "t2_heavy_tank" => UnitLook { base: Some(Shape::HeavyTankHull), length: 26.0, ..look(Shape::HeavyTank, Some([0.62, 0.52, 0.48]), 1.0) },
+        "t2_heavy_tank" => UnitLook { base: Some(Shape::HeavyTankHull), ..look(Shape::HeavyTank, Some([0.62, 0.52, 0.48]), 1.0) },
         "t2_assault_hovercraft" => UnitLook { base: Some(Shape::HoverHull), ..look(Shape::Tank, Some([0.45, 0.65, 0.75]), 1.0) },
         "land_factory_t1" => look(Shape::Factory, Some([0.35, 0.35, 0.45]), 0.55),
         "land_factory_t2" => look(Shape::FactoryT2, Some([0.20, 0.20, 0.30]), 0.7),
@@ -1909,7 +1901,7 @@ pub fn unit_look(key: &str) -> UnitLook {
         "energy_storage" => look(Shape::EnergyStorage, Some([1.00, 0.90, 0.40]), 0.65),
         "t2_artillery" => UnitLook { base: Some(Shape::ArtilleryPad), gun_reach: T2_ARTILLERY_GUN_REACH, muzzle_blast: 0.5, ..look(Shape::ArtilleryGun, Some([0.70, 0.62, 0.50]), 1.0) },
         "t3_artillery" => UnitLook { base: Some(Shape::ArtilleryEmplacement), gun_reach: T3_ARTILLERY_GUN_REACH, muzzle_blast: 1.0, ..look(Shape::ArtilleryGunT3, Some([0.46, 0.40, 0.34]), T3_ARTILLERY_HEIGHT_SHARE) },
-        "t3_mobile_artillery" => UnitLook { base: Some(Shape::CasemateHull), length: 30.0, ..look(Shape::HeavyArtillery, Some([0.55, 0.45, 0.35]), 1.0) },
+        "t3_mobile_artillery" => UnitLook { base: Some(Shape::CasemateHull), ..look(Shape::HeavyArtillery, Some([0.55, 0.45, 0.35]), 1.0) },
         "radar" => look(Shape::Radar, Some([0.40, 0.90, 0.55]), 1.3),
         "deep_scan_array" => look(Shape::DeepScan, Some([0.75, 0.55, 1.00]), 1.2),
         "stealth_field_generator" => look(Shape::StealthGenerator, Some([0.30, 0.30, 0.35]), 1.2),
@@ -1925,7 +1917,7 @@ pub fn unit_look(key: &str) -> UnitLook {
         "t1_frigate" => UnitLook {
             turrets: mounts([
                 deck_gun(0, [0.0, 0.2, -0.16], false, 0.055),
-                ship_mount(Shape::ShipAntiAir, 1, [0.0, -0.14, -0.02], 28.0),
+                ship_mount(Shape::ShipAntiAir, 1, [0.0, -0.14, -0.02], 40.0),
             ]),
             ..look(Shape::Frigate, Some([0.45, 0.62, 0.28]), 0.5)
         },
@@ -1934,20 +1926,17 @@ pub fn unit_look(key: &str) -> UnitLook {
             ..look(Shape::Submarine, Some([0.10, 0.20, 0.30]), 0.3)
         },
         "t2_escort_corvette" => UnitLook {
-            length: 30.0,
             ..look(Shape::EscortCorvette, Some([0.55, 0.85, 1.00]), 0.5)
         },
         // The Survey Directorate's alone: its own hunter's shape, between the attack and the missile
         // submarine in length.
-        "t2_fathom" => UnitLook { length: 28.0, ..look(Shape::SurveyFathom, Some([0.10, 0.30, 0.35]), 0.3) },
+        "t2_fathom" => look(Shape::SurveyFathom, Some([0.10, 0.30, 0.35]), 0.3),
         "t3_missile_sub" => UnitLook {
             // A little longer than the Attack Submarine's 24 (the design owner's, 2026-12-07).
-            length: 32.0,
             ..look(Shape::MissileSubmarine, Some([0.05, 0.10, 0.20]), 0.35)
         },
         "t2_mobile_missile_launcher" => UnitLook {
             base: Some(Shape::MissileTruck),
-            length: 26.0,
             ..look(Shape::MissileRack, Some([0.80, 0.80, 0.70]), 1.0)
         },
         "t3_shear" => UnitLook {
@@ -1957,27 +1946,22 @@ pub fn unit_look(key: &str) -> UnitLook {
         // The widest hull on tracks its faction has, under one great pair of rails.
         "t3_maul" => UnitLook {
             base: Some(Shape::BreakersMaulHull),
-            length: 31.0,
             ..look(Shape::BreakersMaul, Some([0.70, 0.66, 0.60]), 1.0)
         },
         // One shell worth stopping for: a barrel half as wide as the gun house it stands in.
         "t2_mallet" => UnitLook {
             base: Some(Shape::MalletHull),
-            length: 25.0,
             ..look(Shape::Mallet, Some([0.62, 0.52, 0.48]), 1.0)
         },
         "t3_sextant" => UnitLook {
             base: Some(Shape::SurveySextantHull),
-            length: 31.5,
             ..look(Shape::SurveySextant, Some([0.22, 0.70, 0.98]), 1.0)
         },
         "t3_azimuth" => UnitLook {
             base: Some(Shape::SurveyAzimuthHull),
-            length: 30.0,
             ..look(Shape::SurveyAzimuthRack, Some([0.85, 0.80, 0.62]), 1.0)
         },
         "t2_torpedo_bomber" => UnitLook {
-            length: 26.0,
             ..look(Shape::TorpedoBomber, Some([0.40, 0.55, 0.70]), 0.55)
         },
         "t1_sonar" => look(Shape::Sonar, Some([0.30, 0.60, 0.90]), 1.0),
@@ -1993,16 +1977,14 @@ pub fn unit_look(key: &str) -> UnitLook {
         },
         // A gun forward and one aft, and its anti-air gun behind the bridge.
         "t2_cutter" => UnitLook {
-            length: 38.0,
             turrets: mounts([deck_gun(0, [0.0, 0.1, -0.16], false, 0.075)]),
             ..look(Shape::BreakersCutter, Some([0.70, 0.66, 0.60]), 0.5)
         },
         "t2_destroyer" => UnitLook {
-            length: 46.0,
             turrets: mounts([
                 deck_gun(0, [0.0, 0.28, -0.16], false, 0.046),
                 deck_gun(1, [0.0, -0.39, -0.2], true, 0.046),
-                ship_mount(Shape::ShipAntiAir, 2, [0.0, -0.04, -0.03], 46.0),
+                ship_mount(Shape::ShipAntiAir, 2, [0.0, -0.04, -0.03], 62.0),
             ]),
             ..look(Shape::Destroyer, Some([0.12, 0.30, 0.62]), 0.5)
         },
@@ -2010,7 +1992,7 @@ pub fn unit_look(key: &str) -> UnitLook {
         "t2_cruiser" => UnitLook {
             turrets: mounts([
                 deck_gun(1, [0.0, 0.36, -0.16], false, 0.045),
-                ship_mount(Shape::ShipSam, 2, [0.0, -0.36, -0.2], 40.0),
+                ship_mount(Shape::ShipSam, 2, [0.0, -0.36, -0.2], 58.0),
             ]),
             ..look(Shape::Cruiser, Some([1.00, 1.00, 1.00]), 0.5)
         },
@@ -2074,19 +2056,18 @@ pub fn unit_look(key: &str) -> UnitLook {
         },
         // Its rails are fixed along its nose; its anti-air gun turns on its back.
         "t3_adze" => UnitLook {
-            length: 34.0,
             turrets: mounts([mount(Shape::DorsalTurret, 1, [0.0, -0.2, 0.05], false, 0.2)]),
             ..look(Shape::BreakersAdze, Some([0.20, 0.20, 0.25]), 0.55)
         },
         "t3_spy_plane" => look(Shape::SpyPlane, Some([0.30, 0.30, 0.35]), 0.5),
-        "t3_air_superiority" => UnitLook { length: 28.0, ..look(Shape::AirSuperiority, Some([0.95, 0.95, 1.00]), 0.5) },
+        "t3_air_superiority" => look(Shape::AirSuperiority, Some([0.95, 0.95, 1.00]), 0.5),
         // The largest aircraft with wings, longer and wider than the heavy gunship. Transports,
         // drawn to hold their loads, are bigger.
-        "t3_strategic_bomber" => UnitLook { length: 44.0, ..look(Shape::StrategicBomber, Some([0.50, 0.52, 0.38]), 0.5) },
+        "t3_strategic_bomber" => look(Shape::StrategicBomber, Some([0.50, 0.52, 0.38]), 0.5),
         "t2_plumb" => look(Shape::SurveyPlumb, Some([0.85, 0.70, 0.55]), 0.55),
         "t2_fighter_bomber" => look(Shape::FighterBomber, Some([0.85, 0.70, 0.55]), 0.55),
         "t2_flak" => UnitLook { base: Some(Shape::FlakPit), ..look(Shape::FlakGun, Some([0.35, 0.75, 0.95]), 1.0) },
-        "t2_mobile_flak" => UnitLook { base: Some(Shape::FlakHull), length: 23.0, ..look(Shape::FlakTurret, Some([0.22, 0.70, 0.98]), 1.0) },
+        "t2_mobile_flak" => UnitLook { base: Some(Shape::FlakHull), ..look(Shape::FlakTurret, Some([0.22, 0.70, 0.98]), 1.0) },
         "t3_sam" => UnitLook { base: Some(Shape::SamOutriggers), ..look(Shape::SamLauncher, Some([0.15, 0.72, 1.00]), 1.1) },
         "t1_air_scout" => look(Shape::Scout, Some([0.85, 0.90, 0.95]), 0.5),
         "t1_interceptor" => look(Shape::Aircraft, Some([0.86, 0.88, 0.78]), 0.5),
@@ -2348,7 +2329,7 @@ pub fn unit_looks(blueprints: &BlueprintDb) -> Vec<UnitLook> {
                 size: if look.length > 0.0 {
                     look.length
                 } else {
-                    unit.radius.to_num::<f32>() * 2.0
+                    unit.room.to_num::<f32>() * 2.0
                 },
                 apron: unit.is_structure() && !unit.on_water && look.shape != Shape::Wall,
                 shots,
@@ -2687,7 +2668,7 @@ pub fn build_unit_instances(
                 } else {
                     (Shape::SelectionRing, 1.4)
                 };
-                let width = size * scale;
+                let width = size.max((f64::from(unit.room) * RAW_TO_WORLD * 2.0) as f32) * scale;
                 out.push(
                     marker,
                     instance(
@@ -3075,10 +3056,10 @@ pub fn build_unit_instances(
                 let drawn = look
                     .map(|look| look.length)
                     .filter(|&length| length > 0.0)
-                    .unwrap_or(size);
-                // One drawn taller than it stands in the simulation, as Cleaver is, keeps its feet on the
-                // ground.
-                if look.and_then(|look| look.base).is_some_and(Shape::walks) {
+                    .unwrap_or_else(|| size.max((f64::from(unit.room) * RAW_TO_WORLD * 2.0) as f32));
+                // One drawn bigger than its body in the simulation, as Cleaver and everything over T1
+                // is, keeps its feet on the ground, or its keel at the same draft.
+                if look.is_some_and(|look| !matches!(look.moves, Moves::Flies | Moves::Hangs | Moves::Dives)) {
                     center[2] += f64::from((drawn - size).max(0.0)) * 0.5;
                 }
                 // A vehicle's hull lies along the ground under it and rocks on its tracks or
@@ -3922,7 +3903,7 @@ pub fn push_unit_ghost(out: &mut InstanceBatches, unit: &Blueprint, faction: Fac
         x: raw(ground[0]),
         y: raw(ground[1]),
         z: raw(ground[2] + radius),
-        radius: raw(radius),
+        radius: raw(radius), room: raw(radius),
         blueprint: unit.id.0,
         faction,
         health_permille: 1000,
@@ -3965,7 +3946,7 @@ mod tests {
             x,
             y: 0,
             z: 0,
-            radius: 4096,
+            radius: 4096, room: 4096,
             blueprint: u16::MAX, faction: Default::default(),
             health_permille: 1000,
             built_permille: 1000,
@@ -4222,10 +4203,47 @@ mod tests {
         }
     }
 
-    /// The T3 Engineer is drawn with about twice the T1 Engineer's footprint, and the T2's in
-    /// between (Cody, 2026-12-07).
+    /// A glance at a unit tells its tech level (the design owner's ask, 2027-01-02): on land, at sea
+    /// and in the air, every unit of a tier is drawn longer than any of the tier below. Transports
+    /// are as big as their loads, and the Command Rig is a commander, so neither counts.
     #[test]
-    fn the_t3_engineer_has_twice_the_t1_engineers_footprint() {
+    fn a_units_size_shows_its_tech_level() {
+        use crate::sim::blueprints::UnitClass;
+        let db = BlueprintDb::standard();
+        let looks = unit_looks(&db);
+        let set = super::super::meshes::MeshSet::build();
+        // The shortest and the longest of each tier, by domain.
+        let mut tiers: std::collections::BTreeMap<(&str, u8), [(f32, String); 2]> = std::collections::BTreeMap::new();
+        for unit in db.iter().filter(|unit| !unit.is_structure() && !matches!(unit.class, UnitClass::Ammo | UnitClass::Commander) && unit.transport.is_none()) {
+            let domain = match unit.movement {
+                _ if unit.is_air() => "air",
+                MoveClass::Naval | MoveClass::Submarine => "sea",
+                _ => "land",
+            };
+            for faction in [FactionId::GARRISON, BREAKERS, DIRECTORATE].into_iter().filter(|&faction| unit.fielded_by(faction)) {
+                let (length, ratio) = footprint(&set, &own_look(faction, &looks[usize::from(unit.id.0)]));
+                let size = (length.max(length / ratio), unit.key.clone());
+                let [least, most] = tiers.entry((domain, unit.tier)).or_insert_with(|| [size.clone(), size.clone()]);
+                if size.0 < least.0 {
+                    *least = size.clone();
+                }
+                if size.0 > most.0 {
+                    *most = size;
+                }
+            }
+        }
+        assert_eq!(tiers.len(), 12, "land, sea and air have four tiers each");
+        for (&(domain, tier), [_, most]) in tiers.iter().filter(|((_, tier), _)| *tier < 4) {
+            let [least, _] = &tiers[&(domain, tier + 1)];
+            assert!(least.0 > most.0, "the T{} {} is drawn {:.0} long, no longer than the T{tier} {}'s {:.0}", tier + 1, least.1, least.0, most.1, most.0);
+        }
+    }
+
+    /// The engineers show their tiers as everything does, but modestly: each is drawn smaller than
+    /// its tier's tank (the design owner found a T3 Engineer 33 long, beside a T3 tank of 26, huge on
+    /// 2026-12-07, and asked for every unit to show its tier on 2027-01-02).
+    #[test]
+    fn engineers_grow_by_tier_and_stay_smaller_than_their_tanks() {
         let db = BlueprintDb::standard();
         let looks = unit_looks(&db);
         let set = super::super::meshes::MeshSet::build();
@@ -4234,8 +4252,8 @@ mod tests {
             length * length / ratio
         };
         let (t1, t2, t3) = (area("t1_engineer"), area("t2_engineer"), area("t3_engineer"));
-        assert!((1.8..=2.3).contains(&(t3 / t1)), "the T3 Engineer covers {:.2} times the T1's ground", t3 / t1);
-        assert!(t1 < t2 && t2 < t3, "the T2 Engineer is between them");
+        assert!(t1 * 1.5 < t2 && t2 * 1.5 < t3, "{t1:.0}, {t2:.0} and {t3:.0}");
+        assert!(t2 < area("t2_heavy_tank") && t3 < area("t3_maul"), "{t2:.0} and {t3:.0}");
     }
 
     /// The two pairs of aircraft that once looked alike from above stay apart: the air
@@ -4489,6 +4507,7 @@ mod tests {
         let blueprint = db.get(db.id("t2_heavy_tank"));
         let mut tank = unit(1, 0);
         tank.blueprint = blueprint.id.0;
+        tank.room = blueprint.room.to_bits();
         let draw = |tank: &UnitView, motion: &mut Motion| {
             let mut out = InstanceBatches::default();
             build_unit_instances(std::slice::from_ref(tank), std::slice::from_ref(tank), 0.0, [0.0; 3], &[], &looks, &[], &Palette::default(), motion, &mut out);

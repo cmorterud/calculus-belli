@@ -422,9 +422,12 @@ fn a_formation_move_keeps_a_mixed_group_together_at_the_slowest_pace() {
 
     // Bots at 5.5 a tick leave artillery at 3.5 behind on a plain move.
     assert!(plain_spread > 250, "a plain move spread only {plain_spread}");
-    assert!(formation_spread < 100, "the formation spread out to {formation_spread}");
+    // Its spots are as far apart as the widest, the tank, needs: 41 (`room` in data/units.toml).
+    assert!(formation_spread < 150, "the formation spread out to {formation_spread}");
     // A little slower overall, since everyone keeps the artillery's pace.
     assert!(formation_ticks < plain_ticks * 3 / 2, "{formation_ticks} ticks against {plain_ticks}");
+    // Its last members can arrive on the same tick, and it goes on the next.
+    world.advance_tick(&[]);
     assert!(world.formations.is_empty(), "a finished formation is forgotten");
     assert_eq!(world.flow_field.route_count(), 0);
 }

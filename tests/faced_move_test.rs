@@ -35,8 +35,10 @@ fn movers(world: &SimWorld, units: &[SimId]) -> Vec<Mover> {
     units
         .iter()
         .map(|&id| {
-            let stats = world.ecs.get::<&UnitStats>(world.unit_entity(id).unwrap()).unwrap();
-            Mover { id, position: world.unit_position(id).unwrap().xy(), radius: stats.radius, move_class: stats.move_class, is_structure: stats.is_structure }
+            let entity = world.unit_entity(id).unwrap();
+            let stats = world.ecs.get::<&UnitStats>(entity).unwrap();
+            let room = world.blueprints.get(world.ecs.get::<&sim_engine::sim::components::Blueprinted>(entity).unwrap().0).room;
+            Mover { id, position: world.unit_position(id).unwrap().xy(), radius: room, move_class: stats.move_class, is_structure: stats.is_structure }
         })
         .collect()
 }

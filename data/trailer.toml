@@ -157,14 +157,14 @@ red_faction = "breakers"
 blue = [
     { unit = "t3_battleship", count = 4, at = [8000, 11350], columns = 1 },
     { unit = "t3_battlecruiser", count = 3, at = [8050, 11050], columns = 1 },
-    { unit = "t2_destroyer", count = 10, at = [8250, 11200], columns = 10 },
+    { unit = "t2_destroyer", count = 10, at = [8250, 11280], columns = 10 },
     { unit = "t2_cruiser", count = 6, at = [8150, 11200], columns = 6 },
     { unit = "t1_frigate", count = 10, at = [8330, 11200], columns = 10 },
 ]
 red = [
     { unit = "t3_battleship", count = 4, at = [9150, 11050], columns = 1 },
     { unit = "t3_battlecruiser", count = 3, at = [9100, 11350], columns = 1 },
-    { unit = "t2_destroyer", count = 10, at = [8900, 11200], columns = 10 },
+    { unit = "t2_destroyer", count = 10, at = [8900, 11280], columns = 10 },
     { unit = "t2_cruiser", count = 6, at = [9000, 11200], columns = 6 },
     { unit = "t2_cutter", count = 8, at = [8820, 11200], columns = 8 },
 ]

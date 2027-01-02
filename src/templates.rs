@@ -230,7 +230,7 @@ mod tests {
     }
 
     fn plain_unit(id: u32) -> UnitView {
-        UnitView { id: SimId(id), team: crate::sim::components::Team::Blue, x: 0, y: 0, z: 0, radius: 4096, blueprint: u16::MAX, faction: Default::default(), health_permille: 1000, built_permille: 1000, is_structure: false, facing: [0, 0], aim: [0, 0], extra_aims: [[0; 2]; 3], pitches: [0; 4], working: false, assembling: None, upgrade: None, remembered: false, ally: false, owner: None }
+        UnitView { id: SimId(id), team: crate::sim::components::Team::Blue, x: 0, y: 0, z: 0, radius: 4096, room: 4096, blueprint: u16::MAX, faction: Default::default(), health_permille: 1000, built_permille: 1000, is_structure: false, facing: [0, 0], aim: [0, 0], extra_aims: [[0; 2]; 3], pitches: [0; 4], working: false, assembling: None, upgrade: None, remembered: false, ally: false, owner: None }
     }
 
     struct Ground {
@@ -250,7 +250,7 @@ mod tests {
         fn structure(&self, id: u32, key: &str, cell: (u32, u32)) -> UnitView {
             let blueprint = self.db.id(key);
             let raw = |cell: u32| ((f64::from(cell) + f64::from(self.db.get(blueprint).footprint) * 0.5) * f64::from(TERRAIN_CELL_UNITS) / RAW_TO_WORLD) as i32;
-            UnitView { id: SimId(id), blueprint: blueprint.0, is_structure: true, x: raw(cell.0), y: raw(cell.1), radius: 10 * 4096, ..plain_unit(id) }
+            UnitView { id: SimId(id), blueprint: blueprint.0, is_structure: true, x: raw(cell.0), y: raw(cell.1), radius: 10 * 4096, room: 10 * 4096, ..plain_unit(id) }
         }
     }
 

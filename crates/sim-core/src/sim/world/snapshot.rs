@@ -101,6 +101,7 @@ impl SimWorld {
                     y,
                     z,
                     radius: stats.radius.to_bits(),
+                    room: blueprint.map_or(stats.radius, |blueprint| self.blueprints.get(blueprint.0).room).to_bits(),
                     // A faction's copy shows as the unit it was made from: the screen draws and
                     // describes units by the data's own (`BlueprintDb::iter`).
                     blueprint: blueprint.map_or(u16::MAX, |blueprint| self.blueprints.base(blueprint.0).0),
@@ -170,6 +171,7 @@ impl SimWorld {
                     y: record.y,
                     z: record.z,
                     radius: record.radius,
+                    room: record.radius,
                     blueprint,
                     faction: FactionId::GARRISON,
                     health_permille: record.health_permille,
@@ -267,12 +269,15 @@ impl SimWorld {
                     return None;
                 }
                 let switched_on = self.ecs.get::<&Construction>(entity).is_err() && self.ecs.get::<&Paused>(entity).is_err();
+                // A shield close about one unit is drawn as much bigger as the unit is than its body.
+                let room = self.room_of(entity, stats.radius);
+                let drawn = |size: Fp| if shield.radius < room * 2 && stats.radius > Fp::ZERO { size * room / stats.radius } else { size };
                 Some(ShieldView {
                     id,
                     team,
                     center: [x, y, floor.to_bits()],
-                    radius: shield.radius.to_bits(),
-                    height: shield.height.to_bits(),
+                    radius: drawn(shield.radius).to_bits(),
+                    height: drawn(shield.height).to_bits(),
                     health_permille: permille(i64::from(shield.health.to_bits()), i64::from(shield.max_health.to_bits())),
                     up: switched_on && shield.is_up() && !self.is_disabled(id),
                     recharging: shield.recharging,

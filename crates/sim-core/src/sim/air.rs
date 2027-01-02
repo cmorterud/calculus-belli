@@ -560,6 +560,7 @@ impl SimWorld {
         let formations = &self.formations;
         let economies = &mut self.economies;
         let occupancy = &self.occupancy;
+        let blueprints = &self.blueprints;
         let max = terrain.max_coordinate_raw();
         let outer = terrain.outer_margin_raw();
         let center = Vec2Fp::new(Fp::from_bits(max / 2), Fp::from_bits(max / 2));
@@ -572,7 +573,8 @@ impl SimWorld {
             .iter()
             .filter_map(|&(id, entity)| {
                 let spot = self.ecs.get::<&Flight>(entity).ok()?.spot?;
-                Some((id, spot, self.ecs.get::<&UnitStats>(entity).ok()?.radius))
+                let radius = self.ecs.get::<&UnitStats>(entity).ok()?.radius;
+                Some((id, spot, self.ecs.get::<&super::components::Blueprinted>(entity).map_or(radius, |blueprint| blueprints.get(blueprint.0).room)))
             })
             .collect();
         let mut query = self.ecs.query_mut::<(
@@ -588,15 +590,17 @@ impl SimWorld {
             Option<&super::components::BombBay>,
             Option<&super::components::OrderQueue>,
             Option<&super::components::Torpedo>,
+            Option<&super::components::Blueprinted>,
         )>();
         let mut view = query.view();
         for &(id, entity) in &self.aircraft {
-            let (position, velocity, stats, order, combat, turning, flight, health, patrol, bomb_bay, queue, torpedo) = view.get_mut(entity).expect("aircraft are live units");
+            let (position, velocity, stats, order, combat, turning, flight, health, patrol, bomb_bay, queue, torpedo, blueprint) = view.get_mut(entity).expect("aircraft are live units");
             if raised.contains(&id) {
                 velocity.0 = Vec3Fp::ZERO;
                 continue;
             }
             let here = position.0.xy();
+            let room = blueprint.map_or(stats.radius, |blueprint| blueprints.get(blueprint.0).room);
             let air_turn = AirTurn::new(stats.max_speed, flight.min_speed.min(stats.max_speed), turning.max_turn, flight.hovers);
             let radius = air_turn.radius(stats.max_speed);
             let patrolling = patrol.is_some();
@@ -730,13 +734,13 @@ impl SimWorld {
                     && inside_turn(turning.facing, spot - here, air_turn.radius(flight.speed));
                 if ends && (passing || here.distance_squared(&spot) <= wide_mul(reach, reach)) {
                     if land_at_goal {
-                        if let Some(spot) = free_spot(id, spot, turning.facing, stats.radius, &taken, fits) {
+                        if let Some(spot) = free_spot(id, spot, turning.facing, room, &taken, fits) {
                             flight.spot = Some(spot);
                             // A replacement order can arrive while a short move is still
                             // lifting or turning. It can line up again at the same low height.
                             let low_and_slow = flight.altitude <= low_approach_height && flight.speed <= stats.max_speed / 4;
                             flight.move_landing = Some(if low_and_slow { MoveLanding::Reposition } else { MoveLanding::Glide });
-                            taken.push((id, spot, stats.radius));
+                            taken.push((id, spot, room));
                         }
                     }
                     if flight.move_landing.is_none() {
@@ -801,10 +805,10 @@ impl SimWorld {
                 } else {
                     let ahead = turning.facing.scaled(stopping_distance(flight.speed, stats.max_speed));
                     let wanted = arrived_at.unwrap_or(Vec2Fp::new(here.x + ahead.x, here.y + ahead.y));
-                    free_spot(id, wanted, turning.facing, stats.radius, &taken, fits)
+                    free_spot(id, wanted, turning.facing, room, &taken, fits)
                 };
                 if let Some(spot) = flight.spot {
-                    taken.push((id, spot, stats.radius));
+                    taken.push((id, spot, room));
                 }
             }
             // On its way to its spot, it slows as it nears it so as to stop on it, and comes

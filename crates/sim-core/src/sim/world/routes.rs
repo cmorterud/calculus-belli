@@ -67,7 +67,7 @@ impl SimWorld {
                     if stats.move_class == MoveClass::Air || stats.is_structure || !seen.insert(id) {
                         continue;
                     }
-                    largest = largest.max(stats.radius.to_bits());
+                    largest = largest.max(self.room_of(entity, stats.radius).to_bits());
                     let here = self.ecs.get::<&Position>(entity).expect("units have positions").0.xy();
                     walkers.push((id, if from_planned_end { self.planned_end(entity, here) } else { here }));
                 }
@@ -163,11 +163,11 @@ impl SimWorld {
                 if members.len() == 1 {
                     owner = stats.owner.index();
                 }
-                largest_radius = largest_radius.max(stats.radius.to_bits());
+                largest_radius = largest_radius.max(self.room_of(entity, stats.radius).to_bits());
                 // Aircraft fly straight to their own spots, and keep no formation on the way,
                 // except on a formation move.
                 if stats.move_class == MoveClass::Air {
-                    largest_flier = largest_flier.max(stats.radius.to_bits());
+                    largest_flier = largest_flier.max(self.room_of(entity, stats.radius).to_bits());
                     fliers.push((id, self.ecs.get::<&Position>(entity).expect("units have positions").0.xy()));
                     let floor = self.ecs.get::<&Flight>(entity).map_or(stats.max_speed, |flight| flight.min_speed);
                     flier_speeds.push((stats.max_speed, floor));
@@ -286,6 +286,11 @@ impl SimWorld {
             .collect()
     }
 
+    /// How much room a unit is given to stand in (`Blueprint::room`), or its radius without a blueprint.
+    pub(super) fn room_of(&self, entity: hecs::Entity, radius: Fp) -> Fp {
+        self.ecs.get::<&super::super::components::Blueprinted>(entity).map_or(radius, |blueprint| self.blueprints.get(blueprint.0).room)
+    }
+
     /// Sends a unit just out of its factory to the rally point, to a spot of its own in a neat
     /// grid there: the first free spot, in a fixed order, that no unit already stands on or is
     /// walking to. Without one, each unit made for the same point would try to stand on it,
@@ -301,13 +306,14 @@ impl SimWorld {
             (here, stats.radius, stats.max_speed, stats.move_class, stats.owner)
         };
         let rally = self.goal_outside_pockets(class, crate::sim::flowfield::clearance_for_radius(radius), here, rally);
-        let Some(slot) = self.free_rally_spot(id, exit, rally, radius, class, owner, false) else {
+        let room = self.room_of(entity, radius);
+        let Some(slot) = self.free_rally_spot(id, exit, rally, room, class, owner, false) else {
             self.assign_route(&[id], OrderKind::Move, rally, None);
             return;
         };
         // It leaves the shared route for its own spot once it is as close to the rally point as
         // the spot is, with room to spare, as a member of a group order does.
-        let spacing = Fp::from_bits(radius.to_bits() * RALLY_SPACING_RADII / 2);
+        let spacing = Fp::from_bits(room.to_bits() * RALLY_SPACING_RADII / 2);
         let arrive_radius = sqrt_wide(rally.distance_squared(&slot)) + spacing * 4;
         let route = self.flow_field.create_route_for(class, crate::sim::flowfield::clearance_for_radius(radius), &self.terrain, self.current_tick, rally, 1, arrive_radius, None, owner.index());
         let Some(route) = route else {
@@ -346,7 +352,7 @@ impl SimWorld {
                 continue;
             };
             let last = index + 1 == stops.len() && patrol.is_empty();
-            if let Some(slot) = (last && class != MoveClass::Air).then(|| self.free_rally_spot(id, from, stop.point, radius, class, owner, true)).flatten() {
+            if let Some(slot) = (last && class != MoveClass::Air).then(|| self.free_rally_spot(id, from, stop.point, self.room_of(entity, radius), class, owner, true)).flatten() {
                 // Time to walk from the stop's edge to the spot, as in a group's formation.
                 let trip = sqrt_wide(stop.point.distance_squared(&slot)) + radius * 6;
                 let crossing = i64::from(trip.to_bits()) * 4 / i64::from(speed.to_bits().max(1));
@@ -461,7 +467,7 @@ impl SimWorld {
             if other == me || stats.is_structure || stats.move_class == MoveClass::Air {
                 continue;
             }
-            let room = radius + stats.radius;
+            let room = radius + self.room_of(entity, stats.radius);
             if let Some(slot) = order.slot.filter(|_| stats.owner == owner) {
                 if within(rally, slot, furthest) {
                     taken.push((slot, room));

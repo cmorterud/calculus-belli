@@ -613,7 +613,12 @@ pub struct Blueprint {
     pub turn_rate: Option<u32>,
     /// The tightest arc it can turn in while moving, in units. Zero turns on the spot.
     pub turn_radius: u32,
+    /// How wide of its middle its body reaches: what a shot or a blast hits, and what it paths by.
     pub radius: Fp,
+    /// How much room it is given to stand and land in, out from its middle: half the length it is
+    /// drawn, where that is more than its body's width, so that a group of big units stands clear of
+    /// itself (2027-01-02). Its radius unless the data says otherwise.
+    pub room: Fp,
     /// Structure width in terrain cells. Zero for mobile units, except one raised in the field.
     pub footprint: u8,
     /// A mobile unit too big for a factory, raised in the field by builders as a structure is
@@ -1044,6 +1049,8 @@ struct RawUnit {
     /// The tightest arc, in units. Without one, a unit turns on the spot.
     turn_radius: Option<u32>,
     radius: Option<Number>,
+    /// Its radius unless given (`Blueprint::room`).
+    room: Option<Number>,
     footprint: Option<u8>,
     /// Raised in the field by builders, not in a factory (`Blueprint::field_built`).
     #[serde(default)]
@@ -1626,6 +1633,13 @@ impl BlueprintDb {
                 turn_rate: unit.turn_rate,
                 turn_radius: unit.turn_radius.unwrap_or(0),
                 radius,
+                room: {
+                    let room = unit.room.as_ref().map(Number::fp).transpose().map_err(context)?.unwrap_or(radius);
+                    if room < radius {
+                        return Err(context("a unit's room is no less than its radius".into()));
+                    }
+                    room
+                },
                 footprint,
                 field_built: unit.field_built,
                 vision: unit.vision.fp().map_err(context)?,

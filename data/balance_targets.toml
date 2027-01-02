@@ -187,6 +187,15 @@ transports = "full_load"
 submarine = { t1 = "t1_attack_sub", t2 = "t2_torpedo_boat", t3 = "t3_missile_sub" }
 rig = { t1 = "command_rig", t3 = "field_rig" }
 
+# A unit's size shows its tech level (2027-01-02, the design owner's ask). These radii are what a shot
+# or a blast hits, and stay: at half the new lengths, twenty of the balance's targets broke. Each
+# unit's `room` (data/units.toml) is half the length it is drawn, and its groups stand clear by it.
+# Lengths by tier, every unit of a tier drawn longer than any of the tier below in its domain
+# (a_units_size_shows_its_tech_level, src/render/instances.rs): on land 11 to 22, 25 to 33, 35 to 46
+# and 136 to 180; at sea 33 to 40, 42 to 62, 69 to 92 and 210 to 226; in the air 20, 30 to 32, 40
+# to 62 and 210. Transports are as big as their loads and the Command Rig is a commander, so
+# neither counts.
+
 [sensors]
 # Sensors (2026-12-04, the plan for the last stats; the design owner's anchor of D1 and pick of
 # the tier rule). A sensor's job is warning: the T1 Radar sees the T1 land line unit coming this

@@ -13,7 +13,7 @@ fn unit(id: u32, team: Team, key: &str, db: &BlueprintDb, at: [f64; 2]) -> UnitV
         x: (at[0] * 4096.0) as i32,
         y: (at[1] * 4096.0) as i32,
         z: 0,
-        radius: def.radius.to_bits(),
+        radius: def.radius.to_bits(), room: def.radius.to_bits(),
         blueprint: blueprint.0,
         faction: Default::default(),
         health_permille: 1000,

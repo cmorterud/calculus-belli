@@ -292,7 +292,7 @@ fn main() {
     // How far the camera stands from each unit: from a big one further than from a small one, so
     // that each fills its portrait, or with `--uniform`, from all as far as from the largest.
     let stand_off = |radius: f64| radius * 6.0 + 30.0;
-    let farthest = snapshot.units.iter().map(|view| stand_off(f64::from(view.radius) / 4096.0)).fold(0.0, f64::max);
+    let farthest = snapshot.units.iter().map(|view| stand_off(f64::from(view.room) / 4096.0)).fold(0.0, f64::max);
     let mut keys: Vec<String> = Vec::new();
     let mut tiles: Vec<Vec<u8>> = Vec::new();
     let mut kinds: Vec<&'static str> = Vec::new();
@@ -302,7 +302,7 @@ fn main() {
             eprintln!("{} could not be placed", unit.key);
             continue;
         };
-        let (x, y, z, radius) = (f64::from(view.x) / 4096.0, f64::from(view.y) / 4096.0, f64::from(view.z) / 4096.0, f64::from(view.radius) / 4096.0);
+        let (x, y, z, radius) = (f64::from(view.x) / 4096.0, f64::from(view.y) / 4096.0, f64::from(view.z) / 4096.0, f64::from(view.room) / 4096.0);
         let above = (z - ground_height(x, y)).max(0.0);
         let mut camera = Camera::new(f64::from(MAP), [f64::from(size.width), f64::from(size.height)]);
         let altitude = above + if uniform { farthest } else { stand_off(radius) };

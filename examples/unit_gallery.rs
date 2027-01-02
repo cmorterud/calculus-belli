@@ -91,7 +91,7 @@ fn battlefield() -> Effects {
             x: raw(x),
             y: raw(y),
             z: raw(z + radius),
-            radius: raw(radius),
+            radius: raw(radius), room: raw(radius),
             blueprint: u16::MAX,
             faction: Default::default(),
             health_permille: 0,

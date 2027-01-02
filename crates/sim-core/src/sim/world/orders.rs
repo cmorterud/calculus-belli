@@ -147,7 +147,7 @@ impl SimWorld {
             if stats.move_class == MoveClass::Air {
                 fliers.insert(id);
             }
-            largest_radius = largest_radius.max(stats.radius.to_bits());
+            largest_radius = largest_radius.max(self.room_of(entity, stats.radius).to_bits());
             let here = self.ecs.get::<&Position>(entity).expect("units have positions").0.xy();
             let start = if queued { self.planned_end(entity, here) } else { here };
             drop(stats);

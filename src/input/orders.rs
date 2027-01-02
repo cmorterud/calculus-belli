@@ -779,7 +779,7 @@ fn movers_of(ids: &[SimId], units: &[UnitView], blueprints: &BlueprintDb) -> Vec
             Some(crate::sim::formation::Mover {
                 id: unit.id,
                 position: Vec2Fp::new(Fp::from_bits(unit.x), Fp::from_bits(unit.y)),
-                radius: Fp::from_bits(unit.radius),
+                radius: blueprints.get(BlueprintId(unit.blueprint)).room,
                 move_class: blueprints.get(BlueprintId(unit.blueprint)).move_class(),
                 is_structure: false,
             })
@@ -1483,7 +1483,7 @@ mod tests {
             x: raw(x),
             y: raw(y),
             z: raw(unit.radius.to_num::<f64>()),
-            radius: unit.radius.to_bits(),
+            radius: unit.radius.to_bits(), room: unit.radius.to_bits(),
             blueprint: blueprint.0,
             faction: Default::default(),
             health_permille: 1000,

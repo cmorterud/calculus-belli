@@ -5873,7 +5873,7 @@ mod tests {
             x: raw(x),
             y: 0,
             z: 0,
-            radius: raw(8.0),
+            radius: raw(8.0), room: raw(8.0),
             blueprint: u16::MAX,
             faction: Default::default(),
             health_permille: 1000,
