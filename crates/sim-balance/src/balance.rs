@@ -2377,8 +2377,9 @@ pub fn derive_fathom(base: &BlueprintDb) -> (BlueprintDb, f64) {
 /// The Azimuth's strength from the T3 siege target (the design owner's pick, 2026-12-19, over
 /// [missiles] strength_over_artillery, at which it took 263 s): the least multiple of its health
 /// and damage, both together so its time to kill holds, at which an equal cost of it, as the
-/// Survey Directorate fields it, breaks the T3 position within `[siege] seconds_max`. Returns
-/// the data with it so, and its strength per materiel over the Mobile Heavy Artillery's.
+/// Survey Directorate fields it, breaks the T3 position within `[siege] seconds_max`, times
+/// `[missiles] azimuth`'s strength_over_siege. Returns the data with it so, and its strength per
+/// materiel over the Mobile Heavy Artillery's.
 pub fn derive_azimuth(base: &BlueprintDb) -> (BlueprintDb, f64) {
     let table: toml::Table = TARGETS.parse().expect("data/balance_targets.toml is valid");
     let limit = as_number(&table["siege"]["seconds_max"][2]);
@@ -2411,7 +2412,7 @@ pub fn derive_azimuth(base: &BlueprintDb) -> (BlueprintDb, f64) {
             low = middle;
         }
     }
-    let db = at(high.exp2());
+    let db = at(high.exp2() * as_number(&table["missiles"]["azimuth"]["strength_over_siege"]));
     let anchor = Anchor::from_targets();
     let share = strength_of(&db, &anchor, "t3_azimuth") / strength_of(&db, &anchor, "t3_mobile_artillery");
     (db, share)
