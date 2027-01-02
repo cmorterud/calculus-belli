@@ -5383,6 +5383,47 @@ pub struct PlacementSite {
     pub width: f64,
     /// Whether it can go there.
     pub valid: bool,
+    /// Whether it is a T4 unit, whose body hides most of its site, or all of it.
+    pub hidden: bool,
+}
+
+/// How long each arm of a T4 unit's site corner marks is, as a share of the site's width.
+const SITE_CORNER_SHARE: f64 = 0.22;
+
+/// The marks in the corners of a site, like those on a structure's slab: each an arm, a corner
+/// and another arm.
+fn site_corners(center: [f64; 3], width: f64) -> [[[f64; 3]; 3]; 4] {
+    let half = width * 0.5;
+    let arm = width * SITE_CORNER_SHARE;
+    let [x, y, z] = center;
+    [[-1.0, -1.0], [1.0, -1.0], [1.0, 1.0], [-1.0, 1.0]].map(|[east, north]| {
+        let corner = [x + half * east, y + half * north, z];
+        [[corner[0] - arm * east, corner[1], z], corner, [corner[0], corner[1] - arm * north, z]]
+    })
+}
+
+/// Draws the ground a T4 unit is raised on, over the unit's own preview: a structure shows a rim
+/// of its site all round, but a T4 unit covers its own, and in the preview's own color the
+/// square was lost on it. White where it can go and red where it cannot, edged in black, so that
+/// it shows on the unit and on the ground alike.
+fn draw_hidden_site(painter: &egui::Painter, camera: &Camera, site: &PlacementSite, pixels_per_point: f32) {
+    let corners = site_corners(site.center, site.width);
+    let to_points = |world: [f64; 3]| {
+        camera.world_to_screen(world).map(|pixels| Pos2::new(pixels[0] as f32 / pixels_per_point, pixels[1] as f32 / pixels_per_point))
+    };
+    let outline: Vec<Pos2> = corners.iter().filter_map(|[_, corner, _]| to_points(*corner)).collect();
+    if outline.len() < corners.len() {
+        return;
+    }
+    let (fill, line) = if site.valid { (hud::see_through(255, 255, 255, 30), Color32::WHITE) } else { (hud::see_through(90, 0, 0, 110), Color32::from_rgb(255, 190, 180)) };
+    let edge = hud::see_through(0, 0, 0, 170);
+    painter.add(egui::Shape::convex_polygon(outline.clone(), fill, Stroke::new(4.0_f32, edge)));
+    painter.add(egui::Shape::closed_line(outline, Stroke::new(1.5_f32, line)));
+    for mark in corners {
+        let points: Vec<Pos2> = mark.into_iter().filter_map(to_points).collect();
+        painter.add(egui::Shape::line(points.clone(), Stroke::new(7.0_f32, edge)));
+        painter.add(egui::Shape::line(points, Stroke::new(4.0_f32, line)));
+    }
 }
 
 /// The lines between the cells of a footprint, leaving out its edges.
@@ -5403,7 +5444,11 @@ pub fn placement_footprints(ctx: &egui::Context, camera: &Camera, sites: &[Place
     let painter = ctx.layer_painter(egui::LayerId::background());
     for site in sites {
         let color = marker_color(if site.valid { MarkerKind::Build } else { MarkerKind::Attack });
-        draw_footprint(&painter, camera, site.center, site.width, color, pixels_per_point);
+        if site.hidden {
+            draw_hidden_site(&painter, camera, site, pixels_per_point);
+        } else {
+            draw_footprint(&painter, camera, site.center, site.width, color, pixels_per_point);
+        }
         let lines = footprint_cell_lines(site.center, site.width, cell_units);
         draw_grid(&painter, camera, &lines, cell_units, Stroke::new(1.0_f32, color.gamma_multiply(0.6)), ctx.content_rect(), pixels_per_point);
     }
@@ -7779,6 +7824,20 @@ mod tests {
             assert!(grid.iter().any(|line| line.0[across] == from[across] && line.1[across] == from[across]), "{from:?} is off the grid");
         }
         assert!(footprint_cell_lines([1_010.0, 1_010.0, 3.0], 20.0, 20.0).is_empty(), "one cell has no lines inside it");
+    }
+
+    /// The marks of a T4 unit's site stand in the corners of the cells it takes, each arm along
+    /// an edge.
+    #[test]
+    fn a_t4_units_site_is_marked_at_its_corners() {
+        let marks = site_corners([1_030.0, 2_030.0, 3.0], 60.0);
+        assert_eq!(marks.map(|[_, corner, _]| corner), [[1_000.0, 2_000.0, 3.0], [1_060.0, 2_000.0, 3.0], [1_060.0, 2_060.0, 3.0], [1_000.0, 2_060.0, 3.0]]);
+        for [one, corner, other] in marks {
+            assert_eq!((one[1], other[0]), (corner[1], corner[0]), "each arm runs along an edge");
+            for end in [one, other] {
+                assert!((1_000.0..=1_060.0).contains(&end[0]) && (2_000.0..=2_060.0).contains(&end[1]), "and toward the middle: {end:?}");
+            }
+        }
     }
 
     #[test]
