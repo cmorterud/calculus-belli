@@ -21,7 +21,7 @@ export async function pretend(port = 0, bend = (claims) => claims) {
     const url = new URL(request.url, "http://127.0.0.1");
     const say = (status, body) => response.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify(body));
     const [, host, ...path] = url.pathname.split("/");
-    const google = host.endsWith("google.com") || host.endsWith("googleapis.com");
+    const google = ["accounts.google.com", "oauth2.googleapis.com"].includes(host);
     const [id, secret] = google ? [SECRETS.GOOGLE_CLIENT_ID, SECRETS.GOOGLE_CLIENT_SECRET] : [SECRETS.DISCORD_CLIENT_ID, SECRETS.DISCORD_CLIENT_SECRET];
     const where = `${host}/${path.join("/")}`;
     if (where === "accounts.google.com/o/oauth2/v2/auth" || where === "discord.com/oauth2/authorize") {
