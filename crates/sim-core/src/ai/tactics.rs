@@ -4,6 +4,10 @@ use super::*;
 
 /// It starts a T4 unit once its income would pay for one in this many seconds.
 const GIANT_SECONDS: i64 = 40;
+/// But from this income at most: what the cheapest T4 land unit asks. At 40 seconds the Garrison,
+/// whose T4 land units cost a ninth more than the others', had its first five minutes after them,
+/// in 1,224 matches, and whoever had one first won 61% (2027-01-02).
+const GIANT_INCOME: i64 = 180;
 /// And once its generators would power it in this many. The Ecliptic, an aircraft, takes twelve
 /// times the energy of any other: started on materiel alone, every engineer the Survey Directorate
 /// had waited on it for four minutes with the energy gone, and it won a third of its matches
@@ -162,7 +166,7 @@ impl AiBrain {
             .iter()
             .filter(|&&giant| world.can_build(builder, giant))
             .map(|&giant| (forces.giants.get(&giant).copied().unwrap_or(0), world.blueprints.get(giant).mass.to_num::<i64>(), giant))
-            .filter(|&(_, mass, _)| income * GIANT_SECONDS >= mass || economy.mass.to_num::<i64>() * 2 >= mass)
+            .filter(|&(_, mass, _)| income >= GIANT_INCOME.min(mass / GIANT_SECONDS) || economy.mass.to_num::<i64>() * 2 >= mass)
             .filter(|&(_, _, giant)| energy_income * GIANT_ENERGY_SECONDS >= world.blueprints.get(giant).energy.to_num::<i64>())
             .collect();
         giants.sort_unstable();
