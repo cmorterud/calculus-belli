@@ -306,6 +306,29 @@ pub fn probe_surface(terrain: &Terrain, start: Vec3Fp, step: Vec3Fp) -> TerrainP
     probe_ground(terrain, start, step, true)
 }
 
+/// As `probe_terrain`, but where the step meets the ground is narrowed down between the samples:
+/// an artillery shell comes down so steeply that at the sample it was up to a cell past where it
+/// was aimed, further than a light shell's blast reaches.
+pub fn probe_landing(terrain: &Terrain, start: Vec3Fp, step: Vec3Fp) -> TerrainProbe {
+    let mut probe = probe_terrain(terrain, start, step);
+    if let Some(mut under) = probe.hit {
+        let samples = step.x.to_bits().abs().max(step.y.to_bits().abs()) / (TERRAIN_CELL_UNITS << FP_FRAC_BITS) + 1;
+        let mut over = (under - (1 << FP_FRAC_BITS) / samples - 1).max(0);
+        // Eight halvings of a cell leave less than a tenth of a unit.
+        for _ in 0..8 {
+            let middle = over + (under - over) / 2;
+            let along = |value: Fp| Fp::from_bits(((i64::from(value.to_bits()) * i64::from(middle)) / (1 << FP_FRAC_BITS)) as i32);
+            if start.z + along(step.z) <= terrain.height_at(Vec2Fp::new(start.x + along(step.x), start.y + along(step.y))) {
+                under = middle;
+            } else {
+                over = middle;
+            }
+        }
+        probe.hit = Some(under);
+    }
+    probe
+}
+
 fn probe_ground(terrain: &Terrain, start: Vec3Fp, step: Vec3Fp, water_is_ground: bool) -> TerrainProbe {
     let span = step.x.to_bits().abs().max(step.y.to_bits().abs());
     let interval = TERRAIN_CELL_UNITS << FP_FRAC_BITS;

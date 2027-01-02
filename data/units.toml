@@ -81,7 +81,9 @@ vision = 335
 weapon = { range = 210, reload_ticks = 5, projectile_speed = 42, damage = "10.8", turn_rate = 900 }
 
 # Outranges everything at T1, and cannot hit what is within half its range. It beats line units
-# that attack-move into it, and loses to them, and to raiders, spread out and charging.
+# that attack-move into it, and loses to them, and to raiders, spread out and charging. Its shell
+# flies 3 seconds to its full reach, not 2.1, lobbed higher to match ([shells] flight_over_rule, the
+# design owner, 2027-01-02): at the same strength it scores the same against the line, so the rest stayed.
 # This game's own numbers, from data/balance_targets.toml by `--balance-derive` (BALANCE.md;
 # reports/balance/2026-11-15-t1-land.md), not another game's.
 [[unit]]
@@ -98,7 +100,7 @@ turn_rate = 73
 turn_radius = 30
 radius = 9
 vision = 385
-weapon = { range = 595, reload_ticks = 50, projectile_speed = 28, damage = "186.5", splash_radius = 11, turn_rate = 39, artillery = true, min_range = 298, spread = 20 }
+weapon = { range = 595, reload_ticks = 50, projectile_speed = 20, damage = "186.5", splash_radius = 11, turn_rate = 39, artillery = true, min_range = 298, spread = 20, arc_permille = 784 }
 
 # The T2 line unit: three anchors' cost, a quarter more range, and fights a little longer, about
 # as strong per materiel as the anchor. Derived from the balance targets

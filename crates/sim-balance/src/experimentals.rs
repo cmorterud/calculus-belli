@@ -429,10 +429,11 @@ fn shape(db: &BlueprintDb, spec: &Spec) -> Result<Shape, String> {
                 gun_only = false;
                 let over = model["artillery_over_line"].as_array().expect("by tier");
                 let range = number(&over[over.len() - 1]) * line_reach;
-                // Lobbed at one angle: the Light Artillery's speed x sqrt(reach / its reach).
+                // Lobbed at one angle: the Light Artillery's speed x sqrt(reach / its reach), its speed
+                // without its own longer flight, as balance::artillery_shell_speed has it.
                 let anchor_key = targets["shells"]["artillery_anchor"].as_str().expect("a unit");
                 let shell = db.get(db.id(anchor_key)).weapon.ok_or("the artillery anchor has a gun")?;
-                let flight = (shell.projectile_speed.to_num::<f64>() * (range / shell.range.to_num::<f64>()).sqrt() * 10.0).round() / 10.0;
+                let flight = (shell.projectile_speed.to_num::<f64>() * balance::artillery_flight_over_rule(anchor_key) * (range / shell.range.to_num::<f64>()).sqrt() * 10.0).round() / 10.0;
                 // Its blast and spread are the T3 artillery's, and so is its shell (below), but for
                 // what its designer sets.
                 let heavy = db.get(db.id(T3_ARTILLERY)).weapon.ok_or("the T3 artillery has a gun")?;

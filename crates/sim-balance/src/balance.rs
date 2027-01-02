@@ -819,7 +819,8 @@ pub fn t1_land_roles() -> Vec<Role> {
             range: 1.7,
             speed: 0.8,
             sight_over_range: 0.65,
-            flight_seconds: 2.1,
+            // Much longer in the air than a direct shot's 0.55 (the design owner, 2027-01-02).
+            flight_seconds: 3.0,
             reload_seconds: 5.0,
             splash: splash_size("t1_light_artillery"),
             min_range: Some(0.5),
@@ -1050,6 +1051,9 @@ pub fn apply(db: &BlueprintDb, anchor: &Anchor, role: &Role, strength: f64) -> B
             weapon.projectile_speed = Fp::from_num((range / (role.flight_seconds * 10.0)).round());
             weapon.splash_radius = Fp::from_num(role.splash);
             weapon.artillery = role.min_range.is_some();
+            if weapon.artillery {
+                weapon.arc_permille = artillery_arc(role.unit);
+            }
             weapon.min_range = Fp::from_num((range * role.min_range.unwrap_or(0.0)).round());
             weapon.spread = Fp::from_num(role.spread);
         }
@@ -1681,7 +1685,8 @@ pub fn artillery_shell_speed(db: &BlueprintDb, unit: &Blueprint, weapon: &Weapon
     }
     let anchor = db.get(db.find(anchor_key)?).weapon?;
     let ratio = weapon.range.to_num::<f64>() / anchor.range.to_num::<f64>();
-    let longer = artillery_flight_over_rule(&unit.key);
+    // The anchor's own shell may fly longer than the rule, too, without slowing the rest.
+    let longer = artillery_flight_over_rule(&unit.key) / artillery_flight_over_rule(anchor_key);
     Some((anchor.projectile_speed.to_num::<f64>() * ratio.sqrt() / longer * 10.0).round() / 10.0)
 }
 

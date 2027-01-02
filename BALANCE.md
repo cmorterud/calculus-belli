@@ -800,6 +800,17 @@ out close and why: evidence about the process, not a target.
   and `[missiles] azimuth` has a `strength_over_siege` of 1.5. T4 artillery took 0.10 to 0.14: an AI
   finishes it some two minutes before the match ends.
 
+- Light Artillery's shells fly longer (2027-01-02, the design owner): 3 seconds to full reach, over five
+  times a Medium Tank's 0.55, where it was 2.1. Its speed goes from 28 to 20 a tick, and under the same
+  fall it rises 1.96 times as high (`[shells] flight_over_rule`, 1.4). The other artillery goes by its
+  speed without that, and flies as before. At the same health and damage it still keeps 0.51 against
+  Medium Tanks attack-moving into it, so neither changed, nor did the missile launcher priced from it.
+  A lobbed shell that hits bare ground now bursts where it meets it; it burst up to a cell, 20 units,
+  past there, and this slower one always most of that, outside its own blast.
+  The factions' T1 land armies and combined arms are now judged even over eight sizes together, not at
+  one: at two squadrons the scores swung by up to 0.3 on a few shells, while the means stay within 0.1.
+  The T3 combined arms are judged over five: the Breakers' Union is 0.12 to 0.15 behind there, as before.
+
 ## Order of work
 
 1. Targets (this draft), cost model, and archetype templates; first-pass T1 land numbers.

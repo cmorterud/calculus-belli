@@ -5,7 +5,7 @@ use twox_hash::XxHash64;
 
 use super::blueprints::{BlueprintDb, BlueprintId, FactionId, Res, Rings, UnitClass};
 use super::air::{bomb_lands_on, BOMB_GRAVITY};
-use super::combat::{dome_entry, entry_hit, firing_solution_within, missile_velocity, probe_surface, probe_terrain, shot_is_clear, GRAVITY};
+use super::combat::{dome_entry, entry_hit, firing_solution_within, missile_velocity, probe_landing, probe_surface, probe_terrain, shot_is_clear, GRAVITY};
 use super::commands::SimCommand;
 use super::components::{BuildTask, AntiAir, Artillery, BombBay, Falling, Flight, Homing,
     Blueprinted, Builder, Combat, Construction, Factory, Footprint, Health, MoveClass, Order, OrderKind, OrderQueue, Patrol,
