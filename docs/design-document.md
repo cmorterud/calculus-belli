@@ -887,7 +887,7 @@ Before firing a flat shell or a beam, the unit checks the flight. It steps the r
 | Shot | Flight | What it hits |
 | --- | --- | --- |
 | **Shell** | An arc under gravity at a fixed speed across the ground | The first thing in its path |
-| **Artillery shell** (and battleship shells) | The same time in the air as a flat shell, but thrown high: the arc rises 40% of the distance, up to 3,000 units. Heavy artillery throws higher, 62.5% | Comes down on its aim |
+| **Artillery shell** (and battleship shells) | The same time in the air as a flat shell, but thrown high: the arc rises 40% of the distance, up to 3,000 units. Heavy artillery throws higher, 62.5%, and the Light Artillery higher still, 78%, for 3 seconds in the air at full reach | Comes down on its aim |
 | **Beam** (laser) | Crosses to its target within the tick, in a straight line | The first enemy, shield or hill on the way. Never friends, and never a blast |
 | **Anti-air shell** | Straight to where the aircraft will be | The nearest aircraft within 24 units of the end |
 | **Flak** | The same, then bursts | Every enemy aircraft within its blast |
@@ -2341,7 +2341,7 @@ How to read them:
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
 | Command Rig | gun | surface | 440 | 0.7 | 70 |  | 800 |  | 469 |  |
 | Light Walker | gun | surface | 210 | 0.5 | 10.8 |  | 420 |  | 900 |  |
-| Light Artillery | gun | surface | 298 to 595 | 5 | 186.5 | 11 | 280 | 20 | 39 | artillery |
+| Light Artillery | gun | surface | 298 to 595 | 5 | 186.5 | 11 | 200 | 20 | 39 | artillery, arc as high as 0.78 of the distance |
 | Point Defense | gun | surface | 496 | 0.3 | 68.7 |  | 910 |  | 516 |  |
 | Interceptor | gun | aircraft | 500 | 1 | 48.9 |  | 1,800 |  |  | fixed to the nose, within 30 degrees |
 | Attack Bomber | bomb | surface | 800 | 5 | 410 | 27 | 200 |  |  |  |
