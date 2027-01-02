@@ -355,6 +355,8 @@ pub struct ContactView {
     pub is_air: bool,
     pub is_naval: bool,
     pub is_sub: bool,
+    /// A submarine, under the water or on it.
+    pub is_submarine: bool,
     pub is_structure: bool,
 }
 
@@ -520,6 +522,10 @@ pub struct SimSnapshot {
     pub cloaks: Vec<(SimId, bool, bool)>,
     /// Submarines in the snapshot that are on the surface, sorted.
     pub surfaced: Vec<SimId>,
+    /// Seabed walkers in the snapshot that are under the water, sorted: only torpedoes reach them.
+    pub sunk: Vec<SimId>,
+    /// Aircraft in the snapshot that are on the ground, sorted: guns reach them, anti-air does not.
+    pub grounded: Vec<SimId>,
     /// The viewer's aircraft on trips to refuel and be repaired, sorted by aircraft.
     pub refits: Vec<RefitView>,
     /// The viewer's finished, unpaused intel structures that are not running for want of energy.

@@ -186,7 +186,7 @@ jobs:
             tests: all
     env:
       # The test files the long tests job runs, and the release tests job leaves out.
-      LONG_TESTS: navigation_test maps_play_test ai_test hard_ai_test teams_test
+      LONG_TESTS: attack_orders_test navigation_test maps_play_test ai_test hard_ai_test teams_test
     steps:
       - uses: actions/checkout@v7
 

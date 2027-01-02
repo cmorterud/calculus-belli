@@ -267,7 +267,7 @@ impl SimWorld {
                 continue;
             }
             let _ = entity;
-            contacts.push(ContactView { unit: Some(id), x: entry.x, y: entry.y, z: entry.z, is_air: entry.is_air, is_naval: entry.is_naval, is_sub: entry.is_sub, is_structure: entry.is_structure });
+            contacts.push(ContactView { unit: Some(id), x: entry.x, y: entry.y, z: entry.z, is_air: entry.is_air, is_naval: entry.is_naval, is_sub: entry.is_sub, is_submarine: entry.is_submarine, is_structure: entry.is_structure });
         }
         // Structures found only on radar stay where they were found, unidentified, once off it.
         // One gone since names no unit, as a decoy does: an attack on it finds nothing.
@@ -277,7 +277,7 @@ impl SimWorld {
                 continue;
             }
             let unit = (!record.gone).then_some(record.id);
-            contacts.push(ContactView { unit, x: record.x, y: record.y, z: record.z, is_air: false, is_naval: false, is_sub: false, is_structure: true });
+            contacts.push(ContactView { unit, x: record.x, y: record.y, z: record.z, is_air: false, is_naval: false, is_sub: false, is_submarine: false, is_structure: true });
         }
         // Decoys from the enemy's working jammers.
         let enemy = viewer.enemy();
@@ -310,7 +310,7 @@ impl SimWorld {
                     continue;
                 }
                 let z = (self.terrain.height_at(point) + fp_int(8)).to_bits();
-                contacts.push(ContactView { unit: None, x, y, z, is_air: false, is_naval: false, is_sub: false, is_structure: false });
+                contacts.push(ContactView { unit: None, x, y, z, is_air: false, is_naval: false, is_sub: false, is_submarine: false, is_structure: false });
             }
         }
         contacts

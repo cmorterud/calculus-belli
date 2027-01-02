@@ -36,7 +36,7 @@ fn sort_selection(selected: &[SimId], units: &[UnitView], blueprints: &Blueprint
             parts.armed.push(*id);
             continue;
         }
-        let blueprint = blueprints.get(BlueprintId(unit.blueprint));
+        let blueprint = blueprints.fielded(unit.blueprint, unit.faction);
         // A missile launcher fires only on order, so a right-click on an enemy is one.
         if blueprint.weapon.is_some_and(|weapon| !matches!(weapon.kind, WeaponKind::Shell | WeaponKind::Flak)) {
             parts.armed.push(*id);
@@ -76,8 +76,8 @@ pub struct RightClick<'a> {
     pub attack_move: bool,
     /// Enemy contacts on radar, which can be attacked as if seen.
     pub contacts: &'a [crate::sim::world::ContactView],
-    /// Submarines on the surface, which guns reach as well as torpedoes.
-    pub surfaced: &'a [SimId],
+    /// Which units are up on the water, under it, or on the ground, when that can change.
+    pub footing: Footing<'a>,
     /// The water's height, if the map has any: a wreck on the sea floor is picked from the slick
     /// on the surface over it, as well as where it lies.
     pub water: Option<f64>,
@@ -87,28 +87,55 @@ pub struct RightClick<'a> {
     pub reach: Option<&'a super::reach::ReachMap>,
 }
 
+/// What of the units in sight is somewhere other than where its kind always is, which decides what
+/// reaches it. Each list is sorted.
+#[derive(Clone, Copy, Default)]
+pub struct Footing<'a> {
+    /// Submarines on the surface, which guns reach as well as torpedoes.
+    pub surfaced: &'a [SimId],
+    /// Seabed walkers under the water, which only torpedoes reach.
+    pub sunk: &'a [SimId],
+    /// Aircraft on the ground, which guns reach and anti-air does not.
+    pub grounded: &'a [SimId],
+}
+
+impl<'a> Footing<'a> {
+    pub fn of(snapshot: &'a SimSnapshot) -> Self {
+        Self { surfaced: &snapshot.surfaced, sunk: &snapshot.sunk, grounded: &snapshot.grounded }
+    }
+}
+
 /// What a target is, which decides what weapons reach it.
 #[derive(Copy, Clone, Debug, PartialEq, Eq)]
 pub enum TargetKind {
-    /// On land, or a structure.
+    /// On land, a structure, or an aircraft that has landed.
     Ground,
+    /// An aircraft in flight.
     Air,
-    /// A ship, or a submarine on the surface: guns and torpedoes.
+    /// A ship: guns and torpedoes.
     Surface,
+    /// A submarine on the surface: guns and every torpedo, a submarine hunter's too.
+    SurfacedSub,
     /// A submarine under the water: torpedoes.
     Submerged,
+    /// A seabed walker under the water, such as a commander: torpedoes, but not those a submarine
+    /// hunter fires, which hit submarines only.
+    Sunk,
 }
 
 /// What an enemy unit in sight is.
-pub fn unit_target_kind(unit: &UnitView, blueprints: &BlueprintDb, surfaced: &[SimId]) -> TargetKind {
+pub fn unit_target_kind(unit: &UnitView, blueprints: &BlueprintDb, footing: Footing<'_>) -> TargetKind {
+    use crate::sim::components::MoveClass;
     if unit.blueprint == u16::MAX {
         return TargetKind::Ground;
     }
     let def = blueprints.get(BlueprintId(unit.blueprint));
+    let among = |list: &[SimId]| list.binary_search(&unit.id).is_ok();
     match def.movement {
-        _ if def.is_air() => TargetKind::Air,
-        crate::sim::components::MoveClass::Submarine if surfaced.binary_search(&unit.id).is_err() => TargetKind::Submerged,
-        crate::sim::components::MoveClass::Submarine | crate::sim::components::MoveClass::Naval if !def.is_structure() => TargetKind::Surface,
+        _ if def.is_air() => if among(footing.grounded) { TargetKind::Ground } else { TargetKind::Air },
+        MoveClass::Submarine => if among(footing.surfaced) { TargetKind::SurfacedSub } else { TargetKind::Submerged },
+        MoveClass::Seabed if among(footing.sunk) => TargetKind::Sunk,
+        MoveClass::Naval if !def.is_structure() => TargetKind::Surface,
         _ => TargetKind::Ground,
     }
 }
@@ -118,7 +145,9 @@ pub fn contact_target_kind(contact: &crate::sim::world::ContactView) -> TargetKi
     if contact.is_air {
         TargetKind::Air
     } else if contact.is_sub {
-        TargetKind::Submerged
+        if contact.is_submarine { TargetKind::Submerged } else { TargetKind::Sunk }
+    } else if contact.is_submarine {
+        TargetKind::SurfacedSub
     } else if contact.is_naval {
         TargetKind::Surface
     } else {
@@ -126,9 +155,18 @@ pub fn contact_target_kind(contact: &crate::sim::world::ContactView) -> TargetKi
     }
 }
 
-/// Whether any of a unit's weapons reaches this kind of target.
-pub fn weapons_reach(def: &crate::sim::blueprints::Blueprint, kind: TargetKind) -> bool {
-    def.weapon.iter().chain(&def.extra_weapons).any(|weapon| weapon_hits(weapon, kind))
+/// The longest reach of the weapons a selected unit can fire as it is at this kind of target, if
+/// any can. A submarine under the water fires only torpedoes and missiles: coming up, where guns
+/// reach it, is the player's to order (the design owner, 2026-12-31).
+fn reach_as_it_is(unit: &UnitView, click: &RightClick<'_>, kind: TargetKind) -> Option<f64> {
+    let def = click.blueprints.fielded(unit.blueprint, unit.faction);
+    let dived = def.movement == crate::sim::components::MoveClass::Submarine && click.footing.surfaced.binary_search(&unit.id).is_err();
+    longest_reach(def, |weapon| weapon_hits(weapon, kind) && (!dived || fires_dived(weapon)))
+}
+
+/// Whether a weapon can be fired from under the water.
+fn fires_dived(weapon: &crate::sim::blueprints::WeaponDef) -> bool {
+    weapon.targets.is_torpedo() || matches!(weapon.kind, WeaponKind::TacticalMissile | WeaponKind::StrategicMissile)
 }
 
 fn weapon_hits(weapon: &crate::sim::blueprints::WeaponDef, kind: TargetKind) -> bool {
@@ -136,14 +174,20 @@ fn weapon_hits(weapon: &crate::sim::blueprints::WeaponDef, kind: TargetKind) -> 
     match kind {
         TargetKind::Air => matches!(weapon.targets, Targets::Air | Targets::Both),
         TargetKind::Submerged => weapon.targets.is_torpedo(),
+        TargetKind::Sunk => weapon.targets == Targets::Naval,
         TargetKind::Surface => matches!(weapon.targets, Targets::Ground | Targets::Both | Targets::Naval),
+        TargetKind::SurfacedSub => weapon.targets != Targets::Air,
         TargetKind::Ground => matches!(weapon.targets, Targets::Ground | Targets::Both),
     }
 }
 
 /// The longest reach of a unit's weapons that can hit this kind of target, if any can.
 fn reach_against(def: &crate::sim::blueprints::Blueprint, kind: TargetKind) -> Option<f64> {
-    def.weapon.iter().chain(&def.extra_weapons).filter(|weapon| weapon_hits(weapon, kind)).map(|weapon| weapon.range.to_num::<f64>()).reduce(f64::max)
+    longest_reach(def, |weapon| weapon_hits(weapon, kind))
+}
+
+fn longest_reach(def: &crate::sim::blueprints::Blueprint, counts: impl Fn(&crate::sim::blueprints::WeaponDef) -> bool) -> Option<f64> {
+    def.weapon.iter().chain(&def.extra_weapons).filter(|weapon| counts(weapon)).map(|weapon| weapon.range.to_num::<f64>()).reduce(f64::max)
 }
 
 /// Leaves out of an attack the units that could never fire at the target: those with no weapon
@@ -163,8 +207,8 @@ fn able_to_attack(ids: &mut Vec<SimId>, click: &RightClick<'_>, point: [f64; 2],
         if unit.blueprint == u16::MAX {
             return true;
         }
-        let def = click.blueprints.get(BlueprintId(unit.blueprint));
-        let Some(range) = reach_against(def, kind) else {
+        let def = click.blueprints.fielded(unit.blueprint, unit.faction);
+        let Some(range) = reach_as_it_is(unit, click, kind) else {
             return false;
         };
         let (Some(map), false, false) = (click.reach, def.is_structure(), kind == TargetKind::Air) else {
@@ -174,7 +218,7 @@ fn able_to_attack(ids: &mut Vec<SimId>, click: &RightClick<'_>, point: [f64; 2],
         let Some(region) = map.region_of(def.move_class(), [raw(unit.x), raw(unit.y)]) else {
             return true;
         };
-        let key = (unit.blueprint, region);
+        let key = (def.id.0, region);
         if let Some(&(_, reaches)) = known.iter().find(|(seen, _)| *seen == key) {
             return reaches;
         }
@@ -208,14 +252,14 @@ pub fn leave_out_ships_sent_ashore(ids: &mut Vec<SimId>, units: &[UnitView], blu
         if unit.blueprint == u16::MAX {
             return true;
         }
-        let def = blueprints.get(BlueprintId(unit.blueprint));
+        let def = blueprints.fielded(unit.blueprint, unit.faction);
         if def.is_structure() || !matches!(def.movement, MoveClass::Naval | MoveClass::Submarine) {
             return true;
         }
         let Some(region) = map.region_of(def.movement, [raw(unit.x), raw(unit.y)]) else {
             return true;
         };
-        let key = (unit.blueprint, region);
+        let key = (def.id.0, region);
         if let Some(&(_, goes)) = known.iter().find(|(seen, _)| *seen == key) {
             return goes;
         }
@@ -253,7 +297,7 @@ pub fn launches_on_order(def: &crate::sim::blueprints::Blueprint) -> bool {
 
 /// Whether this unit fires missiles only on order.
 pub fn is_launcher(unit: &UnitView, blueprints: &BlueprintDb) -> bool {
-    unit.blueprint != u16::MAX && launches_on_order(blueprints.get(BlueprintId(unit.blueprint)))
+    unit.blueprint != u16::MAX && launches_on_order(blueprints.fielded(unit.blueprint, unit.faction))
 }
 
 /// Whether a unit could fire at a spot, `radius` short of it: anything that can move goes into
@@ -264,7 +308,7 @@ fn reaches_from_where_it_stands(unit: &UnitView, blueprints: &BlueprintDb, point
         return true;
     }
     let raw = |value: i32| f64::from(value) / 4096.0;
-    let range = blueprints.get(BlueprintId(unit.blueprint)).weapon.map_or(0.0, |weapon| weapon.range.to_num::<f64>());
+    let range = blueprints.fielded(unit.blueprint, unit.faction).weapon.map_or(0.0, |weapon| weapon.range.to_num::<f64>());
     (raw(unit.x) - point[0]).hypot(raw(unit.y) - point[1]) <= range + radius
 }
 
@@ -290,7 +334,7 @@ pub fn hovered_enemy(click: &RightClick<'_>) -> Option<Hovered> {
     let reach = crate::input::selection::TARGET_CLICK_RADIUS_PX;
     if let Some(id) = crate::input::selection::nearest_unit_within(click.units, click.camera, click.team.enemy(), click.cursor, reach) {
         let unit = &click.units[click.units.binary_search_by_key(&id, |unit| unit.id).ok()?];
-        return Some(Hovered::Unit(id, unit_target_kind(unit, click.blueprints, click.surfaced)));
+        return Some(Hovered::Unit(id, unit_target_kind(unit, click.blueprints, click.footing)));
     }
     let raw = |value: i32| f64::from(value) / 4096.0;
     click
@@ -310,7 +354,7 @@ pub fn selection_reaches(click: &RightClick<'_>, kind: TargetKind) -> bool {
     click.selected.iter().any(|id| {
         click.units.binary_search_by_key(id, |unit| unit.id).ok().is_some_and(|index| {
             let unit = &click.units[index];
-            unit.blueprint != u16::MAX && weapons_reach(click.blueprints.get(BlueprintId(unit.blueprint)), kind)
+            unit.blueprint != u16::MAX && reach_as_it_is(unit, click, kind).is_some()
         })
     })
 }
@@ -332,11 +376,11 @@ fn defenses_reaching(click: &RightClick<'_>, point: [f64; 2], radius: f64, kind:
         .filter_map(|id| click.units.binary_search_by_key(id, |unit| unit.id).ok().map(|index| &click.units[index]))
         .filter(|unit| unit.blueprint != u16::MAX && unit.team == click.team)
         .filter(|unit| {
-            let def = click.blueprints.get(BlueprintId(unit.blueprint));
+            let def = click.blueprints.fielded(unit.blueprint, unit.faction);
             let guns = def.weapon.is_some_and(|weapon| matches!(weapon.kind, WeaponKind::Shell | WeaponKind::Flak));
-            let reach = reach_against(def, kind).unwrap_or(0.0) + radius;
+            let reach = reach_against(def, kind);
             let apart = (raw(unit.x) - point[0]).hypot(raw(unit.y) - point[1]);
-            def.is_structure() && !def.is_factory() && guns && weapons_reach(def, kind) && apart <= reach
+            def.is_structure() && !def.is_factory() && guns && reach.is_some_and(|reach| apart <= reach + radius)
         })
         .map(|unit| unit.id)
         .collect()
@@ -410,7 +454,7 @@ pub fn right_click_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
         // Defenses with guns, which pick their own targets, focus on this one when it is in their
         // reach and their guns can hit it; told to attack what they cannot reach, they would wait
         // on it and let what comes close go by.
-        let kind = unit_target_kind(&click.units[index], click.blueprints, click.surfaced);
+        let kind = unit_target_kind(&click.units[index], click.blueprints, click.footing);
         let mut armed = parts.armed.clone();
         let raw = |value: i32| f64::from(value) / 4096.0;
         let aimed = &click.units[index];
@@ -1113,7 +1157,7 @@ pub fn launch_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
         return Vec::new();
     }
     let raw = |value: i32| f64::from(value) / 4096.0;
-    let hittable = |kind: TargetKind| launchers.iter().any(|unit| weapons_reach(click.blueprints.get(BlueprintId(unit.blueprint)), kind));
+    let hittable = |kind: TargetKind| launchers.iter().any(|unit| reach_as_it_is(unit, click, kind).is_some());
     let aim = match hovered_enemy(click) {
         Some(Hovered::Unit(id, kind)) if hittable(kind) => {
             let unit = &click.units[click.units.binary_search_by_key(&id, |unit| unit.id).expect("found in this list")];
@@ -1127,7 +1171,7 @@ pub fn launch_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
     };
     // A missile submarine sails into range, but only on water that comes within it.
     let sails_into_reach = |unit: &UnitView| {
-        let def = click.blueprints.get(BlueprintId(unit.blueprint));
+        let def = click.blueprints.fielded(unit.blueprint, unit.faction);
         let range = def.weapon.map_or(0.0, |weapon| weapon.range.to_num::<f64>());
         def.is_structure() || click.reach.is_none_or(|map| map.can_reach(def.move_class(), [raw(unit.x), raw(unit.y)], point, range + radius))
     };
@@ -1139,6 +1183,33 @@ pub fn launch_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
         Some(target) => vec![SimCommand::Attack { units: able, target }],
         None => vec![SimCommand::AttackGround { units: able, point: Vec2Fp::new(Fp::from_num(point[0]), Fp::from_num(point[1])) }],
     }
+}
+
+/// Whether a selected submarine has a gun for this kind of target that it cannot fire dived.
+fn once_surfaced(click: &RightClick<'_>, kind: TargetKind) -> bool {
+    click.selected.iter().filter_map(|id| click.units.binary_search_by_key(id, |unit| unit.id).ok().map(|index| &click.units[index])).any(|unit| {
+        unit.blueprint != u16::MAX && {
+            let def = click.blueprints.fielded(unit.blueprint, unit.faction);
+            def.movement == crate::sim::components::MoveClass::Submarine && reach_against(def, kind).is_some() && reach_as_it_is(unit, click, kind).is_none()
+        }
+    })
+}
+
+/// Why nothing selected attacks the enemy under the cursor: its weapons are for something else, or
+/// what could hit it can never come near enough.
+pub fn attack_refusal(click: &RightClick<'_>) -> Option<&'static str> {
+    if right_click_target(click)? != PointerTarget::OutOfReach {
+        return None;
+    }
+    let (Hovered::Unit(_, kind) | Hovered::Contact(_, _, kind)) = hovered_enemy(click)?;
+    Some(match kind {
+        _ if selection_reaches(click, kind) => "Out of reach: the selected units cannot hit that from anywhere they can go",
+        // A submarine with a gun for it, which fires only on the surface.
+        _ if once_surfaced(click, kind) => "Surface first: its deck gun fires only on the surface",
+        TargetKind::Air => "Nothing selected can hit aircraft in flight",
+        TargetKind::Submerged | TargetKind::Sunk => "Under the water: only torpedoes can hit that",
+        TargetKind::Ground | TargetKind::Surface | TargetKind::SurfacedSub => "The selected units' weapons cannot hit that",
+    })
 }
 
 /// What a right-click on the enemy under the cursor would be, for the pointer to show.
@@ -1167,7 +1238,7 @@ pub fn right_click_target(click: &RightClick<'_>) -> Option<PointerTarget> {
         let able: Vec<&UnitView> = units
             .iter()
             .filter_map(|id| click.units.binary_search_by_key(id, |unit| unit.id).ok().map(|index| &click.units[index]))
-            .filter(|unit| unit.blueprint == u16::MAX || weapons_reach(click.blueprints.get(BlueprintId(unit.blueprint)), kind))
+            .filter(|unit| unit.blueprint == u16::MAX || reach_as_it_is(unit, click, kind).is_some())
             .collect();
         (!able.is_empty()).then(|| able.iter().any(|unit| is_launcher(unit, click.blueprints)))
     };
@@ -1245,7 +1316,7 @@ pub fn attack_ground_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
         .selected
         .iter()
         .filter_map(|id| click.units.binary_search_by_key(id, |unit| unit.id).ok().map(|index| &click.units[index]))
-        .filter(|unit| unit.team == click.team && (unit.blueprint == u16::MAX || click.blueprints.get(BlueprintId(unit.blueprint)).weapon.is_some()))
+        .filter(|unit| unit.team == click.team && (unit.blueprint == u16::MAX || click.blueprints.fielded(unit.blueprint, unit.faction).weapon.is_some()))
         .map(|unit| unit.id)
         .collect();
     let debris = wreck_under_cursor(click)
@@ -1512,7 +1583,7 @@ mod tests {
             ground: Some(world),
             attack_move: false,
             contacts: &[],
-            surfaced: &[],
+            footing: Footing::default(),
             water: None,
             reach: None,
         })
@@ -1520,7 +1591,7 @@ mod tests {
 
     fn click_for<'a>(selected: &'a [SimId], units: &'a [UnitView], db: &'a BlueprintDb, camera: &'a Camera, world: [f64; 2]) -> RightClick<'a> {
         let cursor = camera.world_to_screen([world[0], world[1], 8.0]).unwrap();
-        RightClick { selected, units, wrecks: &[], blueprints: db, team: Team::Blue, camera, cursor, ground: Some(world), attack_move: false, contacts: &[], surfaced: &[], water: None, reach: None }
+        RightClick { selected, units, wrecks: &[], blueprints: db, team: Team::Blue, camera, cursor, ground: Some(world), attack_move: false, contacts: &[], footing: Footing::default(), water: None, reach: None }
     }
 
     #[test]
@@ -1555,7 +1626,7 @@ mod tests {
         let selected = [SimId(1), SimId(2), SimId(3), SimId(4)];
         let at = |world: [f64; 2]| {
             let cursor = camera.world_to_screen([world[0], world[1], 8.0]).unwrap();
-            attack_ground_orders(&RightClick { selected: &selected, units: &units, wrecks: &wrecks, blueprints: &db, team: Team::Blue, camera: &camera, cursor, ground: Some(world), attack_move: false, contacts: &[], surfaced: &[], water: None, reach: None })
+            attack_ground_orders(&RightClick { selected: &selected, units: &units, wrecks: &wrecks, blueprints: &db, team: Team::Blue, camera: &camera, cursor, ground: Some(world), attack_move: false, contacts: &[], footing: Footing::default(), water: None, reach: None })
         };
         let point = |x: f64, y: f64| Vec2Fp::new(Fp::from_num(x), Fp::from_num(y));
         let armed = vec![SimId(1), SimId(3)];
@@ -1838,7 +1909,7 @@ mod tests {
             ground: Some(world),
             attack_move: true,
             contacts: &[],
-            surfaced: &[],
+            footing: Footing::default(),
             water: None,
             reach: None,
         });
@@ -1863,7 +1934,7 @@ mod tests {
             ground: Some([2_000.0, 2_050.0]),
             attack_move: true,
             contacts: &[],
-            surfaced: &[],
+            footing: Footing::default(),
             water: None,
             reach: None,
         });
@@ -1903,7 +1974,7 @@ mod tests {
                 ground: Some([2_000.0, 2_000.0]),
                 attack_move: false,
                 contacts: &[],
-                surfaced: &[],
+                footing: Footing::default(),
                 water: None,
                 reach: None,
             })
@@ -1920,15 +1991,15 @@ mod tests {
         let camera = camera();
         let units = [view(1, Team::Blue, db.id("t1_medium_tank"), &db, 1_800.0, 2_000.0)];
         let raw = |value: f64| (value * 4096.0) as i32;
-        let contact = |unit: Option<SimId>| crate::sim::world::ContactView { unit, x: raw(2_100.0), y: raw(2_000.0), z: raw(9.0), is_air: false, is_naval: false, is_sub: false, is_structure: false };
+        let contact = |unit: Option<SimId>| crate::sim::world::ContactView { unit, x: raw(2_100.0), y: raw(2_000.0), z: raw(9.0), is_air: false, is_naval: false, is_sub: false, is_submarine: false, is_structure: false };
         let cursor = camera.world_to_screen([2_100.0, 2_000.0, 9.0]).unwrap();
         let click = |contacts: &[crate::sim::world::ContactView]| {
-            right_click_orders(&RightClick { selected: &[SimId(1)], units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor, ground: Some([2_100.0, 2_000.0]), attack_move: false, contacts, surfaced: &[], water: None, reach: None })
+            right_click_orders(&RightClick { selected: &[SimId(1)], units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor, ground: Some([2_100.0, 2_000.0]), attack_move: false, contacts, footing: Footing::default(), water: None, reach: None })
         };
         assert_eq!(click(&[contact(Some(SimId(7)))]), [SimCommand::Attack { units: vec![SimId(1)], target: SimId(7) }]);
         assert!(matches!(click(&[contact(None)])[..], [SimCommand::AttackMove { .. }]), "a decoy is gone to");
         // What the cursor says: a tank reaches a contact on land, not one in the air.
-        let hover = RightClick { selected: &[SimId(1)], units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor, ground: None, attack_move: false, contacts: &[], surfaced: &[], water: None, reach: None };
+        let hover = RightClick { selected: &[SimId(1)], units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor, ground: None, attack_move: false, contacts: &[], footing: Footing::default(), water: None, reach: None };
         assert!(selection_reaches(&hover, TargetKind::Ground));
         assert!(!selection_reaches(&hover, TargetKind::Air));
     }
@@ -1942,9 +2013,9 @@ mod tests {
         let camera = camera();
         let units = [view(1, Team::Blue, db.id("t1_medium_tank"), &db, 1_800.0, 2_000.0)];
         let raw = |value: f64| (value * 4096.0) as i32;
-        let contacts = [crate::sim::world::ContactView { unit: Some(SimId(7)), x: raw(2_100.0), y: raw(2_000.0), z: raw(9.0), is_air: false, is_naval: false, is_sub: false, is_structure: false }];
+        let contacts = [crate::sim::world::ContactView { unit: Some(SimId(7)), x: raw(2_100.0), y: raw(2_000.0), z: raw(9.0), is_air: false, is_naval: false, is_sub: false, is_submarine: false, is_structure: false }];
         let cursor = camera.world_to_screen([2_100.0, 2_000.0, 9.0]).unwrap();
-        let click = RightClick { selected: &[SimId(1)], units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor, ground: Some([2_100.0, 2_000.0]), attack_move: false, contacts: &contacts, surfaced: &[], water: None, reach: None };
+        let click = RightClick { selected: &[SimId(1)], units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor, ground: Some([2_100.0, 2_000.0]), attack_move: false, contacts: &contacts, footing: Footing::default(), water: None, reach: None };
         assert_eq!(queued_commands(right_click_orders(&click)), [SimCommand::QueueAttack { units: vec![SimId(1)], target: SimId(7) }]);
     }
 
@@ -1959,7 +2030,7 @@ mod tests {
         let cursor = camera.world_to_screen([ground[0], ground[1], 0.0]).unwrap();
         for def in db.iter().filter(|def| !def.is_structure() && def.speed > Fp::ZERO && def.class != crate::sim::blueprints::UnitClass::Ammo) {
             let units = [view(1, Team::Blue, db.id(&def.key), &db, 1_000.0, 1_000.0)];
-            let click = RightClick { selected: &[SimId(1)], units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor, ground: Some(ground), attack_move: false, contacts: &[], surfaced: &[], water: None, reach: None };
+            let click = RightClick { selected: &[SimId(1)], units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor, ground: Some(ground), attack_move: false, contacts: &[], footing: Footing::default(), water: None, reach: None };
             let orders = right_click_orders(&click);
             assert!(matches!(orders[..], [SimCommand::Move { .. }]), "{} on a right-click: {orders:?}", def.key);
             assert!(matches!(move_orders(&click)[..], [SimCommand::Move { .. }]), "{} on a move order", def.key);
@@ -2441,7 +2512,7 @@ mod tests {
         let mut camera = Camera::new(10_240.0, [1600.0, 1000.0]);
         camera.look_at(world[0], world[1], 300.0);
         let cursor = camera.world_to_screen([world[0], world[1], 8.0]).unwrap();
-        let click = RightClick { selected, units, wrecks: &[], blueprints: db, team: Team::Blue, camera: &camera, cursor, ground: Some(world), attack_move: false, contacts: &[], surfaced: &[], water: Some(0.0), reach: Some(reach) };
+        let click = RightClick { selected, units, wrecks: &[], blueprints: db, team: Team::Blue, camera: &camera, cursor, ground: Some(world), attack_move: false, contacts: &[], footing: Footing::default(), water: Some(0.0), reach: Some(reach) };
         (right_click_orders(&click), right_click_target(&click))
     }
 
@@ -2487,6 +2558,24 @@ mod tests {
         assert!(map.can_reach(crate::sim::components::MoveClass::Hover, [9_000.0, 9_000.0], [2_000.0, 2_000.0], 10.0), "a hovercraft goes ashore");
     }
 
+    /// A dived submarine is not told to attack what only its deck gun can hit, and the refusal says
+    /// to surface, which it never does by itself (the design owner, 2026-12-31). Surfaced, it goes.
+    #[test]
+    fn a_dived_submarine_is_told_to_surface_before_it_shells_the_shore() {
+        let db = db();
+        let map = island(600.0);
+        let units = [view(1, Team::Blue, db.id("t1_attack_sub"), &db, 2_000.0, 1_200.0), view(2, Team::Red, db.id("mass_extractor"), &db, 2_000.0, 1_500.0)];
+        let mut camera = Camera::new(10_240.0, [1600.0, 1000.0]);
+        camera.look_at(2_000.0, 1_500.0, 300.0);
+        let cursor = camera.world_to_screen([2_000.0, 1_500.0, 8.0]).unwrap();
+        let click = RightClick { selected: &[SimId(1)], units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor, ground: Some([2_000.0, 1_500.0]), attack_move: false, contacts: &[], footing: Footing::default(), water: Some(0.0), reach: Some(&map) };
+        assert!(right_click_orders(&click).is_empty());
+        assert!(attack_refusal(&click).is_some_and(|why| why.starts_with("Surface first")), "{:?}", attack_refusal(&click));
+        let up = RightClick { footing: Footing { surfaced: &[SimId(1)], ..Footing::default() }, ..click };
+        assert_eq!(right_click_orders(&up), [SimCommand::Attack { units: vec![SimId(1)], target: SimId(2) }]);
+        assert_eq!(attack_refusal(&up), None);
+    }
+
     /// Aircraft go anywhere, whatever is under them: over land they were taken for land vehicles,
     /// and a gunship told to attack an extractor on another island was refused as out of reach
     /// (the design owner, 2027-01-02). A structure last seen and out of sight now is attacked as one in sight is.
@@ -2497,7 +2586,7 @@ mod tests {
         let across = [2_000.0, 9_000.0];
         let extractor = UnitView { remembered: true, ..view(1, Team::Red, db.id("mass_extractor"), &db, across[0], across[1]) };
         let mut flew = 0;
-        for def in db.iter().filter(|def| def.is_air() && weapons_reach(def, TargetKind::Ground)) {
+        for def in db.iter().filter(|def| def.is_air() && reach_against(def, TargetKind::Ground).is_some()) {
             let units = [extractor, view(2, Team::Blue, def.id, &db, 2_000.0, 2_000.0)];
             let (orders, pointer) = island_click(&[SimId(2)], &units, &db, &map, across);
             assert_eq!(orders, [SimCommand::Attack { units: vec![SimId(2)], target: SimId(1) }], "{}", def.key);
@@ -2526,7 +2615,7 @@ mod tests {
         units.extend(ships.iter().map(|id| view(id.0, Team::Blue, BlueprintId((id.0 - 100) as u16), &db, sea[0] + 200.0, sea[1] + 200.0)));
         let camera = camera();
         let click = |selected: &[SimId], ground: [f64; 2], attack_move: bool| {
-            let click = RightClick { selected, units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor: [f64::MIN, f64::MIN], ground: Some(ground), attack_move, contacts: &[], surfaced: &[], water: Some(0.0), reach: Some(&map) };
+            let click = RightClick { selected, units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor: [f64::MIN, f64::MIN], ground: Some(ground), attack_move, contacts: &[], footing: Footing::default(), water: Some(0.0), reach: Some(&map) };
             let orders = right_click_orders(&click);
             if !attack_move {
                 assert_eq!(orders, move_orders(&click), "the Move order goes by the same rule");
@@ -2568,10 +2657,10 @@ mod tests {
         ];
         units.sort_by_key(|unit| unit.id);
         let raw = |value: f64| (value * 4096.0) as i32;
-        let contact = |unit: Option<SimId>| crate::sim::world::ContactView { unit, x: raw(2_000.0), y: raw(2_000.0), z: raw(9.0), is_air: false, is_naval: false, is_sub: false, is_structure: true };
+        let contact = |unit: Option<SimId>| crate::sim::world::ContactView { unit, x: raw(2_000.0), y: raw(2_000.0), z: raw(9.0), is_air: false, is_naval: false, is_sub: false, is_submarine: false, is_structure: true };
         let at = |selected: &[SimId], contacts: &[crate::sim::world::ContactView], world: [f64; 2]| {
             let cursor = camera.world_to_screen([world[0], world[1], 9.0]).unwrap();
-            let click = RightClick { selected, units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor, ground: Some(world), attack_move: false, contacts, surfaced: &[], water: None, reach: None };
+            let click = RightClick { selected, units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor, ground: Some(world), attack_move: false, contacts, footing: Footing::default(), water: None, reach: None };
             (right_click_orders(&click), right_click_target(&click))
         };
         let blip = [2_000.0, 2_000.0];
@@ -2585,7 +2674,7 @@ mod tests {
         // The Attack order (I) picks the target too, and fires at the ground elsewhere.
         let attack = |contacts: &[crate::sim::world::ContactView], world: [f64; 2]| {
             let cursor = camera.world_to_screen([world[0], world[1], 9.0]).unwrap();
-            attack_ground_orders(&RightClick { selected: &[SimId(1), SimId(2)], units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor, ground: Some(world), attack_move: false, contacts, surfaced: &[], water: None, reach: None })
+            attack_ground_orders(&RightClick { selected: &[SimId(1), SimId(2)], units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor, ground: Some(world), attack_move: false, contacts, footing: Footing::default(), water: None, reach: None })
         };
         assert_eq!(attack(&[], [2_000.0, 2_200.0]), [SimCommand::Attack { units: vec![SimId(1)], target: SimId(3) }], "the generator, by the one in reach");
         assert_eq!(attack(&[contact(Some(SimId(9)))], blip), [SimCommand::Attack { units: vec![SimId(1)], target: SimId(9) }], "the contact");
