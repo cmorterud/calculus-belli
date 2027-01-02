@@ -386,6 +386,43 @@ fn a_strategic_launch_its_strike_and_a_commander_blowing_up_reach_every_player_s
     }
 }
 
+/// A strategic missile's strike and a commander's explosion are seen by everyone, fog or not (Cody,
+/// 2027-01-02): each player's snapshot carries them to be drawn. Nothing else in the fog is: not the
+/// missile on its way, nor the blast of a generator it sets off.
+#[test]
+fn a_nuclear_strike_and_a_commander_blowing_up_are_seen_through_the_fog() {
+    use sim_core::sim::world::ProjectileKind;
+    // Blue strikes a Red commander and a Red T2 generator that Blue has no sight of; and a Blue
+    // commander goes up by itself, out of Red's sight.
+    let (mut world, silo, _, _) = nuclear_standoff();
+    world.config.fog_of_war = true;
+    let rig = world.blueprints.id("command_rig");
+    let theirs = world.spawn_mobile(rig, Team::Red, point(3_320, 450));
+    structure(&mut world, "power_generator_t2", Team::Red, 180, 24);
+    let ours = world.spawn_mobile(rig, Team::Blue, point(1_400, 3_000));
+    world.advance_tick(&[SimCommand::AttackGround { units: vec![silo], point: ground_zero() }, SimCommand::SelfDestruct { units: vec![ours] }]);
+    // What each side is shown: strikes, and how wide each blast is, in units.
+    let mut shown = [(0, Vec::new()), (0, Vec::new())];
+    for _ in 0..600 {
+        for (viewer, (strikes, blasts)) in [Team::Blue, Team::Red].into_iter().zip(&mut shown) {
+            let snapshot = world.snapshot_for(Some(viewer));
+            *strikes += snapshot.landed.iter().filter(|shot| shot.kind == ProjectileKind::StrategicMissile).count();
+            blasts.extend(snapshot.blasts.iter().map(|blast| blast.radius >> 12));
+            assert!(viewer == Team::Blue || snapshot.projectiles.iter().all(|shot| shot.kind != ProjectileKind::StrategicMissile || world.visibility.is_visible(viewer, shot.x, shot.y)), "Red sees the missile only where it has sight");
+        }
+        if !alive(&world, theirs) && !alive(&world, ours) {
+            break;
+        }
+        world.advance_tick(&[]);
+    }
+    let [(blue_strikes, blue_blasts), (red_strikes, red_blasts)] = shown;
+    assert_eq!((blue_strikes, red_strikes), (1, 1), "both see the strike, once");
+    assert_eq!(blue_blasts.iter().filter(|&&radius| radius == 300).count(), 2, "Blue sees both commanders go up: {blue_blasts:?}");
+    assert_eq!(red_blasts.iter().filter(|&&radius| radius == 300).count(), 2, "Red sees both commanders go up: {red_blasts:?}");
+    assert_eq!(red_blasts.len(), 3, "Red sees its own generator go up");
+    assert_eq!(blue_blasts.len(), 2, "but Blue, out of sight of it, does not");
+}
+
 /// Where a projectile is, by its id.
 fn projectile_at(world: &SimWorld, id: SimId) -> Option<sim_core::math::fp::Vec3Fp> {
     world.projectiles.iter().find(|projectile| projectile.0 == id).and_then(|&(_, entity)| world.ecs.get::<&sim_core::sim::components::Position>(entity).ok().map(|position| position.0))

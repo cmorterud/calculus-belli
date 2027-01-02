@@ -472,11 +472,13 @@ pub struct SimSnapshot {
     pub projectiles: Vec<ProjectileView>,
     /// Projectiles gone since the last tick, at the point where they struck, or ran out. One
     /// fired this tick too, at something within a tick's flight, says where from, and is in no
-    /// snapshot's `projectiles` (`point_blank`).
+    /// snapshot's `projectiles` (`point_blank`). Only those in sight, but for a strategic missile,
+    /// whose strike everyone sees.
     pub landed: Vec<ProjectileView>,
     /// Direct contacts with a shield this tick, sorted by projectile ID.
     pub shield_impacts: Vec<ShieldImpactView>,
-    /// Blasts of units destroyed this tick that blow up as they go.
+    /// Blasts of units destroyed this tick that blow up as they go: those in sight, and every
+    /// commander's, seen through the fog.
     pub blasts: Vec<BlastView>,
     pub wrecks: Vec<WreckView>,
     /// The shields of generators the viewer can see.

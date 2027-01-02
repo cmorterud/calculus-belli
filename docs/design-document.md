@@ -1046,6 +1046,8 @@ Fog is a grid of cells 80 units wide. For each team and each kind of sensing (si
 | **Sonar** | Submerged units and nothing else |
 | **Deep scan** | As radar, and also sees through cloaks, stealth and decoys |
 
+**Two explosions are seen through the fog**, by everyone and wherever they are: a strategic missile striking, and a commander blowing up. Only the explosion shows. The missile on its way, what it destroys, and the debris left stay hidden, and it gives no sight of the ground.
+
 **Anything sensed can be fired at.** Radar therefore lets long-range guns reach their full range, and is worth a great deal.
 
 Radars, sonars and deep scan arrays have an upkeep, and stop working when it is not paid.
@@ -1995,7 +1997,7 @@ There are no sound files. Every sound is made as it plays, from sine tones, filt
 - Each tick starts at most 4 guns, 3 impacts, 3 deaths, 2 missiles and 2 lasers, the heaviest and nearest kept and made slightly louder for the rest.
 - Artillery reports are at least 1.4 seconds apart.
 
-Three things are heard across the whole map: a commander's explosion, a strategic missile striking, and the warning of a launch. The two explosions turn everything else down while they last.
+Three things are heard across the whole map: a commander's explosion, a strategic missile striking, and the warning of a launch. The two explosions are seen through the fog too (22.2), and turn everything else down while they last.
 
 ### 36.2 The score
 

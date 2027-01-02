@@ -13,7 +13,7 @@ use super::instances::{great_shot, light_bar, light_ring_instance, LEVEL, BREAKE
 use super::meshes::Shape;
 use crate::sim::blueprints::FactionId;
 use crate::sim::components::{SimId, WreckKind};
-use crate::sim::world::{point_blank, ProjectileKind, ProjectileView, SimSnapshot, UnitView, WreckMotion, WreckView};
+use crate::sim::world::{point_blank, DetonationKind, ProjectileKind, ProjectileView, SimSnapshot, UnitView, WreckMotion, WreckView};
 
 /// The most puffs kept at once. The oldest go first, so that a huge battle cannot slow the frame.
 const MAX_PUFFS: usize = 6_000;
@@ -1715,7 +1715,9 @@ impl Effects {
             // A missile that ends high in the air was shot down, or is an interceptor that met its
             // missile: it bursts there, with no mushroom cloud, ring of dust, or mark below.
             let missile = matches!(projectile.kind, ProjectileKind::TacticalMissile | ProjectileKind::StrategicMissile | ProjectileKind::Interceptor);
-            if missile && at[2] - ground(at[0], at[1]).max(water.unwrap_or(f64::MIN)) > AIRBURST_HEIGHT {
+            // Every strategic strike is told, seen or not, so one gone without is no strike either.
+            let no_strike = projectile.kind == ProjectileKind::StrategicMissile && struck.is_none();
+            if no_strike || missile && at[2] - ground(at[0], at[1]).max(water.unwrap_or(f64::MIN)) > AIRBURST_HEIGHT {
                 let across = if projectile.kind == ProjectileKind::StrategicMissile { NUCLEAR_AIRBURST_SIZE } else { least.max(blast) };
                 let life = self.fireball_of(style.gunnery, at, across, time, seed);
                 self.smoke_of(style.gunnery, at, across, life, 3, time, seed);
@@ -1763,6 +1765,11 @@ impl Effects {
             let [x, y, z] = struck.from.unwrap_or([struck.x, struck.y, struck.z]);
             strike(&ProjectileView { x, y, z, ..*struck });
         }
+        // A strategic missile that came down out of sight was never seen in flight.
+        let was_seen = |id: SimId| previous.projectiles.binary_search_by_key(&id, |projectile| projectile.id).is_ok();
+        for struck in current.landed.iter().filter(|struck| struck.kind == ProjectileKind::StrategicMissile && struck.from.is_none() && !was_seen(struck.id)) {
+            strike(struck);
+        }
         // A shell's look is kept while it flies, and for the frames that draw it on to where it
         // struck.
         let known = |projectiles: &[ProjectileView], id: SimId| projectiles.binary_search_by_key(&id, |projectile| projectile.id).is_ok();
@@ -1809,9 +1816,12 @@ impl Effects {
             let at = [x, y, water.map_or(height, |water| height.max(water))];
             let size = (f64::from(blast.radius) * RAW_TO_WORLD * 2.0) as f32;
             let seed = (u64::from(current.tick) << 20) ^ index as u64 ^ 0x5eed;
-            // Whose it was: the nearest of its side's that went with it.
+            // Whose it was: a commander's is told, seen or not, and for any other, the nearest of its
+            // side's that went with it.
+            let told = current.detonations.iter().find(|detonation| detonation.kind == DetonationKind::Commander && [detonation.x, detonation.y] == [blast.x, blast.y]);
             let away = |unit: &&UnitView| f64::from(unit.x - blast.x).hypot(f64::from(unit.y - blast.y));
-            let gunnery = gone.iter().filter(|unit| unit.team == blast.team).min_by(|a, b| away(a).total_cmp(&away(b))).map_or_else(Gunnery::default, |unit| Gunnery::of(unit.faction));
+            let nearest = || gone.iter().filter(|unit| unit.team == blast.team).min_by(|a, b| away(a).total_cmp(&away(b))).map(|unit| unit.faction);
+            let gunnery = told.map(|detonation| detonation.faction).or_else(nearest).map_or_else(Gunnery::default, Gunnery::of);
             self.explode(at, size, gunnery, time, seed);
             if let Some(spot) = marks(at, SCAR_REACH) {
                 self.ground_flash_of(gunnery, spot, size, time);
@@ -3434,13 +3444,46 @@ mod tests {
             let mut before = snapshot(1);
             before.projectiles = vec![shell(5, kind)];
             let mut effects = Effects::new();
-            effects.note_events(&before, &snapshot(2), 0.0, &|_, _| 0.0, None, &[]);
+            let mut after = snapshot(2);
+            after.landed = before.projectiles.clone();
+            effects.note_events(&before, &after, 0.0, &|_, _| 0.0, None, &[]);
             effects
         };
         let (mut nuke, mut tactical) = (blast(ProjectileKind::StrategicMissile), blast(ProjectileKind::TacticalMissile));
         assert!(nuke.len() >= tactical.len() * 2, "{} puffs from a nuke, {} from a tactical missile", nuke.len(), tactical.len());
         assert!(count(&mut nuke, 8.0, Shape::Smoke) >= 8, "the cloud still stands");
         assert_eq!(count(&mut tactical, 8.0, Shape::Smoke), 0, "the missile's smoke is long gone");
+    }
+
+    /// A strategic missile that comes down out of sight, and a commander that dies there, were in no
+    /// snapshot before: each still goes up, once, in its own faction's fire (Cody, 2027-01-02).
+    #[test]
+    fn a_nuke_and_a_commander_go_up_though_neither_was_seen_before() {
+        use crate::sim::world::{BlastView, Detonation};
+        let faction = super::super::instances::DIRECTORATE;
+        let struck = ProjectileView { faction, ..shell(5, ProjectileKind::StrategicMissile) };
+        let drawn = |before: &SimSnapshot, after: &SimSnapshot| {
+            let mut effects = Effects::new();
+            effects.note_events(before, after, 0.0, &|_, _| 0.0, None, &[]);
+            effects
+        };
+        let strike = SimSnapshot { landed: vec![struck], ..snapshot(2) };
+        let unseen = drawn(&snapshot(1), &strike);
+        let seen = drawn(&SimSnapshot { projectiles: vec![struck], ..snapshot(1) }, &strike);
+        assert!(unseen.len() > 20, "a mushroom cloud: {} puffs", unseen.len());
+        assert_eq!(unseen.len(), seen.len(), "the same cloud, and only one");
+        // One that flies out of sight just over the ground has not struck where it was last seen.
+        let gone = drawn(&SimSnapshot { projectiles: vec![struck], ..snapshot(1) }, &snapshot(2));
+        assert!(gone.len() < seen.len() / 2, "no mushroom cloud: {} puffs", gone.len());
+
+        let mut dies = snapshot(2);
+        dies.blasts = vec![BlastView { team: Team::Red, x: 4096 * 900, y: 0, radius: 4096 * 300 }];
+        let plain = drawn(&snapshot(1), &dies);
+        dies.detonations = vec![Detonation { kind: DetonationKind::Commander, x: 4096 * 900, y: 0, faction }];
+        let told = drawn(&snapshot(1), &dies);
+        assert!(!told.is_empty());
+        assert_eq!(plain.rings.len(), 0, "nobody says whose it was");
+        assert!(!told.rings.is_empty(), "the Directorate's ring of light");
     }
 
     /// A missile's tail burns as it flies, and an artillery round leaves a wisp of smoke.
