@@ -208,7 +208,61 @@ fn a_factory_assisting_a_helper_builds_off_the_queue_that_one_helps() {
     }
 }
 
-/// The units a chain of helpers makes go to the nearest rally point along it.
+/// Which factory's rally point each factory's units go to, as the interface is told.
+fn rallies_from(world: &SimWorld, made: &[SimId]) -> Vec<SimId> {
+    let factories = world.snapshot_for(Some(Team::Blue)).factories;
+    made.iter().map(|&id| factories.iter().find(|factory| factory.id == id).unwrap().rally_from.unwrap_or(id)).collect()
+}
+
+/// A factory helping another sends what it makes to that one's rally point, though it has one of
+/// its own, which it goes back to once it stops helping.
+#[test]
+fn a_helping_factory_sends_its_units_to_the_rally_point_of_the_one_it_helps() {
+    let mut world = rich_world();
+    let factory = world.blueprints.id("land_factory_t1");
+    let tank = world.blueprints.id("t1_medium_tank");
+    let (x, y) = (world.spawn_finished_structure(factory, Team::Blue, 50, 50).unwrap(), world.spawn_finished_structure(factory, Team::Blue, 60, 50).unwrap());
+    let (shared, own) = (point(2_500, 4_000), point(4_500, 1_000));
+    world.advance_tick(&[
+        SimCommand::SetRally { factory: x, point: shared },
+        SimCommand::SetRally { factory: y, point: own },
+        SimCommand::Assist { units: vec![y], target: x },
+        SimCommand::QueueUnit { factory: y, blueprint: tank, count: 1 },
+        SimCommand::QueueUnit { factory: x, blueprint: tank, count: 3 },
+    ]);
+    let near = |world: &SimWorld, goal: Vec2Fp| {
+        let place = |entity| world.ecs.get::<&sim_core::sim::components::Position>(entity).unwrap().0.xy();
+        let is_tank = |entity| world.ecs.get::<&sim_core::sim::components::Blueprinted>(entity).is_ok_and(|unit| unit.0 == tank);
+        world.units.iter().filter(|&&(_, entity)| is_tank(entity) && (place(entity).y - goal.y).abs() < fp_int(200) && (place(entity).x - goal.x).abs() < fp_int(200)).count()
+    };
+    assert_eq!(rallies_from(&world, &[x, y]), [x, x]);
+    assert!(run_until(&mut world, 3_000, |world| near(world, shared) == 4), "all four gather at X's rally point, the one Y was told to build too");
+    world.advance_tick(&[SimCommand::Stop { units: vec![y] }]);
+    world.advance_tick(&[SimCommand::QueueUnit { factory: y, blueprint: tank, count: 1 }]);
+    assert_eq!(rallies_from(&world, &[x, y]), [x, y]);
+    assert!(run_until(&mut world, 3_000, |world| near(world, own) == 1), "on its own again, Y uses its own");
+}
+
+/// A line of helpers goes by the rally point at its head, or the nearest to it there is. In a
+/// ring of them each keeps its own, rather than trading places.
+#[test]
+fn helpers_in_a_line_go_by_its_head_and_in_a_ring_by_their_own() {
+    let mut world = rich_world();
+    let factory = world.blueprints.id("land_factory_t1");
+    let made: Vec<SimId> = (0..3).map(|index| world.spawn_finished_structure(factory, Team::Blue, 30 + 10 * index, 40).unwrap()).collect();
+    let (a, b, c) = (made[0], made[1], made[2]);
+    let rally = |factory: SimId, x: i32| SimCommand::SetRally { factory, point: point(x, 4_000) };
+    world.advance_tick(&[SimCommand::Assist { units: vec![b], target: a }, SimCommand::Assist { units: vec![c], target: b }, rally(c, 3_000)]);
+    assert_eq!(rallies_from(&world, &made), [a, b, c], "only the last has one, and uses it");
+    world.advance_tick(&[rally(b, 2_000)]);
+    assert_eq!(rallies_from(&world, &made), [a, b, b]);
+    world.advance_tick(&[rally(a, 1_000)]);
+    assert_eq!(rallies_from(&world, &made), [a, a, a]);
+    world.advance_tick(&[SimCommand::Assist { units: vec![a], target: b }]);
+    assert_eq!(rallies_from(&world, &made), [a, b, b], "the two help each other, and the third helps B");
+}
+
+/// The units a chain of helpers makes go to the rally point of the factory at its head.
 #[test]
 fn a_chain_of_helpers_shares_the_rally_point() {
     let mut world = rich_world();

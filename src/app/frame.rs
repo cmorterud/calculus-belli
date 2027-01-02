@@ -22,6 +22,7 @@ use winit::event_loop::ActiveEventLoop;
 
 use super::autotest::{Autotest, capture};
 use super::game::Game;
+use super::hands::RowDrag;
 use super::hearing::entrance_sound;
 use super::interface::{Asked, Shown};
 use super::orders::commander_of;
@@ -288,11 +289,11 @@ impl Game {
         if fraction >= 0.4 {
             // Zoomed out, show how extractors find deposits.
             self.hands.placing = Some(self.map.blueprints.id("mass_extractor"));
-            self.hands.line_start = None;
+            self.hands.row = None;
         } else {
             self.hands.placing = Some(self.map.blueprints.id("power_generator"));
             let anchor = [self.camera.viewport()[0] * 0.3, self.camera.viewport()[1] * 0.3];
-            self.hands.line_start = self.camera.screen_to_ground(anchor, &self.map.heights).map(|ground| placement_cell(ground, 1));
+            self.hands.row = self.camera.screen_to_ground(anchor, &self.map.heights).map(|ground| RowDrag { start: placement_cell(ground, 1), pressed_at: anchor, queued: true });
         }
         let kinds = [
             MarkerKind::Move,
