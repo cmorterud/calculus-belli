@@ -61,6 +61,7 @@ Build an economy, out-produce your opponent across land, sea and air, and destro
 
 - [`data/tutorial.toml`](data/tutorial.toml): the tutorial's six lessons (`?tutorial` in the browser, `--tutorial` on the desktop), on the controls, the economy, what things cost, and counters
 - [`data/campaign.toml`](data/campaign.toml): the campaign's missions against a scripted enemy, with both bases already standing (`?campaign` in the browser, `--campaign` on the desktop); [`docs/adding-a-campaign-level.md`](docs/adding-a-campaign-level.md) says how to write one
+- [`docs/design-document.md`](docs/design-document.md): how the whole game works, every mechanic and algorithm in plain English, with every unit's numbers
 - [`docs/how-balance-works.md`](docs/how-balance-works.md): the balance model in plain language
 - [`SPECIFICATION.md`](SPECIFICATION.md): the engine design and its acceptance gates
 - [`GAME_SPECIFICATION.md`](GAME_SPECIFICATION.md): the game design, with the slice's scope in §18, set in a civil war between the two halves of a colony garrison (§1.1)
