@@ -578,7 +578,7 @@ impl SimWorld {
                         return TaskStep::Done;
                     }
                     let target_position = self.ecs.get::<&Position>(target_entity).expect("units have positions").0.xy();
-                    let target_radius = self.ecs.get::<&UnitStats>(target_entity).expect("units have stats").radius;
+                    let target_radius = self.ground_radius(target_entity);
                     if !self.reaches(entity, target, here, target_position, range + target_radius) {
                         return TaskStep::MoveTo(target_position);
                     }
