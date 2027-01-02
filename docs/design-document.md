@@ -872,6 +872,7 @@ Before firing a flat shell or a beam, the unit checks the flight. It steps the r
 - If a target the unit picked is hidden, it is **passed over** for 5 seconds. A unit remembers up to four such targets. The check is also made while searching, so that a unit with many hidden enemies near it finds the one it can hit.
 - If the player ordered the target, the unit **walks closer** until the shot is clear, as long as it is getting closer. If it stops getting closer for 2 seconds it fires anyway.
 - A shot at a spot of ground must land within 8 units of it, or within its blast.
+- **The player is shown it.** With units selected, the ground inside their ground-fire ring that the ground in between keeps every one of their guns from hitting is hatched, and the ring is dashed there. An attack on a structure that no selected unit has a clear shot at, from anywhere it can go, is refused with "Ground in the way". The player's orders are all this changes: the units, and the AI, do as above.
 - Artillery, missiles, bombs and anti-air do not check.
 
 ### 17.5 What a unit does on its own

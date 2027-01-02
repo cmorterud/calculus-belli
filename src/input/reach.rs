@@ -8,9 +8,16 @@
 //! check scans the cells around the target nearest first and stops at the first one in the
 //! unit's region, so a reachable target costs little and only a refusal scans the whole circle.
 
+use std::collections::BTreeMap;
+use std::sync::{Mutex, PoisonError};
+
+use crate::input::line_of_fire::middle;
+use crate::math::fp::{Fp, Vec2Fp, Vec3Fp};
+use crate::sim::combat::shot_is_clear;
 use crate::sim::components::MoveClass;
 use crate::sim::config::TERRAIN_CELL_UNITS;
 use crate::sim::terrain::{Terrain, COST_IMPASSABLE};
+use crate::sim::world::UnitView;
 
 /// No region: a cell the mover cannot be in.
 const NONE: u32 = 0;
@@ -26,6 +33,24 @@ pub struct ReachMap {
     land: Vec<u32>,
     naval: Vec<u32>,
     amphibious: Vec<u32>,
+    /// The ground itself, for whether it stops a shot.
+    terrain: Terrain,
+    /// What `has_shot` found, as the pointer asks again every frame it is over a target. A
+    /// structure stays where it is, and so does the ground.
+    shots: Mutex<BTreeMap<ShotKey, bool>>,
+}
+
+/// A kind of unit, the region it moves in, and where its target is.
+type ShotKey = (u16, u32, [i32; 3]);
+
+/// A kind of unit whose guns all fire flat, looking for somewhere to fire from.
+pub struct Gunner<'a> {
+    pub blueprint: u16,
+    pub class: MoveClass,
+    pub region: u32,
+    pub radius: Fp,
+    /// The reach and the shells' speed of each gun.
+    pub guns: &'a [(f64, Fp)],
 }
 
 impl ReachMap {
@@ -38,7 +63,13 @@ impl ReachMap {
             land: regions(MoveClass::Land),
             naval: regions(MoveClass::Naval),
             amphibious: regions(MoveClass::Hover),
+            terrain: terrain.clone(),
+            shots: Mutex::default(),
         }
+    }
+
+    pub const fn terrain(&self) -> &Terrain {
+        &self.terrain
     }
 
     fn grid(&self, class: MoveClass) -> Option<&[u32]> {
@@ -95,6 +126,42 @@ impl ReachMap {
         };
         // Ring by ring outwards from the target, so a reachable target is found early.
         (0..=radius).any(|ring| ring_cells(cx, cy, ring).any(|(x, y)| Self::region_at(grid, self.cells, x, y) == region && in_reach(x, y)))
+    }
+}
+
+impl ReachMap {
+    /// Whether the ground leaves these guns a shot at a structure from the middle of any cell they
+    /// can go to. Nearest first, so that only a target with no shot at it, or hardly any, takes a
+    /// look at the whole circle, and that once.
+    pub fn has_shot(&self, gunner: &Gunner<'_>, target: &UnitView) -> bool {
+        let Some(grid) = self.grid(gunner.class) else {
+            return true;
+        };
+        let key = (gunner.blueprint, gunner.region, [target.x, target.y, target.z]);
+        if let Some(&known) = self.shots.lock().unwrap_or_else(PoisonError::into_inner).get(&key) {
+            return known;
+        }
+        let raw = |value: i32| f64::from(value) / 4096.0;
+        let (at, wide) = ([raw(target.x), raw(target.y)], raw(target.radius));
+        let longest = gunner.guns.iter().map(|gun| gun.0).fold(0.0, f64::max) + wide;
+        let (cx, cy) = self.cell(at);
+        let clear_from = |x: i32, y: i32| {
+            let from = [(f64::from(x) + 0.5) * self.cell_units, (f64::from(y) + 0.5) * self.cell_units];
+            let apart = (from[0] - at[0]).hypot(from[1] - at[1]);
+            if apart > longest {
+                return false;
+            }
+            // It stands on the ground or floats, and its guns are on top of it, as `Shooter::muzzle` has them.
+            let spot = Vec2Fp::new(Fp::from_num(from[0]), Fp::from_num(from[1]));
+            let ground = self.terrain.height_at(spot);
+            let stands = if gunner.class == MoveClass::Land { ground } else { ground.max(self.terrain.water_level()) };
+            let muzzle = Vec3Fp::new(spot.x, spot.y, stands + gunner.radius * 2);
+            gunner.guns.iter().any(|&(range, speed)| apart <= range + wide && shot_is_clear(&self.terrain, muzzle, middle(target), speed))
+        };
+        let rings = (longest / self.cell_units).ceil() as i32 + 1;
+        let found = (0..=rings).any(|ring| ring_cells(cx, cy, ring).any(|(x, y)| Self::region_at(grid, self.cells, x, y) == gunner.region && clear_from(x, y)));
+        self.shots.lock().unwrap_or_else(PoisonError::into_inner).insert(key, found);
+        found
     }
 }
 

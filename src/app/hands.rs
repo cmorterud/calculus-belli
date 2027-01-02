@@ -345,7 +345,7 @@ impl Hands {
             // Ctrl (or Cmd) makes a move a formation move. A move goes when
             // the button comes up, so that holding it shows where the units
             // end up and a drag turns them; anything else goes now.
-            let reason = if self.alt_held { "The selected units cannot do that" } else { right_click_refusal(field.session, &self.selection, field.camera, field.map) };
+            let reason = if self.alt_held { "The selected units cannot do that" } else { right_click_refusal(field.session, &self.selection, field.camera, field.map, "The selected units cannot do that") };
             self.hold_move(field, MouseButton::Right, (self.alt_held, self.shift_held, self.command_held), reason, right_click_orders);
         }
     }
@@ -388,7 +388,8 @@ impl Hands {
                 self.hold_move(field, MouseButton::Left, (self.alt_held, self.shift_held, true), "The selected units cannot move", plan);
             }
             ArmedOrder::AttackGround => {
-                if self.click_order(field, false, "Nothing selected can fire at that", attack_ground_orders) && !self.shift_held {
+                let reason = right_click_refusal(field.session, &self.selection, field.camera, field.map, "Nothing selected can fire at that");
+                if self.click_order(field, false, reason, attack_ground_orders) && !self.shift_held {
                     self.armed = None;
                 }
             }

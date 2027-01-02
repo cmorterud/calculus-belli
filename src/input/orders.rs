@@ -146,42 +146,110 @@ fn reach_against(def: &crate::sim::blueprints::Blueprint, kind: TargetKind) -> O
     def.weapon.iter().chain(&def.extra_weapons).filter(|weapon| weapon_hits(weapon, kind)).map(|weapon| weapon.range.to_num::<f64>()).reduce(f64::max)
 }
 
-/// Leaves out of an attack the units that could never fire at the target: those with no weapon
-/// that hits its kind (a tank at an aircraft), and those that move where no spot comes within
-/// their reach of it (a destroyer at what stands deep inland, a tank at what stands on an
-/// island). They keep to what they were doing, as if never told. Aircraft, which fly anywhere,
-/// are always in reach; so is a target in the air, which goes anywhere. Structures are left as
-/// they are, as their reach is checked from where they stand.
-fn able_to_attack(ids: &mut Vec<SimId>, click: &RightClick<'_>, point: [f64; 2], radius: f64, kind: TargetKind) {
-    // Units of one kind standing in one region all reach or all do not: worked out once.
-    let mut known: Vec<((u16, u32), bool)> = Vec::new();
-    ids.retain(|id| {
-        let Ok(index) = click.units.binary_search_by_key(id, |unit| unit.id) else {
-            return true;
-        };
-        let unit = &click.units[index];
-        if unit.blueprint == u16::MAX {
-            return true;
-        }
-        let def = click.blueprints.get(BlueprintId(unit.blueprint));
-        let Some(range) = reach_against(def, kind) else {
-            return false;
-        };
-        let (Some(map), false, false) = (click.reach, def.is_structure(), kind == TargetKind::Air) else {
-            return true;
-        };
+/// What becomes of a unit told to attack.
+#[derive(Copy, Clone, Debug, PartialEq, Eq)]
+enum Prospect {
+    Able,
+    /// No weapon of it hits the target's kind, or reaches it from anywhere it can go.
+    OutOfReach,
+    /// It gets within reach, and the ground stops its shells from everywhere that it does.
+    GroundInTheWay,
+}
+
+/// A target as an attack sees it: where it is, how wide, and what.
+#[derive(Copy, Clone)]
+struct Aim<'a> {
+    point: [f64; 2],
+    radius: f64,
+    kind: TargetKind,
+    /// The structure it is, if it is one in sight: it stays where it is, so whether the ground
+    /// hides it does not change, as it may for what moves.
+    structure: Option<&'a UnitView>,
+}
+
+impl<'a> Aim<'a> {
+    fn at(unit: &'a UnitView, kind: TargetKind) -> Self {
         let raw = |value: i32| f64::from(value) / 4096.0;
-        let Some(region) = map.region_of(def.movement, [raw(unit.x), raw(unit.y)]) else {
-            return true;
-        };
-        let key = (unit.blueprint, region);
-        if let Some(&(_, reaches)) = known.iter().find(|(seen, _)| *seen == key) {
-            return reaches;
-        }
-        let reaches = map.region_reaches(def.movement, region, point, range + radius);
-        known.push((key, reaches));
-        reaches
-    });
+        Self { point: [raw(unit.x), raw(unit.y)], radius: raw(unit.radius), kind, structure: unit.is_structure.then_some(unit) }
+    }
+}
+
+/// Leaves out of an attack the units that could never fire at the target: those with no weapon
+/// that hits its kind (a tank at an aircraft), those that move where no spot comes within
+/// their reach of it (a destroyer at what stands deep inland, a tank at what stands on an
+/// island), and those the ground gives no shot at it from any such spot (a frigate at what
+/// stands on top of a bank). They keep to what they were doing, as if never told. Aircraft, which
+/// fly anywhere, are always in reach; so is a target in the air, which goes anywhere.
+/// Structures are left as they are, as their reach is checked from where they stand.
+fn able_to_attack(ids: &mut Vec<SimId>, click: &RightClick<'_>, aim: Aim<'_>) {
+    let mut known = Vec::new();
+    ids.retain(|&id| prospect(id, click, aim, &mut known) == Prospect::Able);
+}
+
+/// What becomes of one unit told to attack. Units of one kind standing in one region all fare
+/// alike, so `known` has it worked out once.
+fn prospect(id: SimId, click: &RightClick<'_>, aim: Aim<'_>, known: &mut Vec<((u16, u32), Prospect)>) -> Prospect {
+    let Ok(index) = click.units.binary_search_by_key(&id, |unit| unit.id) else {
+        return Prospect::Able;
+    };
+    let unit = &click.units[index];
+    if unit.blueprint == u16::MAX {
+        return Prospect::Able;
+    }
+    let def = click.blueprints.get(BlueprintId(unit.blueprint));
+    let Some(range) = reach_against(def, aim.kind) else {
+        return Prospect::OutOfReach;
+    };
+    let (Some(map), false, false) = (click.reach, def.is_structure(), aim.kind == TargetKind::Air) else {
+        return Prospect::Able;
+    };
+    let raw = |value: i32| f64::from(value) / 4096.0;
+    let Some(region) = map.region_of(def.movement, [raw(unit.x), raw(unit.y)]) else {
+        return Prospect::Able;
+    };
+    let variant = click.blueprints.variant(BlueprintId(unit.blueprint), unit.faction);
+    let key = (variant.0, region);
+    if let Some(&(_, prospect)) = known.iter().find(|(seen, _)| *seen == key) {
+        return prospect;
+    }
+    let prospect = if !map.region_reaches(def.movement, region, aim.point, range + aim.radius) {
+        Prospect::OutOfReach
+    } else if aim.structure.is_some_and(|target| !has_shot(map, variant, region, click.blueprints, target)) {
+        Prospect::GroundInTheWay
+    } else {
+        Prospect::Able
+    };
+    known.push((key, prospect));
+    prospect
+}
+
+/// Whether a kind of unit gets a shot at a structure from somewhere in its region, over the ground
+/// or past it. What walks the seabed is given the benefit of the doubt: it fires only from the
+/// shallows, which a region does not tell.
+fn has_shot(map: &super::reach::ReachMap, blueprint: BlueprintId, region: u32, blueprints: &BlueprintDb, target: &UnitView) -> bool {
+    use super::line_of_fire::{fires_flat, hits_ground};
+    use crate::sim::components::MoveClass;
+    let def = blueprints.get(blueprint);
+    if !matches!(def.movement, MoveClass::Land | MoveClass::Naval | MoveClass::Hover) {
+        return true;
+    }
+    let raw = |value: i32| f64::from(value) / 4096.0;
+    let weapons = || def.weapon.iter().chain(&def.extra_weapons).filter(|weapon| hits_ground(weapon));
+    let over = weapons().filter(|weapon| !fires_flat(def, weapon)).map(|weapon| weapon.range.to_num::<f64>()).reduce(f64::max);
+    if over.is_some_and(|range| map.region_reaches(def.movement, region, [raw(target.x), raw(target.y)], range + raw(target.radius))) {
+        return true;
+    }
+    let guns: Vec<(f64, Fp)> = weapons().filter(|weapon| fires_flat(def, weapon)).map(|weapon| (weapon.range.to_num(), weapon.projectile_speed)).collect();
+    map.has_shot(&super::reach::Gunner { blueprint: blueprint.0, class: def.movement, region, radius: def.radius, guns: &guns }, target)
+}
+
+/// Whether the ground is all that keeps the selection from attacking the structure under the cursor.
+fn ground_in_the_way(click: &RightClick<'_>) -> bool {
+    let Some(Hovered::Unit(target, kind)) = hovered_enemy(click) else { return false };
+    let Ok(index) = click.units.binary_search_by_key(&target, |unit| unit.id) else { return false };
+    let target = &click.units[index];
+    let mut known = Vec::new();
+    click.selected.iter().any(|&id| prospect(id, click, Aim::at(target, kind), &mut known) == Prospect::GroundInTheWay) || (!defenses_in_reach(click, target, kind).is_empty() && defenses_with_a_shot(click, target, kind).is_empty())
 }
 
 /// How close to its own water a click on land may be for a ship to take it as a move to the shore
@@ -322,6 +390,21 @@ fn defenses_in_reach(click: &RightClick<'_>, target: &UnitView, kind: TargetKind
     defenses_reaching(click, [raw(target.x), raw(target.y)], raw(target.radius), kind)
 }
 
+/// Those of `defenses_in_reach` with a clear shot at it from where they stand, if it is a structure
+/// too: the two never move, and the shells would go into the ground between them for good.
+fn defenses_with_a_shot(click: &RightClick<'_>, target: &UnitView, kind: TargetKind) -> Vec<SimId> {
+    let mut defenses = defenses_in_reach(click, target, kind);
+    if let Some(map) = click.reach.filter(|_| target.is_structure) {
+        defenses.retain(|id| {
+            click.units.binary_search_by_key(id, |unit| unit.id).is_ok_and(|index| {
+                let unit = &click.units[index];
+                super::line_of_fire::clear_from_here(unit, click.blueprints.fielded(unit.blueprint, unit.faction), target, map.terrain())
+            })
+        });
+    }
+    defenses
+}
+
 /// The selected structures with guns that reach a spot, `radius` short of it, and can hit
 /// what is there: a unit in sight, or a contact on radar, which is attacked as if seen.
 fn defenses_reaching(click: &RightClick<'_>, point: [f64; 2], radius: f64, kind: TargetKind) -> Vec<SimId> {
@@ -376,7 +459,7 @@ pub fn right_click_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
             let mut armed = parts.armed.clone();
             without_launchers_out_of_reach(&mut armed, click, at, 0.0);
             if unit.is_some() {
-                able_to_attack(&mut armed, click, at, 0.0, kind);
+                able_to_attack(&mut armed, click, Aim { point: at, radius: 0.0, kind, structure: None });
             }
             armed.extend(contact_defenses);
             armed.sort_unstable();
@@ -416,8 +499,8 @@ pub fn right_click_orders(click: &RightClick<'_>) -> Vec<SimCommand> {
         let aimed = &click.units[index];
         without_launchers_out_of_reach(&mut armed, click, [raw(aimed.x), raw(aimed.y)], raw(aimed.radius));
         let ordered = !armed.is_empty();
-        able_to_attack(&mut armed, click, [raw(aimed.x), raw(aimed.y)], raw(aimed.radius), kind);
-        armed.extend(defenses_in_reach(click, &click.units[index], kind));
+        able_to_attack(&mut armed, click, Aim::at(aimed, kind));
+        armed.extend(defenses_with_a_shot(click, aimed, kind));
         armed.sort_unstable();
         armed.dedup();
         if !armed.is_empty() {
@@ -1126,6 +1209,8 @@ pub enum PointerTarget {
     Launch,
     /// Nothing selected can reach it or hit its kind.
     OutOfReach,
+    /// It is in reach, and the ground stops every shell from everywhere the selection can go.
+    GroundInTheWay,
 }
 
 /// What a right-click would do to the enemy under the cursor, worked out from the very orders
@@ -1165,7 +1250,7 @@ pub fn right_click_target(click: &RightClick<'_>) -> Option<PointerTarget> {
     if orders.iter().any(|order| matches!(order, SimCommand::Capture { .. })) {
         return None;
     }
-    Some(PointerTarget::OutOfReach)
+    Some(if ground_in_the_way(click) { PointerTarget::GroundInTheWay } else { PointerTarget::OutOfReach })
 }
 
 /// What the pointer shows for a right-click over anything it would act on: an enemy, as
@@ -2361,6 +2446,44 @@ mod tests {
         assert_eq!(builds.len(), 2, "a started build has no outline, and a shared spot counts once");
         assert_eq!(builds[0], PendingBuild { center: [100.0, 50.0, 0.0], width: 20.0 });
         assert_eq!(builds[1].width, 60.0);
+    }
+
+    /// The islet off Lantern Atoll where a frigate has an extractor in range and no shot at it from
+    /// any water near (the design owner, 2027-01-02): the attack is refused, and the pointer says
+    /// it is the ground, not the distance. What gets a shot from somewhere, or fires over the
+    /// bank, still goes, and so does the frigate at what stands on the shore.
+    #[test]
+    fn an_attack_the_ground_stops_from_everywhere_is_refused() {
+        let map = crate::sim::maps::bundled("lantern_atoll").expect("it comes with the game");
+        let mut world = crate::sim::scenario::from_map(&map, 1).world;
+        let db = std::sync::Arc::clone(&world.blueprints);
+        let extractor = world.spawn_finished_structure(db.id("mass_extractor"), Team::Red, 635, 217).expect("a deposit");
+        let tank = world.spawn_mobile(db.id("t1_medium_tank"), Team::Red, Vec2Fp::new(Fp::from_num(12_750), Fp::from_num(4_480)));
+        let afloat = |world: &mut crate::sim::world::SimWorld, key: &str, y: i32| world.spawn_mobile(db.id(key), Team::Blue, Vec2Fp::new(Fp::from_num(13_305), Fp::from_num(y)));
+        let frigate = afloat(&mut world, "t1_frigate", 4_311);
+        let destroyer = afloat(&mut world, "t2_destroyer", 4_400);
+        let battleship = afloat(&mut world, "t3_battleship", 4_500);
+        let bomber = afloat(&mut world, "t1_bomber", 4_200);
+        let reach = crate::input::reach::ReachMap::new(&world.terrain);
+        let units = world.snapshot_for(None).units;
+        let click = |selected: &[SimId], target: SimId| {
+            let at = units.iter().find(|unit| unit.id == target).expect("it is there");
+            let spot = [f64::from(at.x) * RAW_TO_WORLD, f64::from(at.y) * RAW_TO_WORLD, f64::from(at.z) * RAW_TO_WORLD];
+            let mut camera = Camera::new(20_480.0, [1600.0, 1000.0]);
+            camera.look_at(spot[0], spot[1], 300.0);
+            let cursor = camera.world_to_screen(spot).unwrap();
+            let click = RightClick { selected, units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor, ground: Some([spot[0], spot[1]]), attack_move: false, contacts: &[], surfaced: &[], water: Some(140.0), reach: Some(&reach) };
+            (right_click_orders(&click), right_click_target(&click))
+        };
+        let attack = |units: &[SimId], target| (vec![SimCommand::Attack { units: units.to_vec(), target }], Some(PointerTarget::Attack));
+
+        assert_eq!(click(&[frigate], extractor), (Vec::new(), Some(PointerTarget::GroundInTheWay)));
+        assert_eq!(click(&[frigate], extractor), (Vec::new(), Some(PointerTarget::GroundInTheWay)), "asked again, as the pointer does every frame");
+        for able in [destroyer, battleship, bomber] {
+            assert_eq!(click(&[able], extractor), attack(&[able], extractor));
+        }
+        assert_eq!(click(&[frigate, destroyer], extractor), attack(&[destroyer], extractor), "the frigate keeps to what it was doing");
+        assert_eq!(click(&[frigate], tank), attack(&[frigate], tank), "what moves may come out from behind the bank");
     }
 
     #[test]
