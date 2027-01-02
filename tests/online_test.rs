@@ -462,23 +462,23 @@ fn the_relay_hears_who_won() {
     players[0].online.send(vec![SimCommand::SelfDestruct { units: vec![doomed] }]);
     let id = players[0].online.match_id.clone();
     play_until(&mut players, 40, |p| p.iter().all(|player| player.world.match_result.is_some()));
-    assert_eq!(state_of(&server, &id)["phase"], "running", "a decided match stays open for a while");
-    let heard = Instant::now();
-    play_until(&mut players, 20, |_| !state_of(&server, &id)["result"].is_null() || heard.elapsed() > Duration::from_secs(10));
-    assert_eq!(state_of(&server, &id)["result"], serde_json::json!({ "winner": 1, "how": "played" }));
+    let decided = Instant::now();
+    play_until(&mut players, 20, |_| state_of(&server, &id).contains("\"result\":") || decided.elapsed() > Duration::from_secs(10));
+    let state = state_of(&server, &id);
+    assert!(state.contains(r#""result":{"winner":1,"how":"played"}"#), "the relay does not say that Red won: {state}");
+    assert!(state.contains(r#""phase":"running""#), "a decided match stays open for a while: {state}");
     leave(players);
 }
 
-/// What the relay says of a match (`/api/matches/:id`).
-fn state_of(server: &str, id: &str) -> serde_json::Value {
+/// What the relay says of a match (`/api/matches/:id`), as it sends it.
+fn state_of(server: &str, id: &str) -> String {
     use std::io::{Read, Write};
     let address = server.strip_prefix("http://").expect("a relay on this machine");
     let mut stream = std::net::TcpStream::connect(address).expect("the relay is up");
     write!(stream, "GET /api/matches/{id} HTTP/1.0\r\nHost: {address}\r\nConnection: close\r\n\r\n").unwrap();
     let mut answer = String::new();
     stream.read_to_string(&mut answer).unwrap();
-    let json = &answer[answer.find('{').unwrap_or_else(|| panic!("no match in {answer}"))..=answer.rfind('}').unwrap()];
-    serde_json::from_str(json).unwrap_or_else(|error| panic!("{error}: {answer}"))
+    answer
 }
 
 #[test]
