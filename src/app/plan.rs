@@ -65,6 +65,10 @@ impl Plan {
             options.battle = false;
             options.no_fog = !replay.header.fog;
         }
+        if options.spectate.is_some() {
+            options.watch = true;
+            options.battle = false;
+        }
         let map_name = match &map_source {
             MapSource::Skirmish | MapSource::SkirmishSwapped => "Skirmish".to_string(),
             MapSource::Map(map) => display_name(&map.name),
@@ -158,6 +162,11 @@ impl Plan {
         }
     }
 
+    /// Whether this is someone else's online match, watched as it is played (`net::watch`).
+    pub const fn spectates(&self) -> bool {
+        self.online && self.watching
+    }
+
     /// The seat of the person at this machine, in a match that is not online.
     pub const fn seat(&self) -> PlayerId {
         self.seats.human()
@@ -197,7 +206,7 @@ impl Plan {
     /// unless asked.
     pub fn has_opening(&self) -> bool {
         let asked = self.options.entrance.unwrap_or(self.options.autotest_seconds.is_none() || self.options.entrance_capture.is_some());
-        self.is_match && self.lesson.is_none() && self.scenario_start.is_none() && self.options.fast_forward == 0 && asked
+        self.is_match && self.lesson.is_none() && self.scenario_start.is_none() && self.options.fast_forward == 0 && !self.spectates() && asked
     }
 
     /// Whether the match waits for its opening, so that nobody loses a moment of play. Online,

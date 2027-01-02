@@ -126,7 +126,11 @@ impl Game {
     /// It may take in several, and what happened in each is shown (`Session::steps`).
     fn take_snapshots(&mut self, now: Instant) {
         self.session.start_frame();
+        let at_edge = self.session.watch_status().is_some_and(|watch| watch.at_edge);
         if let Some(driver) = self.session.driver.as_ref() {
+            if at_edge && driver.speed() > 1 {
+                driver.set_speed(1);
+            }
             let mut arrived = false;
             #[cfg(not(target_arch = "wasm32"))]
             if let Some(figures) = &self.watcher.figures {

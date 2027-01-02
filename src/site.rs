@@ -33,6 +33,14 @@ pub struct Site {
     pub counter: String,
     pub quick_match: QuickMatch,
     pub lobby: Lobby,
+    pub live_watching: LiveWatching,
+}
+
+/// Watching online matches as they are played (server/src/watch.ts): whether players are offered the
+/// link to theirs.
+#[derive(Debug, Clone, Deserialize)]
+pub struct LiveWatching {
+    pub on: bool,
 }
 
 /// The one screen to set up any match (assets/web/lobby.js): whether the site's Play links open it.
@@ -198,6 +206,7 @@ impl Site {
             .replace("__SITE_URL__", &escape(&self.url))
             .replace("__SITE_COUNTS__", "on")
             .replace("__SITE_LOBBY__", if self.lobby.on { "on" } else { "off" })
+            .replace("__SITE_WATCHING__", if self.live_watching.on { "on" } else { "off" })
             .replace("<!--__SITE_COUNTER__-->", &self.counter_tag())
     }
 
@@ -448,6 +457,20 @@ mod tests {
         assert!(landing.contains("href=\"#quick\"") && landing.contains("data-view=\"quick\"") && landing.contains("src=\"quick-match.js\""));
         assert!(privacy.contains("<strong>Quick Match.</strong>"));
         assert!(!landing.contains("<!--quick-match-->") && !privacy.contains("quick-match-->"));
+    }
+
+    /// Its switch (data/site.toml) is what the page's script reads; nothing else links to a match to
+    /// watch. The privacy page tells of watching either way, as the server lets watchers in.
+    #[test]
+    fn watching_is_offered_only_when_it_is_on() {
+        for on in [false, true] {
+            let mut site = site().clone();
+            site.live_watching.on = on;
+            let page = site.fill_landing(include_str!("../index.html"));
+            assert!(page.contains(&format!("<meta name=\"live-watching\" content=\"{}\">", if on { "on" } else { "off" })));
+            assert!(!page.contains("__SITE_WATCHING__") && !page.contains("href=\"#try-watching"));
+            assert!(site.privacy_page().contains("watch the match about 3 minutes behind"));
+        }
     }
 
     /// The lobby numbers a map's starts as the game does, and shows them where they are.

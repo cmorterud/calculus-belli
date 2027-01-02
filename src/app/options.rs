@@ -147,6 +147,10 @@ Usage: sim-engine [options]
                        --seed, --teams and --fog and wait for them, or --join <id>
                        to join theirs. --name <name> is what they see you as, and
                        --faction <id> the faction you play (default garrison)
+  --spectate <id>      Watch the online match with this id as it is played, about 3
+                       minutes behind the players, or one that is over, which is kept
+                       for 30 days: on the published site, or the --online <address>.
+                       --from-start begins at its first moment instead of the latest
   --replay <file>      Watch a saved replay (.simreplay). Every match you play is kept in
                        replays/ (Esc, Replays lists them); Ctrl+S stars it, or keeps a
                        watched match. With --headless, play it without a window and
@@ -313,6 +317,10 @@ pub struct Options {
     pub online: Option<String>,
     pub host: bool,
     pub join: Option<String>,
+    /// The online match to watch, a few minutes behind its players (`--spectate`, `?spectate=`),
+    /// and whether from its start rather than from the latest there is.
+    pub spectate: Option<String>,
+    pub from_start: bool,
     pub name: Option<String>,
     pub battle: bool,
     pub headless_ticks: Option<u32>,
@@ -523,6 +531,8 @@ fn options_from(get: impl Fn(&str) -> Option<String>) -> Options {
     options.host = has("host");
     options.lobby = has("lobby");
     options.join = get("join").filter(|id| !id.is_empty());
+    options.spectate = get("spectate").filter(|id| !id.is_empty());
+    options.from_start = get("begin").as_deref() == Some("start");
     options.name = get("name");
     options.view = get("view").and_then(|name| parse_view(&name)).flatten();
     options.no_fog = get("fog").and_then(|name| parse_switch(&name)) == Some(false);
@@ -651,6 +661,8 @@ fn parse_arguments(mut args: impl Iterator<Item = String>) -> Result<Options, St
             "--online" => options.online = Some(value("--online")?),
             "--host" => options.host = true,
             "--join" => options.join = Some(value("--join")?),
+            "--spectate" => options.spectate = Some(value("--spectate")?),
+            "--from-start" => options.from_start = true,
             "--name" => options.name = Some(value("--name")?),
             "--view" => options.view = parse_view(&value("--view")?).ok_or("--view needs all, blue, or red")?,
             "--bloom" => match value("--bloom")?.as_str() {

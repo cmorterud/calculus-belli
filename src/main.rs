@@ -128,6 +128,9 @@ fn main() {
         run_landscape(seed, &options, &map_source, directory);
         return;
     }
+    if options.spectate.is_some() {
+        options.online.get_or_insert_with(app::online::tally_server);
+    }
     if options.online.is_some() {
         let join = match online_join(seed, &options) {
             Ok(join) => join,

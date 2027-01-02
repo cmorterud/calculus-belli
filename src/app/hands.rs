@@ -570,6 +570,7 @@ impl Hands {
                         KeyCode::KeyS if self.command_held => self.actions.push(UiAction::SaveReplay),
                         KeyCode::BracketLeft if field.is_replay => self.actions.push(UiAction::Seek(field.session.current.tick.saturating_sub(ui::TIMELINE_JUMP_TICKS))),
                         KeyCode::BracketRight if field.is_replay => self.actions.push(UiAction::Seek(field.session.current.tick + ui::TIMELINE_JUMP_TICKS)),
+                        KeyCode::KeyL if field.session.spectating.is_some() => self.actions.push(UiAction::CatchUp),
                         KeyCode::KeyV => self.actions.push(UiAction::SetView(ui::next_watch_view(field.watch_view))),
                         KeyCode::Minus => self.actions.push(UiAction::SetSpeed(ui::step_watch_speed(speed, false))),
                         KeyCode::Equal => self.actions.push(UiAction::SetSpeed(ui::step_watch_speed(speed, true))),

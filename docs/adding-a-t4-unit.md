@@ -40,7 +40,7 @@ What you choose, and what each choice does:
 | `factions` | Which factions field it, by their keys in `data/factions.toml`. Leave it out and every faction does. |
 | A bomber (`domain = "air"`, `role = "bomber"`, one weapon `{ job = "surface", kind = "bomb", share = 1.0 }`) | The Strategic Bomber carried a tier on: its speed is `speed_over_line` times the bomber's, its size grows with the square root of its cost, and it flies, sees and builds as the bomber does. Its strength is the least with which its cost breaks the T3 position with a T3 SAM beside each point defense within the siege time, flying through their fire. Its bombs are the bomber's, as many as its strength needs, dropped one a tick in a stick from where the first lands on its target. Ecliptic carries 5. |
 | `length` (land and sea) | How long its model is. Its radius is half that, as the Battleship's is, so it moves, blocks and is hit as large as it is drawn: Dreadnought is 226 long, Meridian 210, Rampart 160, Courser, Cleaver and Drophammer 180, Isobath 156. On land keep it to 180 or less: a wider unit cannot cross Sunken Road or Lantern Atoll. Leave it out and its radius is the rule's, below. |
-| `strength_over_rule` | Its strength over the one the model solves, in health and damage alike. Left out, it is 1. It is for a unit that whole matches show does less for its cost than its test fight says: the Drophammer's is 1.5, because its shell strikes seven walkers in that fight and two in a match, and Rampart's is 2. See [Check it](#4-check-it). |
+| `strength_over_rule` | Its strength over the one the model solves, in health and damage alike. Left out, it is 1. It is for a unit that whole matches show does less for its cost than its test fight says, or more: the Drophammer's is 1.75, because its shell strikes seven walkers in that fight and two in a match, Rampart's is 2, and the Isobath's is 0.9. See [Check it](#4-check-it). |
 | `setup_seconds` (artillery only) | The seconds it must stand still setting up before its guns fire. Its siege counts them, and its strength gains sqrt(1 / (1 - setup / time to kill)) for the share of each fight it holds its fire: Rampart's 5 s adds 12.8%. |
 
 ## 2. Run the model
@@ -74,7 +74,7 @@ cargo run --release -p sim-balance --example roster_trial -- --difficulties hard
 python3 scripts/t4_record.py trial.tsv --killers
 ```
 
-It prints, for each T4 land unit, the mass its hits took for each mass spent on it. A Heavy Walker takes about its own, and the T4 land units 0.5 to 1.6. `--spec my_walker.strength_over_rule=1.5` plays the same matches with an entry changed, and nothing written. A few matches say little: on GitHub, 192 to 288 of them place a unit within about 0.15 to 0.2.
+It prints, for each T4 unit, the mass its hits took for each mass spent on it. A Heavy Walker takes about its own, and the T4 land units 0.5 to 1.6. `--spec my_walker.strength_over_rule=1.5` plays the same matches with an entry changed, and nothing written. A few matches say little: on GitHub, 192 to 288 of them place a unit within about 0.15 to 0.2.
 
 ## What the model does for it
 

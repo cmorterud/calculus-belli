@@ -84,7 +84,8 @@ test("two players play through a match", async () => {
   const live = await back.next((m) => m.t === "turn");
   assert.ok(live.turn >= catchup.next_turn);
 
-  // The replay holds the same orders.
+  // The replay holds the same orders, once they are old enough for anyone to see (WATCH_BEHIND).
+  await back.next((m) => m.t === "turn" && m.turn > withOrders.turn + 6);
   const replay = await (await fetch(`${BASE}/api/matches/${match.id}/replay`)).json();
   assert.deepEqual(replay.ticks.find((t) => t.tick === withOrders.turn).commands, withOrders.commands);
 
