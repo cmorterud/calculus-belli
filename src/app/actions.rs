@@ -387,7 +387,7 @@ impl Game {
                 }
                 self.hands.selection.clear();
                 self.hands.placing = None;
-                self.hands.line_start = None;
+                self.hands.row = None;
                 self.hands.armed = None;
                 self.hands.patrol_points.clear();
             }

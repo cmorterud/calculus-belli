@@ -361,7 +361,7 @@ pub const OTHER_CONTROLS: [(&str, &str); 31] = [
     ("Alt + right-click", "Attack-move"),
     ("Ctrl + right-click", "Formation move (with Alt: attack-move)"),
     ("Hold right-click, drag", "Choose which way a move ends up facing"),
-    ("Shift + left-drag", "Place a row of structures"),
+    ("Left-drag, placing", "Place a row of structures (Shift: queue it)"),
     ("Ctrl + [F]", "Spread attack"),
     ("Ctrl + [C]", "Capture"),
     ("Ctrl + [L], Ctrl + [U]", "Load and unload transports"),
