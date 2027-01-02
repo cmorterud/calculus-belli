@@ -2505,6 +2505,24 @@ mod tests {
         assert!(map.can_reach(crate::sim::components::MoveClass::Hover, [9_000.0, 9_000.0], [2_000.0, 2_000.0], 10.0), "a hovercraft goes ashore");
     }
 
+    /// A dived submarine is not told to attack what only its deck gun can hit, and the refusal says
+    /// to surface, which it never does by itself (the design owner, 2026-12-31). Surfaced, it goes.
+    #[test]
+    fn a_dived_submarine_is_told_to_surface_before_it_shells_the_shore() {
+        let db = db();
+        let map = island(600.0);
+        let units = [view(1, Team::Blue, db.id("t1_attack_sub"), &db, 2_000.0, 1_200.0), view(2, Team::Red, db.id("mass_extractor"), &db, 2_000.0, 1_500.0)];
+        let mut camera = Camera::new(10_240.0, [1600.0, 1000.0]);
+        camera.look_at(2_000.0, 1_500.0, 300.0);
+        let cursor = camera.world_to_screen([2_000.0, 1_500.0, 8.0]).unwrap();
+        let click = RightClick { selected: &[SimId(1)], units: &units, wrecks: &[], blueprints: &db, team: Team::Blue, camera: &camera, cursor, ground: Some([2_000.0, 1_500.0]), attack_move: false, contacts: &[], footing: Footing::default(), water: Some(0.0), reach: Some(&map) };
+        assert!(right_click_orders(&click).is_empty());
+        assert!(attack_refusal(&click).is_some_and(|why| why.starts_with("Surface first")), "{:?}", attack_refusal(&click));
+        let up = RightClick { footing: Footing { surfaced: &[SimId(1)], ..Footing::default() }, ..click };
+        assert_eq!(right_click_orders(&up), [SimCommand::Attack { units: vec![SimId(1)], target: SimId(2) }]);
+        assert_eq!(attack_refusal(&up), None);
+    }
+
     /// A ship told to move onto land is not told at all (the design owner, 2026-12-23: a Meridian sent inland
     /// set off for the beach). The rest of the selection goes, a click just off the shore is a
     /// move to it, and an attack-move stands where the ship's guns reach.
