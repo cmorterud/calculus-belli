@@ -20,7 +20,6 @@
   .text .wide-table { overflow-x: auto; }
   .text .wide-table table { min-width: 640px; }
   .text .matches :is(th, td) { text-align: left; }
-  .text .matches :is(th, td):nth-last-child(-n + 2) { text-align: right; }
   .text .won { color: var(--materiel); }
   .text .lost { color: var(--red); }
   .text .mine :is(th, td) { background: var(--panel-raised); }
@@ -47,7 +46,7 @@
 <div class="tiles" id="tiles"></div>
 <h2>Your matches</h2>
 <p id="no-matches" hidden>None yet. Your online matches show here once they end. <a href="./#quick">Find an opponent</a>.</p>
-<div class="wide-table matches" id="matches"></div>
+<div class="wide-table matches" id="matches" role="region" aria-label="Your matches" tabindex="0"></div>
 <div class="buttons"><button class="act" type="button" id="more" hidden>Show older matches</button></div>
 <div class="columns" id="breakdown">
 <section><h2>By faction</h2><div id="factions"></div></section>
@@ -117,16 +116,16 @@
   const showMatches = (more) => {
     at('no-matches').hidden = matches.length > 0;
     at('more').hidden = !more;
-    at('matches').replaceChildren(...(matches.length ? [table(['When', 'Match', 'Against', 'You played', 'Length', 'Result', 'Rating'], matches.map((match) => {
+    at('matches').replaceChildren(...(matches.length ? [table(['When', 'Result', 'Rating', 'Match', 'Against', 'You played', 'Length'], matches.map((match) => {
       const allies = match.others.filter((other) => other.ally).map(person);
       return [
         new Date(match.ended).toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' }),
+        result(match),
+        match.rating ? `${match.rating.after} (${signed(match.rating.after - match.rating.before)})` : 'Not rated',
         `${match.kind === 'quick' ? 'Quick Match' : `${match.per_team}v${match.per_team}`} on ${mapName(match.map)}`,
         `${match.others.filter((other) => !other.ally).map(person).join(', ')}${allies.length ? `, with ${allies.join(', ')}` : ''}`,
         FACTIONS[match.faction] ?? match.faction,
         `${Math.max(1, Math.round(match.turns / 600))} min`,
-        result(match),
-        match.rating ? `${match.rating.after} (${signed(match.rating.after - match.rating.before)})` : 'Not rated',
       ];
     }))] : []));
   };
