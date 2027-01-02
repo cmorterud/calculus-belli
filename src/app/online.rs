@@ -4,6 +4,7 @@ use std::sync::Arc;
 
 use sim_engine::net::Join;
 use sim_engine::net::lockstep::OnlineStatus;
+use sim_engine::net::watch::WatchStatus;
 use sim_engine::net::protocol::{MatchSettings, build_version};
 use sim_engine::sim::blueprints::BlueprintDb;
 use sim_engine::sim::components::Team;
@@ -18,6 +19,12 @@ pub fn online_join(seed: u64, options: &Options) -> Result<Join, String> {
     if options.watch || options.battle || options.autotest_seconds.is_some() {
         return Err("an online match is played, not watched, scripted or tested".into());
     }
+    if let Some(id) = &options.spectate {
+        if options.host || options.join.is_some() {
+            return Err("--spectate watches a match, which goes with neither --host nor --join".into());
+        }
+        return Ok(Join::Watch { id: id.clone(), from_start: options.from_start });
+    }
     match (&options.join, options.host) {
         (Some(id), false) => Ok(Join::Match(id.clone())),
         (None, true) => {
@@ -27,7 +34,7 @@ pub fn online_join(seed: u64, options: &Options) -> Result<Join, String> {
             let units_hash = BlueprintDb::standard().content_hash();
             Ok(Join::Host(MatchSettings { seed, map: map_ref_of(options), per_team: options.per_team.max(1), starts: options.starts.clone(), fog: !options.no_fog, strangers: false, lobby: options.lobby, version: build_version(units_hash) }))
         }
-        _ => Err("--online needs either --host, to make a match, or --join <id>, to join one".into()),
+        _ => Err("--online needs --host, to make a match, --join <id>, to join one, or --spectate <id>, to watch one".into()),
     }
 }
 
@@ -42,12 +49,18 @@ pub fn play_online(options: Options, join: &Join) {
         Ok(online) => online,
         Err(message) => return cannot_start(&format!("the online match cannot start: {message}")),
     };
-    save_seat(&online.seat());
+    if !online.is_watched() {
+        save_seat(&online.seat());
+    }
     let map_source = match online.settings.map.resolve_at(online.settings.per_team, &online.settings.starts) {
         Ok(source) => source,
         Err(message) => return cannot_start(&message),
     };
-    println!("online match {} started: you are player {}", online.match_id, online.player.0 + 1);
+    if online.is_watched() {
+        println!("watching online match {}", online.match_id);
+    } else {
+        println!("online match {} started: you are player {}", online.match_id, online.player.0 + 1);
+    }
     pollster::block_on(run_windowed(online.settings.seed, options, map_source, online.settings.map.clone(), None, Some(online), None));
 }
 
@@ -57,7 +70,7 @@ pub async fn play_online(options: Options, join: Join) {
     use sim_engine::net::{Connecting, Step, Waiting};
     let server = options.online.clone().expect("checked by the caller");
     let name = options.name.clone().unwrap_or_else(|| "Player".into());
-    show_status(&format!("Connecting to {server}…"));
+    show_status(&if matches!(join, Join::Watch { .. }) { "Finding the match…".to_string() } else { format!("Connecting to {server}…") });
     let mut connecting = match Connecting::start(&server, &join, &name, options.faction.as_deref(), BlueprintDb::standard().content_hash(), saved_token(&server, &join)) {
         Ok(connecting) => connecting,
         Err(message) => {
@@ -80,6 +93,7 @@ pub async fn play_online(options: Options, join: Join) {
             let _ = waiting.call0(&wasm_bindgen::JsValue::NULL);
         }
     });
+    let watching = matches!(join, Join::Watch { .. });
     let mut told_ready = None;
     let mut told_faction = None;
     let online = loop {
@@ -90,7 +104,11 @@ pub async fn play_online(options: Options, join: Join) {
             }
             Ok(Step::Started(online)) => break *online,
             Ok(Step::Waiting(mut connecting, news)) => {
-                if let Some(Waiting::Joined { match_id, slot, players, settings, countdown, reconnecting }) = news {
+                if let Some(Waiting::Joined { players, settings, .. }) = news.as_ref().filter(|_| watching) {
+                    let names: Vec<&str> = players.iter().map(|player| player.name.as_str()).collect();
+                    let there = if names.is_empty() { String::new() } else { format!(" ({})", names.join(", ")) };
+                    show_status(&format!("This match has not started yet: {} of {} players are there{there}. It opens here by itself once it does.", players.len(), settings.seats()));
+                } else if let Some(Waiting::Joined { match_id, slot, players, settings, countdown, reconnecting }) = news {
                     // Reloading the page comes back to this seat, not a new match.
                     if let Some(seat) = connecting.seat() {
                         save_seat(&seat);
@@ -241,6 +259,32 @@ fn saved_token(server: &str, join: &Join) -> Option<String> {
     let texts: Vec<String> = seat_storages().iter().filter_map(|storage| storage.get_item(SEAT_KEY).ok()?).collect();
     let mut seats = texts.iter().filter_map(|text| serde_json::from_str::<sim_engine::net::Seat>(text).ok());
     seats.find(|seat| seat.server.trim_end_matches('/') == server.trim_end_matches('/') && seat.match_id == id.trim().to_lowercase()).map(|seat| seat.token)
+}
+
+/// The link to watch a match by: its page on the relay's site (server/src/watch-page.ts).
+pub fn watch_link(server: &str, match_id: &str) -> String {
+    format!("{}/w/{match_id}", server.trim_end_matches('/'))
+}
+
+/// Whether players are offered the link to watch their match (data/site.toml, `live_watching`). The
+/// site's owner can try it before it is on for everyone: in a browser that has opened
+/// #try-watching, or on the desktop with CALCULUS_BELLI_TRY_WATCHING set.
+pub fn offers_watching() -> bool {
+    if sim_engine::site::site().live_watching.on {
+        return true;
+    }
+    #[cfg(target_arch = "wasm32")]
+    return web_sys::window().and_then(|window| window.local_storage().ok().flatten()).and_then(|storage| storage.get_item("calculus-belli-try-watching").ok().flatten()).is_some();
+    #[cfg(not(target_arch = "wasm32"))]
+    std::env::var_os("CALCULUS_BELLI_TRY_WATCHING").is_some()
+}
+
+/// Watches the same online match again, from its first moment.
+pub fn watch_from_start() {
+    #[cfg(target_arch = "wasm32")]
+    go_to(&[("begin", Some("start"))]);
+    #[cfg(not(target_arch = "wasm32"))]
+    start_game_with(&["--from-start"]);
 }
 
 /// Waits for the waiting room's next tick, which calls what this leaves in `waker`.
@@ -406,7 +450,7 @@ fn options_to_keep(given: impl Iterator<Item = String>) -> Vec<String> {
     let mut given = given;
     while let Some(arg) = given.next() {
         match arg.as_str() {
-            "--campaign" | "--tutorial" | "--guide" => {}
+            "--campaign" | "--tutorial" | "--guide" | "--from-start" => {}
             "--level" | "--lesson" | "--ai" | "--seats" | "--resume" => {
                 given.next();
             }
@@ -501,6 +545,9 @@ fn connection_lines(status: &OnlineStatus, slot: u8, now: web_time::Instant) -> 
             }
         }
     }
+    if status.watchers > 0 && status.watchers_came.is_some_and(|at| now.saturating_duration_since(at).as_secs() < NEWS_SECONDS) {
+        lines.push((format!("{} watching this match, about 3 minutes behind", sim_engine::game_menu::people(status.watchers)), false));
+    }
     // While the match waits, how fast it would run is beside the point.
     for slow in status.slowed_for.iter().filter(|_| status.paused_for.is_empty()) {
         lines.push((if slow.slot == slot { "The match runs slower: this machine cannot keep up".to_string() } else { format!("The match runs slower: {}'s machine cannot keep up", slow.name) }, false));
@@ -514,10 +561,34 @@ fn connection_lines(status: &OnlineStatus, slot: u8, now: web_time::Instant) -> 
     lines
 }
 
+/// The same for someone watching the match.
+fn watching_lines(status: &OnlineStatus, watch: &WatchStatus, now: web_time::Instant) -> Vec<(String, bool)> {
+    let clock = |seconds: u32| format!("{}:{:02}", seconds / 60, seconds % 60);
+    let live = watch.live;
+    let mut lines = Vec::new();
+    if let Some(desync) = status.desync {
+        lines.push((format!("From {} on, this is not how the match went: this machine played it differently. Reload to watch it again.", clock(desync.tick / 10)), true));
+    }
+    if let Some(since) = status.reconnecting {
+        lines.push((format!("Connection lost. Reconnecting… {}", clock(now.saturating_duration_since(since).as_secs() as u32)), false));
+    } else if let Some(reason) = status.ended.as_ref().filter(|_| !live.over && watch.waiting) {
+        lines.push((format!("The match stops here: {reason}"), true));
+    } else if live.turn < live.behind && watch.tick == 0 {
+        let left = (live.behind - live.turn) / 10;
+        lines.push((if live.paused { format!("The match is waiting for a player. You can watch once it has gone on for {}.", clock(left)) } else { format!("The match has begun. You watch it {} behind the players, so it starts here in {}.", clock(live.behind / 10), clock(left)) }, false));
+    } else if watch.catching_up && status.backlog > 20 {
+        lines.push((format!("Catching up with the match: {} to go", clock(status.backlog / 10)), false));
+    } else if watch.waiting && live.paused {
+        lines.push(("The match is waiting for a player".to_string(), false));
+    }
+    lines
+}
+
 /// Lines at the top of the screen about an online match's connection, when there is
 /// something to say.
 pub fn online_banner(ctx: &egui::Context, status: &OnlineStatus, slot: u8) {
-    let lines = connection_lines(status, slot, web_time::Instant::now());
+    let now = web_time::Instant::now();
+    let lines = status.watch.as_ref().map_or_else(|| connection_lines(status, slot, now), |watch| watching_lines(status, watch, now));
     if lines.is_empty() {
         return;
     }
@@ -577,5 +648,32 @@ mod tests {
 
         status.desync = Some(Desync { tick: 1_250, lasting: true });
         assert_eq!(connection_lines(&status, 0, now + Duration::from_secs(60)), [("Out of sync since 2:05: the players' games no longer match".to_string(), true)]);
+    }
+
+    #[test]
+    fn a_watcher_is_told_what_they_wait_for() {
+        use sim_engine::net::watch::Live;
+        let now = Instant::now();
+        let said = |live: Live, tick: u32, backlog: u32, watch: WatchStatus| -> Vec<String> {
+            let status = OnlineStatus { backlog, ..OnlineStatus::default() };
+            watching_lines(&status, &WatchStatus { live, tick, ..watch }, now).into_iter().map(|(text, _)| text).collect()
+        };
+        let live = |turn, paused| Live { turn, behind: 1_800, paused, over: false };
+        let waiting = WatchStatus { waiting: true, ..WatchStatus::default() };
+        assert_eq!(said(live(550, false), 0, 0, waiting), ["The match has begun. You watch it 3:00 behind the players, so it starts here in 2:05."]);
+        assert!(said(live(5_500, false), 3_690, 10, WatchStatus::default()).is_empty(), "nothing to say while it plays");
+        assert_eq!(said(live(9_000, false), 50, 7_150, WatchStatus { catching_up: true, ..WatchStatus::default() }), ["Catching up with the match: 11:55 to go"]);
+        assert_eq!(said(live(5_500, true), 3_700, 0, waiting), ["The match is waiting for a player"]);
+        assert!(said(live(5_500, false), 3_700, 0, waiting).is_empty(), "the next turns are a moment away");
+        let parted = OnlineStatus { desync: Some(Desync { tick: 1_250, lasting: true }), ..OnlineStatus::default() };
+        assert!(watching_lines(&parted, &WatchStatus { live: live(9_000, false), tick: 1_300, ..WatchStatus::default() }, now)[0].1);
+    }
+
+    #[test]
+    fn a_match_is_watched_or_played_not_both() {
+        let watch = Options { spectate: Some("abcdefghjk".into()), from_start: true, ..Options::default() };
+        assert!(matches!(online_join(1, &watch), Ok(Join::Watch { id, from_start: true }) if id == "abcdefghjk"));
+        assert!(online_join(1, &Options { host: true, ..watch }).is_err());
+        assert_eq!(watch_link("https://calculusbelli.com/", "abcdefghjk"), "https://calculusbelli.com/w/abcdefghjk");
     }
 }

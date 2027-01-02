@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Adds up what each T4 land unit did in the matches of `roster_trial --t4`.
+"""Adds up what each T4 unit did in the matches of `roster_trial --t4`.
 
     python3 scripts/t4_record.py trial.tsv [more.tsv ...] [--by foe] [--killers] [--units]
 
-For each T4 land unit: how many were built and lost, the mass it destroyed for each mass spent on
+For each T4 unit: how many were built and lost, the mass it destroyed for each mass spent on
 it, by its veterancy (as scripts/roster_trial.py gives it) and by what its hits really took, what
 those struck, the share of its life it stood idle and the time it fought, and the army round it.
 `--by` splits the units by another field (foe, map); `--killers` adds what took their health;

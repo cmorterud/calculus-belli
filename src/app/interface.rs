@@ -259,7 +259,9 @@ impl Game {
         let menu_options = MenuOptions {
             can_save_replay: self.plan.is_match && !self.plan.watching && (self.session.vault.is_some() || !self.plan.going_on),
             can_save_match: self.can_save_now(),
-            has_saves: self.session.online.is_none(),
+            has_saves: self.session.online.is_none() && self.session.spectating.is_none(),
+            watch_link: self.session.watch_link.clone(),
+            watchers: self.session.online.as_ref().and_then(|status| status.lock().ok().map(|status| status.watchers)).unwrap_or(0),
             leaving: self.saver.as_ref().is_some_and(super::saves::Saver::is_leaving),
             can_restart: self.plan.is_match && !self.plan.watching && self.tutorial.is_none() && self.campaign.is_none() && self.session.online.is_none(),
             confirm_leave: self.plan.is_match && !self.plan.watching && shown.snapshot.match_result.is_none(),
@@ -393,7 +395,7 @@ impl Game {
     fn watching_panels(&mut self, ctx: &egui::Context, shown: &Shown, asked: &mut Asked) {
         ui::world_overlay(ctx, &self.camera, &shown.snapshot, &shown.selected, &self.map.blueprints, shown.pixels_per_point);
         let speed = self.session.driver.as_ref().map_or(1, SimDriver::speed);
-        let state = ui::WatchState { map: &self.plan.map_name, seed: self.plan.seed, view: self.watcher.view, speed, paused: shown.game_paused, replay: self.plan.replay.is_some(), focus: self.watcher.focus.and_then(|index| Some((index, self.watcher.names.get(index)?.as_str()))), names: &self.watcher.names };
+        let state = ui::WatchState { map: &self.plan.map_name, seed: self.plan.seed, view: self.watcher.view, speed, paused: shown.game_paused, replay: self.plan.replay.is_some(), focus: self.watcher.focus.and_then(|index| Some((index, self.watcher.names.get(index)?.as_str()))), names: &self.watcher.names, online: self.session.watch_status() };
         ui::watch_bar(ctx, &shown.snapshot, &self.map.blueprints, &state, &mut self.range_toggles, &mut asked.actions);
         let observer_state = sim_engine::observer::ObserverState { names: &self.watcher.names, focus: self.watcher.focus, measure: self.watcher.measure };
         sim_engine::observer::panel(ctx, &shown.snapshot, &self.watcher.history, &observer_state, &mut self.watcher.measure, &mut asked.actions);
@@ -403,6 +405,11 @@ impl Game {
             ui::replay_timeline(ctx, &timeline, &mut self.watcher.scrub, &mut asked.actions);
         }
         self.minimap.show(ctx, &self.camera, &self.map.heights, f64::from(self.map.water_level), &self.climate, &shown.snapshot, self.map.fog_side, &mut asked.actions);
+        if let Some(status) = self.session.spectating.as_ref().and_then(|status| status.lock().ok().map(|status| status.clone())) {
+            online_banner(ctx, &status, sim_engine::net::watch::WATCHER_SLOT);
+            let stopped = status.ended.as_deref().filter(|_| status.backlog == 0 && status.watch.is_some_and(|watch| watch.live.over));
+            return ui::watched_match_end_window(ctx, shown.snapshot.match_result, stopped, shown.snapshot.tick, self.plan.map_source.per_team(), &self.watcher.names, &mut asked.actions);
+        }
         let stopped = shown.snapshot.tick >= self.plan.replay.map_or_else(|| sim_engine::soak::match_tick_limit(self.plan.map_source.per_team(), self.plan.map_source.map_units()), |replay| replay.end.tick);
         ui::watch_end_window(ctx, shown.snapshot.match_result, stopped, shown.snapshot.tick, self.plan.seed, self.plan.replay.is_some(), &mut asked.actions);
     }

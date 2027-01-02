@@ -12,9 +12,9 @@ compatibility_date = "2025-11-01"
 directory = "../dist"
 # For the shared replays' code to read: map pictures, and which unit data the site plays.
 binding = "ASSETS"
-# Only the relay's routes and shared replays' pages run the Worker. Everything else is a file of
+# Only the relay's routes, shared replays' pages and watch links' run the Worker. Everything else is a file of
 # the site, or a 404.
-run_worker_first = ["/api/*", "/r/*"]
+run_worker_first = ["/api/*", "/r/*", "/w/*"]
 
 [[routes]]
 pattern = "calculusbelli.com"

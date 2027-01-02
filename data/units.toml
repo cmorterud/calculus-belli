@@ -1359,13 +1359,13 @@ factions = ["directorate"]
 mass = 480
 energy = 2400
 build_time = 2880
-health = "1088.5"
+health = "1632.8"
 speed = "5.8"
 turn_rate = 114
 turn_radius = 43
 radius = 13
 vision = 580
-weapon = { kind = "tactical_missile", automatic = true, artillery = true, min_range = 379, range = 1515, reload_ticks = 142, projectile_speed = 32, damage = "184.7", splash_radius = 11, cruise_height = 40, setup_ticks = 10, salvo = { shots = 4, ticks = 20 } }
+weapon = { kind = "tactical_missile", automatic = true, artillery = true, min_range = 379, range = 1515, reload_ticks = 142, projectile_speed = 32, damage = 277, splash_radius = 11, cruise_height = 40, setup_ticks = 10, salvo = { shots = 4, ticks = 20 } }
 
 # The inspiration's fighter-bomber: a carpet of napalm bombs, burning included, as one bomb, and two railguns at
 # aircraft, as one. Cost, build time, health, and damage set against the Medium Tank as the
@@ -2831,7 +2831,7 @@ factions = ["breakers"]
 mass = 7200
 energy = 36000
 build_time = 43200
-health = 45548
+health = 38716
 speed = "9.2"
 turn_rate = 181
 turn_radius = 300
@@ -2839,12 +2839,12 @@ radius = 90
 field_built = true
 vision = 580
 movement = "hover"
-weapon = { range = 717, reload_ticks = 10, projectile_speed = 131, damage = "476.8", turn_rate = 141, splash_radius = 30 }
+weapon = { range = 717, reload_ticks = 10, projectile_speed = 131, damage = "405.3", turn_rate = 141, splash_radius = 30 }
 extra_weapons = [
-    { range = 717, reload_ticks = 10, projectile_speed = 131, damage = "476.8", turn_rate = 141, splash_radius = 30 },
-    { range = 717, reload_ticks = 10, projectile_speed = 131, damage = "476.8", turn_rate = 141, splash_radius = 30 },
-    { range = 717, reload_ticks = 10, projectile_speed = 131, damage = "476.8", turn_rate = 141, splash_radius = 30 },
-    { range = 1088, reload_ticks = 3, projectile_speed = 90, damage = 101, turn_rate = 180, targets = "air" },
+    { range = 717, reload_ticks = 10, projectile_speed = 131, damage = "405.3", turn_rate = 141, splash_radius = 30 },
+    { range = 717, reload_ticks = 10, projectile_speed = 131, damage = "405.3", turn_rate = 141, splash_radius = 30 },
+    { range = 717, reload_ticks = 10, projectile_speed = 131, damage = "405.3", turn_rate = 141, splash_radius = 30 },
+    { range = 1088, reload_ticks = 3, projectile_speed = 90, damage = "85.8", turn_rate = 180, targets = "air" },
 ]
 # experimental end: courser
 
@@ -2859,7 +2859,7 @@ factions = ["directorate"]
 mass = 7200
 energy = 36000
 build_time = 43200
-health = 93185
+health = 83867
 speed = "6.1"
 turn_rate = 120
 turn_radius = 260
@@ -2867,11 +2867,11 @@ radius = 78
 field_built = true
 vision = 580
 movement = "seabed"
-weapon = { range = 594, reload_ticks = 3, damage = "390.2", turn_rate = 140, kind = "laser" }
+weapon = { range = 594, reload_ticks = 3, damage = "351.2", turn_rate = 140, kind = "laser" }
 extra_weapons = [
-    { range = 594, reload_ticks = 3, damage = "390.2", turn_rate = 140, kind = "laser" },
-    { range = 594, reload_ticks = 3, damage = "390.2", turn_rate = 140, kind = "laser" },
-    { range = 1088, reload_ticks = 3, projectile_speed = 90, damage = "206.6", turn_rate = 180, targets = "air" },
+    { range = 594, reload_ticks = 3, damage = "351.2", turn_rate = 140, kind = "laser" },
+    { range = 594, reload_ticks = 3, damage = "351.2", turn_rate = 140, kind = "laser" },
+    { range = 1088, reload_ticks = 3, projectile_speed = 90, damage = "185.9", turn_rate = 180, targets = "air" },
 ]
 # experimental end: isobath
 
@@ -3040,15 +3040,15 @@ factions = ["garrison"]
 mass = 8000
 energy = 40000
 build_time = 48000
-health = 68868
+health = 80346
 speed = "4.6"
 turn_rate = 90
 turn_radius = 300
 radius = 90
 field_built = true
 vision = 580
-weapon = { range = 759, reload_ticks = 30, projectile_speed = 139, damage = "5111.9", turn_rate = 114, splash_radius = 60 }
+weapon = { range = 759, reload_ticks = 30, projectile_speed = 139, damage = "5963.9", turn_rate = 114, splash_radius = 60 }
 extra_weapons = [
-    { range = 1088, reload_ticks = 3, projectile_speed = 40, damage = "90.2", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
+    { range = 1088, reload_ticks = 3, projectile_speed = 40, damage = "105.2", turn_rate = 180, kind = "flak", splash_radius = 80, spread = 60, targets = "air" },
 ]
 # experimental end: drophammer

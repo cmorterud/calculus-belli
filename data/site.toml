@@ -53,3 +53,10 @@ on = false
 # lobby's own address (#lobby) opens it.
 [lobby]
 on = true
+
+# Watching online matches as they are played, about 3 minutes behind (server/src/watch.ts). True gives
+# the players of a match "Copy watch link" in its menu. While `on` is false only a browser that has
+# opened #try-watching has it. The server lets watchers in either way: whoever has a match's id can
+# open its link, /w/<id>.
+[live_watching]
+on = false

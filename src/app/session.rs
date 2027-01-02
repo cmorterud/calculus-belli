@@ -16,7 +16,7 @@ use sim_engine::sim_worker::MatchRecipe;
 
 use winit::event_loop::ActiveEventLoop;
 
-use super::online::OnlineEnd;
+use super::online::{OnlineEnd, offers_watching, watch_link};
 use super::saves::Resume;
 
 /// The team the person at this machine plays: Blue, unless they took a seat on Red.
@@ -60,6 +60,11 @@ pub struct Session {
     pub playback: sim_engine::playback::Playback<Arc<SimSnapshot>>,
     /// An online match's connection state; the clock then belongs to the relay.
     pub online: Option<Arc<std::sync::Mutex<OnlineStatus>>>,
+    /// How watching someone else's online match goes, in place of `online`: that match's clock is
+    /// not this machine's, but when it shows here is.
+    pub spectating: Option<Arc<std::sync::Mutex<OnlineStatus>>>,
+    /// Where others can watch this online match (`online::watch_link`).
+    pub watch_link: Option<String>,
     /// An online match's seat and rematch switch, for its end.
     pub online_end: Option<OnlineEnd>,
     /// An online match's chat and pings.
@@ -128,6 +133,8 @@ impl Session {
             taken: 0,
             playback: sim_engine::playback::Playback::default(),
             online: None,
+            spectating: None,
+            watch_link: None,
             online_end: None,
             chat: None,
             tally: None,
@@ -149,6 +156,8 @@ impl Session {
             taken: 0,
             playback: sim_engine::playback::Playback::default(),
             online: None,
+            spectating: None,
+            watch_link: None,
             online_end: None,
             chat: None,
             tally: None,
@@ -160,8 +169,10 @@ impl Session {
     /// `in_worker` is whether the browser may run it off the page's thread.
     pub fn start_online(scenario: Scenario, online: OnlineMatch, viewer: Option<Team>, in_worker: bool) -> Self {
         let status = online.status();
-        let online_end = OnlineEnd { seat: online.seat(), slot: online.player.0, name: online.name().to_string(), rematch: online.rematch_switch(), joining: std::cell::Cell::new(false) };
-        let chat = sim_engine::chat::Chat::new(online.talk(), online.player, online.settings.per_team, online.settings.strangers);
+        let watched = online.is_watched();
+        let link = watch_link(&online.seat().server, &online.match_id);
+        let online_end = (!watched).then(|| OnlineEnd { seat: online.seat(), slot: online.player.0, name: online.name().to_string(), rematch: online.rematch_switch(), joining: std::cell::Cell::new(false) });
+        let chat = (!watched).then(|| sim_engine::chat::Chat::new(online.talk(), online.player, online.settings.per_team, online.settings.strangers));
         let colors = PlayerColors::assign(&scenario.world.players);
         #[cfg(target_arch = "wasm32")]
         let driver = SimDriver::start_online(scenario, online, viewer, in_worker);
@@ -171,8 +182,9 @@ impl Session {
             SimDriver::start_online(scenario, online, viewer)
         };
         Self {
-            online_end: Some(online_end),
-            chat: Some(chat),
+            online_end,
+            chat,
+            watch_link: (watched || offers_watching()).then_some(link),
             colors,
             driver: Some(driver),
             previous: Arc::new(SimSnapshot::default()),
@@ -180,7 +192,8 @@ impl Session {
             skipped: Vec::new(),
             taken: 0,
             playback: sim_engine::playback::Playback::default(),
-            online: Some(status),
+            online: (!watched).then(|| Arc::clone(&status)),
+            spectating: watched.then_some(status),
             tally: None,
             counts: None,
             vault: None,
@@ -224,6 +237,11 @@ impl Session {
             }
         };
         (0..self.skipped.len() + 1).map(move |index| (shown(index), shown(index + 1)))
+    }
+
+    /// How watching someone else's online match goes, if that is what this is.
+    pub fn watch_status(&self) -> Option<sim_engine::net::watch::WatchStatus> {
+        self.spectating.as_ref()?.lock().ok()?.watch
     }
 
     pub fn send(&self, command: SimCommand) {

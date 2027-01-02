@@ -528,3 +528,72 @@ fn the_desktop_shares_a_replay_and_gets_its_link() {
     // The same replay shared again is the same link.
     assert_eq!(sim_engine::replay_vault::disk::share(&server, &bytes).expect("shared again"), link);
 }
+
+/// Needs a relay that keeps watchers only 30 turns behind (`--var WATCH_BEHIND:30`), as CI's does:
+/// three minutes is long for a test.
+#[test]
+fn someone_watching_sees_the_match_the_players_play_some_time_later() {
+    let Some(server) = relay() else { return };
+    let (host, guest) = start_pair(&server, 31);
+    let id = host.match_id.clone();
+    let mut players = [player(host), player(guest)];
+    let units_hash = sim_engine::sim::blueprints::BlueprintDb::standard().content_hash();
+    let watch = |from_start| {
+        let watching = Connecting::start(&server, &Join::Watch { id: id.clone(), from_start }, "Watcher", None, units_hash, None).expect("the watcher connects");
+        player(wait(watching, |_| {}))
+    };
+    let mut watchers = [watch(false)];
+    assert!(watchers[0].online.is_watched());
+    let start = send_east(&mut players[0]);
+    // At the speed a watcher's machine would: none of it comes before the players are well past it.
+    let run = |watchers: &mut [Player], speed: u32, latest: u32| {
+        for watcher in watchers {
+            watcher.online.poll(&watcher.world);
+            for _ in 0..watcher.online.watched_ticks(&watcher.world, false, speed).expect("it is watched") {
+                let commands = watcher.online.next_tick(&watcher.world, &watcher.opening).expect("the turn is there");
+                watcher.world.advance_tick(&commands);
+                watcher.online.ran(&watcher.world);
+            }
+            assert!(watcher.world.current_tick <= latest.saturating_sub(20), "at {} while the players are at {latest}", watcher.world.current_tick);
+        }
+    };
+    let mut sums = std::collections::BTreeMap::new();
+    play_until(&mut players, 60, |players| {
+        sums.entry(players[0].world.current_tick).or_insert_with(|| players[0].world.compute_checksum());
+        run(&mut watchers, 1, players[0].world.current_tick + 12);
+        players[0].world.current_tick >= 260
+    });
+    let watcher = &watchers[0];
+    assert!(watcher.world.current_tick > 150, "it plays on: {}", watcher.world.current_tick);
+    let same = sums.get(&watcher.world.current_tick).is_none_or(|&sum| sum == watcher.world.compute_checksum());
+    assert!(same, "the watcher sees another match");
+    assert!(watcher.world.unit_position(commander(&players[0])).unwrap().x > start, "the host's order is in it");
+    {
+        let status = watcher.online.status();
+        let status = status.lock().unwrap();
+        let watch = status.watch.expect("how watching goes");
+        assert!(watch.live.turn > 200 && watch.live.behind == 30 && !watch.live.over, "{watch:?}");
+        assert_eq!((status.desync, &status.error), (None, &None), "the players' checksums agree");
+    }
+    assert_eq!(players[1].online.status().lock().unwrap().watchers, 1);
+
+    // The watcher's connection drops, and comes back to what they missed. The players leave, and
+    // the rest of the match comes at once: for one who opens it only now, too, from its start.
+    watchers[0].online.drop_connection_for(Duration::from_secs(1));
+    for player in &mut players {
+        player.online.leave();
+        player.online.poll(&player.world);
+    }
+    let [first] = watchers;
+    let mut watchers = [first, watch(false)];
+    let deadline = Instant::now() + Duration::from_secs(40);
+    while watchers.iter().any(|watcher| !watcher.online.is_over() || watcher.online.backlog(watcher.world.current_tick) > 0) {
+        assert!(Instant::now() < deadline, "at {:?}", watchers.iter().map(|watcher| watcher.world.current_tick).collect::<Vec<_>>());
+        run(&mut watchers, 16, u32::MAX);
+        std::thread::sleep(Duration::from_millis(1));
+    }
+    assert!(watchers[0].world.current_tick >= 260);
+    assert_eq!(watchers[0].world.current_tick, watchers[1].world.current_tick);
+    assert_eq!(watchers[0].world.compute_checksum(), watchers[1].world.compute_checksum());
+    assert_eq!(watchers[1].online.status().lock().unwrap().desync, None);
+}

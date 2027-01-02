@@ -49,6 +49,7 @@
   <link data-trunk rel="copy-file" href="assets/web/map-editor.css" />
   <!-- Whether "Play" opens the lobby (data/site.toml, [lobby]) or the older setup form. -->
   <meta name="match-lobby" content="__SITE_LOBBY__">
+  <meta name="live-watching" content="__SITE_WATCHING__">
   <!-- trunk builds the game for the browser and wires it in here. It loads while the player
        reads the landing page or sets up a match, and starts only when the address has options (see parse_options). -->
   <!-- What every page shares: the colors, the lettering and the bar along the top. -->
@@ -1227,6 +1228,7 @@
               <div class="room-link" id="room-link-field" hidden>
                 <input class="text" id="room-link" readonly aria-label="Invite link">
                 <button class="button ghost" type="button" id="room-copy">Copy invite link</button>
+                <button class="button ghost" type="button" id="room-copy-watch" title="For those who want to watch the match, about 3 minutes behind" hidden>Copy watch link</button>
               </div>
             </section>
             <p class="room-leave"><a href="/#lobby" id="room-leave" hidden>Leave</a></p>
@@ -1363,6 +1365,7 @@
           </div>
           <p class="actions" style="margin: 16px 0 0">
             <button class="button primary big" type="submit" id="join-button" disabled>Join</button>
+            <a class="button ghost big" id="join-watch" hidden>Watch</a>
             <span class="hint" id="join-hint"></span>
           </p>
         </form>
@@ -1412,6 +1415,7 @@
         <div class="view-head">
           <h1 tabindex="-1">Watch a match</h1>
           <p>Two AIs play each other from first tank to last commander. Or <a href="#watch=replays">replay one of your own matches</a>, or <a href="?battle">see 5,000 units fight at once</a>.</p>
+          <p id="try-watching-note" role="status" hidden></p>
         </div>
 
         <form id="watch-form" method="get" class="setup-layout">
@@ -1656,6 +1660,10 @@
     if (savedSetting('bloom') === 'true') {
       for (const id of ['bloom', 'watch-bloom']) document.getElementById(id).value = 'on';
     }
+    // Whether players are offered the link to watch their match (data/site.toml, `live_watching`;
+    // src/app/online.rs, `offers_watching`): until it is on, only in a browser that opened #try-watching.
+    const tryKey = 'calculus-belli-try-watching';
+    const offersWatching = () => document.querySelector('meta[name="live-watching"]').content === 'on' || !!storage.get(tryKey);
     // A picked map file stays in the browser's storage, where the game reads it (?map=file).
     const mapFileKey = 'sim-engine-map-file';
     const storedMapFile = () => storage.get(mapFileKey);
@@ -1709,6 +1717,7 @@
     // While a match loads: which one, and something to know while it does.
     if (playing) {
       const asked = new URLSearchParams(location.search);
+      if (asked.has('spectate')) document.querySelector('#status p').textContent = 'Finding the match…';
       const map = mapNames[asked.get('map')];
       if (map && !['generate', 'file'].includes(asked.get('map')) && !['online', 'replay'].some((other) => asked.has(other))) {
         document.querySelector('#status p').textContent = `Preparing ${map}${asked.has('teams') ? `, ${asked.get('teams')}` : ''}…`;
@@ -2497,7 +2506,14 @@
     const lobbyOn = document.querySelector('meta[name="match-lobby"]').content === 'on';
     const showView = () => {
       const [asked, argument] = decodeURIComponent(location.hash.slice(1)).split('=');
-      const wanted = asked === 'play' && lobbyOn ? 'lobby' : asked;
+      if (asked === 'try-watching') {
+        if (argument === 'off') { try { localStorage.removeItem(tryKey); } catch {} }
+        else storage.set(tryKey, 'on');
+        const note = document.getElementById('try-watching-note');
+        note.textContent = argument === 'off' ? 'Watch links are off again in this browser.' : 'Watch links are on in this browser. Start an online match, open the menu (Esc) and pick Copy watch link.';
+        note.hidden = false;
+      }
+      const wanted = asked === 'play' && lobbyOn ? 'lobby' : asked === 'try-watching' ? 'watch' : asked;
       const view = views.find((candidate) => candidate.dataset.view === wanted) || views[0];
       for (const candidate of views) candidate.hidden = candidate !== view;
       for (const link of document.querySelectorAll('[data-view-link]')) {
@@ -2546,7 +2562,8 @@
       document.getElementById('join-name').value ||= storage.get(nameKey) || '';
       // Someone who rejoins has their seat's faction already, and can change it in the waiting room.
       document.getElementById('join-faction-field').hidden = savedSeat()?.match_id === joinId;
-      button.disabled = true;
+      const watch = document.getElementById('join-watch');
+      button.disabled = watch.hidden = true;
       hint.textContent = '';
       if (!/^[a-z0-9]{6,16}$/.test(joinId)) {
         about.textContent = 'This invite link has no match in it. Ask for the link again.';
@@ -2572,6 +2589,11 @@
       const teams = `${match.settings.per_team}v${match.settings.per_team}`;
       const mine = savedSeat()?.match_id === joinId;
       about.textContent = `${host ? `${host}'s match` : 'A match'} on ${mapLabel(match.settings.map)}, ${teams}: ${ais ? `${people} of ${match.capacity - ais} players so far, and ${ais} ${ais === 1 ? 'AI' : 'AIs'}` : `${match.players.length} of ${match.capacity} players so far`}.`;
+      // Once it has begun, all that is left is to watch it: as it is played, or once it is over.
+      if (offersWatching() && match.turn > 0 && !(mine && match.phase === 'running')) {
+        watch.href = `/w/${joinId}`;
+        watch.hidden = false;
+      }
       if (match.phase === 'ended') {
         about.textContent = 'This match is over. Ask for a new invite link.';
       } else if (match.phase === 'running' && !mine) {

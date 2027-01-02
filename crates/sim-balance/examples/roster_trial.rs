@@ -4,11 +4,12 @@
 //!     cargo run --release -p sim-balance --example roster_trial -- --seeds 1-4 > trial.tsv
 //!     python3 scripts/roster_trial.py trial.tsv
 //!
-//! Options: `--maps a,b` (every bundled map), `--pairs garrison:breakers,...` (every pair),
+//! Options: `--maps a,b` (every bundled map; also generated ones, `generated:<kind>:<km>:<water>`, each
+//! seed another map of that kind, as on one map the matches of every seed are much alike), `--pairs garrison:breakers,...` (every pair),
 //! `--seeds 1-4`, `--difficulties normal,normal`, `--threads n`, `--replay` (play each again from
-//! its orders as well), `--t4` (what each T4 land unit did), `--set rampart.health=30000` (any
+//! its orders as well), `--t4` (what each T4 unit did), `--set rampart.health=30000` (any
 //! number of a unit's, for trying it out), `--spec rampart.weapons.0.blast=40` (anything in its entry in
-//! data/experimentals.toml, with every stat derived again) and `--without rampart` (nothing builds it),
+//! data/experimentals.toml, with every stat derived again) `--tempo breakers=1000` (a faction's tempo in data/factions.toml) and `--without rampart` (nothing builds it),
 //! each as often as wanted. Each side is one faction, as on most maps two factions swapped between the sides play
 //! the same match over.
 //!
@@ -16,7 +17,7 @@
 //! none), ticks, the mass each spent, and any rule broken. One that starts with `unit` holds: map,
 //! seed, side, faction, unit, how many were built, how many were lost, and the mass of the enemies
 //! they destroyed, each destroyer credited with its share of the damage. With `--t4` a fourth number
-//! follows, the mass their hits took, and a `t4` line for each T4 land unit, whose fields the
+//! follows, the mass their hits took, and a `t4` line for each T4 unit, whose fields the
 //! `t4_fields` line names (`trial/t4_record.rs`); `scripts/t4_record.py` adds them up.
 #![allow(clippy::disallowed_types)]
 
@@ -32,7 +33,7 @@ use sim_core::ai_strategy::Strategy;
 use sim_core::invariants::Invariants;
 use sim_core::sim::blueprints::{BlueprintDb, FACTION_DATA, STANDARD_DATA};
 use sim_core::sim::components::{Blueprinted, Construction, PlayerId, Team, UnitStats, Veterancy};
-use sim_core::sim::maps::{bundled, BUNDLED};
+use sim_core::sim::maps::{bundled, generate, Choices, MapSettings, BUNDLED};
 use sim_core::sim::scenario::MapSource;
 use sim_core::sim::world::{MatchResult, SimWorld};
 
@@ -59,7 +60,7 @@ fn change(items: &mut [toml::Value], changes: &[String]) {
 
 /// The units with some T4 entries changed (`specs`) and derived again, then some numbers (`set`), and
 /// with some that nothing builds.
-fn changed_data(specs: &[String], set: &[String], without: &[String]) -> BlueprintDb {
+fn changed_data(specs: &[String], set: &[String], without: &[String], tempos: &[String]) -> BlueprintDb {
     let mut units = STANDARD_DATA.to_string();
     let mut entries: toml::Table = experimentals::EXPERIMENTALS.parse().expect("data/experimentals.toml is valid");
     change(entries["experimental"].as_array_mut().expect("T4 units"), specs);
@@ -78,7 +79,27 @@ fn changed_data(specs: &[String], set: &[String], without: &[String]) -> Bluepri
             builds.retain(|made| !without.iter().any(|unit| made.as_str() == Some(unit)));
         }
     }
-    BlueprintDb::parse(&toml::to_string(&data).expect("it was read")).and_then(|db| db.with_factions(FACTION_DATA)).expect("the changed units are valid")
+    let mut factions: toml::Table = FACTION_DATA.parse().expect("data/factions.toml is valid");
+    for tempo in tempos {
+        let (id, permille) = tempo.split_once('=').expect("faction=permille");
+        let faction = factions["faction"].as_array_mut().expect("factions").iter_mut().find(|faction| faction["id"].as_str() == Some(id)).unwrap_or_else(|| panic!("no faction {id}"));
+        faction["tempo_permille"] = toml::Value::Integer(permille.parse().expect("a number"));
+    }
+    let factions = toml::to_string(&factions).expect("it was read");
+    BlueprintDb::parse(&toml::to_string(&data).expect("it was read")).and_then(|db| db.with_factions(&factions)).expect("the changed units are valid")
+}
+
+/// A map by name: one that comes with the game, or `generated:<kind>:<km>:<water>`, made from the
+/// match's seed.
+fn map_of(name: &str, seed: u64) -> MapSource {
+    let map = match name.split(':').collect::<Vec<_>>()[..] {
+        ["generated", kind, km, water] => {
+            let choices = Choices { kind: kind.into(), size_km: Some(km.parse().expect("a size in km")), water: Some(water.into()), seed: Some(seed), ..Choices::default() };
+            generate(&MapSettings::chosen(&choices).unwrap_or_else(|error| panic!("{name}: {error}")))
+        }
+        _ => bundled(name).unwrap_or_else(|| panic!("no map {name}")),
+    };
+    MapSource::Map(Arc::new(map))
 }
 
 /// What one side's units of one kind came to.
@@ -142,7 +163,7 @@ fn main() {
     let mut difficulties = [Difficulty::Normal; 2];
     let mut threads = std::thread::available_parallelism().map_or(1, usize::from);
     let (mut replay, mut t4) = (false, false);
-    let (mut specs, mut set, mut without) = (Vec::new(), Vec::new(), Vec::new());
+    let (mut specs, mut set, mut without, mut tempos) = (Vec::new(), Vec::new(), Vec::new(), Vec::new());
     let two = |text: &str, between: char| -> [String; 2] {
         let (a, b) = text.split_once(between).unwrap_or((text, text));
         [a.to_string(), b.to_string()]
@@ -166,28 +187,29 @@ fn main() {
             "--spec" => specs.push(value),
             "--set" => set.push(value),
             "--without" => without.push(value),
+            "--tempo" => tempos.push(value),
             "--threads" => threads = value.parse().expect("a number"),
             _ => panic!("no such option: {flag}"),
         }
     }
-    let changed = !specs.is_empty() || !set.is_empty() || !without.is_empty();
+    let changed = !specs.is_empty() || !set.is_empty() || !without.is_empty() || !tempos.is_empty();
     assert!(!(replay && changed), "--replay plays with the standard units");
-    let db = Arc::new(if changed { changed_data(&specs, &set, &without) } else { BlueprintDb::standard() });
+    let db = Arc::new(if changed { changed_data(&specs, &set, &without, &tempos) } else { BlueprintDb::standard() });
     if t4 {
         print!("{}", t4_record::Record::header());
     }
-    let sources: Vec<(String, MapSource)> = maps.iter().map(|name| (name.clone(), MapSource::Map(Arc::new(bundled(name).unwrap_or_else(|| panic!("no map {name}")))))).collect();
     let mut matches = Vec::new();
     for seed in first..=last {
-        for source in &sources {
-            matches.extend(pairs.iter().map(|pair| (seed, source, pair)));
+        for name in &maps {
+            matches.extend(pairs.iter().map(|pair| (seed, name, pair)));
         }
     }
     let next = AtomicUsize::new(0);
     std::thread::scope(|scope| {
         for _ in 0..threads.max(1) {
             scope.spawn(|| {
-                while let Some(&(seed, (name, map), pair)) = matches.get(next.fetch_add(1, Ordering::Relaxed)) {
+                while let Some(&(seed, name, pair)) = matches.get(next.fetch_add(1, Ordering::Relaxed)) {
+                    let map = &map_of(name, seed);
                     let factions = [&pair[0], &pair[1]].map(|key| db.find_faction(key).unwrap_or_else(|| panic!("no faction {key}")));
                     let (mut tally, mut rules) = (Tally::default(), Invariants::new());
                     let limit = match_tick_limit(1, map.map_units());

@@ -55,6 +55,20 @@ export const WAITING_SEAT_MS = 30_000;
 /** How often clients report a world checksum, in ticks, matching the replay file's cadence. */
 export const HASH_EVERY = 100;
 
+/**
+ * How many turns behind the players whoever watches a match is kept: 3 minutes of play. Turns rather
+ * than minutes, so that a match that waits for somebody does not give its latest away. The game's
+ * texts and the privacy page say "about 3 minutes".
+ */
+export const WATCH_BEHIND = 1800;
+/** Watchers are sent the turns this many at a time. */
+export const WATCH_EVERY = 10;
+/** The seat a watcher is told they have, which is nobody's (src/net/watch.rs has the same). */
+export const WATCHER_SLOT = 255;
+/** A watcher's ping, always the same, which Cloudflare answers itself (src/watch.ts). */
+export const WATCH_PING = '{"t":"ping","id":4294967295}';
+export const WATCH_PONG = '{"t":"pong","id":4294967295}';
+
 /** The factions' ids, by their number in a replay (data/factions.toml; a test in src/site.rs). */
 export const FACTION_IDS = ["garrison", "breakers", "directorate"];
 
@@ -240,7 +254,13 @@ export type ServerMessage =
   | { t: "rated"; changes: { slot: number; before: number; after: number }[] }
   /** Chat and pings, sent to the sender too, so that everyone sees them in the same order. */
   | { t: "chat"; slot: number; team: boolean; text: string }
-  | { t: "mark"; slot: number; team: boolean; kind: MarkKind; at: [number, number] };
+  | { t: "mark"; slot: number; team: boolean; kind: MarkKind; at: [number, number] }
+  /** How many people are watching the match, to its players. */
+  | { t: "watchers"; count: number }
+  /** To a watcher: the turn the players are at, how many turns later a watcher is sent each, whether the match waits for a player now, and whether all of it has been played. */
+  | { t: "live"; turn: number; behind: number; paused: boolean; over: boolean }
+  /** To a watcher: the players' checksum after each of these ticks, before the turns that lead there. */
+  | { t: "sums"; sums: [number, string][] };
 
 /** The most of one player's commands in a turn: the rest go in the next ones, up to MAX_QUEUED. */
 export const MAX_COMMANDS_PER_TURN = 256;

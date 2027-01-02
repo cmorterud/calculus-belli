@@ -142,6 +142,10 @@ role = "line"
 cost = 7200
 speed_over_line = 1.5
 length = 180
+# At the strength its test fight solves it destroyed 1.2 to 1.35 of its cost in AI matches, the
+# Garrison's T4 land units 0.7 to 0.8. At this it destroys 1.0, and still beats an equal cost of
+# Heavy Walkers (2027-01-02).
+strength_over_rule = 0.85
 answer = "t3_heavy_gunship"
 weapons = [
     { job = "surface", kind = "gun", share = 0.85, guns = 4, blast = 30, reload_seconds = 1, reach_over_rule = 0.8 },
@@ -185,8 +189,10 @@ speed_over_line = 0.75
 length = 180
 # It is solved against walkers in a block, of which each shell strikes seven; in AI matches it strikes
 # two, and it destroyed 0.39 of its cost, 0.52 as its army's only T4 unit. Half as strong again, one
-# shell kills a whole Heavy Walker, and it destroys 0.50 and 0.71 (2027-01-01).
-strength_over_rule = 1.5
+# shell kills a whole Heavy Walker, and it destroyed 0.65, still the least of the T4 land units. At this
+# it should destroy about 0.8; twice as strong it destroys 0.94, but Heavy Gunships no longer beat it,
+# and an Isobath hardly does (2027-01-02).
+strength_over_rule = 1.75
 answer = "t3_strategic_bomber"
 weapons = [
     { job = "surface", kind = "gun", share = 0.85, guns = 1, blast = 60, reload_seconds = 3 },
@@ -207,6 +213,10 @@ role = "line"
 cost = 7200
 speed_over_line = 1.0
 length = 156
+# It destroyed 1.75 of its cost in AI matches, the most of any T4 unit, as it walks up unseen and
+# lives longest. At this it destroys 1.6, and still beats an equal cost of Heavy Walkers; at 0.8 it
+# only ties them (2027-01-02).
+strength_over_rule = 0.9
 answer = "t3_strategic_bomber"
 weapons = [
     { job = "surface", kind = "laser", share = 0.85 },

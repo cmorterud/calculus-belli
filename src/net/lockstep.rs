@@ -11,6 +11,7 @@ use web_time::Instant;
 
 use super::protocol::{ClientMessage, PlayerInfo, RatingChange, RawTurn, ServerMessage, SlowPlayer, WaitReason};
 use super::talk::{Heard, Said};
+use super::watch::{WatchStatus, Watching};
 use crate::ai::{ai_commands, AiBrain, Difficulty};
 use crate::ai_strategy::Strategy;
 use crate::seats::AiSeat;
@@ -45,6 +46,12 @@ pub struct OnlineStatus {
     pub rematch: Option<(String, Vec<u8>)>,
     /// What the match did to its players' ratings, once it has counted for them.
     pub rated: Vec<RatingChange>,
+    /// How many people are watching the match.
+    pub watchers: u32,
+    /// When there last came to be more of them.
+    pub watchers_came: Option<Instant>,
+    /// For someone who watches it themselves: how that goes.
+    pub watch: Option<WatchStatus>,
 }
 
 /// A player the match is paused for.
@@ -104,6 +111,9 @@ pub struct Lockstep {
     /// Chat and pings that have come in, for `OnlineMatch` to hand on.
     pub heard: Vec<Heard>,
     pub status: OnlineStatus,
+    /// The match is only watched from here: when its ticks run, and how the players' worlds were.
+    /// A watcher never goes back, and reports nothing.
+    pub watching: Option<Watching>,
 }
 
 /// A match no tick of which has run, as another thread goes on with it (`Lockstep::hand_over`).
@@ -115,6 +125,7 @@ pub struct LockstepState {
     round: u32,
     hash_every: u32,
     seed: u64,
+    watching: Option<Watching>,
 }
 
 impl Lockstep {
@@ -123,18 +134,18 @@ impl Lockstep {
     #[cfg(any(test, target_arch = "wasm32"))]
     pub fn hand_over(self) -> LockstepState {
         assert!(self.kept.is_empty(), "only a match that has not begun is handed over");
-        LockstepState { turns: self.turns, known_until: self.known_until, round: self.round, hash_every: self.hash_every, seed: self.seed }
+        LockstepState { turns: self.turns, known_until: self.known_until, round: self.round, hash_every: self.hash_every, seed: self.seed, watching: self.watching }
     }
 
     #[cfg(any(test, target_arch = "wasm32"))]
     pub fn take_over(state: LockstepState, status: OnlineStatus) -> Self {
-        let LockstepState { turns, known_until, round, hash_every, seed } = state;
-        Self { turns, known_until, round, status, ..Self::new(hash_every, seed) }
+        let LockstepState { turns, known_until, round, hash_every, seed, watching } = state;
+        Self { turns, known_until, round, status, watching, ..Self::new(hash_every, seed) }
     }
 
     /// `seed` is the match's, which the AIs draw from.
     pub fn new(hash_every: u32, seed: u64) -> Self {
-        Self { turns: BTreeMap::new(), known_until: 0, log_asked: false, brains: Vec::new(), seed, kept: Vec::new(), round: 0, going_back: false, hash_every: hash_every.max(1), outbox: Vec::new(), heard: Vec::new(), status: OnlineStatus::default() }
+        Self { turns: BTreeMap::new(), known_until: 0, log_asked: false, brains: Vec::new(), seed, kept: Vec::new(), round: 0, going_back: false, hash_every: hash_every.max(1), outbox: Vec::new(), heard: Vec::new(), status: OnlineStatus::default(), watching: None }
     }
 
     /// Takes in one message from the relay.
@@ -185,6 +196,22 @@ impl Lockstep {
             ServerMessage::Rated { changes } => self.status.rated = changes,
             ServerMessage::Chat { slot, team, text } => self.heard.push(Heard { slot, team, said: Said::Text(text) }),
             ServerMessage::Mark { slot, team, kind, at } => self.heard.push(Heard { slot, team, said: Said::Mark { kind, at: at.map(f64::from) } }),
+            ServerMessage::Watchers { count } => {
+                if count > self.status.watchers {
+                    self.status.watchers_came = Some(Instant::now());
+                }
+                self.status.watchers = count;
+            }
+            ServerMessage::Live(live) => {
+                if let Some(watching) = &mut self.watching {
+                    watching.stands(live);
+                }
+            }
+            ServerMessage::Sums { sums } => {
+                if let Some(watching) = &mut self.watching {
+                    watching.told(sums);
+                }
+            }
             ServerMessage::Setup { .. } | ServerMessage::Seated { .. } => {}
             ServerMessage::Countdown { .. } => {}
             ServerMessage::Pong { .. } => {}
@@ -230,7 +257,7 @@ impl Lockstep {
         if tick >= self.known_until {
             return None;
         }
-        if self.kept.is_empty() {
+        if self.kept.is_empty() && self.watching.is_none() {
             // Where every match starts is the same for everyone.
             self.keep(world, tick == 0);
         }
@@ -270,7 +297,11 @@ impl Lockstep {
     /// After a tick has run: reports the world's checksum when one is due.
     pub fn ran(&mut self, world: &SimWorld) {
         let tick = world.current_tick;
-        if tick > 0 && tick.is_multiple_of(self.hash_every) {
+        if let Some(watching) = &mut self.watching {
+            if !watching.is_same(world) && self.status.desync.is_none() {
+                self.status.desync = Some(Desync { tick, lasting: true });
+            }
+        } else if tick > 0 && tick.is_multiple_of(self.hash_every) {
             self.outbox.push(ClientMessage::Hash { tick, checksum: world.compute_checksum().to_string(), round: self.round });
             if self.kept.last().is_none_or(|kept| kept.checked && kept.world.current_tick < tick) {
                 self.keep(world, false);

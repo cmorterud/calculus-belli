@@ -301,6 +301,12 @@ pub enum ServerMessage {
     /// Chat and pings from the player in `slot`; the sender is sent their own.
     Chat { slot: u8, team: bool, text: String },
     Mark { slot: u8, team: bool, kind: MarkKind, at: [i32; 2] },
+    /// How many people are watching the match.
+    Watchers { count: u32 },
+    /// To someone watching: how the match itself stands (`net::watch`).
+    Live(super::watch::Live),
+    /// To someone watching: the players' checksums after ticks to come.
+    Sums { sums: Vec<(u32, String)> },
 }
 
 /// A relay from before `lasting` does nothing about a mismatch.

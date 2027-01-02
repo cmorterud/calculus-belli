@@ -35,7 +35,7 @@ export class Relay {
     if (!this.own) return;
     // The Worker serves the website's files from ../dist (wrangler.toml); the relay needs none.
     mkdirSync(new URL("../../dist", import.meta.url), { recursive: true });
-    const dev = spawn("npx", ["wrangler", "dev", ...(this.entry ? [this.entry] : []), "--port", String(this.port), "--ip", "127.0.0.1", "--inspector-port", String(anyPort()), "--persist-to", `.wrangler/test-${this.port}`, "--var", `RECONNECT_WAIT_MS:${WAIT_MS}`, "--var", "COUNTDOWN_MS:300", ...(this.opened ? ["--var", `OPENED_PER_MINUTE:${this.opened}`, "--var", `OPENED_PER_HOUR:${this.opened}`] : []), ...this.vars.flatMap((each) => ["--var", each])], { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
+    const dev = spawn("npx", ["wrangler", "dev", ...(this.entry ? [this.entry] : []), "--port", String(this.port), "--ip", "127.0.0.1", "--inspector-port", String(anyPort()), "--persist-to", `.wrangler/test-${this.port}`, "--var", `RECONNECT_WAIT_MS:${WAIT_MS}`, "--var", "COUNTDOWN_MS:300", "--var", "WATCH_BEHIND:5", ...(this.opened ? ["--var", `OPENED_PER_MINUTE:${this.opened}`, "--var", `OPENED_PER_HOUR:${this.opened}`] : []), ...this.vars.flatMap((each) => ["--var", each])], { stdio: ["ignore", "pipe", "pipe"], detached: true, env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
     this.dev = dev;
     let log = "";
     dev.stdout.on("data", (d) => (log += d));
@@ -66,6 +66,11 @@ export class Relay {
     return response.json();
   }
 
+  /** Someone watching a match, who is sent it some turns late. */
+  watcher(id) {
+    return this.client(id, undefined, `ws://127.0.0.1:${this.port}/api/matches/${id}/watch`);
+  }
+
   /** A client that queues every message it receives and can wait for the next of a kind. `headers` are for one
    *  whose page is signed in. */
   client(id, token, url = `ws://127.0.0.1:${this.port}/api/matches/${id}/ws`, headers = undefined) {
@@ -86,9 +91,9 @@ export class Relay {
       socket,
       inbox,
       /** `from` is for a game that pings: the first turn it lacks. */
-      async hello(name, from, faction) {
+      async hello(name, from, faction, version = VERSION) {
         await opened;
-        socket.send(JSON.stringify({ t: "hello", protocol: 3, version: VERSION, name, faction, token, from }));
+        socket.send(JSON.stringify({ t: "hello", protocol: 3, version, name, faction, token, from }));
       },
       send(message) {
         socket.send(JSON.stringify(message));

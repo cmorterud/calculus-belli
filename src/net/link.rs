@@ -10,6 +10,7 @@ use web_time::Instant;
 
 use super::protocol::{ClientMessage, SaidResult, ServerMessage, PROTOCOL};
 use super::socket::{Incoming, Socket};
+use super::watch::{WATCH_PING, WATCH_PING_EVERY};
 use super::{socket_url, Join, Seat};
 
 /// How often it pings. The relay takes a player for gone after 5 s without (`SILENT_MS`).
@@ -17,6 +18,8 @@ const PING_EVERY: Duration = Duration::from_secs(1);
 /// With nothing from the relay for this long, not even an answer to a ping, the connection is
 /// lost, though nothing has closed it: a network that drops out says nothing at all.
 const SILENT_FOR: Duration = Duration::from_secs(6);
+/// The same for someone watching, who pings less often.
+const WATCHER_SILENT_FOR: Duration = Duration::from_secs(12);
 /// After the game itself has stood still, as a laptop asleep or a page in the background does,
 /// what came in meanwhile gets this long to be read.
 const WAKING: Duration = Duration::from_secs(2);
@@ -56,6 +59,8 @@ pub struct Link {
     pub faction: Option<String>,
     version: String,
     pub match_id: Option<String>,
+    /// The match is only watched (`Join::Watch`), and whether from its start.
+    pub(super) watch: Option<bool>,
     token: Option<String>,
     /// None while the connection is lost and a new one is not yet open.
     socket: Option<Socket>,
@@ -83,6 +88,7 @@ pub struct LinkState {
     pub(super) faction: Option<String>,
     pub(super) version: String,
     pub(super) match_id: Option<String>,
+    pub(super) watch: Option<bool>,
     pub(super) token: Option<String>,
     pub(super) keep_trying: Duration,
 }
@@ -105,6 +111,7 @@ impl Link {
             faction: faction.map(str::to_string),
             version,
             match_id: None,
+            watch: if let Join::Watch { from_start, .. } = join { Some(*from_start) } else { None },
             token,
             socket: None,
             reconnect: None,
@@ -133,7 +140,7 @@ impl Link {
     /// What another thread needs to go on with this connection, and its socket, if it is open.
     #[cfg(any(test, target_arch = "wasm32"))]
     pub fn hand_over(self) -> (LinkState, Option<Socket>) {
-        let state = LinkState { server: self.server, name: self.name, faction: self.faction, version: self.version, match_id: self.match_id, token: self.token, keep_trying: self.keep_trying };
+        let state = LinkState { server: self.server, name: self.name, faction: self.faction, version: self.version, match_id: self.match_id, watch: self.watch, token: self.token, keep_trying: self.keep_trying };
         (state, self.socket.filter(|_| self.reconnect.is_none()))
     }
 
@@ -142,9 +149,9 @@ impl Link {
     #[cfg(any(test, target_arch = "wasm32"))]
     pub fn take_over(state: LinkState, socket: Option<Socket>) -> Self {
         let now = Instant::now();
-        let LinkState { server, name, faction, version, match_id, token, keep_trying } = state;
+        let LinkState { server, name, faction, version, match_id, watch, token, keep_trying } = state;
         let reconnect = socket.is_none().then_some(Reconnect { since: now, attempts: 0, next_try: now });
-        Self { server, name, faction, version, match_id, token, socket, reconnect, keep_trying, leaving: false, heard: now, polled: now, ping: (0, now, true), told_result: false, round_trip: None }
+        Self { server, name, faction, version, match_id, watch, token, socket, reconnect, keep_trying, leaving: false, heard: now, polled: now, ping: (0, now, true), told_result: false, round_trip: None }
     }
 
     /// This player's seat, once the relay has given them one.
@@ -212,7 +219,7 @@ impl Link {
                 }
                 // Turned away (the match is over, say): no use trying again.
                 ServerMessage::Error { message } if self.reconnect.is_some() => {
-                    news.push(News::Gone(format!("cannot rejoin the match: {message}")));
+                    news.push(News::Gone(format!("cannot {} the match: {message}", if self.watch.is_some() { "go on watching" } else { "rejoin" })));
                     self.reconnect = None;
                     self.socket = None;
                     break;
@@ -228,9 +235,16 @@ impl Link {
             news.push(News::Message(message));
         }
         if self.socket.is_some() {
-            if now.saturating_duration_since(self.heard) > SILENT_FOR {
+            let watched = self.watch.is_some();
+            let (silent_for, ping_every) = if watched { (WATCHER_SILENT_FOR, WATCH_PING_EVERY) } else { (SILENT_FOR, PING_EVERY) };
+            if now.saturating_duration_since(self.heard) > silent_for {
                 self.lost("the relay stopped answering".into(), &mut news);
-            } else if self.reconnect.is_none() && (now.duration_since(self.ping.1) >= PING_EVERY || playing.result.is_some() && !self.told_result) {
+            } else if self.reconnect.is_none() && (now.duration_since(self.ping.1) >= ping_every || !watched && playing.result.is_some() && !self.told_result) {
+                if watched {
+                    self.ping = (u32::MAX, now, false);
+                    self.send_text(WATCH_PING.into());
+                    return news;
+                }
                 // The result goes at once: whoever has won may close the game the moment after.
                 self.told_result = playing.result.is_some();
                 self.ping = (self.ping.0.wrapping_add(1), now, false);
@@ -270,7 +284,11 @@ impl Link {
             return;
         }
         let Some(match_id) = self.match_id.clone() else { return };
-        if let Err(why) = self.connect(&Join::Match(match_id), known) {
+        let join = match self.watch {
+            Some(from_start) => Join::Watch { id: match_id, from_start },
+            None => Join::Match(match_id),
+        };
+        if let Err(why) = self.connect(&join, known) {
             self.lost(why, news);
         }
     }

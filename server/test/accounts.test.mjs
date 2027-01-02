@@ -185,6 +185,23 @@ test("a Quick Match between two accounts is rated, and in both histories", async
   assert.deepEqual([(await mine(ann)).matches[0].outcome, (await mine(ann)).rating.matches, (await mine(ben)).matches.length], ["draw", 1, 1]);
 });
 
+test("whoever watches has no say in the result, and it is not in their history", async () => {
+  const [ann, ben, wim] = [await signIn("watched-ann"), await signIn("watched-ben"), await signIn("watching-wim")];
+  let watcher;
+  const match = await play([ann, ben], async ([{ match_id }], [, second]) => {
+    watcher = relay.client(match_id, undefined, `ws://127.0.0.1:${relay.port}/api/matches/${match_id}/watch`, page(wim));
+    await watcher.hello("Wim", 0);
+    await watcher.next(kind("start"));
+    ping(watcher, 3, second.side);
+  });
+  for (const game of match.games) ping(game, 3, match.games[0].side);
+  await match.games[0].next(kind("rated"));
+  const { result } = await (await fetch(`${relay.base}/api/matches/${match.id}`)).json();
+  assert.deepEqual(result, { winner: match.games[0].slot, how: "played" });
+  assert.deepEqual((await mine(wim)).matches, []);
+  assert.ok(!watcher.inbox.some(kind("rated")), "a watcher is minutes behind, and is not told");
+});
+
 test("a match with a guest is kept for the one with an account, and rated for nobody", async () => {
   const ann = await signIn("with-guest");
   const match = await win([ann, null]);

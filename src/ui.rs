@@ -239,6 +239,8 @@ pub enum UiAction {
     SetView(Option<Team>),
     /// Play a watched match at this many ticks for each tick of real time.
     SetSpeed(u32),
+    /// Go to the latest there is of an online match being watched, at the usual speed from there.
+    CatchUp,
     /// Watch the match for this seed instead.
     WatchSeed(u64),
     /// Save the match so far as a replay.
@@ -3712,6 +3714,8 @@ pub struct WatchState<'a> {
     pub focus: Option<(usize, &'a str)>,
     /// What each player is called, by player.
     pub names: &'a [String],
+    /// Somebody else's online match, watched as it is played: how that goes.
+    pub online: Option<crate::net::watch::WatchStatus>,
 }
 
 /// The views a watcher can pick, in the order V steps through them.
@@ -3822,10 +3826,13 @@ pub fn watch_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, 
                     actions.push(UiAction::SetSpeed(speed));
                 }
             }
+            if state.online.is_some_and(|watch| watch.far_back) && ui.button("Catch up").on_hover_text(bold_keys("[L] Play on fast to the latest there is to watch")).clicked() {
+                actions.push(UiAction::CatchUp);
+            }
             ui.add_space(gap);
             range_menu(ui, ranges);
             ally_colors_button(ui, snapshot, actions);
-            if !state.replay {
+            if !state.replay && state.online.is_none() {
                 save_replay_button(ui, actions);
             }
         };
@@ -3861,13 +3868,33 @@ pub fn watch_bar(ctx: &egui::Context, snapshot: &SimSnapshot, db: &BlueprintDb, 
             }
         }
         panel_rule(ui, SCORE_WIDTH);
-        ui.label(egui::RichText::new(if state.replay { "Replay" } else { "Observer" }).strong().family(hud::strong_family()).color(Color32::from_rgb(255, 170, 60)));
+        let what = match state.online {
+            Some(watch) if watch.live.over => "Online match",
+            Some(_) => "Watching live",
+            None if state.replay => "Replay",
+            None => "Observer",
+        };
+        ui.label(egui::RichText::new(what).strong().family(hud::strong_family()).color(Color32::from_rgb(255, 170, 60)));
         ui.vertical_centered(|ui| {
+            if let Some(watch) = state.online {
+                let (text, hint) = live_words(&watch);
+                ui.label(egui::RichText::new(format!("Map: {}   {text}", state.map)).size(hud::BODY).color(hud::DIM_TEXT)).on_hover_text(hint);
+                return;
+            }
             let hint = if state.replay { "A saved match, played again from its commands." } else { "The match the soak plays for this map and seed, which plays out the same every time." };
             ui.label(egui::RichText::new(format!("Map: {}   seed {}", state.map, state.seed)).size(hud::BODY).color(hud::DIM_TEXT)).on_hover_text(hint);
         });
     });
     note_score_bottom(ctx, score.bottom());
+}
+
+/// How far behind its players an online match is watched, in few words, and why.
+fn live_words(watch: &crate::net::watch::WatchStatus) -> (String, &'static str) {
+    if watch.live.over {
+        return ("over".to_string(), "The match is over, and plays here from its players' orders.");
+    }
+    let behind = watch.live.turn.saturating_sub(watch.tick);
+    (format!("{} behind", clock_text(behind)), "How far behind the players you are. Everyone who watches is kept some minutes behind, so that nobody can use it to cheat.")
 }
 
 /// Where a replay's timeline stands, for its bar.
@@ -3991,6 +4018,26 @@ pub fn watch_end_window(ctx: &egui::Context, result: Option<MatchResult>, stoppe
                 }
             });
         });
+}
+
+/// The end of somebody else's online match, watched: who won, by name, or why it stops here.
+pub fn watched_match_end_window(ctx: &egui::Context, result: Option<MatchResult>, ended: Option<&str>, tick: u32, per_team: usize, names: &[String], actions: &mut Vec<UiAction>) {
+    let side = |team: Team| {
+        let first = if team == Team::Blue { 0 } else { per_team };
+        names.iter().skip(first).take(per_team).map(String::as_str).collect::<Vec<_>>().join(" and ")
+    };
+    let (title, text) = match (result, ended) {
+        (Some(MatchResult::Winner(team)), _) => (if team == Team::Blue { "Blue wins" } else { "Red wins" }, format!("{} won at {}.", side(team), clock_text(tick))),
+        (Some(MatchResult::Draw), _) => ("Draw", format!("Both sides lost their last commander at {}.", clock_text(tick))),
+        (None, Some(why)) => ("Nobody won", format!("The match stopped at {}: {why}.", clock_text(tick))),
+        (None, None) => return,
+    };
+    hud::window(title).anchor(Align2::CENTER_CENTER, Vec2::ZERO).collapsible(false).resizable(false).show(ctx, |ui| {
+        ui.label(text);
+        if ui.button("Watch from the start").clicked() {
+            actions.push(UiAction::Restart);
+        }
+    });
 }
 
 /// A small floating reminder that the next click will attack-move.

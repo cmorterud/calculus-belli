@@ -34,6 +34,14 @@ pub struct Site {
     pub quick_match: QuickMatch,
     pub accounts: Accounts,
     pub lobby: Lobby,
+    pub live_watching: LiveWatching,
+}
+
+/// Watching online matches as they are played (server/src/watch.ts): whether players are offered the
+/// link to theirs.
+#[derive(Debug, Clone, Deserialize)]
+pub struct LiveWatching {
+    pub on: bool,
 }
 
 /// Signing in to keep a match history and a rating (server/src/accounts.ts): whether the site has it.
@@ -212,6 +220,7 @@ impl Site {
             .replace("__SITE_URL__", &escape(&self.url))
             .replace("__SITE_COUNTS__", "on")
             .replace("__SITE_LOBBY__", if self.lobby.on { "on" } else { "off" })
+            .replace("__SITE_WATCHING__", if self.live_watching.on { "on" } else { "off" })
             .replace("<!--__SITE_COUNTER__-->", &self.counter_tag())
     }
 
@@ -502,6 +511,20 @@ mod tests {
         let page = site().ratings_page(&crate::sim::blueprints::BlueprintDb::standard());
         assert!(page.contains("const FACTIONS = {\"garrison\":\"Garrison Corps\","), "{}", page.split("const FACTIONS").nth(1).unwrap_or_default().lines().next().unwrap_or_default());
         assert!(page.contains("href=\"../privacy/#accounts\"") && page.contains("href=\"../#quick\"") && !page.contains("href=\"./"));
+    }
+
+    /// Its switch (data/site.toml) is what the page's script reads; nothing else links to a match to
+    /// watch. The privacy page tells of watching either way, as the server lets watchers in.
+    #[test]
+    fn watching_is_offered_only_when_it_is_on() {
+        for on in [false, true] {
+            let mut site = site().clone();
+            site.live_watching.on = on;
+            let page = site.fill_landing(include_str!("../index.html"));
+            assert!(page.contains(&format!("<meta name=\"live-watching\" content=\"{}\">", if on { "on" } else { "off" })));
+            assert!(!page.contains("__SITE_WATCHING__") && !page.contains("href=\"#try-watching"));
+            assert!(site.privacy_page().contains("watch the match about 3 minutes behind"));
+        }
     }
 
     /// The lobby numbers a map's starts as the game does, and shows them where they are.

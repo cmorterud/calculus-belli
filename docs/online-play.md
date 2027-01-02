@@ -244,6 +244,42 @@ server/README.md, "Accounts".
 To try it without Google or Discord: build the site as for Quick Match, with both switches on, then `node
 test/pretend-sign-in.mjs` in `server/` in place of `npx wrangler dev`. It signs you in as whoever you type.
 
+## Watching a match
+
+`/w/<id>` is a match's page for whoever wants to watch it (`server/src/watch-page.ts`): who plays, a
+preview for where the link is posted, and Watch, which opens `/?spectate=<id>`. On the desktop,
+`--spectate <id>`. It works from before the match starts until the match is deleted, 30 days after it
+ended.
+
+**What watchers are sent.** The same turns as the players, `WATCH_BEHIND` turns late: 1,800, 3 minutes of
+play. A watcher sees everything, so this is what keeps a player, or a friend of theirs, from using it
+to cheat: what they see is 3 minutes old. It is counted in turns, so a match that waits for a player
+does not catch up with itself. The relay never sends a watcher a turn sooner, whatever they ask for,
+and `/api/matches/:id/replay` stops at the same turn. Once the match is over, or has been decided and its clock has stopped
+(`Match.over`), the rest goes out at once, and the relay closes the connection.
+
+**What the relay does** (`server/src/watch.ts`). Watchers' connections are kept apart from the players':
+they have no seat, the match never waits for them, and the relay reads nothing of what they send but
+`hello`. Once a second it sends each the turns they lack (`catchup`), after how the match stands (`live`)
+and the checksums the players agreed on for those ticks (`sums`). The players are told how many are
+watching (`watchers`). Watchers are not told who has dropped out or left, which gives away what is yet to
+come, and they are sent no chat. At most 200 can watch one match.
+
+**What a watcher's game does** (`net::watch`). It runs the match as a player's does, the AIs too, and
+never sends an order or a checksum; it compares its world with the players' checksums, and says so if it
+has parted from them. It starts by playing everything so far as fast as it can, up to the latest there
+is, or with `begin=start` (`--from-start`) from the first turn. Nobody waits for it, so it can pause, play
+faster until it has caught up, and catch up again (L). It keeps about a second and a half of turns in
+hand, as they come ten at a time. It cannot go back, other than to the start.
+
+As everywhere online, both must be the same build. A page loaded after the game was updated cannot watch
+a match that began before.
+
+**Its switch** is `[live_watching]` in `data/site.toml`. While it is off, players are not offered the
+link, but every match can be watched by whoever makes the address themselves. To be offered it in one
+browser, open `/#try-watching` there (`/#try-watching=off` undoes it); on the desktop, set
+`CALCULUS_BELLI_TRY_WATCHING`.
+
 ## When online play is full
 
 The relay runs on a plan that allows only so much a day (server/README.md, "How many players it can
@@ -263,7 +299,7 @@ handshake; the game reloads into its waiting room already ready.
 ## Not yet
 
 Saving the online match's replay from the game. The relay's own copy of the match
-(`/api/matches/:id/replay`) lacks what the AIs ordered.
+(`/api/matches/:id/replay`) lacks what the AIs ordered. Going back in a match being watched.
 
 ## Testing it
 

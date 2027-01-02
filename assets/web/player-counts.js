@@ -63,7 +63,7 @@
     : has('tutorial') ? 'tutorial'
     : has('campaign') ? 'campaign'
     : has('online') ? 'online'
-    : has('watch') || has('replay') || has('battle') ? 'watch'
+    : has('watch') || has('spectate') || has('replay') || has('battle') ? 'watch'
     : has('scenario') || options.get('map') === 'playtest' ? 'scenario'
     : options.get('guide') === 'on' ? 'guided' : 'ai';
 
