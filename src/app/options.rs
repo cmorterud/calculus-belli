@@ -239,6 +239,7 @@ Controls:
                        lightly shaded. Drag the way the group should face there; it lines
                        up across that way and turns to face it. Let go to give the move,
                        or press Esc to drop it. Works for M, F and J clicks too
+  Left-drag, placing   Build a row of structures
   Shift + left-click   Queue a structure, and keep placing
   Shift + left-drag    Queue a row of structures, and keep placing
   M, then left-click   Move there, whatever is under the cursor
@@ -262,6 +263,9 @@ Controls:
                        or switch a cloak on and off
   R, then click        Repair: the selected builders help finish what a friendly unit or
                        structure is building, upgrading or mending now, then stop
+  G, then click        Reclaim a wreck, tree or rock, or one of your own units or structures
+                       with the selected builders. An unfinished structure gives back all
+                       that was spent on it. Shift queues more
   Ctrl + C, then click Capture an enemy unit or structure with the selected builders.
                        Right-clicking an enemy with engineers alone does it too
   Ctrl + T, then click Teleport a commander with a teleporter. Command works too

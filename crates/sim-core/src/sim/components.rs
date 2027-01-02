@@ -1180,6 +1180,14 @@ pub struct Teleporting {
     pub energy_per_tick: Res,
 }
 
+/// On a finished unit that reclaiming gives less for than its debris would hold: one its player's
+/// builders have begun to take apart, or one that neighbors' bonuses made cheaper.
+#[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct Salvaged {
+    /// The share still to be had, from 0 to 1.
+    pub left: Res,
+}
+
 /// Counting down to blowing itself up, leaving no debris.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct SelfDestructing {
@@ -1241,6 +1249,7 @@ pub struct Factory {
     /// Another factory this one helps: with nothing of its own to build, it takes the next item
     /// that factory has not started, that it can build itself, and builds it. Where that one has
     /// none, it looks to the factory that one helps, and so on (`SimWorld::helped_factories`).
+    /// Its units go to that factory's rally point, not `rally` (`SimWorld::rally_source`).
     pub assisting: Option<SimId>,
 }
 

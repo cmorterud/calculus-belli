@@ -25,6 +25,9 @@ pub const REPEAT: char = 'R';
 /// Shared with Repeat, as builders have no queue to repeat: with builders selected and no
 /// factory, R arms a repair.
 pub const REPAIR: char = 'R';
+/// Shared with a factory's third item, as builders' own keys leave it free: with builders selected
+/// and no factory, G arms a reclaim (Cody, 2027-01-02).
+pub const RECLAIM: char = 'G';
 /// Shared with Repeat and Repair too, as aircraft are neither factories nor builders: with
 /// aircraft selected and no factory or builder, R sends them to refuel and be repaired.
 pub const REFUEL: char = 'R';
@@ -50,7 +53,7 @@ pub const SLOT_KEYS: [char; 9] = ['Q', 'E', 'G', 'T', 'C', 'Z', 'V', 'B', 'N'];
 
 /// A builder's structures, in families that share a key, in the order the bar shows them. Each
 /// family lists its members in the order its key steps through them; only those of the level
-/// shown are in the bar, so a key steps through the level's land, air, and naval factories, or
+/// shown are in the bar (a family with none there is taken from the nearest level), so a key steps through the level's land, air, and naval factories, or
 /// its radar and sonar. Storage is a family of its own, on Q beside the factories' W, apart from
 /// the extractors' E and the generators' S (Cody, 2026-12-07).
 pub const BUILDER_FAMILIES: [(char, &[&str]); 10] = [
@@ -322,6 +325,7 @@ pub fn uses_of(letter: char) -> Vec<String> {
         (DISCHARGE, "Discharge, or launch"),
         (UPGRADE, "Upgrade"),
         (REPEAT, "Repeat queue, or repair"),
+        (RECLAIM, "Reclaim"),
         (CLEAR_QUEUE, "Clear queue"),
         (PING, "Online: ping (Alt attack, Shift help)"),
     ];
@@ -361,7 +365,7 @@ pub const OTHER_CONTROLS: [(&str, &str); 31] = [
     ("Alt + right-click", "Attack-move"),
     ("Ctrl + right-click", "Formation move (with Alt: attack-move)"),
     ("Hold right-click, drag", "Choose which way a move ends up facing"),
-    ("Shift + left-drag", "Place a row of structures"),
+    ("Left-drag, placing", "Place a row of structures (Shift: queue it)"),
     ("Ctrl + [F]", "Spread attack"),
     ("Ctrl + [C]", "Capture"),
     ("Ctrl + [L], Ctrl + [U]", "Load and unload transports"),
@@ -377,7 +381,7 @@ pub const OTHER_CONTROLS: [(&str, &str); 31] = [
 /// The game's letter keys that do something, in the order the Controls page lists them: orders
 /// first, then building.
 pub fn rebindable() -> Vec<char> {
-    let mut letters: Vec<char> = [MOVE, ATTACK_MOVE, PATROL, ASSIST, FORMATION, ATTACK_GROUND, STOP, PAUSE, DISCHARGE, UPGRADE, REPEAT, CLEAR_QUEUE, PING].to_vec();
+    let mut letters: Vec<char> = [MOVE, ATTACK_MOVE, PATROL, ASSIST, FORMATION, ATTACK_GROUND, STOP, PAUSE, DISCHARGE, UPGRADE, REPEAT, RECLAIM, CLEAR_QUEUE, PING].to_vec();
     for letter in BUILDER_FAMILIES.iter().map(|(key, _)| *key).chain(SLOT_KEYS).chain(['N']) {
         if !letters.contains(&letter) {
             letters.push(letter);

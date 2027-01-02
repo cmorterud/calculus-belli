@@ -756,6 +756,13 @@ impl Blueprint {
         self.factory_kind.is_some() && !self.support && self.tier >= 2
     }
 
+    /// The materiel its debris holds on dry land, and what reclaiming it whole gives.
+    pub fn debris_mass(&self) -> Res {
+        use super::config::{WRECK_MASS_PERMILLE, WRECK_TECH_PERMILLE};
+        let tech = if matches!(self.class, UnitClass::Commander | UnitClass::FieldRig) { 1 } else { self.tier.clamp(1, 4) };
+        self.mass * WRECK_MASS_PERMILLE / 1000 * WRECK_TECH_PERMILLE[usize::from(tech) - 1] / 1000
+    }
+
     pub fn is_commander(&self) -> bool {
         self.class == UnitClass::Commander
     }
