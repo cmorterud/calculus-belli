@@ -85,6 +85,8 @@ pub enum ArmedOrder {
     Capture,
     /// R, shared with a factory's Repeat, for builders.
     Repair,
+    /// G, shared with a factory's bar, for builders.
+    Reclaim,
     /// Not on a letter: Ctrl+U, for transports.
     Unload,
     /// Not on a letter: Ctrl+L, for transports, and for land units while there is a transport
@@ -111,6 +113,7 @@ impl ArmedOrder {
             Self::Teleport => 'T',
             Self::Capture => 'C',
             Self::Repair => hotkeys::REPAIR,
+            Self::Reclaim => hotkeys::RECLAIM,
             Self::Unload => 'U',
             Self::Load => 'L',
             Self::Launch => hotkeys::LAUNCH,
@@ -130,6 +133,7 @@ impl ArmedOrder {
             Self::Teleport => "Teleport",
             Self::Capture => "Capture",
             Self::Repair => "Repair",
+            Self::Reclaim => "Reclaim",
             Self::Unload => "Unload",
             Self::Load => "Load",
             Self::Launch => "Launch",
@@ -148,6 +152,7 @@ impl ArmedOrder {
             Self::Discharge => "Needs 7,500 energy in store. Spends what destroys the toughest enemy where it lands, 6 energy a point of damage, up to 90% of the store and 15,000 damage. Does 400 to commanders and 800 to structures.",
             Self::Teleport => "Charge up, standing still, and jump to a spot you can see or have on radar. Costs a great deal of energy, more the farther it goes, and aborts if the energy runs out. Lands on enemy units destroy them.",
             Self::Repair => "Help finish the one thing a friendly unit or structure is building, upgrading or mending, then stop: a site, the unit its factory is making now, the structure a builder is on now, or its damage. Assist, unlike it, stays and helps with whatever comes next.",
+            Self::Reclaim => "Take the materiel and energy out of a wreck, tree or rock, or out of one of your own units or structures. Undoing a structure that is not finished gives back all you spent on it. A finished one gives back what its wreck would hold, less if it is damaged. Stop, and what is left stays. Commanders cannot be reclaimed.",
             Self::Capture => "Take over an enemy unit or structure, in half its build time at your builders' build power, for its energy cost. Stopping starts it over. Commanders cannot be captured.",
             Self::Unload => "Fly there and set down everything on board around the spot.",
             Self::Load => "Put land units aboard a transport. With land units selected, click a transport for them to board. With a transport selected, click a land unit for it to pick up. With both selected, they board at once. Also: right-click a transport with land units selected, or a land unit with a transport selected. Right-click a transport with a factory selected to ferry what it makes.",
@@ -168,6 +173,7 @@ impl ArmedOrder {
             Self::Discharge => "Discharge: left-click an enemy. Right-click or Esc to cancel.",
             Self::Teleport => "Teleport: left-click open ground you can see or have on radar. Right-click or Esc to cancel.",
             Self::Repair => "Repair: left-click a friendly unit or structure that is being built, damaged, or building something. Right-click or Esc to cancel.",
+            Self::Reclaim => "Reclaim: left-click a wreck, tree or rock, or one of your own units or structures. Shift-click to queue more. Right-click or Esc to cancel.",
             Self::Capture => "Capture: left-click an enemy unit or structure. Right-click or Esc to cancel.",
             Self::Unload => "Unload: left-click where to set the cargo down. Right-click or Esc to cancel.",
             Self::Load => "Load: left-click a transport for the selected land units to board, or a land unit for the selected transport to pick up. Right-click or Esc to cancel.",
@@ -905,6 +911,7 @@ const fn order_glyph(order: ArmedOrder) -> Glyph {
         ArmedOrder::Teleport => Glyph::Teleport,
         ArmedOrder::Capture => Glyph::Capture,
         ArmedOrder::Repair => Glyph::Repair,
+        ArmedOrder::Reclaim => Glyph::Reclaim,
         ArmedOrder::Unload => Glyph::Unload,
         ArmedOrder::Load => Glyph::Board,
         ArmedOrder::Launch => Glyph::Launch,
@@ -934,6 +941,7 @@ fn unit_order_buttons(ui: &mut egui::Ui, armed: Option<ArmedOrder>, offers: &Ord
     arm(ui, ArmedOrder::Spread, "^F");
     if capture {
         arm(ui, ArmedOrder::Repair, &hotkeys::key_name(hotkeys::REPAIR));
+        arm(ui, ArmedOrder::Reclaim, &hotkeys::key_name(hotkeys::RECLAIM));
         arm(ui, ArmedOrder::Capture, "^C");
     }
     if teleport {
@@ -1478,7 +1486,11 @@ pub fn hotkey_action(snapshot: &SimSnapshot, selected: &[SimId], db: &BlueprintD
     if letter == hotkeys::REPAIR && has_mobile_builders(snapshot, selected, db) && factory_menu(snapshot, selected, db).is_none() {
         return Some(UiAction::Arm(ArmedOrder::Repair));
     }
-    // And sends aircraft to refuel, with neither a factory nor a builder selected.
+    // G reclaims with them, unless a factory is selected, whose bar has it.
+    if letter == hotkeys::RECLAIM && has_mobile_builders(snapshot, selected, db) && factory_menu(snapshot, selected, db).is_none() {
+        return Some(UiAction::Arm(ArmedOrder::Reclaim));
+    }
+    // And R sends aircraft to refuel, with neither a factory nor a builder selected.
     if letter == hotkeys::REFUEL && factory_menu(snapshot, selected, db).is_none() && !has_mobile_builders(snapshot, selected, db) {
         if let Some(action) = refuel_action(snapshot, selected, db) {
             return Some(action);
@@ -6231,6 +6243,10 @@ mod tests {
         assert_eq!(hotkey_action(&current, &[SimId(12)], &db, 'E', BuildTiers::default(), None), None, "a bot cannot build");
         assert_eq!(hotkey_action(&current, &[SimId(10)], &db, 'N', BuildTiers::default(), None), None, "nothing in that slot at T1");
         assert_eq!(hotkey_action(&current, &[SimId(10)], &db, 'R', BuildTiers::default(), None), Some(UiAction::Arm(ArmedOrder::Repair)), "a commander has no repeat, so R repairs");
+        for builder in [SimId(10), SimId(11)] {
+            assert_eq!(hotkey_action(&current, &[builder], &db, 'G', BuildTiers::default(), None), Some(UiAction::Arm(ArmedOrder::Reclaim)), "G reclaims with {builder:?}");
+        }
+        assert_eq!(hotkey_action(&current, &[SimId(12)], &db, 'G', BuildTiers::default(), None), None, "a bot cannot reclaim");
         assert_eq!(hotkey_action(&current, &[SimId(12)], &db, 'R', BuildTiers::default(), None), None, "a bot can neither repeat nor repair");
         let factories = mixed_factories(&db);
         let tank_level = BuildTiers { builder: None, factory: Some(2) };

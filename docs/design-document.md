@@ -410,7 +410,7 @@ A builder works through a list of **tasks**:
 | Assist | Stays with a target and adds its build power to whatever that is doing: a site, a factory's current item, a silo's missile, an upgrade, an enhancement, or another builder's site |
 | Repair | Restores health until it is full |
 | Finish | Helps complete the one thing the target is doing now, then stops |
-| Reclaim | Takes the resources out of a wreck, tree or rock |
+| Reclaim | Takes the resources out of a wreck, tree or rock, or out of one of its player's own units or structures ([§12.2](#122-reclaiming)) |
 | Capture | Takes over an enemy unit |
 | Walk | Any move, kept in the same list so that orders queue in one line |
 
@@ -564,6 +564,14 @@ An unfinished unit leaves as much as had been built, and nothing if it was less 
 ### 12.2 Reclaiming
 
 A builder takes 2 materiel and 10 energy a second for each point of build power. Reclaim costs nothing and never slows down in a stall, so it is the way out of one.
+
+**A player's own units and structures** can be reclaimed too, mainly to undo a structure begun by mistake. The builder works as fast as on a wreck holding as much.
+
+- **A site** loses progress, and gives back all the materiel and energy that was spent on that progress. At zero it is gone and its ground is free. Stopped before then, it can still be finished.
+- **A finished unit** loses health, and gives back the materiel its wreck would hold (above), so a damaged one gives less. At zero it is gone, with no wreck and no blast, and does not count as a loss.
+- **Nothing is given twice.** What was taken stays taken, even if the unit is mended. A unit that adjacency made cheaper gives back less by the same share, or a factory among fabricators would turn a profit.
+- While something is being reclaimed, nobody else's work on it counts.
+- Commanders, loaded transports and allies' units cannot be reclaimed. An aircraft has to land first.
 
 ### 12.3 Capture
 
@@ -1820,6 +1828,7 @@ Other orders have a key that *arms* the next left-click:
 | Y | Assist | R | Repair; repeat on a factory; refuel for aircraft |
 | J | Formation move | X | Stop |
 | I | Attack the ground | K | Clear a factory's queue |
+| G | Reclaim: a wreck, tree or rock, or one of your own units | | |
 
 Ctrl with C captures, with U unloads, with L loads, with T teleports, and with K self-destructs.
 

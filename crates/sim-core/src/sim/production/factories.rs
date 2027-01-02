@@ -93,6 +93,8 @@ impl SimWorld {
             let share = i64::from(health.current.to_bits()) * i64::from(max_health.to_bits()) / i64::from(health.max.to_bits());
             health.current = Fp::from_bits(share as i32);
             health.max = max_health;
+            drop(health);
+            self.note_discount(entity, self.mass_discount(entity));
             return;
         }
         let center = self.ecs.get::<&Position>(entity).expect("units have positions").0.xy();
@@ -137,6 +139,7 @@ impl SimWorld {
         // else drives out of the open end first (`LeavingFactory`), then heads for the rally.
         let id = self.spawn_mobile_inner(finished, self.owner_of(entity), center, true);
         self.tally_built(self.find_unit(id).expect("just spawned").1);
+        self.note_discount(self.find_unit(id).expect("just spawned").1, self.mass_discount(entity));
         // It faces the way it stood in the bay, which is the way it leaves.
         let (x, y) = way.unwrap_or(heading);
         if let Ok(mut turning) = self.ecs.get::<&mut Turning>(self.find_unit(id).expect("just spawned").1) {

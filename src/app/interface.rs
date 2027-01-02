@@ -346,8 +346,8 @@ impl Game {
         if (self.hands.armed.is_some() || self.hands.placing.is_some() || self.hands.template.is_some()) && self.hands.order_drag.is_none() {
             ctx.set_cursor_icon(egui::CursorIcon::Crosshair);
         }
-        if self.hands.armed == Some(ArmedOrder::Repair) && self.hands.order_drag.is_none() && !ctx.is_pointer_over_egui() {
-            ui::draw_armed_pointer(ctx, ArmedOrder::Repair);
+        if let Some(order @ (ArmedOrder::Repair | ArmedOrder::Reclaim)) = self.hands.armed.filter(|_| self.hands.order_drag.is_none() && !ctx.is_pointer_over_egui()) {
+            ui::draw_armed_pointer(ctx, order);
         }
         // A red target for the pointer, wherever a click fires: armed to launch or
         // attack the ground, or a right-click that attacks or launches, below.
