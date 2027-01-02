@@ -239,6 +239,7 @@ Controls:
                        lightly shaded. Drag the way the group should face there; it lines
                        up across that way and turns to face it. Let go to give the move,
                        or press Esc to drop it. Works for M, F and J clicks too
+  Left-drag, placing   Build a row of structures
   Shift + left-click   Queue a structure, and keep placing
   Shift + left-drag    Queue a row of structures, and keep placing
   M, then left-click   Move there, whatever is under the cursor
