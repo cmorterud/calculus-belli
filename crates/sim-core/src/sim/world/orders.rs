@@ -438,13 +438,15 @@ impl SimWorld {
     }
 
     /// Those of `units` with a weapon that can hit `target`: anti-air for an aircraft, a
-    /// torpedo for a submarine, and for anything else, a ground weapon, or a torpedo for a ship.
+    /// torpedo for a submarine, and for anything else, a ground weapon, or a torpedo for what is on
+    /// the water: a ship, or a structure built there.
     fn armed_against(&self, units: &[SimId], target: SimId) -> Vec<SimId> {
         let (target_flies, target_dives, target_sails, target_is_submarine) = self.find_unit(target).map_or((false, false, false, false), |(_, entity)| {
             let flies = self.ecs.get::<&Flight>(entity).is_ok_and(|flight| flight.airborne());
             let class = self.ecs.get::<&UnitStats>(entity).map_or(MoveClass::Land, |stats| stats.move_class);
             let up = self.surfaced.binary_search(&target).is_ok();
-            (flies, class == MoveClass::Submarine && !up, class == MoveClass::Naval || (class == MoveClass::Submarine && up), class == MoveClass::Submarine)
+            let built_on_water = self.ecs.get::<&UnitStats>(entity).is_ok_and(|stats| stats.is_structure) && self.ecs.get::<&Blueprinted>(entity).is_ok_and(|unit| self.blueprints.get(unit.0).on_water);
+            (flies, class == MoveClass::Submarine && !up, class == MoveClass::Naval || built_on_water || (class == MoveClass::Submarine && up), class == MoveClass::Submarine)
         });
         units
             .iter()

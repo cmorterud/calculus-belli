@@ -442,7 +442,8 @@ impl SimWorld {
                     position.0 = aim;
                     if projectile.splash_radius > Fp::ZERO {
                         // Flak bursts, and hits every enemy aircraft around it. A torpedo with a
-                        // blast hits every enemy ship and submarine around it, and nothing else.
+                        // blast hits every enemy ship, submarine and structure on the water around it, and
+                        // nothing else.
                         let reach = i64::from(projectile.splash_radius.to_bits());
                         let (x, y) = (target.x, target.y);
                         let damage = projectile.damage;
@@ -461,6 +462,7 @@ impl SimWorld {
                         if underwater {
                             grid.for_each_candidate(enemy, Layer::Mobile, x, y, search, &mut burst);
                             grid.for_each_candidate(enemy, Layer::Sub, x, y, search, &mut burst);
+                            grid.for_each_candidate(enemy, Layer::Structure, x, y, projectile.splash_radius.to_bits() + max_structure, &mut burst);
                         } else {
                             grid.for_each_candidate(enemy, Layer::Air, x, y, search, &mut burst);
                         }

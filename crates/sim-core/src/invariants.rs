@@ -484,6 +484,8 @@ fn sure_targets(world: &SimWorld) -> [Vec<SureTarget>; 2] {
                     continue;
                 }
             }
+            // Built on the water, where guns and torpedoes reach it alike.
+            _ if stats.is_structure && blueprint.on_water => (false, true),
             MoveClass::Land | MoveClass::Hover => {
                 if world.terrain.under_water(at) && blueprint.move_class() == MoveClass::Land {
                     continue;
@@ -526,7 +528,7 @@ struct Watched {
     reach: i64,
     hits_ground: bool,
     hits_air: bool,
-    /// Torpedoes: only ships on the water, of what the check counts.
+    /// Torpedoes: only ships and structures on the water, of what the check counts.
     torpedo: bool,
     /// Where its shots leave from, raw bits up, and how fast they fly, to see that the ground
     /// lets a shot through (`combat::shot_is_clear`), as the simulation does before it fires. A

@@ -305,7 +305,7 @@ pub(super) fn visible_enemies(world: &SimWorld, team: Team) -> Vec<Sighting> {
             is_structure: entry.is_structure,
             is_air: entry.is_air,
             is_submerged: entry.is_sub,
-            is_naval: entry.is_naval || entry.is_sub || (entry.is_structure && world.unit_entity(entry.id).is_some_and(|entity| world.ecs.get::<&Blueprinted>(entity).is_ok_and(|unit| world.blueprints.get(unit.0).on_water))),
+            is_naval: entry.is_naval || entry.is_sub,
         })
         .collect()
 }

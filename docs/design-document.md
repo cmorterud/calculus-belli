@@ -747,7 +747,7 @@ A goal inside the circle it is turning in cannot be reached by turning, so it fl
 | **Fighters** | Their guns are fixed to the nose and fire only within a small angle of straight ahead. They fly at the target. Within three quarters of range behind a slower aircraft, they ease to its speed to stay on its tail. Having passed a target, they fly on for a set distance (the *break-off*) and turn for another pass. |
 | **Bombers** | Head for where the target *will be* when the bomb lands. The bomb keeps the aircraft's speed as it falls, so it is let go short of the target. |
 | **Dive bombers** | The same, but come down steeply (three units down for every four forward) to a low release height just before letting go, then climb away. |
-| **Torpedo bombers** | Make bomber's runs at ships, and let go anywhere within reach when the target is within a few degrees of the nose. The torpedoes home. |
+| **Torpedo bombers** | Make bomber's runs at ships and structures on the water, and let go anywhere within reach when the target is within a few degrees of the nose. The torpedoes home. |
 | **Gunships** | Stop at three quarters of their range, turn to face the target, and drift back and forth so that a group is a loose cloud. Those hovering push gently apart. |
 
 A bomber's break-off distance is the larger of half its listed distance and what it physically needs: how far its bomb is thrown, plus one turning circle, plus a little. It does not fly further just to wait for its bomb to reload, except a dive bomber. Whatever its reason, it turns back after flying twice that distance, or at the outer margin of the map.
@@ -814,7 +814,7 @@ The rule above all others is that **no weapon is idle while it could hit somethi
 
 A weapon can engage a target if all of these are true:
 
-- **Its kind allows it.** Guns hit what is on the ground or the water. Anti-air hits aircraft in flight. Torpedoes hit ships and submerged units. Some weapons hit both ground and air.
+- **Its kind allows it.** Guns hit what is on the ground or the water. Anti-air hits aircraft in flight. Torpedoes hit ships, structures on the water (naval factories, sonars, torpedo launchers) and submerged units. Some weapons hit both ground and air.
 - **It is in range**, measured across the ground to the target's near edge. For an aircraft in flight the height counts too, so high flyers are out of reach sooner. Artillery also has a least range.
 - **The team senses it**: it is in sight, or on radar, sonar or deep scan, or is a structure the team has seen before and not seen gone.
 - **It is not hidden** from the team by a cloak or by water.
@@ -893,7 +893,7 @@ Before firing a flat shell or a beam, the unit checks the flight. It steps the r
 | **Flak** | The same, then bursts | Every enemy aircraft within its blast |
 | **Anti-air missile** | Steers to its target | That aircraft |
 | **Bomb** | Falls with the aircraft's own speed, under ten times the gravity of a shell | The ground, or the water's surface |
-| **Torpedo** | Steers to its target under water. Leaves at a third of its top speed and takes 2 seconds to reach it | That ship or submarine |
+| **Torpedo** | Steers to its target under water. Leaves at a third of its top speed and takes 2 seconds to reach it | That ship, submarine or structure on the water |
 | **Tactical missile** | See [§20](#20-missiles) | The spot its target was on when it was fired |
 | **Strategic missile** | See [§20](#20-missiles) | The ground at its target |
 
@@ -1144,7 +1144,7 @@ There are 119 blueprints. Three of them are ammunition (the tactical missile, th
 | Interceptor | 1 | Fighter: fires only ahead of itself and only at aircraft. |
 | Attack Bomber | 1 | One bomb a pass. |
 | Gunship | 2 | Hovers near its target and fires continuously; also picks off slow aircraft. |
-| Torpedo Bomber | 2 | Five torpedoes a pass, at ships only. |
+| Torpedo Bomber | 2 | Five torpedoes a pass, at ships, submarines and structures on the water. |
 | Fighter-Bomber | 2, Garrison and Breakers | A bomb for the ground and a light gun for aircraft. |
 | Plumb | 2, Directorate | Dive bomber: one exact bomb for one target, no gun. |
 | Air Superiority Fighter | 3 | Kills bombers in about ten seconds; beats its cost in interceptors. |
@@ -2351,10 +2351,10 @@ How to read them:
 | Frigate | gun | surface | 607 | 1.7 | 122.5 |  | 600 | 4 | 760 |  |
 | Frigate | gun | aircraft | 960 | 1 | 23.8 |  | 900 |  | 180 |  |
 | Frigate (Breakers) | gun | surface | 540 | 0.9 | 77.8 |  | 600 | 22 | 760 |  |
-| Attack Submarine | torpedo | ships and submarines | 404 | 4 | 214 |  | 300 |  |  |  |
+| Attack Submarine | torpedo | ships, submarines and structures on the water | 404 | 4 | 214 |  | 300 |  |  |  |
 | Attack Submarine | gun | surface | 404 | 1 | 22.7 |  | 600 |  | 844 |  |
-| Attack Submarine (Directorate) | torpedo | ships and submarines | 500 | 6 | 321 |  | 300 |  |  |  |
-| Torpedo Launcher | torpedo | ships and submarines | 698 | 4 | 468 |  | 300 |  |  |  |
+| Attack Submarine (Directorate) | torpedo | ships, submarines and structures on the water | 500 | 6 | 321 |  | 300 |  |  |  |
+| Torpedo Launcher | torpedo | ships, submarines and structures on the water | 698 | 4 | 468 |  | 300 |  |  |  |
 | Land Scout | gun | surface | 210 | 1 | 7.1 |  | 530 |  | 900 |  |
 | Medium Tank | gun | surface | 350 | 1 | 30 |  | 640 |  | 826 |  |
 | Medium Tank (Directorate) | laser | surface | 350 | 1.6 | 44.6 |  | at once |  | 826 |  |
@@ -2371,19 +2371,19 @@ How to read them:
 | Fighter-Bomber | gun | aircraft | 600 | 1 | 174 |  | 1,800 |  |  | fixed to the nose, within 35 degrees |
 | Destroyer | 2 × gun | surface | 1,255 | 4 | 439 | 7 | 600 | 3 | 547 |  |
 | Destroyer | gun | aircraft | 1,200 | 1.4 | 15.5 |  | 900 |  | 180 |  |
-| Destroyer | torpedo | ships and submarines | 814 | 4 | 190 |  | 300 |  |  |  |
+| Destroyer | torpedo | ships, submarines and structures on the water | 814 | 4 | 190 |  | 300 |  |  |  |
 | Cruiser | tactical missile | surface | 448 to 2,986 | 10 | 450 | 11 | 320 |  |  | 4 shots over 4 s, flies 400 high, artillery, fires by itself |
 | Cruiser | gun | surface | 1,255 | 4 | 213.7 |  | 600 | 10 | 529 |  |
 | Cruiser | missile | aircraft | 1,400 | 2 | 200 | 80 | 900 |  | 180 | 8 shots over 1 s, homes in |
 | Cruiser (Breakers) | gun | surface | 1,255 | 4 | 213.7 |  | 600 | 10 | 529 |  |
 | Cruiser (Breakers) | flak | aircraft | 1,200 | 0.5 | 334 | 100 | 1,200 | 60 | 180 |  |
-| Torpedo Bomber | torpedo | ships and submarines | 840 | 10 | 233 |  | 300 |  |  | 5 shots over 0.5 s, fixed to the nose, within 10 degrees |
-| Torpedo Launcher (T2) | torpedo | ships and submarines | 1,443 | 1 | 218.6 |  | 300 |  |  |  |
+| Torpedo Bomber | torpedo | ships, submarines and structures on the water | 840 | 10 | 233 |  | 300 |  |  | 5 shots over 0.5 s, fixed to the nose, within 10 degrees |
+| Torpedo Launcher (T2) | torpedo | ships, submarines and structures on the water | 1,443 | 1 | 218.6 |  | 300 |  |  |  |
 | Assault Hovercraft | gun | surface | 438 | 1.6 | 152.3 |  | 800 | 4 | 652 |  |
 | Mobile Missile Launcher | tactical missile | surface | 263 to 1,314 | 5 | 378.1 | 11 | 320 |  |  | flies 40 high, artillery, fires by itself |
 | Grenadier Walker | gun | surface | 529 | 2 | 168.8 | 17 | 440 | 10 | 738 |  |
 | Combat Engineer | gun | surface | 438 | 0.5 | 14.9 |  | 800 |  | 695 |  |
-| Torpedo Boat | torpedo | ships and submarines | 814 | 0.8 | 126 |  | 300 |  |  |  |
+| Torpedo Boat | torpedo | ships, submarines and structures on the water | 814 | 0.8 | 126 |  | 300 |  |  |  |
 | Cutter | gun | surface | 753 | 2 | 322 |  | 600 |  | 635 |  |
 | Fathom | torpedo | submarines | 740 | 0.8 | 109.23 |  | 300 |  |  |  |
 | Air Transport | gun | surface | 448 | 0.5 | 9.4 |  | 820 |  |  |  |
@@ -2409,7 +2409,7 @@ How to read them:
 | Battleship (Breakers) | gun | aircraft | 1,440 | 1.7 | 96.5 |  | 900 |  | 180 |  |
 | Battlecruiser | laser | surface | 1,586 | 2 | 1,304 |  | at once |  | 278 | sits 27 ahead of the middle |
 | Battlecruiser | laser | surface | 1,586 | 2 | 1,304 |  | at once |  | 278 | faces astern, sits 31 behind the middle |
-| Battlecruiser | torpedo | ships and submarines | 921 | 10 | 199 |  | 300 |  |  |  |
+| Battlecruiser | torpedo | ships, submarines and structures on the water | 921 | 10 | 199 |  | 300 |  |  |  |
 | Strategic Missile Submarine | strategic missile | surface | 10,240 | 10 | 615 | 800 | 250 |  |  | 90,314 more within 600, flies 2,000 high |
 | Strategic Missile Submarine | tactical missile | surface | 5,120 | 10 | 1,800 | 11 | 320 |  |  | flies 60 high, fires by itself |
 | Heavy Walker | gun | surface | 525 | 0.3 | 70.7 |  | 950 |  | 619 |  |

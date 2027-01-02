@@ -835,10 +835,11 @@ impl SimWorld {
     pub fn rebuild_grid(&mut self) {
         let terrain = &self.terrain;
         let surfaced = &self.surfaced;
-        let mut query = self.ecs.query::<(&Position, &UnitStats, &Order, Option<&Flight>, Option<&Velocity>, Option<&Builder>)>();
+        let blueprints = &self.blueprints;
+        let mut query = self.ecs.query::<(&Position, &UnitStats, &Order, Option<&Flight>, Option<&Velocity>, Option<&Builder>, Option<&Blueprinted>)>();
         let view = query.view();
         self.spatial_grid.rebuild(self.units.iter().map(|&(id, entity)| {
-            let (position, stats, order, flight, velocity, builder) = view.get(entity).expect("unit list only holds live units");
+            let (position, stats, order, flight, velocity, builder, blueprint) = view.get(entity).expect("unit list only holds live units");
             GridUnit {
                 id,
                 entity,
@@ -853,7 +854,7 @@ impl SimWorld {
                 // A seabed walker under the water is as submerged as a submarine.
                 is_sub: (stats.move_class == MoveClass::Submarine && surfaced.binary_search(&id).is_err())
                     || (stats.move_class == MoveClass::Seabed && under_the_sea(stats, position.0.z, terrain.water_level())),
-                is_naval: (stats.move_class == MoveClass::Naval && !stats.is_structure) || (stats.move_class == MoveClass::Submarine && surfaced.binary_search(&id).is_ok()),
+                is_naval: if stats.is_structure { blueprint.is_some_and(|blueprint| blueprints.get(blueprint.0).on_water) } else { stats.move_class == MoveClass::Naval } || (stats.move_class == MoveClass::Submarine && surfaced.binary_search(&id).is_ok()),
                 is_submarine: stats.move_class == MoveClass::Submarine,
                 is_landed: flight.is_some_and(|flight| !flight.airborne()),
                 // A builder standing still at work has somewhere to be: a unit that bumps into it

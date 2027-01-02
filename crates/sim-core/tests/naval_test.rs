@@ -360,6 +360,27 @@ fn a_torpedo_bomber_sinks_a_ship() {
     assert!(sunk, "a torpedo bomber should sink an undefended destroyer within three minutes");
 }
 
+/// Torpedo bombers go for a naval factory told to, or on an attack-move, and torpedoes leave a
+/// factory on land alone (the design owner, 2027-01-02: the order was refused).
+#[test]
+fn torpedo_bombers_attack_a_naval_factory_and_not_one_on_land() {
+    for attack_move in [false, true] {
+        let mut world = lake_world();
+        let yard = world.spawn_finished_structure(world.blueprints.id("naval_factory"), Team::Red, 110, 50).expect("on the water");
+        let ashore = world.spawn_finished_structure(world.blueprints.id("land_factory_t1"), Team::Red, 30, 50).expect("on land");
+        let whole = world.unit_health(ashore);
+        let bombers: Vec<SimId> = (0..4).map(|index| spawn(&mut world, "t2_torpedo_bomber", Team::Blue, point(1_000, 900 + index * 60))).collect();
+        let goal = world.unit_position(yard).unwrap().xy();
+        world.advance_tick(&[if attack_move { SimCommand::AttackMove { units: bombers, goal } } else { SimCommand::Attack { units: bombers.clone(), target: yard } }]);
+        let sunk = (0..1_800).any(|_| {
+            world.advance_tick(&[]);
+            world.unit_health(yard).is_none()
+        });
+        assert!(sunk, "four torpedo bombers should destroy a naval factory (attack-move: {attack_move})");
+        assert_eq!(world.unit_health(ashore), whole, "torpedoes do not reach land");
+    }
+}
+
 /// A torpedo bomber drops its torpedoes as a bomber drops its bombs (the design owner,
 /// 2026-11-27): only with its ship dead ahead, along its heading, five to a run; then it flies on
 /// past, turns round, and comes back for another run, rather than launch at any angle.

@@ -519,7 +519,7 @@ pub struct ExtraWeapon {
     pub sets_up: bool,
     /// Missiles that steer themselves to aircraft; otherwise its shots fly straight.
     pub homing: bool,
-    /// A torpedo: ships and submarines only.
+    /// A torpedo: ships, structures on the water, and submarines only.
     pub torpedo: bool,
     /// A torpedo for submarines only, surfaced or not.
     pub submarines_only: bool,
@@ -645,7 +645,7 @@ pub struct Beam {
     pub from: Vec3Fp,
 }
 
-/// A torpedo weapon: it hits ships and submarines, and nothing else.
+/// A torpedo weapon: it hits ships, structures on the water, and submarines, and nothing else.
 #[derive(Copy, Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct Torpedo {
     /// A submarine hunter's: it hits submarines, surfaced or not, and no ships (2026-12-12).

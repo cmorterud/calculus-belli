@@ -1,7 +1,7 @@
 //! Every armed unit and structure can hurt what its weapons are for (GAME_SPECIFICATION.md §7):
 //! ground weapons a target at their full range, from where they stand; bombers a target pass
 //! after pass, without a pass that drops nothing, and a moving one too; anti-air weapons an
-//! aircraft flying over; torpedoes ships and submarines. Checked against the real unit data, so
+//! aircraft flying over; torpedoes ships, naval structures and submarines. Checked against the real unit data, so
 //! that a new unit, or a change to one, is covered.
 //!
 //! Every unit also deals the damage a second its weapons add up to, standing still and on the
@@ -270,13 +270,14 @@ fn every_anti_air_weapon_hits_an_aircraft_flying_over() {
     assert!(failures.is_empty(), "{failures:#?}");
 }
 
-/// Every torpedo weapon hits a ship at its full range, and a submarine under the water.
+/// Every torpedo weapon hits a ship at its full range, a structure on the water, and a submarine
+/// under it.
 #[test]
-fn every_torpedo_hits_ships_and_submarines() {
+fn every_torpedo_hits_ships_structures_on_the_water_and_submarines() {
     let mut failures = Vec::new();
     for (key, def) in armed_with(Targets::Naval, false) {
         let reach = weapons(&def).iter().filter(|weapon| hits(weapon, Targets::Naval)).map(|weapon| weapon.range.to_num::<i32>()).max().unwrap();
-        for target_key in ["t1_frigate", "t1_attack_sub"] {
+        for target_key in ["t1_frigate", "naval_factory", "t1_attack_sub"] {
             let mut world = world(MAP);
             // Aircraft fly out over the lake to it; the rest are on the water already.
             let from = if def.is_air() { LAND } else { OPEN_WATER };

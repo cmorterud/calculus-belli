@@ -299,7 +299,7 @@ pub enum Targets {
     Ground,
     Air,
     Both,
-    /// Torpedoes: ships and submarines only.
+    /// Torpedoes: ships, structures on the water, and submarines only.
     Naval,
     /// Torpedoes that hit submarines only, surfaced or not: a submarine hunter's (2026-12-12).
     Submarines,

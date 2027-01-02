@@ -51,7 +51,7 @@ pub struct GridEntry {
     pub is_air: bool,
     /// Submerged, in the sub layer.
     pub is_sub: bool,
-    /// A ship on the water, which torpedoes reach too.
+    /// A ship, or a structure, on the water, which torpedoes reach too.
     pub is_naval: bool,
     /// A submarine, surfaced or not: what a submarine hunter's torpedoes reach.
     pub is_submarine: bool,
