@@ -45,11 +45,16 @@ use snapshot::projectile_view;
 pub use veterancy::{COMMANDER_PROMOTION_HEAL_PERMILLE, COMMANDER_VET_MASS, MAX_RANK, PROMOTION_HEAL_PERMILLE, RANK_HEALTH_PERMILLE, VET_MASS_PERMILLE_BY_TIER, VET_MASS_PERMILLE_SUPPORT, VET_REGEN_ROWS, vet_regen_per_second, vet_threshold};
 pub use views::{BlastView, BuildQueueView, ContactView, Detonation, DetonationKind, EconomyView, FactoryView, GameEnderNews, KnownStructure, MissileQueueView, OrderStopView, PlanStep, PlanStepKind, PlayerStatsView, PlayerTally, PlayerView, ProjectileKind, ProjectileView, RallyStopView, RefitView, SensorRangeView, ShieldImpactView, ShieldView, SimSnapshot, StormView, UnitPlanView, UnitRatesView, UnitSpendingView, UnitView, WorkLinkView, WreckMotion, WreckView, point_blank};
 
-/// How far under the water a dived submarine's middle is: its radius, so that its top is just
-/// under, but never deeper than the sea's floor, which a T4 submarine is too tall for.
+/// How far under the water a dived submarine's middle is, so that its top is just under. A small
+/// one's is its radius; a bigger one is far longer than it is tall, so from `SHALLOW_DIVE_UNITS`
+/// down half its radius covers it, which keeps its keel off the floor (2027-01-02). Never deeper than
+/// the sea's floor, which a T4 submarine is too tall for.
 pub fn dived_depth(radius: Fp) -> Fp {
-    radius.min(fp_int(super::terrain::SEA_DEPTH_UNITS))
+    radius.min((radius / 2).max(fp_int(SHALLOW_DIVE_UNITS))).min(fp_int(super::terrain::SEA_DEPTH_UNITS))
 }
+
+/// How deep a submarine dives by its radius alone.
+const SHALLOW_DIVE_UNITS: i32 = 20;
 
 /// Whether the sea covers what stands with its middle at `middle`: its top is under the water. No
 /// sea is deep enough to cover a T4 seabed walker standing, so it folds its legs as it wades in, and
