@@ -1256,12 +1256,16 @@ frigates_break_t1_torpedo_launchers = false
 # units fight each other within [pace] fight_seconds for their tier. The cap on how far apart the
 # tempos may go is the widest spread at which every check still holds (`--balance-derive factions`).
 #
-# Each fight: the force, its tier, its ground, and how many squadrons of it a side.
+# Each fight: the force, its tier, its ground, and how many squadrons of it a side, or several such
+# sizes, scored together by their mean. The T1 mixed forces take eight since 2027-01-02: of one size,
+# a few shells of two Light Artillery decided them, and a change to those shells moved one size by up
+# to 0.3 either way with the mean within 0.1 of even. The T3 combined arms take five: at one, the
+# Breakers' Union was at 0.150 behind already, and its mean is 0.12 to 0.15 behind both others.
 fights = [
     ["t1_line", 1, "land", 10],
     ["t2_line", 2, "land", 10],
     ["t3_line", 3, "land", 10],
-    ["t1_land_army", 1, "land", 2],
+    ["t1_land_army", 1, "land", [1, 2, 3, 4, 5, 6, 7, 8]],
     ["t2_land_army", 2, "land", 2],
     ["t3_land_army", 3, "land", 1],
     ["t1_fleet", 1, "water", 3],
@@ -1269,9 +1273,9 @@ fights = [
     ["t3_fleet", 3, "water", 1],
     ["t1_fighters", 1, "land", 10],
     ["t3_fighters", 3, "land", 10],
-    ["t1_combined_arms", 1, "land", 2],
+    ["t1_combined_arms", 1, "land", [1, 2, 3, 4, 5, 6, 7, 8]],
     ["t2_combined_arms", 2, "land", 1],
-    ["t3_combined_arms", 3, "land", 1],
+    ["t3_combined_arms", 3, "land", [1, 2, 3, 4, 5]],
 ]
 # The spreads tried for the cap, in thousandths either side of the Garrison Corps' 1.
 cap_spreads = [100, 150, 200, 250]

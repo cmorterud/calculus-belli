@@ -25,7 +25,8 @@ pub struct FightSpec {
     pub force: String,
     pub tier: u8,
     pub ground: Ground,
-    pub squadrons: u32,
+    /// How many squadrons a side: one number, or several, whose fights are scored together.
+    pub squadrons: Vec<u32>,
 }
 
 /// The fights `[factions] fights` names.
@@ -45,7 +46,10 @@ pub fn fights() -> Vec<FightSpec> {
                 force: fight[0].as_str().expect("a force").to_string(),
                 tier: fight[1].as_integer().expect("a tier") as u8,
                 ground,
-                squadrons: fight[3].as_integer().expect("a squadron count") as u32,
+                squadrons: match &fight[3] {
+                    toml::Value::Array(sizes) => sizes.iter().map(|size| size.as_integer().expect("a squadron count") as u32).collect(),
+                    size => vec![size.as_integer().expect("a squadron count") as u32],
+                },
             }
         })
         .collect()
@@ -125,12 +129,22 @@ pub struct FactionFight {
     pub seconds: f64,
 }
 
-/// `fight` between two factions.
+/// `fight` between two factions: the mean over its sizes, each on a thread of its own.
 pub fn fight_between(db: &Arc<BlueprintDb>, fight: &FightSpec, first: FactionId, second: FactionId) -> FactionFight {
+    let results: Vec<(f64, f64)> = std::thread::scope(|scope| {
+        let runs: Vec<_> = fight.squadrons.iter().map(|&size| scope.spawn(move || fight_of_size(db, fight, size, first, second))).collect();
+        runs.into_iter().map(|run| run.join().expect("a fight finishes")).collect()
+    });
+    let mean = |pick: fn(&(f64, f64)) -> f64| results.iter().map(pick).sum::<f64>() / results.len() as f64;
+    FactionFight { fight: fight.clone(), first, second, score: mean(|result| result.0), seconds: mean(|result| result.1) }
+}
+
+/// `fight` with this many squadrons a side: the first's score, and how long it took.
+fn fight_of_size(db: &Arc<BlueprintDb>, fight: &FightSpec, size: u32, first: FactionId, second: FactionId) -> (f64, f64) {
     let field = Field::new(fight.ground, fight.tier);
     let squadron = faction_force(db, &fight.force, first);
     let one = force_materiel(db, &squadrons(db, &squadron, 0.0, fight.tier, Tactics::AttackMove), fight.tier);
-    let a = squadrons(db, &squadron, one * f64::from(fight.squadrons), fight.tier, Tactics::AttackMove);
+    let a = squadrons(db, &squadron, one * f64::from(size), fight.tier, Tactics::AttackMove);
     let b = squadrons(db, &faction_force(db, &fight.force, second), force_materiel(db, &a, fight.tier), fight.tier, Tactics::AttackMove);
     let result = mirrored_on(db, field, &a, &b, 1.0);
     let (mut score, mut seconds) = (result.score, result.seconds);
@@ -150,7 +164,7 @@ pub fn fight_between(db: &Arc<BlueprintDb>, fight: &FightSpec, first: FactionId,
         score = (score + up.score) / 2.0;
         seconds = (seconds + up.seconds) / 2.0;
     }
-    FactionFight { fight: fight.clone(), first, second, score, seconds }
+    (score, seconds)
 }
 
 /// Every pair of factions, each once: the faster first.

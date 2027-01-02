@@ -807,6 +807,9 @@ out close and why: evidence about the process, not a target.
   Medium Tanks attack-moving into it, so neither changed, nor did the missile launcher priced from it.
   A lobbed shell that hits bare ground now bursts where it meets it; it burst up to a cell, 20 units,
   past there, and this slower one always most of that, outside its own blast.
+  The factions' T1 land armies and combined arms are now judged even over eight sizes together, not at
+  one: at two squadrons the scores swung by up to 0.3 on a few shells, while the means stay within 0.1.
+  The T3 combined arms are judged over five: the Breakers' Union is 0.12 to 0.15 behind there, as before.
 
 ## Order of work
 
